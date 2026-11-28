@@ -16,6 +16,7 @@
 #include <limits>
 #include <numbers>
 #include <ranges>
+#include <span>
 #include <vector>
 
 namespace Core {
@@ -33,6 +34,8 @@ constexpr double ONE_SHOT_MARGIN = 1.2;
 constexpr double AC_MARGIN_DECADES = 2.0;
 constexpr double MIN_AC_FREQUENCY = 1e-3;
 constexpr double MAX_AC_FREQUENCY = 1e10;
+/// Harmonics a suggested harmonic balance keeps at least, enough to show the shape of a distorted sine.
+constexpr int DEFAULT_HARMONICS = 8;
 
 /**
  * @brief   Rounds to the closest 1, 2 or 5 times a power of ten, below or above the value, so suggestions read well.
@@ -164,6 +167,41 @@ void AddWaveform(const Component &part, Waveforms &waveforms) {
     }
 }
 
+/**
+ * @brief   Finds the highest harmonic of a candidate fundamental among a set of frequencies.
+ * @return  The highest harmonic number, or none when a frequency is no harmonic of the candidate up to
+ *          MAX_HARMONIC_BALANCE_HARMONICS.
+ */
+std::optional<int> FindHighestHarmonic(const std::span<const double> frequencies, const double fundamental) {
+    int highest = 1;
+    for (const double frequency : frequencies) {
+        const std::optional<int> harmonic = FindHarmonicNumber(frequency, fundamental);
+        if (!harmonic || *harmonic > MAX_HARMONIC_BALANCE_HARMONICS) {
+            return std::nullopt;
+        }
+        highest = std::max(highest, *harmonic);
+    }
+    return highest;
+}
+
+/**
+ * @brief   Finds the highest fundamental that every frequency is a harmonic of, trying the lowest frequency divided by
+ *          1, 2, 3 and so on.
+ * @param[in] frequencies  Frequencies of the periodic parts, in hertz, above 0; at least one.
+ * @return  The fundamental with enough harmonics for the highest frequency, or the lowest frequency with the default
+ *          harmonic count when no divisor up to MAX_HARMONIC_BALANCE_HARMONICS fits.
+ */
+HarmonicBalanceSettings FindCommonFundamental(const std::span<const double> frequencies) {
+    const double lowest = *std::ranges::min_element(frequencies);
+    for (int divisor = 1; divisor <= MAX_HARMONIC_BALANCE_HARMONICS; ++divisor) {
+        const double candidate = lowest / static_cast<double>(divisor);
+        if (const std::optional<int> highest = FindHighestHarmonic(frequencies, candidate)) {
+            return {.FundamentalFrequency = candidate, .Harmonics = std::max(DEFAULT_HARMONICS, *highest)};
+        }
+    }
+    return {.FundamentalFrequency = lowest, .Harmonics = DEFAULT_HARMONICS};
+}
+
 } // namespace
 
 /**
@@ -225,55 +263,17 @@ std::optional<ACSweepSettings> SuggestACSweepSettings(const Circuit &circuit) {
  *          circuit has no periodic sources.
  */
 std::optional<HarmonicBalanceSettings> SuggestHarmonicBalanceSettings(const Circuit &circuit) {
-    constexpr int DEFAULT_HB_HARMONICS = 8;
     std::vector<double> frequencies;
     for (const Component *part : CollectParts(circuit)) {
-        if (part->GetType() == ComponentType::CLOCK) {
-            const double frequency = static_cast<const Clock &>(*part).GetParameters().Frequency;
-            if (frequency > 0.0) {
-                frequencies.push_back(frequency);
-            }
-            continue;
-        }
-        if (!IsSource(part->GetType())) {
-            continue;
-        }
-        const auto &source = static_cast<const Source &>(*part);
-        if (source.GetSourceType() == Source::SourceType::AC) {
-            const ACParameters &ac = source.GetAC();
-            if (ac.Amplitude != 0.0 && ac.Frequency > 0.0) {
-                frequencies.push_back(ac.Frequency);
-            }
-        } else if (source.GetSourceType() == Source::SourceType::PULSE) {
-            const PulseParameters &pulse = source.GetPulse();
-            if (pulse.High != pulse.Low && pulse.Period > 0.0) {
-                frequencies.push_back(1.0 / pulse.Period);
-            }
+        const HarmonicDrive drive = GetHarmonicDrive(*part);
+        if (drive.Kind == HarmonicDriveKind::PERIODIC && drive.Frequency > 0.0) {
+            frequencies.push_back(drive.Frequency);
         }
     }
     if (frequencies.empty()) {
         return std::nullopt;
     }
-
-    const double lowest = *std::ranges::min_element(frequencies);
-    for (int divisor = 1; divisor <= MAX_HARMONIC_BALANCE_HARMONICS; ++divisor) {
-        const double candidate = lowest / static_cast<double>(divisor);
-        int max_harmonic = 1;
-        bool matches_all = true;
-        for (const double frequency : frequencies) {
-            const std::optional<int> harmonic = FindHarmonicNumber(frequency, candidate);
-            if (!harmonic || *harmonic > MAX_HARMONIC_BALANCE_HARMONICS) {
-                matches_all = false;
-                break;
-            }
-            max_harmonic = std::max(max_harmonic, *harmonic);
-        }
-        if (matches_all) {
-            return HarmonicBalanceSettings{.FundamentalFrequency = candidate,
-                                           .Harmonics = std::max(DEFAULT_HB_HARMONICS, max_harmonic)};
-        }
-    }
-    return HarmonicBalanceSettings{.FundamentalFrequency = lowest, .Harmonics = DEFAULT_HB_HARMONICS};
+    return FindCommonFundamental(frequencies);
 }
 
 } // namespace Core
