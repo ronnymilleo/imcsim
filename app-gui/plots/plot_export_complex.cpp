@@ -259,9 +259,12 @@ void DrawPlaneLegend(SvgWriter &svg,
  * @brief   Renders a Polar or Nyquist diagram inside the largest square the image leaves under its header.
  * @param[in] plane  Complex traces, plane kind, and Nyquist options to draw.
  * @param[in] style  Image dimensions and dark or print theme.
- * @return  The complete SVG document, or an error message when the image is too small.
+ * @return  The complete SVG document, or an error message when the plane has no trace or the image is too small.
  */
 std::expected<std::string, std::string> RenderComplexPlane(const ExportComplexPlane &plane, const ExportStyle &style) {
+    if (plane.Traces.empty()) {
+        return std::unexpected("There is nothing to export");
+    }
     const auto width = static_cast<double>(style.Width);
     const auto height = static_cast<double>(style.Height);
     const double scale = std::clamp(std::min(width / DESIGN_WIDTH, height / DESIGN_HEIGHT), MIN_SCALE, MAX_SCALE);
