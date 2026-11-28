@@ -65,7 +65,7 @@ TEST_CASE("The statistics read across: a row per quantity, a column per trace", 
                                       {{.Values = waves.Input, .Unit = "V"}, {.Values = waves.Output, .Unit = "V"}},
                                       {.From = 0.0, .To = STOP_TIME},
                                       std::nullopt);
-    REQUIRE(rows.size() == 7);
+    REQUIRE(rows.size() == 16);
     for (const GUI::StatisticsRow &row : rows) {
         CHECK(row.Cells.size() == 2);
     }
@@ -75,6 +75,14 @@ TEST_CASE("The statistics read across: a row per quantity, a column per trace", 
     CHECK(FindRow(rows, "Max").Cells[1].Text == "854.5mV");
     CHECK(FindRow(rows, "Freq").Cells[0].Text == "1.000kHz");
     CHECK(FindRow(rows, "Period").Cells[1].Text == "1.000ms");
+    CHECK(FindRow(rows, "Duty cycle").Cells[0].Text == "50.00%");
+    // Reference column shows a dash for two-trace rows, while the output column reads delay and amplitude ratio
+    CHECK(FindRow(rows, "Delay").Cells[0].Text == GUI::NO_VALUE);
+    const std::optional<double> delay = Core::ParseValue(FindRow(rows, "Delay").Cells[1].Text, "s");
+    REQUIRE(delay.has_value());
+    CHECK_THAT(*delay, Catch::Matchers::WithinRel(0.56 / (2.0 * std::numbers::pi * FREQUENCY), 0.01));
+    CHECK(FindRow(rows, "Ratio").Cells[0].Text == GUI::NO_VALUE);
+    CHECK(FindRow(rows, "Ratio").Cells[1].Text == "854.5m");
 }
 
 TEST_CASE("A mean that is residue reads ~0 with the exact value as its tooltip", "[statistics_table]") {
@@ -96,7 +104,7 @@ TEST_CASE("Shown cursors add the value of each trace at both and their differenc
                                                                                {{.Values = waves.Input, .Unit = "V"}},
                                                                                {.From = cursors.A, .To = cursors.B},
                                                                                cursors);
-    REQUIRE(rows.size() == 10);
+    REQUIRE(rows.size() == 17);
     CHECK(FindRow(rows, "At A").Cells[0].Text == "1.000V");
     CHECK(FindRow(rows, "At B").Cells[0].Text == "-1.000V");
     CHECK(FindRow(rows, "B-A").Cells[0].Text == "-2.000V");
