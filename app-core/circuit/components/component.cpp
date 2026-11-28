@@ -491,6 +491,14 @@ constexpr auto COMPONENT_TRAITS = std::to_array<ComponentTraits>({
         .AcceptedValues = ValueRule::NONE,
         .Family = ComponentFamily::SEMICONDUCTOR,
     },
+    {
+        .Type = ComponentType::LOOP_PROBE,
+        .TypeName = "LoopProbe",
+        .NamePrefix = "LP",
+        .Unit = "",
+        .AcceptedValues = ValueRule::NONE,
+        .Family = ComponentFamily::SOURCE,
+    },
 });
 
 /**

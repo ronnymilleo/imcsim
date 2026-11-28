@@ -21,6 +21,7 @@ const Component *FindSweepableSource(const Circuit &circuit, std::string_view na
 const Component *FindNoiseInput(const Circuit &circuit, std::string_view name);
 const Component *FindTransferFunctionInput(const Circuit &circuit, std::string_view name);
 const Component *FindLogicInput(const Circuit &circuit, std::string_view name);
+const Component *FindLoopProbe(const Circuit &circuit, std::string_view name);
 const char *SourceUnit(const Component &source);
 
 // The parts an analysis offers as its sources
@@ -28,6 +29,7 @@ std::vector<std::string> GetSweepableSources(const Circuit &circuit);
 std::vector<std::string> GetNoiseInputSources(const Circuit &circuit);
 std::vector<std::string> GetTransferFunctionInputSources(const Circuit &circuit);
 std::vector<std::string> GetTruthTableInputs(const Circuit &circuit);
+std::vector<std::string> GetLoopProbes(const Circuit &circuit);
 
 } // namespace Core
 

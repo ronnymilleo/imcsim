@@ -64,7 +64,8 @@ bool HasPropertyFields(const Core::Component &component) {
                                                        Core::ComponentType::LOGIC_OUTPUT,
                                                        Core::ComponentType::SEVEN_SEGMENT,
                                                        Core::ComponentType::BEHAVIORAL_VOLTAGE,
-                                                       Core::ComponentType::BEHAVIORAL_CURRENT});
+                                                       Core::ComponentType::BEHAVIORAL_CURRENT,
+                                                       Core::ComponentType::LOOP_PROBE});
     return std::ranges::contains(OTHER_TYPES, type);
 }
 

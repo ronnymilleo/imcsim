@@ -28,7 +28,8 @@ constexpr auto SUPPLIES = std::to_array({ComponentType::VCC,
                                          ComponentType::NET_LABEL,
                                          ComponentType::INITIAL_VOLTAGE,
                                          ComponentType::NODESET,
-                                         ComponentType::PIN});
+                                         ComponentType::PIN,
+                                         ComponentType::LOOP_PROBE});
 constexpr auto DIODES = std::to_array({ComponentType::DIODE, ComponentType::ZENER_DIODE, ComponentType::LED});
 constexpr auto TRANSISTORS = std::to_array(
     {ComponentType::NPN, ComponentType::PNP, ComponentType::NMOS, ComponentType::PMOS, ComponentType::IGBT});

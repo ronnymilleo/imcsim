@@ -77,6 +77,7 @@ private:
     std::size_t m_ShownSParametersVersion = 0;
     std::size_t m_ShownTruthTableVersion = 0;
     std::size_t m_ShownHarmonicBalanceVersion = 0;
+    std::size_t m_ShownLoopStabilityVersion = 0;
     std::size_t m_ShownMonteCarloVersion = 0;
     std::size_t m_ShownRunCount = 0; ///< Finished runs seen, so a new failure opens the tab that tells why once.
     AutoRerun m_AutoRerun;           ///< Runs the selected analysis again after edits, when the preference asks for it.

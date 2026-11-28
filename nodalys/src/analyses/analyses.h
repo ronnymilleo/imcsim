@@ -77,6 +77,12 @@ ComputeHarmonicBalance(CompiledCircuit &compiled,
                        const ConvergenceOptions &options,
                        std::vector<DiagnosticMessage> *messages);
 
+[[nodiscard]] std::expected<LoopStabilityResult, std::string>
+ComputeLoopStability(CompiledCircuit &compiled,
+                     const LoopStabilityConfig &settings,
+                     const ConvergenceOptions &options,
+                     std::vector<DiagnosticMessage> *messages);
+
 } // namespace Nodalys
 
 #endif // NODALYS_INTERNAL_ANALYSES_H

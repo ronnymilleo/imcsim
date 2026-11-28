@@ -23,6 +23,7 @@
 #include "windows/output_tabs/dc_sweep_tab.h"
 #include "windows/output_tabs/frame_results.h"
 #include "windows/output_tabs/harmonic_balance_tab.h"
+#include "windows/output_tabs/loop_stability_tab.h"
 #include "windows/output_tabs/monte_carlo_tab.h"
 #include "windows/output_tabs/noise_tab.h"
 #include "windows/output_tabs/operating_point_tab.h"
@@ -100,6 +101,7 @@ private:
     PoleZeroTab m_PoleZeroTab;
     SParameterTab m_SParameterTab;
     HarmonicBalanceTab m_HarmonicBalanceTab;
+    LoopStabilityTab m_LoopStabilityTab;
     MonteCarloTab m_MonteCarloTab;
     PlotTab m_ShownTab = PlotTab::TRANSIENT; ///< The tab shown this frame, which Export saves.
     std::optional<PlotTab> m_TabToShow;      ///< Tab to bring to the front on the next frame, after a new result.

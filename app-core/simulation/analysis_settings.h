@@ -238,6 +238,23 @@ struct HarmonicBalanceSettings {
     bool operator==(const HarmonicBalanceSettings &) const = default;
 };
 
+/**
+ * @struct  LoopStabilitySettings
+ * @brief   Which loop probe breaks the feedback loop in small signal and the frequency range of a loop stability run.
+ */
+struct LoopStabilitySettings {
+    std::string Probe;
+    double StartFrequency = 1.0;
+    double StopFrequency = 10e6;
+    int PointsPerDecade = 20;
+
+    /**
+     * @brief   Compares two LoopStabilitySettings values for equality.
+     * @return  True when all fields match.
+     */
+    bool operator==(const LoopStabilitySettings &) const = default;
+};
+
 /// Most inputs a truth table varies; each one doubles the number of runs.
 inline constexpr std::size_t MAX_TRUTH_TABLE_INPUTS = 10;
 /// Most harmonics asked from a Harmonic Balance run; larger counts grow the harmonic Jacobian quadratically.

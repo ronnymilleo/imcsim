@@ -39,6 +39,7 @@ double DefaultGain(const ComponentType type) {
     case ComponentType::VCC:
     case ComponentType::VOLTAGE_SOURCE:
     case ComponentType::CURRENT_SOURCE:
+    case ComponentType::LOOP_PROBE:
     case ComponentType::DIODE:
     case ComponentType::ZENER_DIODE:
     case ComponentType::LED:

@@ -269,6 +269,9 @@ std::expected<void, std::string> AddSourcePart(Nodalys::CircuitBuilder &builder,
         builder.AddLogicInput(entry.Name, nodes[0], 0, input.IsHigh(), input.GetParameters().LogicLevel, 0.0);
         return {};
     }
+    case ComponentType::LOOP_PROBE:
+        builder.AddVdc(entry.Name, nodes[0], nodes[1], 0.0);
+        return {};
     default:
         return std::unexpected(NoDeviceMessage(entry));
     }

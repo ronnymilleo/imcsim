@@ -274,6 +274,11 @@ bool PartEditor::DrawSettingPart(Core::Component &component) {
         DrawLogicOutput(static_cast<Core::LogicOutput &>(component), m_Logic, *m_Schematic);
     } else if (type == Core::ComponentType::SEVEN_SEGMENT) {
         DrawSevenSegment(static_cast<Core::SevenSegmentDisplay &>(component), m_Logic, *m_Schematic);
+    } else if (type == Core::ComponentType::LOOP_PROBE) {
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextDisabled("0 V series probe for Loop stability (.stb); keeps DC bias and loading unchanged in all "
+                            "other analyses");
+        ImGui::PopTextWrapPos();
     } else {
         return false;
     }

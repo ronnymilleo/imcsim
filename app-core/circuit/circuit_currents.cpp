@@ -63,7 +63,7 @@ constexpr auto FIXED_PROBES = std::to_array<FixedProbes>({
  */
 bool HasBranchCurrent(const ComponentType type) {
     return type == ComponentType::VCC || type == ComponentType::VOLTAGE_SOURCE || type == ComponentType::CLOCK
-        || type == ComponentType::LOGIC_INPUT;
+        || type == ComponentType::LOGIC_INPUT || type == ComponentType::LOOP_PROBE;
 }
 
 /**
@@ -138,6 +138,7 @@ bool HasSingleCurrent(const ComponentType type) {
         ComponentType::CLOCK,
         ComponentType::LOGIC_INPUT,
         ComponentType::CURRENT_SOURCE,
+        ComponentType::LOOP_PROBE,
     };
     return std::ranges::contains(SINGLE_CURRENT_TYPES, type);
 }
@@ -199,6 +200,9 @@ std::optional<std::string> FindControllingSource(const Circuit &circuit, const s
             }
         }
         if (probes.empty() && current == component.GetName()) {
+            if (component.GetType() == ComponentType::LOOP_PROBE) {
+                return std::format("V-{}", component.GetName());
+            }
             return HasBranchCurrent(component.GetType()) ? component.GetName() : GetCurrentProbeName(component, "");
         }
     }

@@ -23,6 +23,7 @@
 #include "ui_elements/ui_initial_voltage.h"
 #include "ui_elements/ui_logic_input.h"
 #include "ui_elements/ui_logic_output.h"
+#include "ui_elements/ui_loop_probe.h"
 #include "ui_elements/ui_mosfet.h"
 #include "ui_elements/ui_net_label.h"
 #include "ui_elements/ui_nodeset.h"
@@ -83,6 +84,7 @@ constexpr auto PARTS = std::to_array<PartInfo>({
     {Core::ComponentType::INITIAL_VOLTAGE, "Initial voltage"},
     {Core::ComponentType::NODESET, "Nodeset"},
     {Core::ComponentType::PIN, "Block pin"},
+    {Core::ComponentType::LOOP_PROBE, "Loop probe"},
     {Core::ComponentType::POTENTIOMETER, "Potentiometer"},
     {Core::ComponentType::SWITCH, "Switch"},
     {Core::ComponentType::PUSH_BUTTON, "Push button"},
@@ -171,6 +173,8 @@ CreateElement(const Core::ComponentType type, const GridPoint position, const Ro
         return std::make_unique<UINodeset>(position, rotation);
     case Core::ComponentType::PIN:
         return std::make_unique<UISubcircuitPin>(position, rotation);
+    case Core::ComponentType::LOOP_PROBE:
+        return std::make_unique<UILoopProbe>(position, rotation);
     case Core::ComponentType::POTENTIOMETER:
         return std::make_unique<UIPotentiometer>(position, rotation);
     case Core::ComponentType::SWITCH:

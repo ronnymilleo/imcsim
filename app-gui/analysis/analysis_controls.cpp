@@ -423,6 +423,9 @@ void AnalysisControls::StartAnalysis(const Analysis analysis, const Core::Circui
     case Analysis::HARMONIC_BALANCE:
         RunHarmonicBalanceAnalysis(circuit);
         break;
+    case Analysis::LOOP_STABILITY:
+        RunLoopStabilityAnalysis(circuit);
+        break;
     default:
         break;
     }

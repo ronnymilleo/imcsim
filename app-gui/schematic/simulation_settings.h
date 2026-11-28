@@ -35,10 +35,11 @@ enum class Analysis {
     POLE_ZERO,
     S_PARAMETERS,
     TRUTH_TABLE,
-    HARMONIC_BALANCE
+    HARMONIC_BALANCE,
+    LOOP_STABILITY
 };
 
-constexpr std::size_t ANALYSIS_COUNT = 11;
+constexpr std::size_t ANALYSIS_COUNT = 12;
 
 /// Every analysis, in the order of the enum, for the lists that show them all; built from the count, so a new analysis
 /// joins it.
@@ -112,6 +113,8 @@ struct SimulationSettings {
     std::vector<std::string> TruthTableInputs;
     /// Fundamental frequency, harmonic count and oversampling samples of the harmonic balance analysis.
     Core::HarmonicBalanceSettings HarmonicBalance;
+    /// Loop probe and logarithmic frequency sweep of the loop stability (.stb) analysis.
+    Core::LoopStabilitySettings LoopStability;
     /// Runs the transient, AC sweep or DC sweep once per value of a part or of the temperature.
     ParameterStepSettings ParameterStep;
     /// Runs the transient, AC sweep or DC sweep once with the nominal values and then with values drawn within the

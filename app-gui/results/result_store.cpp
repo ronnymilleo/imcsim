@@ -54,6 +54,7 @@ void ResultStore::OnLiveChanged() {
     m_SParameters.reset();
     m_TruthTable.reset();
     m_HarmonicBalance.reset();
+    m_LoopStability.reset();
 }
 
 /**
@@ -573,6 +574,32 @@ std::size_t ResultStore::GetHarmonicBalanceVersion() const {
 }
 
 /**
+ * @brief   Stores the result of a loop stability (.stb) analysis of the current schematic.
+ * @param[in] loop_stability  The bilateral loop gain and stability margins, or no value to clear it.
+ * @note    The result is dropped on the next change, since it no longer matches the circuit.
+ */
+void ResultStore::SetLoopStability(std::optional<Core::LoopStability> loop_stability) {
+    m_LoopStability = std::move(loop_stability);
+    ++m_LoopStabilityVersion;
+}
+
+/**
+ * @brief   Returns the last loop stability analysis run for the current schematic.
+ * @return  The loop stability result, or no value when there was no simulation since the last change.
+ */
+const std::optional<Core::LoopStability> &ResultStore::GetLoopStability() const {
+    return m_LoopStability;
+}
+
+/**
+ * @brief   Returns a number that changes whenever a loop stability result is stored.
+ * @return  The loop stability version; compare it with a stored one to know whether the result was replaced.
+ */
+std::size_t ResultStore::GetLoopStabilityVersion() const {
+    return m_LoopStabilityVersion;
+}
+
+/**
  * @brief   Tells whether an analysis has a result for the current schematic.
  * @param[in] analysis  Analysis to check.
  * @return  True when its result is stored; the sensitivity analysis has one when either its DC or its AC result is.
@@ -601,6 +628,8 @@ bool ResultStore::HasResult(const Analysis analysis) const {
         return m_TruthTable.has_value();
     case Analysis::HARMONIC_BALANCE:
         return m_HarmonicBalance.has_value();
+    case Analysis::LOOP_STABILITY:
+        return m_LoopStability.has_value();
     default:
         return false;
     }
@@ -646,6 +675,9 @@ void ResultStore::Clear(const Analysis analysis) {
     case Analysis::HARMONIC_BALANCE:
         SetHarmonicBalance(std::nullopt);
         break;
+    case Analysis::LOOP_STABILITY:
+        SetLoopStability(std::nullopt);
+        break;
     default:
         break;
     }
@@ -674,6 +706,8 @@ std::vector<std::string> ResultStore::GetWarnings(const Analysis analysis) const
         return ListWarnings(m_TruthTable);
     case Analysis::HARMONIC_BALANCE:
         return ListWarnings(m_HarmonicBalance);
+    case Analysis::LOOP_STABILITY:
+        return ListWarnings(m_LoopStability);
     case Analysis::AC_SWEEP:
     case Analysis::DC_SWEEP:
     case Analysis::NOISE:

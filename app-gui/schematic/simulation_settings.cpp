@@ -21,7 +21,8 @@ constexpr auto ANALYSIS_NAMES = std::to_array<const char *>({"Operating point",
                                                              "Poles and zeros",
                                                              "S-parameters",
                                                              "Truth table",
-                                                             "Harmonic balance"});
+                                                             "Harmonic balance",
+                                                             "Loop stability"});
 static_assert(ANALYSIS_NAMES.size() == ANALYSIS_COUNT);
 
 /// The analysis of the backend that runs each one, in the order of the Analysis enum; the sensitivity analysis is its
@@ -36,7 +37,8 @@ constexpr auto ANALYSIS_KINDS = std::to_array<Core::AnalysisKind>({Core::Analysi
                                                                    Core::AnalysisKind::POLE_ZERO,
                                                                    Core::AnalysisKind::S_PARAMETERS,
                                                                    Core::AnalysisKind::TRUTH_TABLE,
-                                                                   Core::AnalysisKind::HARMONIC_BALANCE});
+                                                                   Core::AnalysisKind::HARMONIC_BALANCE,
+                                                                   Core::AnalysisKind::LOOP_STABILITY});
 static_assert(ANALYSIS_KINDS.size() == ANALYSIS_COUNT);
 
 } // namespace
@@ -88,6 +90,7 @@ bool IsRepeatable(const Analysis analysis) {
     case Analysis::S_PARAMETERS:
     case Analysis::TRUTH_TABLE:
     case Analysis::HARMONIC_BALANCE:
+    case Analysis::LOOP_STABILITY:
     default:
         return false;
     }

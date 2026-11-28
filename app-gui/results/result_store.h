@@ -109,6 +109,11 @@ public:
     const std::optional<Core::HarmonicBalance> &GetHarmonicBalance() const;
     std::size_t GetHarmonicBalanceVersion() const;
 
+    // Loop stability
+    void SetLoopStability(std::optional<Core::LoopStability> loop_stability);
+    const std::optional<Core::LoopStability> &GetLoopStability() const;
+    std::size_t GetLoopStabilityVersion() const;
+
     // Result of any analysis
     bool HasResult(Analysis analysis) const;
     void Clear(Analysis analysis);
@@ -137,6 +142,7 @@ private:
     std::optional<Core::SParameters> m_SParameters;
     std::optional<Core::TruthTable> m_TruthTable;
     std::optional<Core::HarmonicBalance> m_HarmonicBalance;
+    std::optional<Core::LoopStability> m_LoopStability;
 
     // Result versions, which change with every new result, so windows can tell a rerun from one they showed
     std::size_t m_OperatingPointVersion = 0;
@@ -152,6 +158,7 @@ private:
     std::size_t m_SParametersVersion = 0;
     std::size_t m_TruthTableVersion = 0;
     std::size_t m_HarmonicBalanceVersion = 0;
+    std::size_t m_LoopStabilityVersion = 0;
 
     void ClearMonteCarlo();
 };

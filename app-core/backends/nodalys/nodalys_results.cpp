@@ -333,4 +333,22 @@ HarmonicBalance ToHarmonicBalance(const HarmonicBalanceSettings &settings,
     return balance;
 }
 
+/**
+ * @brief   Converts a Nodalys loop stability result to an imcsim LoopStability result.
+ * @param[in] result  Raw Nodalys loop stability output.
+ * @return  Converted LoopStability result.
+ */
+LoopStability ToLoopStability(Nodalys::LoopStabilityResult result) {
+    return LoopStability{.Probe = std::move(result.ProbeSource),
+                         .Frequencies = std::move(result.Frequencies),
+                         .LoopGain = std::move(result.LoopGain),
+                         .MagnitudesDecibels = std::move(result.MagnitudesDecibels),
+                         .PhasesDegrees = std::move(result.PhasesDegrees),
+                         .UnityGainFrequency = result.UnityGainFrequency,
+                         .PhaseMarginDegrees = result.PhaseMarginDegrees,
+                         .PhaseCrossoverFrequency = result.PhaseCrossoverFrequency,
+                         .GainMarginDecibels = result.GainMarginDecibels,
+                         .Warnings = std::move(result.Warnings)};
+}
+
 } // namespace Core

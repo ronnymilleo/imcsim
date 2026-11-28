@@ -40,7 +40,8 @@ enum class AnalysisKind {
     POLE_ZERO,
     S_PARAMETERS,
     TRUTH_TABLE,
-    HARMONIC_BALANCE
+    HARMONIC_BALANCE,
+    LOOP_STABILITY
 };
 
 /**
@@ -214,6 +215,8 @@ public:
 
     virtual HarmonicBalanceRun
     RunHarmonicBalance(const Circuit &circuit, const HarmonicBalanceSettings &settings, RunControl *control);
+
+    virtual LoopStabilityRun RunLoopStability(const Circuit &circuit, const LoopStabilitySettings &settings);
 };
 
 /// Makes the default backend, the one in use when none was set.
