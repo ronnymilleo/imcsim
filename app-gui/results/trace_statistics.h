@@ -8,12 +8,22 @@
 
 #include <optional>
 #include <span>
+#include <vector>
 
 namespace GUI {
 
 /// ngspice reports an open path with a resistance around 1e20 ohm, which no readable suffix shows; it is drawn as an
 /// open circuit instead.
 inline constexpr double OPEN_RESISTANCE = 1e15;
+
+/**
+ * @struct  TraceSample
+ * @brief   One `(X, Y)` sample of a clipped trace, with `X` in decades when sampled on a logarithmic axis.
+ */
+struct TraceSample {
+    double X = 0.0;
+    double Y = 0.0;
+};
 
 /**
  * @struct  TraceStatistics
@@ -57,18 +67,22 @@ struct BodeStatistics {
 };
 
 bool IsNegligible(double value, double scale);
+double InterpolateCrossing(TraceSample first, TraceSample second, double level);
+std::vector<TraceSample>
+ClipTraceSamples(std::span<const double> xs, std::span<const double> ys, double from, double to, bool logarithmic);
 double InterpolateAt(std::span<const double> xs, std::span<const double> ys, double x, bool logarithmic);
-std::optional<SweepStatistics>
+[[nodiscard]] std::optional<SweepStatistics>
 ComputeSweepStatistics(std::span<const double> xs, std::span<const double> ys, double from, double to);
-std::optional<double> ComputeSlope(std::span<const double> xs, std::span<const double> ys, double from, double to);
-std::optional<double> ResistanceFromConductance(double conductance);
-std::optional<TraceStatistics>
+[[nodiscard]] std::optional<double>
+ComputeSlope(std::span<const double> xs, std::span<const double> ys, double from, double to);
+[[nodiscard]] std::optional<double> ResistanceFromConductance(double conductance);
+[[nodiscard]] std::optional<TraceStatistics>
 ComputeTraceStatistics(std::span<const double> xs, std::span<const double> ys, double from, double to);
-std::optional<BodeStatistics> ComputeBodeStatistics(std::span<const double> frequencies,
-                                                    std::span<const double> magnitudes,
-                                                    std::span<const double> phases,
-                                                    double from,
-                                                    double to);
+[[nodiscard]] std::optional<BodeStatistics> ComputeBodeStatistics(std::span<const double> frequencies,
+                                                                  std::span<const double> magnitudes,
+                                                                  std::span<const double> phases,
+                                                                  double from,
+                                                                  double to);
 
 } // namespace GUI
 

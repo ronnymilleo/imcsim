@@ -31,9 +31,10 @@ ACSweepTab::ACSweepTab(Schematic &schematic, ResultStore &results) : m_Schematic
 
 /**
  * @brief   Draws the tab: the step picker of a stepped run, both Bode plots and the response of every shown trace.
- * @param[in] frame  Whether any trace is measured, and the math channels over the sweep with their errors.
+ * @param[in]     frame     Whether any trace is measured, and the math channels over the sweep with their errors.
+ * @param[in,out] exporter  Plot exporter used by the stepped-run CSV export button, or null when unavailable.
  */
-void ACSweepTab::Draw(const FrameResults &frame) {
+void ACSweepTab::Draw(const FrameResults &frame, PlotExporter *exporter) {
     const auto &sweep = m_Results.GetACSweep();
     if (!sweep) {
         ImGui::TextDisabled("No AC sweep for the current circuit; pick it beside Run in the editor");
@@ -77,7 +78,7 @@ void ACSweepTab::Draw(const FrameResults &frame) {
                 DrawComplexView(*sweep, frame.ACSweepMath);
             }
         },
-        [&] { DrawStatistics(*sweep, frame.ACSweepMath); });
+        [&] { DrawStatistics(*sweep, frame.ACSweepMath, exporter); });
 }
 
 /**
@@ -257,7 +258,7 @@ void ACSweepTab::DrawRoots(const bool has_labels) {
  *          trace, always over the whole sweep, since they describe the response and a narrower span would move the peak
  *          that the -3 dB points refer to; the cursors only read the gain and phase at two frequencies.
  */
-void ACSweepTab::DrawStatistics(const Core::ACSweep &sweep, const ACMathTraces &math) {
+void ACSweepTab::DrawStatistics(const Core::ACSweep &sweep, const ACMathTraces &math, PlotExporter *exporter) {
     const bool use_cursors = m_ViewMode == ACSweepView::BODE;
     const PlotCursors &cursors = m_Cursors;
     const CursorReadings cursor_readings =
@@ -274,15 +275,21 @@ void ACSweepTab::DrawStatistics(const Core::ACSweep &sweep, const ACMathTraces &
     }
     if (magnitudes.empty()) {
         ImGui::TextDisabled("Measure a trace to see its statistics");
-        return;
+    } else {
+        std::vector<BodeTrace> traces;
+        for (std::size_t index = 0; index < magnitudes.size(); ++index) {
+            traces.push_back({.MagnitudesDecibels = *magnitudes[index].Values, .PhasesDegrees = *phases[index].Values});
+        }
+        const std::vector<StatisticsRow> rows =
+            BuildBodeStatistics(sweep.Frequencies, traces, use_cursors ? GetShownCursors(cursors) : std::nullopt);
+        DrawTraceTable("bode_statistics", magnitudes, rows, cursor_readings);
     }
-    std::vector<BodeTrace> traces;
-    for (std::size_t index = 0; index < magnitudes.size(); ++index) {
-        traces.push_back({.MagnitudesDecibels = *magnitudes[index].Values, .PhasesDegrees = *phases[index].Values});
+    if (const auto &steps = m_Results.GetACSweepSteps()) {
+        if (const std::optional<std::size_t> picked =
+                m_StepMeasures.DrawACSweep(*steps, m_Results.GetACSweepVersion(), m_Schematic, exporter)) {
+            m_Results.SelectACSweepStep(*picked);
+        }
     }
-    const std::vector<StatisticsRow> rows =
-        BuildBodeStatistics(sweep.Frequencies, traces, use_cursors ? GetShownCursors(cursors) : std::nullopt);
-    DrawTraceTable("bode_statistics", magnitudes, rows, cursor_readings);
 }
 
 } // namespace GUI

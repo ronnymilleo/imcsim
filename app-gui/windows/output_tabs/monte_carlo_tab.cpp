@@ -28,7 +28,10 @@ constexpr const char *NO_RESULT =
     "the parts a tolerance and run an operating point, a transient, an AC sweep or a DC sweep";
 
 std::string FormatMeasure(const std::optional<double> value, const char *unit) {
-    return value ? FormatQuantity(*value, unit) : std::string("-");
+    if (!value) {
+        return "-";
+    }
+    return IsFixedMeasureUnit(unit) ? FormatFixed(*value, unit) : FormatQuantity(*value, unit);
 }
 
 } // namespace
@@ -87,7 +90,9 @@ std::string MonteCarloTab::BuildCsv() const {
     }
     std::vector<std::string> labels;
     for (const MeasureColumn &column : table->Columns) {
-        labels.push_back(std::format("{} ({})", LabelColumn(column), GetMeasureUnit(column.Kind)));
+        const char *unit = GetColumnUnit(column);
+        labels.push_back(std::string_view(unit).empty() ? LabelColumn(column)
+                                                        : std::format("{} ({})", LabelColumn(column), unit));
     }
     return WriteMonteCarloCsv(*table, labels);
 }
@@ -126,6 +131,12 @@ void MonteCarloTab::PickTrace(const MeasureColumn &column) {
 }
 
 std::string MonteCarloTab::LabelColumn(const MeasureColumn &column) const {
+    if (column.ReferenceNode > 0) {
+        return std::format("{} vs {} {}",
+                           LabelTrace(column),
+                           GetVoltageLabel(m_Schematic.GetConnectivity(), column.ReferenceNode),
+                           GetMeasureName(column.Kind));
+    }
     return std::format("{} {}", LabelTrace(column), GetMeasureName(column.Kind));
 }
 
@@ -197,7 +208,7 @@ void MonteCarloTab::DrawHistogram(const MonteCarloTable &table, const std::size_
         ImGui::TextDisabled("%s", DescribeUniformReading(table, column).c_str());
         return;
     }
-    const char *unit = GetMeasureUnit(table.Columns[column].Kind);
+    const char *unit = GetColumnUnit(table.Columns[column]);
     const Histogram histogram = BuildHistogram(samples, SuggestBinCount(samples.size()));
     const double width = (histogram.To - histogram.From) / static_cast<double>(histogram.Counts.size());
     std::vector<double> centers;
@@ -313,8 +324,7 @@ void MonteCarloTab::DrawRunTable(const MonteCarloTable &table, const std::size_t
                 ImGui::TextColored(GetErrorTextColor(), "Failed");
                 ImGui::SetItemTooltip("%s", entry.Error.c_str());
             } else {
-                const std::string text =
-                    FormatMeasure(entry.Measures[column], GetMeasureUnit(table.Columns[column].Kind));
+                const std::string text = FormatMeasure(entry.Measures[column], GetColumnUnit(table.Columns[column]));
                 ImGui::TextUnformatted(text.c_str());
             }
         }
@@ -327,7 +337,10 @@ void MonteCarloTab::DrawRunTable(const MonteCarloTable &table, const std::size_t
  *          the 1 % and 99 % percentiles.
  */
 void MonteCarloTab::DrawStatistics(const MonteCarloTable &table, const std::size_t column) {
-    const char *unit = GetMeasureUnit(table.Columns[column].Kind);
+    const char *unit = GetColumnUnit(table.Columns[column]);
+    const auto format_stat = [unit](const double value) {
+        return IsFixedMeasureUnit(unit) ? FormatFixed(value, unit) : FormatQuantity(value, unit);
+    };
     ImGui::TextDisabled("%s", LabelColumn(table.Columns[column]).c_str());
     if (!BeginStatisticsTable("monte_carlo_statistics")) {
         return;
@@ -336,12 +349,12 @@ void MonteCarloTab::DrawStatistics(const MonteCarloTable &table, const std::size
     const std::vector<double> samples = CollectMeasure(table, column);
     if (const std::optional<SampleStatistics> statistics = ComputeSampleStatistics(samples)) {
         DrawStatistic("Runs", std::to_string(statistics->Count));
-        DrawStatistic("Mean", FormatQuantity(statistics->Mean, unit));
-        DrawStatistic("Std. deviation", FormatQuantity(statistics->StandardDeviation, unit));
-        DrawStatistic("Minimum", FormatQuantity(statistics->Minimum, unit));
-        DrawStatistic("Maximum", FormatQuantity(statistics->Maximum, unit));
-        DrawStatistic("1 % percentile", FormatQuantity(statistics->Percentile1, unit));
-        DrawStatistic("99 % percentile", FormatQuantity(statistics->Percentile99, unit));
+        DrawStatistic("Mean", format_stat(statistics->Mean));
+        DrawStatistic("Std. deviation", format_stat(statistics->StandardDeviation));
+        DrawStatistic("Minimum", format_stat(statistics->Minimum));
+        DrawStatistic("Maximum", format_stat(statistics->Maximum));
+        DrawStatistic("1 % percentile", format_stat(statistics->Percentile1));
+        DrawStatistic("99 % percentile", format_stat(statistics->Percentile99));
     }
     ImGui::EndTable();
 }

@@ -19,6 +19,7 @@
 #include "windows/output_tabs/frame_results.h"
 #include "windows/output_tabs/logic_lane_plot.h"
 #include "windows/output_tabs/plot_widgets.h"
+#include "windows/output_tabs/step_measure_widgets.h"
 #include <cstddef>
 #include <optional>
 #include <string>
@@ -74,7 +75,7 @@ class TransientTab {
 public:
     TransientTab(Schematic &schematic, ResultStore &results, AnalysisControls &controls, TransientPlayback &playback);
 
-    void Draw(const FrameResults &frame);
+    void Draw(const FrameResults &frame, PlotExporter *exporter = nullptr);
     PlotSpan GetClippedMeasuredSpan() const;
 
     // Export
@@ -101,6 +102,7 @@ private:
     /// Whether the signals of logic parts get a lane each, in a plot of their own under the analog one.
     bool m_ShowLogicLanes = true;
     bool m_ShowBitValues = false; ///< Whether each steady stretch of a lane is labeled 0, 1 or X.
+    StepMeasurePanel m_StepMeasures;
 
     // Notes and window
     void DrawRunControls(const Core::Transient &transient);
@@ -131,7 +133,10 @@ private:
     void KeepVisibleTime();
 
     // Statistics
-    void DrawStatistics(const Core::Transient &transient, const std::vector<MathTrace> &math, const LaneLayout &layout);
+    void DrawStatistics(const Core::Transient &transient,
+                        const std::vector<MathTrace> &math,
+                        const LaneLayout &layout,
+                        PlotExporter *exporter);
 };
 
 // Window

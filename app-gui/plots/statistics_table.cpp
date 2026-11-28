@@ -5,6 +5,7 @@
 
 #include "plots/statistics_table.h"
 
+#include "results/trace_events.h"
 #include "results/trace_statistics.h"
 #include "spice/spice_value.h"
 #include <algorithm>
@@ -17,8 +18,22 @@ namespace GUI {
 namespace {
 
 /// Quantities measured over the span, a row each, in the order the table shows them.
-constexpr auto MEASURED_ROWS =
-    std::to_array<std::string_view>({"Pk-Pk", "Max", "Min", "Mean", "RMS", "Freq", "Period"});
+constexpr auto MEASURED_ROWS = std::to_array<std::string_view>({"Pk-Pk",
+                                                                "Max",
+                                                                "Min",
+                                                                "Mean",
+                                                                "RMS",
+                                                                "Freq",
+                                                                "Period",
+                                                                "Duty cycle",
+                                                                "Rise time",
+                                                                "Fall time",
+                                                                "Slew rate",
+                                                                "Overshoot",
+                                                                "Settling",
+                                                                "50% at"});
+/// Readings comparing each trace against the first shown trace when two or more traces are plotted.
+constexpr auto TWO_TRACE_ROWS = std::to_array<std::string_view>({"Delay", "Ratio"});
 /// Values at the cursors, a row each after the measured ones.
 constexpr auto CURSOR_ROWS = std::to_array<std::string_view>({"At A", "At B", "B-A"});
 /// What a Bode plot reads over the whole sweep, a row each.
@@ -78,6 +93,23 @@ void AddRows(std::vector<StatisticsRow> &rows, const std::array<std::string_view
     }
 }
 
+/**
+ * @brief   Gives the unit of a ratio between two traces: ohms for voltage over current, siemens for current over
+ *          voltage, dimensionless when both share a unit.
+ */
+std::string RatioUnit(const std::string_view target_unit, const std::string_view reference_unit) {
+    if (target_unit == reference_unit) {
+        return {};
+    }
+    if (target_unit == "V" && reference_unit == "A") {
+        return "Ohm";
+    }
+    if (target_unit == "A" && reference_unit == "V") {
+        return "S";
+    }
+    return std::format("{}/{}", target_unit, reference_unit);
+}
+
 } // namespace
 
 /**
@@ -87,21 +119,28 @@ void AddRows(std::vector<StatisticsRow> &rows, const std::array<std::string_view
  * @param[in] traces   Traces to measure, each a column in this order.
  * @param[in] span     Span the statistics cover: between the cursors, or what the plot shows.
  * @param[in] cursors  The cursors when shown, which add the value of each trace at both and their difference.
- * @return  The rows Pk-Pk, Max, Min, Mean, RMS, Freq and Period, then At A, At B and B-A with the cursors; a trace
- *          without points in the span reads a dash in the measured rows.
+ * @return  The single-trace oscilloscope and event rows, then Delay and Ratio against the first trace when two or more
+ *          traces are shown, then At A, At B and B-A with the cursors; a trace without points in the span reads a dash
+ *          in the measured rows.
  */
 std::vector<StatisticsRow> BuildTransientStatistics(const std::span<const double> times,
                                                     const std::vector<MeasuredTrace> &traces,
                                                     const PlotSpan span,
                                                     const std::optional<PlotCursors> &cursors) {
+    const bool has_two_traces = traces.size() >= 2;
     std::vector<StatisticsRow> rows;
     AddRows(rows, MEASURED_ROWS);
+    if (has_two_traces) {
+        AddRows(rows, TWO_TRACE_ROWS);
+    }
     if (cursors) {
         AddRows(rows, CURSOR_ROWS);
     }
-    for (const MeasuredTrace &trace : traces) {
+    for (std::size_t index = 0; index < traces.size(); ++index) {
+        const MeasuredTrace &trace = traces[index];
         const std::optional<TraceStatistics> statistics =
             ComputeTraceStatistics(times, trace.Values, span.From, span.To);
+        const std::optional<TransientEvents> events = ComputeTransientEvents(times, trace.Values, span.From, span.To);
         // The size of the trace in the span tells residue from real values in every reading
         const double scale = statistics ? std::max(std::abs(statistics->Maximum), std::abs(statistics->Minimum)) : 0.0;
         std::size_t row = 0;
@@ -114,9 +153,27 @@ std::vector<StatisticsRow> BuildTransientStatistics(const std::span<const double
             add(MeasureCell(statistics->RMS, scale, trace.Unit));
             add(PlainCell(statistics->Frequency, "Hz"));
             add(PlainCell(statistics->Frequency ? std::optional(1.0 / *statistics->Frequency) : std::nullopt, "s"));
+            add(FixedCell(events ? events->DutyCycle : std::nullopt, "%"));
+            add(PlainCell(events ? events->RiseTime : std::nullopt, "s"));
+            add(PlainCell(events ? events->FallTime : std::nullopt, "s"));
+            add(PlainCell(events ? events->SlewRate : std::nullopt, std::format("{}/s", trace.Unit)));
+            add(FixedCell(events ? events->Overshoot : std::nullopt, "%"));
+            add(PlainCell(events ? events->SettlingTime : std::nullopt, "s"));
+            add(PlainCell(events ? events->CrossingTime : std::nullopt, "s"));
         } else {
             while (row < MEASURED_ROWS.size()) {
                 add(PlainCell(std::nullopt, trace.Unit));
+            }
+        }
+        if (has_two_traces) {
+            if (index == 0 || !statistics) {
+                add(PlainCell(std::nullopt, "s"));
+                add(PlainCell(std::nullopt, ""));
+            } else {
+                const MeasuredTrace &reference = traces.front();
+                add(PlainCell(ComputePropagationDelay(times, reference.Values, trace.Values, span.From, span.To), "s"));
+                add(PlainCell(ComputeTraceRatio(times, reference.Values, trace.Values, span.From, span.To),
+                              RatioUnit(trace.Unit, reference.Unit)));
             }
         }
         if (cursors) {

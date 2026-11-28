@@ -22,16 +22,7 @@ constexpr double CUTOFF_DROP = 3.0;
 /// Values this small next to the size of their trace are floating point residue, such as 1e-46 W for a zero.
 constexpr double NEGLIGIBLE_FRACTION = 1e-9;
 
-/**
- * @struct  Sample
- * @brief   One point of a trace.
- */
-struct Sample {
-    double X;
-    double Y;
-};
-
-double Lerp(const Sample first, const Sample second, const double x) {
+double Lerp(const TraceSample first, const TraceSample second, const double x) {
     if (second.X == first.X) {
         return first.Y;
     }
@@ -39,9 +30,82 @@ double Lerp(const Sample first, const Sample second, const double x) {
 }
 
 /**
- * @brief   X where the segment from first to second reaches level, which must lie between their Y values.
+ * @brief   Rising crossings of the mean, one per cycle, averaged over every whole cycle in the span.
  */
-double CrossingX(const Sample first, const Sample second, const double level) {
+std::optional<double> MeasureFrequency(const std::vector<TraceSample> &samples, const TraceStatistics &statistics) {
+    if (statistics.PeakToPeak <= 0.0) {
+        return std::nullopt;
+    }
+    const double level = statistics.Mean;
+    const double rearm_level = level - FREQUENCY_HYSTERESIS * statistics.PeakToPeak;
+    bool is_armed = false;
+    std::optional<double> first_crossing;
+    double last_crossing = 0.0;
+    int cycles = 0;
+    for (std::size_t index = 1; index < samples.size(); ++index) {
+        const TraceSample previous = samples[index - 1];
+        const TraceSample current = samples[index];
+        if (previous.Y <= rearm_level) {
+            is_armed = true;
+        }
+        if (is_armed && previous.Y < level && current.Y >= level) {
+            const double crossing = InterpolateCrossing(previous, current, level);
+            if (first_crossing) {
+                ++cycles;
+            } else {
+                first_crossing = crossing;
+            }
+            last_crossing = crossing;
+            is_armed = false;
+        }
+    }
+    if (!first_crossing || cycles == 0 || last_crossing <= *first_crossing) {
+        return std::nullopt;
+    }
+    return static_cast<double>(cycles) / (last_crossing - *first_crossing);
+}
+
+/**
+ * @brief   First X, walking from start in steps of direction, where the trace falls through level; samples are in
+ *          decades, so the result is converted back to a frequency.
+ */
+std::optional<double> FindFallingFrequency(const std::vector<TraceSample> &samples,
+                                           const std::size_t start,
+                                           const int direction,
+                                           const double level) {
+    for (std::size_t index = start; index < samples.size();) {
+        const std::size_t next = index + static_cast<std::size_t>(direction);
+        if (next >= samples.size()) {
+            break;
+        }
+        if (samples[index].Y > level && samples[next].Y <= level) {
+            return std::pow(10.0, InterpolateCrossing(samples[index], samples[next], level));
+        }
+        index = next;
+    }
+    return std::nullopt;
+}
+
+} // namespace
+
+/**
+ * @brief   Tells floating point residue apart from real values, such as 1.778e-46 W where the power is zero.
+ * @param[in] value  Value to show.
+ * @param[in] scale  Size of the trace the value belongs to, such as its largest magnitude.
+ * @return  True when the value is nonzero but negligible next to the scale, so it reads as about zero.
+ */
+bool IsNegligible(const double value, const double scale) {
+    return value != 0.0 && std::abs(value) < NEGLIGIBLE_FRACTION * std::abs(scale);
+}
+
+/**
+ * @brief   Interpolates the X coordinate where the straight segment from `first` to `second` crosses `level`.
+ * @param[in] first   Start sample of the segment.
+ * @param[in] second  End sample of the segment.
+ * @param[in] level   Target Y value between `first.Y` and `second.Y`.
+ * @return  Interpolated X coordinate, or `first.X` when both samples share the same Y value.
+ */
+double InterpolateCrossing(const TraceSample first, const TraceSample second, const double level) {
     if (second.Y == first.Y) {
         return first.X;
     }
@@ -49,16 +113,21 @@ double CrossingX(const Sample first, const Sample second, const double level) {
 }
 
 /**
- * @brief   The trace between from and to, with points interpolated at both ends, so measurements cover exactly the
- *          span. xs must be monotonic; a sweep that runs downward, as a negative .dc step, is reversed so it rises.
- * @details On a logarithmic axis the X of every sample is its decade, so interpolation follows the plot.
+ * @brief   Extracts the trace between `from` and `to`, interpolating samples at both boundaries so measurements cover
+ *          the exact span.
+ * @param[in] xs           Monotonic X values (ascending or descending).
+ * @param[in] ys           Y values at `xs`.
+ * @param[in] from         One end of the span.
+ * @param[in] to           The other end of the span.
+ * @param[in] logarithmic  True to store `log10(X)` in each sample so interpolation runs in decades.
+ * @return  Rising samples covering `[from, to]`, or empty when the span holds no length of the trace.
  */
-std::vector<Sample> ClipSamples(const std::span<const double> xs,
-                                const std::span<const double> ys,
-                                double from,
-                                double to,
-                                const bool logarithmic) {
-    std::vector<Sample> all;
+std::vector<TraceSample> ClipTraceSamples(const std::span<const double> xs,
+                                          const std::span<const double> ys,
+                                          double from,
+                                          double to,
+                                          const bool logarithmic) {
+    std::vector<TraceSample> all;
     const std::size_t count = std::min(xs.size(), ys.size());
     for (std::size_t index = 0; index < count; ++index) {
         all.push_back({logarithmic ? std::log10(xs[index]) : xs[index], ys[index]});
@@ -82,9 +151,9 @@ std::vector<Sample> ClipSamples(const std::span<const double> xs,
         return {};
     }
 
-    std::vector<Sample> clipped;
+    std::vector<TraceSample> clipped;
     for (std::size_t index = 0; index < all.size(); ++index) {
-        const Sample sample = all[index];
+        const TraceSample sample = all[index];
         if (index > 0 && all[index - 1].X < from && sample.X > from) {
             clipped.push_back({from, Lerp(all[index - 1], sample, from)});
         }
@@ -96,75 +165,6 @@ std::vector<Sample> ClipSamples(const std::span<const double> xs,
         }
     }
     return clipped;
-}
-
-/**
- * @brief   Rising crossings of the mean, one per cycle, averaged over every whole cycle in the span.
- */
-std::optional<double> MeasureFrequency(const std::vector<Sample> &samples, const TraceStatistics &statistics) {
-    if (statistics.PeakToPeak <= 0.0) {
-        return std::nullopt;
-    }
-    const double level = statistics.Mean;
-    const double rearm_level = level - FREQUENCY_HYSTERESIS * statistics.PeakToPeak;
-    bool armed = false;
-    std::optional<double> first_crossing;
-    double last_crossing = 0.0;
-    int cycles = 0;
-    for (std::size_t index = 1; index < samples.size(); ++index) {
-        const Sample previous = samples[index - 1];
-        const Sample current = samples[index];
-        if (previous.Y <= rearm_level) {
-            armed = true;
-        }
-        if (armed && previous.Y < level && current.Y >= level) {
-            const double crossing = CrossingX(previous, current, level);
-            if (first_crossing) {
-                ++cycles;
-            } else {
-                first_crossing = crossing;
-            }
-            last_crossing = crossing;
-            armed = false;
-        }
-    }
-    if (!first_crossing || cycles == 0 || last_crossing <= *first_crossing) {
-        return std::nullopt;
-    }
-    return static_cast<double>(cycles) / (last_crossing - *first_crossing);
-}
-
-/**
- * @brief   First X, walking from start in steps of direction, where the trace falls through level; samples are in
- *          decades, so the result is converted back to a frequency.
- */
-std::optional<double> FindFallingFrequency(const std::vector<Sample> &samples,
-                                           const std::size_t start,
-                                           const int direction,
-                                           const double level) {
-    for (std::size_t index = start; index < samples.size();) {
-        const std::size_t next = index + static_cast<std::size_t>(direction);
-        if (next >= samples.size()) {
-            break;
-        }
-        if (samples[index].Y > level && samples[next].Y <= level) {
-            return std::pow(10.0, CrossingX(samples[index], samples[next], level));
-        }
-        index = next;
-    }
-    return std::nullopt;
-}
-
-} // namespace
-
-/**
- * @brief   Tells floating point residue apart from real values, such as 1.778e-46 W where the power is zero.
- * @param[in] value  Value to show.
- * @param[in] scale  Size of the trace the value belongs to, such as its largest magnitude.
- * @return  True when the value is nonzero but negligible next to the scale, so it reads as about zero.
- */
-bool IsNegligible(const double value, const double scale) {
-    return value != 0.0 && std::abs(value) < NEGLIGIBLE_FRACTION * std::abs(scale);
 }
 
 /**
@@ -221,19 +221,19 @@ std::optional<SweepStatistics> ComputeSweepStatistics(const std::span<const doub
                                                       const std::span<const double> ys,
                                                       const double from,
                                                       const double to) {
-    const std::vector<Sample> samples = ClipSamples(xs, ys, from, to, false);
+    const std::vector<TraceSample> samples = ClipTraceSamples(xs, ys, from, to, false);
     if (samples.size() < 2) {
         return std::nullopt;
     }
     SweepStatistics statistics;
-    const auto [lowest, highest] = std::ranges::minmax(samples, {}, &Sample::Y);
+    const auto [lowest, highest] = std::ranges::minmax(samples, {}, &TraceSample::Y);
     statistics.Minimum = lowest.Y;
     statistics.Maximum = highest.Y;
     // Exact integrals of the straight segments between samples
     double area = 0.0;
     for (std::size_t index = 1; index < samples.size(); ++index) {
-        const Sample first = samples[index - 1];
-        const Sample second = samples[index];
+        const TraceSample first = samples[index - 1];
+        const TraceSample second = samples[index];
         area += (first.Y + second.Y) / 2.0 * (second.X - first.X);
     }
     statistics.Mean = area / (samples.back().X - samples.front().X);
@@ -296,12 +296,12 @@ std::optional<TraceStatistics> ComputeTraceStatistics(const std::span<const doub
                                                       const std::span<const double> ys,
                                                       const double from,
                                                       const double to) {
-    const std::vector<Sample> samples = ClipSamples(xs, ys, from, to, false);
+    const std::vector<TraceSample> samples = ClipTraceSamples(xs, ys, from, to, false);
     if (samples.size() < 2) {
         return std::nullopt;
     }
     TraceStatistics statistics;
-    const auto [lowest, highest] = std::ranges::minmax(samples, {}, &Sample::Y);
+    const auto [lowest, highest] = std::ranges::minmax(samples, {}, &TraceSample::Y);
     statistics.Minimum = lowest.Y;
     statistics.Maximum = highest.Y;
     statistics.PeakToPeak = highest.Y - lowest.Y;
@@ -310,8 +310,8 @@ std::optional<TraceStatistics> ComputeTraceStatistics(const std::span<const doub
     double area = 0.0;
     double square_area = 0.0;
     for (std::size_t index = 1; index < samples.size(); ++index) {
-        const Sample first = samples[index - 1];
-        const Sample second = samples[index];
+        const TraceSample first = samples[index - 1];
+        const TraceSample second = samples[index];
         const double width = second.X - first.X;
         area += (first.Y + second.Y) / 2.0 * width;
         square_area += (first.Y * first.Y + first.Y * second.Y + second.Y * second.Y) / 3.0 * width;
@@ -339,15 +339,15 @@ std::optional<BodeStatistics> ComputeBodeStatistics(const std::span<const double
                                                     const std::span<const double> phases,
                                                     const double from,
                                                     const double to) {
-    std::vector<Sample> samples = ClipSamples(frequencies, magnitudes, from, to, true);
+    std::vector<TraceSample> samples = ClipTraceSamples(frequencies, magnitudes, from, to, true);
     // A math channel has no magnitude where it divides by zero, such as integ() at 0 Hz; the peak and the crossings
     // are read on the samples around it
-    std::erase_if(samples, [](const Sample &sample) { return !std::isfinite(sample.Y); });
+    std::erase_if(samples, [](const TraceSample &sample) { return !std::isfinite(sample.Y); });
     if (samples.size() < 2) {
         return std::nullopt;
     }
     BodeStatistics statistics;
-    const auto peak = std::ranges::max_element(samples, {}, &Sample::Y);
+    const auto peak = std::ranges::max_element(samples, {}, &TraceSample::Y);
     const auto peak_index = static_cast<std::size_t>(peak - samples.begin());
     statistics.PeakGain = peak->Y;
     statistics.PeakFrequency = std::pow(10.0, peak->X);

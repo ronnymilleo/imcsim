@@ -15,6 +15,7 @@
 #include "simulation/simulation_results.h"
 #include "windows/output_tabs/complex_plane_plot.h"
 #include "windows/output_tabs/frame_results.h"
+#include "windows/output_tabs/step_measure_widgets.h"
 #include <string>
 #include <vector>
 
@@ -32,7 +33,7 @@ class ACSweepTab {
 public:
     ACSweepTab(Schematic &schematic, ResultStore &results);
 
-    void Draw(const FrameResults &frame);
+    void Draw(const FrameResults &frame, PlotExporter *exporter = nullptr);
 
     // Export
     bool CanExport(const FrameResults &frame) const;
@@ -80,13 +81,14 @@ private:
     bool m_MirrorNegativeFrequencies = false; ///< Draws the conjugate negative-frequency locus on Nyquist plots.
     bool m_IsComplexFitting = true;
     ComplexPlanePlot m_ComplexPlot;
+    StepMeasurePanel m_StepMeasures;
 
     void DrawViewChoices();
     void DrawComplexView(const Core::ACSweep &sweep, const ACMathTraces &math);
     void DrawPlots(const Core::ACSweep &sweep, const ACMathTraces &math);
     void DrawPlot(const Core::ACSweep &sweep, const BodePlot &plot, const PlotFits &fits);
     void DrawRoots(bool has_labels);
-    void DrawStatistics(const Core::ACSweep &sweep, const ACMathTraces &math);
+    void DrawStatistics(const Core::ACSweep &sweep, const ACMathTraces &math, PlotExporter *exporter);
 };
 
 } // namespace GUI
