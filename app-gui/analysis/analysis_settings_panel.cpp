@@ -259,6 +259,9 @@ void AnalysisSettingsPanel::DrawSelectedSettings(SimulationSettings &settings) {
     case Analysis::HARMONIC_BALANCE:
         DrawHarmonicBalanceSettings(settings);
         break;
+    case Analysis::LOOP_STABILITY:
+        DrawLoopStabilitySettings(settings);
+        break;
     default:
         break;
     }
@@ -278,6 +281,9 @@ void AnalysisSettingsPanel::LoadSettingsFields() {
                         settings.ACSensitivityRange.StopFrequency);
     LoadFrequencyFields(m_SParameterRange, settings.SParameters.StartFrequency, settings.SParameters.StopFrequency);
     m_HBFundamental.Load(settings.HarmonicBalance.FundamentalFrequency);
+    LoadFrequencyFields(m_LoopStabilityRange,
+                        settings.LoopStability.StartFrequency,
+                        settings.LoopStability.StopFrequency);
     m_RunModeSettings.Load(settings);
     LoadSolverFields(settings.Solver);
     m_LoadedSettingsVersion = m_Schematic.GetSimulationSettingsVersion();
@@ -625,6 +631,40 @@ void AnalysisSettingsPanel::DrawHarmonicBalanceSettings(SimulationSettings &sett
         harmonic_balance.Samples = suggested->Samples;
         m_HBFundamental.Load(suggested->FundamentalFrequency);
     }
+}
+
+/**
+ * @brief   Draws the loop probe selector and the logarithmic frequency range of a loop stability (.stb) analysis.
+ */
+void AnalysisSettingsPanel::DrawLoopStabilitySettings(SimulationSettings &settings) {
+    const Core::Circuit &circuit = m_Schematic.GetCircuit();
+    Core::LoopStabilitySettings &stb = settings.LoopStability;
+    const std::vector<std::string> probes = Core::GetLoopProbes(circuit);
+    DrawFieldLabel("Probe");
+    if (probes.empty()) {
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextDisabled("Place a Loop probe in series with the feedback loop");
+        ImGui::PopTextWrapPos();
+    } else {
+        const std::string chosen = ResolveOptionalInput(stb.Probe, probes);
+        if (ImGui::BeginCombo("##loop_probe", chosen.c_str())) {
+            for (const std::string &probe : probes) {
+                if (ImGui::Selectable(probe.c_str(), probe == chosen)) {
+                    stb.Probe = probe;
+                }
+            }
+            ImGui::EndCombo();
+        }
+        ImGui::SetItemTooltip("0 V probe placed in series with the feedback loop; DC bias and loading stay intact");
+    }
+
+    Core::ACSweepSettings sweep_range{.StartFrequency = stb.StartFrequency,
+                                      .StopFrequency = stb.StopFrequency,
+                                      .PointsPerDecade = stb.PointsPerDecade};
+    DrawLogarithmicSweep("loop_stability", sweep_range, m_LoopStabilityRange, circuit);
+    stb.StartFrequency = sweep_range.StartFrequency;
+    stb.StopFrequency = sweep_range.StopFrequency;
+    stb.PointsPerDecade = sweep_range.PointsPerDecade;
 }
 
 /**

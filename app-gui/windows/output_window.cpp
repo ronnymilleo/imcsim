@@ -82,6 +82,8 @@ const char *GetTabFileSuffix(const PlotTab tab) {
         return "truth-table";
     case PlotTab::HARMONIC_BALANCE:
         return "harmonic-balance";
+    case PlotTab::LOOP_STABILITY:
+        return "loop-stability";
     case PlotTab::MONTE_CARLO:
         return "monte-carlo";
     }
@@ -114,6 +116,8 @@ const char *GetTabTitle(const PlotTab tab) {
         return "truth table";
     case PlotTab::HARMONIC_BALANCE:
         return "harmonic balance";
+    case PlotTab::LOOP_STABILITY:
+        return "loop stability";
     case PlotTab::MONTE_CARLO:
         return "Monte Carlo";
     }
@@ -144,7 +148,8 @@ OutputWindow::OutputWindow(Schematic &schematic,
       m_SpectrumTab(schematic, results), m_ACSweepTab(schematic, results), m_DCSweepTab(schematic, results),
       m_NoiseTab(schematic, results), m_ACSensitivityTab(schematic, results, preferences),
       m_PoleZeroTab(schematic, results), m_SParameterTab(schematic, results),
-      m_HarmonicBalanceTab(schematic, results, preferences), m_MonteCarloTab(schematic, results) {
+      m_HarmonicBalanceTab(schematic, results, preferences), m_LoopStabilityTab(results),
+      m_MonteCarloTab(schematic, results) {
     SetInitialSize(INITIAL_SIZE);
 }
 
@@ -480,6 +485,7 @@ TabResults OutputWindow::FindTabResults() const {
     set(PlotTab::S_PARAMETERS, m_Results.GetSParameters().has_value());
     set(PlotTab::TRUTH_TABLE, m_Results.GetTruthTable().has_value());
     set(PlotTab::HARMONIC_BALANCE, m_Results.GetHarmonicBalance().has_value());
+    set(PlotTab::LOOP_STABILITY, m_Results.GetLoopStability().has_value());
     set(PlotTab::MONTE_CARLO, m_Results.GetMonteCarlo().has_value());
     return has_result;
 }
@@ -557,6 +563,9 @@ void OutputWindow::DrawTab(const PlotTab tab, const FrameResults &frame) {
         break;
     case PlotTab::HARMONIC_BALANCE:
         m_HarmonicBalanceTab.Draw(m_Exporter);
+        break;
+    case PlotTab::LOOP_STABILITY:
+        m_LoopStabilityTab.Draw();
         break;
     case PlotTab::TRUTH_TABLE:
         DrawTruthTableTab(m_Results, m_Schematic);
@@ -649,6 +658,8 @@ bool OutputWindow::CanExport(const FrameResults &frame) const {
         return m_SParameterTab.CanExport();
     case PlotTab::HARMONIC_BALANCE:
         return m_HarmonicBalanceTab.CanExport();
+    case PlotTab::LOOP_STABILITY:
+        return m_LoopStabilityTab.CanExport();
     case PlotTab::OPERATING_POINT:
     case PlotTab::TRANSFER_FUNCTION:
     case PlotTab::POLE_ZERO:
@@ -691,6 +702,8 @@ OutputWindow::BuildShownFigure(const FrameResults &frame, const bool is_whole_ru
         return m_SParameterTab.BuildFigure(is_table);
     case PlotTab::HARMONIC_BALANCE:
         return m_HarmonicBalanceTab.BuildFigure();
+    case PlotTab::LOOP_STABILITY:
+        return m_LoopStabilityTab.BuildFigure(is_table);
     case PlotTab::OPERATING_POINT:
     case PlotTab::TRANSFER_FUNCTION:
     case PlotTab::POLE_ZERO:

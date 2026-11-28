@@ -59,6 +59,7 @@ private:
     FrequencyRangeFields m_ACSensitivityRange;
     FrequencyRangeFields m_SParameterRange;
     ValueField m_HBFundamental;
+    FrequencyRangeFields m_LoopStabilityRange;
     ValueField m_RelativeTolerance;
     ValueField m_CurrentTolerance;
     ValueField m_VoltageTolerance;
@@ -90,6 +91,7 @@ private:
     void DrawACSensitivityInputs(SimulationSettings &settings, const Core::Circuit &circuit);
     void DrawTruthTableSettings(SimulationSettings &settings);
     void DrawHarmonicBalanceSettings(SimulationSettings &settings);
+    void DrawLoopStabilitySettings(SimulationSettings &settings);
     void DrawSolverSettings(Core::SolverOptions &options);
     void LoadSolverFields(const Core::SolverOptions &options);
 };

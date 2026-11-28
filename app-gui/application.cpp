@@ -553,6 +553,10 @@ void Application::ShowNewResults() {
                 m_Results.GetHarmonicBalanceVersion(),
                 m_Results.GetHarmonicBalance().has_value(),
                 PlotTab::HARMONIC_BALANCE);
+    show_if_new(m_ShownLoopStabilityVersion,
+                m_Results.GetLoopStabilityVersion(),
+                m_Results.GetLoopStability().has_value(),
+                PlotTab::LOOP_STABILITY);
     // After the analyses, so the table of a Monte Carlo run is what shows in front of the traces it came with
     show_if_new(m_ShownMonteCarloVersion,
                 m_Results.GetMonteCarloVersion(),

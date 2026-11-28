@@ -614,14 +614,15 @@ TEST_CASE("Analyses have names, and all of them are counted", "[analysis_control
     CHECK(std::string(GUI::GetAnalysisName(GUI::Analysis::S_PARAMETERS)) == "S-parameters");
     CHECK(std::string(GUI::GetAnalysisName(GUI::Analysis::TRUTH_TABLE)) == "Truth table");
     CHECK(std::string(GUI::GetAnalysisName(GUI::Analysis::HARMONIC_BALANCE)) == "Harmonic balance");
-    CHECK(static_cast<std::size_t>(GUI::Analysis::HARMONIC_BALANCE) + 1 == GUI::ANALYSIS_COUNT);
+    CHECK(std::string(GUI::GetAnalysisName(GUI::Analysis::LOOP_STABILITY)) == "Loop stability");
+    CHECK(static_cast<std::size_t>(GUI::Analysis::LOOP_STABILITY) + 1 == GUI::ANALYSIS_COUNT);
 }
 
-TEST_CASE("The list of every analysis runs in the order of the enum, from the operating point to harmonic balance",
+TEST_CASE("The list of every analysis runs in the order of the enum, from the operating point to loop stability",
           "[analysis_controls]") {
     CHECK(GUI::ALL_ANALYSES.front() == GUI::Analysis::OPERATING_POINT);
     CHECK(GUI::ALL_ANALYSES[1] == GUI::Analysis::TRANSIENT);
-    CHECK(GUI::ALL_ANALYSES.back() == GUI::Analysis::HARMONIC_BALANCE);
+    CHECK(GUI::ALL_ANALYSES.back() == GUI::Analysis::LOOP_STABILITY);
 }
 
 TEST_CASE("Each analysis is the backend analysis of the same name, and the sensitivity its DC kind",
@@ -632,6 +633,7 @@ TEST_CASE("Each analysis is the backend analysis of the same name, and the sensi
     // The backend lists the AC sensitivity between the sensitivity and the poles and zeros, which the table skips
     CHECK(GUI::ToKind(GUI::Analysis::POLE_ZERO) == Core::AnalysisKind::POLE_ZERO);
     CHECK(GUI::ToKind(GUI::Analysis::HARMONIC_BALANCE) == Core::AnalysisKind::HARMONIC_BALANCE);
+    CHECK(GUI::ToKind(GUI::Analysis::LOOP_STABILITY) == Core::AnalysisKind::LOOP_STABILITY);
 }
 
 TEST_CASE("A transient grows in the schematic while it runs, and the whole run replaces its chunks",

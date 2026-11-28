@@ -34,7 +34,8 @@ constexpr auto ANALYSIS_KEYS = std::to_array<std::string_view>({"operating_point
                                                                 "pole_zero",
                                                                 "s_parameters",
                                                                 "truth_table",
-                                                                "harmonic_balance"});
+                                                                "harmonic_balance",
+                                                                "loop_stability"});
 
 /// Fewest points of a linear S-parameter sweep a file may hold: Nodalys gives two, and a run on ngspice, which needs
 /// more, says so when it starts.
@@ -68,6 +69,11 @@ constexpr auto S_PARAMETER_KEYS = std::to_array<ParameterKey<Core::SParameterSet
 /// The harmonic count and oversampling samples are integers, so they are written and read apart.
 constexpr auto HARMONIC_BALANCE_KEYS = std::to_array<ParameterKey<Core::HarmonicBalanceSettings>>({
     {"fundamental", &Core::HarmonicBalanceSettings::FundamentalFrequency},
+});
+
+constexpr auto LOOP_STABILITY_KEYS = std::to_array<ParameterKey<Core::LoopStabilitySettings>>({
+    {"start", &Core::LoopStabilitySettings::StartFrequency},
+    {"stop", &Core::LoopStabilitySettings::StopFrequency},
 });
 
 constexpr auto PARAMETER_STEP_KEYS = std::to_array<ParameterKey<ParameterStepSettings>>({
@@ -448,6 +454,29 @@ std::expected<void, std::string> ReadHarmonicBalanceSettings(const nlohmann::jso
     return {};
 }
 
+// Loop stability
+
+nlohmann::json WriteLoopStabilitySettings(const SimulationSettings &settings) {
+    nlohmann::json object = {{"probe", settings.LoopStability.Probe}};
+    WriteParameters(LOOP_STABILITY_KEYS, settings.LoopStability, object);
+    object["points_per_decade"] = settings.LoopStability.PointsPerDecade;
+    return object;
+}
+
+std::expected<void, std::string> ReadLoopStabilitySettings(const nlohmann::json &object, SimulationSettings &settings) {
+    Core::LoopStabilitySettings range = settings.LoopStability;
+    if (const auto read = ReadFrequencyBounds(LOOP_STABILITY_KEYS, object, range); !read) {
+        return read;
+    }
+    if (const auto read = FirstError({ReadOptionalString(object, "probe", range.Probe, "have no valid probe"),
+                                      ReadPointsPerDecade(object, range.PointsPerDecade)});
+        !read) {
+        return read;
+    }
+    settings.LoopStability = std::move(range);
+    return {};
+}
+
 // Parameter step
 
 nlohmann::json WriteParameterStepSettings(const SimulationSettings &settings) {
@@ -597,6 +626,7 @@ constexpr auto ANALYSIS_CODECS = std::to_array<AnalysisCodec>({
     {"s_parameters", "S-parameter", &WriteSParameterSettings, &ReadSParameterSettings},
     {"truth_table", "truth table", &WriteTruthTableSettings, &ReadTruthTableSettings},
     {"harmonic_balance", "harmonic balance", &WriteHarmonicBalanceSettings, &ReadHarmonicBalanceSettings},
+    {"loop_stability", "loop stability", &WriteLoopStabilitySettings, &ReadLoopStabilitySettings},
     {"parameter_step", "parameter step", &WriteParameterStepSettings, &ReadParameterStepSettings},
     {"monte_carlo", "Monte Carlo", &WriteMonteCarloSettings, &ReadMonteCarloSettings},
     {"solver", "solver", &WriteSolverSettings, &ReadSolverSettings},

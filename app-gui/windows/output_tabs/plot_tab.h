@@ -31,11 +31,12 @@ enum class PlotTab {
     S_PARAMETERS,
     TRUTH_TABLE,
     HARMONIC_BALANCE,
+    LOOP_STABILITY,
     MONTE_CARLO
 };
 
 /// Every tab, in the order of the tab bar.
-inline constexpr std::array<PlotTab, 13> PLOT_TABS = {PlotTab::OPERATING_POINT,
+inline constexpr std::array<PlotTab, 14> PLOT_TABS = {PlotTab::OPERATING_POINT,
                                                       PlotTab::TRANSIENT,
                                                       PlotTab::SPECTRUM,
                                                       PlotTab::AC_SWEEP,
@@ -47,6 +48,7 @@ inline constexpr std::array<PlotTab, 13> PLOT_TABS = {PlotTab::OPERATING_POINT,
                                                       PlotTab::S_PARAMETERS,
                                                       PlotTab::TRUTH_TABLE,
                                                       PlotTab::HARMONIC_BALANCE,
+                                                      PlotTab::LOOP_STABILITY,
                                                       PlotTab::MONTE_CARLO};
 
 /// Whether each tab has a result to show, indexed by the tab.

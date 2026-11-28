@@ -47,6 +47,8 @@ const char *GetTabLabel(const PlotTab tab) {
         return "Truth table";
     case PlotTab::HARMONIC_BALANCE:
         return "Harmonic balance";
+    case PlotTab::LOOP_STABILITY:
+        return "Loop stability";
     case PlotTab::MONTE_CARLO:
         return "Monte Carlo";
     default:
@@ -103,6 +105,8 @@ std::optional<Analysis> GetTabAnalysis(const PlotTab tab) {
         return Analysis::TRUTH_TABLE;
     case PlotTab::HARMONIC_BALANCE:
         return Analysis::HARMONIC_BALANCE;
+    case PlotTab::LOOP_STABILITY:
+        return Analysis::LOOP_STABILITY;
     case PlotTab::SPECTRUM:
     case PlotTab::MONTE_CARLO:
     default:
@@ -139,6 +143,8 @@ PlotTab GetAnalysisTab(const Analysis analysis) {
         return PlotTab::TRUTH_TABLE;
     case Analysis::HARMONIC_BALANCE:
         return PlotTab::HARMONIC_BALANCE;
+    case Analysis::LOOP_STABILITY:
+        return PlotTab::LOOP_STABILITY;
     default:
         return PlotTab::OPERATING_POINT;
     }
