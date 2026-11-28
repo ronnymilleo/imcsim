@@ -132,6 +132,20 @@ TEST_CASE("Measured quantities have names and units", "[monte_carlo_results]") {
         > 0.0);
 }
 
+TEST_CASE("Every measured quantity has a name", "[monte_carlo_results]") {
+    for (int index = static_cast<int>(GUI::MeasureKind::MEAN); index <= static_cast<int>(GUI::MeasureKind::DC_CURRENT);
+         ++index) {
+        CAPTURE(index);
+        CHECK_FALSE(std::string(GUI::GetMeasureName(static_cast<GUI::MeasureKind>(index))).empty());
+    }
+    CHECK(std::string(GUI::GetMeasureName(GUI::MeasureKind::CROSSING_TIME)) == "50% crossing");
+    CHECK(std::string(GUI::GetMeasureUnit(GUI::MeasureKind::FREQUENCY)) == "Hz");
+    CHECK(std::string(GUI::GetMeasureUnit(GUI::MeasureKind::DUTY_CYCLE)) == "%");
+    CHECK(std::string(GUI::GetMeasureUnit(GUI::MeasureKind::PROPAGATION_DELAY)) == "s");
+    CHECK(std::string(GUI::GetMeasureUnit(GUI::MeasureKind::PHASE_MARGIN)) == "°");
+    CHECK(std::string(GUI::GetMeasureUnit(GUI::MeasureKind::MAXIMUM)) == "V");
+}
+
 TEST_CASE("The samples of a column leave out the nominal run, failed runs and missing readings",
           "[monte_carlo_results]") {
     GUI::MonteCarloTable table = MakeTable({10.0, 1.0, std::nullopt, 3.0, 4.0});

@@ -136,3 +136,15 @@ TEST_CASE("A CCVS converts a sense current to a voltage") {
     REQUIRE(run.Result.has_value());
     REQUIRE_THAT(run.Result->NodeVoltages[2], WithinRel(20.0, 1e-5));
 }
+
+TEST_CASE("Each controlled source starts with a gain that gives round outputs") {
+    REQUIRE(Core::ControlledSource(Core::ComponentType::VCVS).GetValue() == 10.0);
+    REQUIRE(Core::ControlledSource(Core::ComponentType::VCCS).GetValue() == 1e-3);
+    REQUIRE(Core::ControlledSource(Core::ComponentType::CCCS).GetValue() == 10.0);
+    REQUIRE(Core::ControlledSource(Core::ComponentType::CCVS).GetValue() == 1e3);
+}
+
+TEST_CASE("A kind without a gain of its own starts at a gain of one") {
+    REQUIRE(Core::ControlledSource(Core::ComponentType::BEHAVIORAL_VOLTAGE).GetValue() == 1.0);
+    REQUIRE(Core::ControlledSource(Core::ComponentType::BEHAVIORAL_CURRENT).GetValue() == 1.0);
+}

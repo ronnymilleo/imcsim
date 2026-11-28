@@ -98,3 +98,13 @@ TEST_CASE("Gates and flip-flops are drawn by symbols of their own", "[element_fa
         CHECK(flip_flop->GetComponent().GetType() == type);
     }
 }
+
+TEST_CASE("Every component type creates an element of its own type", "[element_factory]") {
+    for (int index = 0; index <= static_cast<int>(Core::LAST_COMPONENT_TYPE); ++index) {
+        const auto type = static_cast<Core::ComponentType>(index);
+        CAPTURE(Core::GetTypeName(type));
+        const std::unique_ptr<GUI::UIElement> element = GUI::CreateElement(type, {0, 0}, GUI::Rotation::R0);
+        REQUIRE(element != nullptr);
+        CHECK(element->GetComponent().GetType() == type);
+    }
+}
