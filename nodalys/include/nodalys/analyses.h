@@ -125,6 +125,19 @@ struct HarmonicBalanceConfig {
 };
 
 /**
+ * @struct  LoopStabilityConfig
+ * @brief   Configuration for bilateral small-signal loop stability analysis (.stb).
+ */
+struct LoopStabilityConfig {
+    std::string ProbeSource; ///< Zero-volt voltage source placed in series with the feedback loop.
+    double StartFrequency = 1.0;
+    double StopFrequency = 10e6;
+    /// Points per decade or per octave of a logarithmic sweep, or the points in all of a linear one.
+    int PointsPerDecade = 20;
+    FrequencySweepType SweepType = FrequencySweepType::DECADE;
+};
+
+/**
  * @struct  NoiseConfig
  * @brief   Configuration for small-signal AC noise analysis (.noise).
  */
@@ -218,6 +231,12 @@ ComputeHarmonicBalance(const Circuit &circuit,
                        const HarmonicBalanceConfig &config,
                        const ConvergenceOptions &options = {},
                        std::vector<DiagnosticMessage> *messages = nullptr);
+
+[[nodiscard]] std::expected<LoopStabilityResult, std::string>
+ComputeLoopStability(const Circuit &circuit,
+                     const LoopStabilityConfig &config,
+                     const ConvergenceOptions &options = {},
+                     std::vector<DiagnosticMessage> *messages = nullptr);
 
 [[nodiscard]] std::expected<NoiseResult, std::string> ComputeNoise(const Circuit &circuit,
                                                                    const NoiseConfig &config,

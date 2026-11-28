@@ -228,4 +228,23 @@ std::expected<HarmonicBalanceResult, std::string> ComputeHarmonicBalance(const C
     return ComputeHarmonicBalance(*run, config, options, messages);
 }
 
+/**
+ * @brief   Computes bilateral small-signal loop gain and stability margins (`.stb`) across frequency.
+ * @param[in]  circuit   Immutable compiled circuit to simulate.
+ * @param[in]  config    Loop probe 0 V voltage source and frequency sweep settings.
+ * @param[in]  options   Newton-Raphson tolerances used for the closed-loop DC bias solve.
+ * @param[out] messages  Optional sink for diagnostic messages.
+ * @return  Complex loop gain, unwrapped phase, crossover frequencies, and margins on success, or an error message.
+ */
+std::expected<LoopStabilityResult, std::string> ComputeLoopStability(const Circuit &circuit,
+                                                                     const LoopStabilityConfig &config,
+                                                                     const ConvergenceOptions &options,
+                                                                     std::vector<DiagnosticMessage> *messages) {
+    std::expected<CompiledCircuit, std::string> run = CircuitAccess::CloneForRun(circuit);
+    if (!run) {
+        return std::unexpected(run.error());
+    }
+    return ComputeLoopStability(*run, config, options, messages);
+}
+
 } // namespace Nodalys

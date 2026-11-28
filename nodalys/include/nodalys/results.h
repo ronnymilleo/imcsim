@@ -164,6 +164,30 @@ struct HarmonicBalanceResult {
 };
 
 /**
+ * @struct  LoopStabilityResult
+ * @brief   Small-signal bilateral loop gain and stability margins (.stb) across frequency.
+ * @details `LoopGain` stores the complex return ratio \f$T(j\omega)\f$ under the negative-feedback sign convention
+ *          (\f$1 + T(j\omega) = 0\f$ at the stability boundary, critical Nyquist point \f$-1 + j0\f$).
+ */
+struct LoopStabilityResult {
+    std::string ProbeSource;
+    std::vector<double> Frequencies;
+    std::vector<std::complex<double>> LoopGain;
+    std::vector<double> MagnitudesDecibels;
+    std::vector<double> PhasesDegrees; ///< Unwrapped continuous phase in degrees.
+    /// Frequency where \f$|T(j\omega)|\f$ crosses 0 dB with the smallest phase margin, or empty when none occurs.
+    std::optional<double> UnityGainFrequency;
+    /// Phase margin \f$180^\circ + \angle T(j\omega_{\text{ugf}})\f$ in degrees at `UnityGainFrequency`, or empty.
+    std::optional<double> PhaseMarginDegrees;
+    /// Frequency where unwrapped \f$\angle T(j\omega)\f$ crosses \f$-180^\circ\f$ with the smallest gain margin, or
+    /// empty.
+    std::optional<double> PhaseCrossoverFrequency;
+    /// Gain margin \f$-20\log_{10}|T(j\omega_{180})|\f$ in dB at `PhaseCrossoverFrequency`, or empty.
+    std::optional<double> GainMarginDecibels;
+    std::vector<std::string> Warnings;
+};
+
+/**
  * @struct  NoiseResult
  * @brief   Small-Signal AC Noise (.noise) analysis output and input-referred results.
  */
@@ -396,7 +420,8 @@ using SimulationResult = std::variant<OperatingPointResult,
                                       PoleZeroResult,
                                       SensitivityResult,
                                       AcSensitivityResult,
-                                      HarmonicBalanceResult>;
+                                      HarmonicBalanceResult,
+                                      LoopStabilityResult>;
 
 [[nodiscard]] double ComputeThd(std::span<const std::complex<double>> phasors);
 

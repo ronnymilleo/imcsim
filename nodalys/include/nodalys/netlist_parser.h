@@ -34,7 +34,8 @@ enum class AnalysisKind {
     POLE_ZERO,         ///< .pz
     SENSITIVITY,       ///< .sens
     AC_SENSITIVITY,    ///< .sens ... ac
-    HARMONIC_BALANCE   ///< .hb
+    HARMONIC_BALANCE,  ///< .hb
+    LOOP_STABILITY     ///< .stb
 };
 
 /**
@@ -53,7 +54,8 @@ struct ParsedAnalysis {
                  PoleZeroConfig,         // PoleZero (.pz)
                  SensitivityConfig,      // Sensitivity (.sens)
                  AcSensitivityConfig,    // AcSensitivity (.sens ... ac)
-                 HarmonicBalanceConfig   // HarmonicBalance (.hb)
+                 HarmonicBalanceConfig,  // HarmonicBalance (.hb)
+                 LoopStabilityConfig     // LoopStability (.stb)
                  >
         Config;
 };
