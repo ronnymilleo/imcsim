@@ -6,6 +6,7 @@
 
 #include "results/monte_carlo_results.h"
 
+#include "results/trace_events.h"
 #include "results/trace_statistics.h"
 #include "spice/spice_value.h"
 #include <algorithm>
@@ -26,6 +27,8 @@ constexpr double VOLTAGE_FLOOR = 1e-6;
 /// A nanoampere, as small a difference of current as the voltage floor is of voltage across a kilohm.
 constexpr double CURRENT_FLOOR = 1e-9;
 constexpr double FREQUENCY_FLOOR = 1e-3;
+constexpr double TIME_FLOOR = 1e-15;
+constexpr double RATIO_FLOOR = 1e-6;
 constexpr double LOGARITHMIC_FLOOR = 1e-3;
 constexpr double LOWER_PERCENTILE = 0.01;
 constexpr double UPPER_PERCENTILE = 0.99;
@@ -39,6 +42,36 @@ constexpr double RELATIVE_HISTOGRAM_HALF_WIDTH = 1e-3;
 void AddColumn(Measurement &measurement, const int node, const MeasureKind kind, const std::optional<double> value) {
     measurement.Columns.push_back({.Node = node, .Kind = kind});
     measurement.Values.push_back(value);
+}
+
+void AddTraceReadings(Measurement &measurement,
+                      const int node,
+                      const std::string &current,
+                      const std::span<const double> times,
+                      const std::span<const double> values) {
+    std::optional<TraceStatistics> statistics;
+    std::optional<TransientEvents> events;
+    if (values.size() == times.size() && times.size() >= 2) {
+        statistics = ComputeTraceStatistics(times, values, times.front(), times.back());
+        events = ComputeTransientEvents(times, values, times.front(), times.back());
+    }
+    const auto push = [&](const MeasureKind kind, const std::optional<double> value) {
+        measurement.Columns.push_back({.Node = node, .Kind = kind, .Current = current});
+        measurement.Values.push_back(value);
+    };
+    push(MeasureKind::MEAN, statistics ? std::optional(statistics->Mean) : std::nullopt);
+    push(MeasureKind::RMS, statistics ? std::optional(statistics->RMS) : std::nullopt);
+    push(MeasureKind::PEAK_TO_PEAK, statistics ? std::optional(statistics->PeakToPeak) : std::nullopt);
+    push(MeasureKind::MINIMUM, statistics ? std::optional(statistics->Minimum) : std::nullopt);
+    push(MeasureKind::MAXIMUM, statistics ? std::optional(statistics->Maximum) : std::nullopt);
+    push(MeasureKind::FREQUENCY, statistics ? statistics->Frequency : std::nullopt);
+    push(MeasureKind::DUTY_CYCLE, events ? events->DutyCycle : std::nullopt);
+    push(MeasureKind::RISE_TIME, events ? events->RiseTime : std::nullopt);
+    push(MeasureKind::FALL_TIME, events ? events->FallTime : std::nullopt);
+    push(MeasureKind::SLEW_RATE, events ? events->SlewRate : std::nullopt);
+    push(MeasureKind::OVERSHOOT, events ? events->Overshoot : std::nullopt);
+    push(MeasureKind::SETTLING_TIME, events ? events->SettlingTime : std::nullopt);
+    push(MeasureKind::CROSSING_TIME, events ? events->CrossingTime : std::nullopt);
 }
 
 /**
@@ -66,45 +99,60 @@ std::optional<double> GetSortValue(const MonteCarloRun &run, const RunSort &sort
     }
 }
 
-std::string QuoteCsvField(const std::string &text) {
-    if (text.find_first_of(",\"\n") == std::string::npos) {
-        return text;
-    }
-    std::string quoted = "\"";
-    for (const char character : text) {
-        quoted += character == '"' ? "\"\"" : std::string(1, character);
-    }
-    return quoted + "\"";
-}
-
-std::string FormatCsvValue(const std::optional<double> value) {
-    return value ? std::format("{:.9g}", *value) : std::string();
-}
-
 } // namespace
 
 /**
- * @brief   Reads each node of a transient the way the oscilloscope statistics do, over the whole run.
+ * @brief   Reads each node and component current of a transient over the whole run, using node 1 as the two-trace
+ *          reference when two or more non-ground nodes exist.
  * @param[in] transient  The result of one run.
- * @return  The mean, RMS, peak to peak and frequency of every node but ground.
+ * @return  Oscilloscope, event and two-trace readings for every node (except ground) and every component current.
  */
 Measurement MeasureTransient(const Core::Transient &transient) {
+    return MeasureTransientWithReference(transient, 1);
+}
+
+/**
+ * @brief   Reads each node and component current of a transient over the whole run, comparing other nodes against
+ *          `reference_node` for propagation delay and amplitude ratio.
+ * @param[in] transient       The result of one run.
+ * @param[in] reference_node  1-based node index used as the reference for two-trace readings when valid.
+ * @return  Oscilloscope, event and two-trace readings for every node (except ground) and every component current.
+ */
+Measurement MeasureTransientWithReference(const Core::Transient &transient, const int reference_node) {
     Measurement measurement;
+    const bool has_valid_reference =
+        reference_node >= 1 && static_cast<std::size_t>(reference_node) < transient.NodeVoltages.size()
+        && transient.NodeVoltages[static_cast<std::size_t>(reference_node)].size() == transient.Times.size()
+        && transient.Times.size() >= 2;
     for (std::size_t node = 1; node < transient.NodeVoltages.size(); ++node) {
         const std::vector<double> &voltages = transient.NodeVoltages[node];
-        std::optional<TraceStatistics> statistics;
-        if (voltages.size() == transient.Times.size() && transient.Times.size() >= 2) {
-            statistics =
-                ComputeTraceStatistics(transient.Times, voltages, transient.Times.front(), transient.Times.back());
-        }
         const int number = static_cast<int>(node);
-        AddColumn(measurement, number, MeasureKind::MEAN, statistics ? std::optional(statistics->Mean) : std::nullopt);
-        AddColumn(measurement, number, MeasureKind::RMS, statistics ? std::optional(statistics->RMS) : std::nullopt);
-        AddColumn(measurement,
-                  number,
-                  MeasureKind::PEAK_TO_PEAK,
-                  statistics ? std::optional(statistics->PeakToPeak) : std::nullopt);
-        AddColumn(measurement, number, MeasureKind::FREQUENCY, statistics ? statistics->Frequency : std::nullopt);
+        AddTraceReadings(measurement, number, {}, transient.Times, voltages);
+        if (has_valid_reference && number != reference_node) {
+            const std::vector<double> &ref_voltages = transient.NodeVoltages[static_cast<std::size_t>(reference_node)];
+            const bool has_samples = voltages.size() == transient.Times.size();
+            const std::optional<double> delay = has_samples ? ComputePropagationDelay(transient.Times,
+                                                                                      ref_voltages,
+                                                                                      voltages,
+                                                                                      transient.Times.front(),
+                                                                                      transient.Times.back())
+                                                            : std::nullopt;
+            const std::optional<double> ratio = has_samples ? ComputeTraceRatio(transient.Times,
+                                                                                ref_voltages,
+                                                                                voltages,
+                                                                                transient.Times.front(),
+                                                                                transient.Times.back())
+                                                            : std::nullopt;
+            measurement.Columns.push_back(
+                {.Node = number, .Kind = MeasureKind::PROPAGATION_DELAY, .ReferenceNode = reference_node});
+            measurement.Values.push_back(delay);
+            measurement.Columns.push_back(
+                {.Node = number, .Kind = MeasureKind::TRACE_RATIO, .ReferenceNode = reference_node});
+            measurement.Values.push_back(ratio);
+        }
+    }
+    for (const Core::ComponentTrace &current : transient.Currents) {
+        AddTraceReadings(measurement, 0, current.Name, transient.Times, current.Values);
     }
     return measurement;
 }
@@ -112,8 +160,8 @@ Measurement MeasureTransient(const Core::Transient &transient) {
 /**
  * @brief   Reads each node of an AC sweep the way the Bode statistics do, over the whole sweep.
  * @param[in] sweep  The result of one run.
- * @return  The cutoffs, the peak gain, the unity-gain frequency and the phase margin of every node but ground; the
- *          upper cutoff comes first, which is what a low-pass filter is read by.
+ * @return  The cutoffs, the peak gain and its frequency, the unity-gain frequency and the phase margin of every node
+ *          but ground; the upper cutoff comes first, which is what a low-pass filter is read by.
  */
 Measurement MeasureACSweep(const Core::ACSweep &sweep) {
     Measurement measurement;
@@ -135,6 +183,10 @@ Measurement MeasureACSweep(const Core::ACSweep &sweep) {
                   number,
                   MeasureKind::PEAK_GAIN,
                   statistics ? std::optional(statistics->PeakGain) : std::nullopt);
+        AddColumn(measurement,
+                  number,
+                  MeasureKind::PEAK_FREQUENCY,
+                  statistics ? std::optional(statistics->PeakFrequency) : std::nullopt);
         AddColumn(measurement,
                   number,
                   MeasureKind::UNITY_GAIN_FREQUENCY,
@@ -209,8 +261,28 @@ const char *GetMeasureName(const MeasureKind kind) {
         return "Peak to peak";
     case MeasureKind::FREQUENCY:
         return "Frequency";
+    case MeasureKind::DUTY_CYCLE:
+        return "Duty cycle";
+    case MeasureKind::RISE_TIME:
+        return "Rise time";
+    case MeasureKind::FALL_TIME:
+        return "Fall time";
+    case MeasureKind::SLEW_RATE:
+        return "Slew rate";
+    case MeasureKind::OVERSHOOT:
+        return "Overshoot";
+    case MeasureKind::SETTLING_TIME:
+        return "Settling time";
+    case MeasureKind::CROSSING_TIME:
+        return "50% crossing";
+    case MeasureKind::PROPAGATION_DELAY:
+        return "Propagation delay";
+    case MeasureKind::TRACE_RATIO:
+        return "Amplitude ratio";
     case MeasureKind::PEAK_GAIN:
         return "Peak gain";
+    case MeasureKind::PEAK_FREQUENCY:
+        return "Peak frequency";
     case MeasureKind::LOWER_CUTOFF:
         return "Lower -3 dB frequency";
     case MeasureKind::UPPER_CUTOFF:
@@ -233,19 +305,33 @@ const char *GetMeasureName(const MeasureKind kind) {
 }
 
 /**
- * @brief   Gives the unit of a measured quantity.
+ * @brief   Gives the unit of a measured quantity for a node voltage trace.
  * @param[in] kind  Quantity to give the unit of.
- * @return  "V", "A", "Hz", "dB" or the degree sign.
+ * @return  "V", "A", "Hz", "s", "%", "V/s", "dB", the degree sign, or empty for a dimensionless ratio.
  */
 const char *GetMeasureUnit(const MeasureKind kind) {
     switch (kind) {
     case MeasureKind::DC_CURRENT:
         return "A";
     case MeasureKind::FREQUENCY:
+    case MeasureKind::PEAK_FREQUENCY:
     case MeasureKind::LOWER_CUTOFF:
     case MeasureKind::UPPER_CUTOFF:
     case MeasureKind::UNITY_GAIN_FREQUENCY:
         return "Hz";
+    case MeasureKind::RISE_TIME:
+    case MeasureKind::FALL_TIME:
+    case MeasureKind::SETTLING_TIME:
+    case MeasureKind::CROSSING_TIME:
+    case MeasureKind::PROPAGATION_DELAY:
+        return "s";
+    case MeasureKind::DUTY_CYCLE:
+    case MeasureKind::OVERSHOOT:
+        return "%";
+    case MeasureKind::SLEW_RATE:
+        return "V/s";
+    case MeasureKind::TRACE_RATIO:
+        return "";
     case MeasureKind::PEAK_GAIN:
         return "dB";
     case MeasureKind::PHASE_MARGIN:
@@ -259,6 +345,32 @@ const char *GetMeasureUnit(const MeasureKind kind) {
     default:
         return "V";
     }
+}
+
+/**
+ * @brief   Gives the unit of a column, adapting voltage units to amperes when the column measures a component current.
+ * @param[in] column  Measured column.
+ * @return  Unit string such as "V", "A", "A/s", "s", "Hz", "%" or "".
+ */
+const char *GetColumnUnit(const MeasureColumn &column) {
+    if (!column.Current.empty()) {
+        if (column.Kind == MeasureKind::SLEW_RATE) {
+            return "A/s";
+        }
+        if (std::string_view(GetMeasureUnit(column.Kind)) == "V") {
+            return "A";
+        }
+    }
+    return GetMeasureUnit(column.Kind);
+}
+
+/**
+ * @brief   Checks whether a measurement unit reads best with two fixed decimals instead of SPICE suffixes.
+ * @param[in] unit  Unit string such as "dB", "°" or "%".
+ * @return  True for decibels, degrees and percentages.
+ */
+bool IsFixedMeasureUnit(const std::string_view unit) {
+    return unit == "dB" || unit == "°" || unit == "%";
 }
 
 /**
@@ -344,8 +456,7 @@ std::size_t FindDefaultColumn(const MonteCarloTable &table, const std::span<cons
     int best_rank = -2;
     for (std::size_t column = 0; column < table.Columns.size(); ++column) {
         const std::vector<double> samples = CollectMeasure(table, column);
-        const double spread =
-            samples.empty() ? -1.0 : ComputeRelativeSpread(samples, GetMeasureFloor(table.Columns[column].Kind));
+        const double spread = samples.empty() ? -1.0 : ComputeColumnSpread(samples, table.Columns[column].Kind);
         // A current is no measured node, so it ranks with the nodes the user does not measure
         const int rank = table.Columns[column].Current.empty() ? rank_of(table.Columns[column].Node) : -1;
         if (spread > best_spread || (spread == best_spread && rank > best_rank)) {
@@ -398,12 +509,43 @@ double ComputeRelativeSpread(const std::span<const double> samples, const double
 }
 
 /**
+ * @brief   Measures how much a `MeasureKind` column spreads across runs or steps, clamping near-zero decibel, degree
+ *          and percentage denominators to 1 so millidecibel passband droop near 0 dB never outweighs a corner shift.
+ * @param[in] samples  Finite column readings.
+ * @param[in] kind     Measured quantity kind.
+ * @return  Normalized spread score, or 0 when the samples do not vary above the floor.
+ */
+double ComputeColumnSpread(const std::span<const double> samples, const MeasureKind kind) {
+    if (samples.size() < 2) {
+        return 0.0;
+    }
+    const auto [lowest, highest] = std::ranges::minmax(samples);
+    const double raw_size = std::max(std::abs(lowest), std::abs(highest));
+    const double floor = GetMeasureFloor(kind);
+    if (highest - lowest <= std::max(floor, NOISE_FRACTION * raw_size)) {
+        return 0.0;
+    }
+    const std::optional<SampleStatistics> statistics = ComputeSampleStatistics(samples);
+    if (!statistics) {
+        return 0.0;
+    }
+    const double scale = IsFixedMeasureUnit(GetMeasureUnit(kind)) ? std::max(raw_size, 1.0) : raw_size;
+    return statistics->StandardDeviation / scale;
+}
+
+/**
  * @brief   Gives the smallest difference of a quantity worth reading.
  * @param[in] kind  Quantity.
  * @return  The difference, in the unit of GetMeasureUnit().
  */
 double GetMeasureFloor(const MeasureKind kind) {
     const std::string_view unit = GetMeasureUnit(kind);
+    if (unit == "s") {
+        return TIME_FLOOR;
+    }
+    if (unit.empty()) {
+        return RATIO_FLOOR;
+    }
     if (unit == "Hz") {
         return FREQUENCY_FLOOR;
     }
@@ -523,6 +665,31 @@ Histogram BuildHistogram(const std::span<const double> samples, const std::size_
 }
 
 /**
+ * @brief   Quotes a CSV field when it contains commas, quotes or newlines.
+ * @param[in] text  Unescaped field text.
+ * @return  RFC 4180 CSV field text.
+ */
+std::string QuoteCsvField(const std::string &text) {
+    if (text.find_first_of(",\"\n") == std::string::npos) {
+        return text;
+    }
+    std::string quoted = "\"";
+    for (const char character : text) {
+        quoted += character == '"' ? "\"\"" : std::string(1, character);
+    }
+    return quoted + "\"";
+}
+
+/**
+ * @brief   Formats an optional numeric measurement for CSV output with nine significant digits.
+ * @param[in] value  Measured quantity, or `std::nullopt` for an empty CSV cell.
+ * @return  Formatted numeric string, or empty when missing.
+ */
+std::string FormatCsvMeasureValue(const std::optional<double> value) {
+    return value ? std::format("{:.9g}", *value) : std::string();
+}
+
+/**
  * @brief   Orders the runs of the table.
  * @param[in] table  The runs.
  * @param[in] sort   What to order by and the direction.
@@ -598,10 +765,10 @@ std::string WriteMonteCarloCsv(const MonteCarloTable &table, const std::vector<s
         const MonteCarloRun &entry = table.Runs[run];
         text += run == 0 ? "Nominal" : std::to_string(run);
         for (const double value : entry.Values) {
-            text += "," + FormatCsvValue(value);
+            text += "," + FormatCsvMeasureValue(value);
         }
         for (std::size_t column = 0; column < column_labels.size(); ++column) {
-            text += "," + FormatCsvValue(column < entry.Measures.size() ? entry.Measures[column] : std::nullopt);
+            text += "," + FormatCsvMeasureValue(column < entry.Measures.size() ? entry.Measures[column] : std::nullopt);
         }
         text += "," + (entry.IsFailed ? QuoteCsvField(entry.Error) : std::string("ok")) + "\n";
     }

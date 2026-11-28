@@ -30,7 +30,17 @@ enum class MeasureKind {
     RMS,
     PEAK_TO_PEAK,
     FREQUENCY,
+    DUTY_CYCLE,
+    RISE_TIME,
+    FALL_TIME,
+    SLEW_RATE,
+    OVERSHOOT,
+    SETTLING_TIME,
+    CROSSING_TIME,
+    PROPAGATION_DELAY,
+    TRACE_RATIO,
     PEAK_GAIN,
+    PEAK_FREQUENCY,
     LOWER_CUTOFF,
     UPPER_CUTOFF,
     UNITY_GAIN_FREQUENCY,
@@ -43,13 +53,14 @@ enum class MeasureKind {
 
 /**
  * @struct  MeasureColumn
- * @brief   One quantity measured on one node, or on one current.
+ * @brief   One quantity measured on one node, or on one current, optionally relative to a reference node.
  */
 struct MeasureColumn {
     int Node = 0;
     MeasureKind Kind = MeasureKind::MEAN;
     /// The current measured, as the results name it, such as "R1" or "Q1.C"; empty for a quantity of a node.
     std::string Current;
+    int ReferenceNode = 0; ///< Non-zero when Kind compares Node against another node (delay or amplitude ratio).
 
     /**
      * @brief   Checks whether two MeasureColumn instances hold equal values.
@@ -139,11 +150,14 @@ struct RunSort {
 
 // Measuring
 Measurement MeasureTransient(const Core::Transient &transient);
+Measurement MeasureTransientWithReference(const Core::Transient &transient, int reference_node);
 Measurement MeasureACSweep(const Core::ACSweep &sweep);
 Measurement MeasureDCSweep(const Core::DCSweep &sweep);
 Measurement MeasureOperatingPoint(const Core::OperatingPoint &operating_point);
 const char *GetMeasureName(MeasureKind kind);
 const char *GetMeasureUnit(MeasureKind kind);
+const char *GetColumnUnit(const MeasureColumn &column);
+bool IsFixedMeasureUnit(std::string_view unit);
 
 // Columns
 std::vector<int> ListTableNodes(const MonteCarloTable &table);
@@ -155,6 +169,7 @@ std::size_t FindDefaultColumn(const MonteCarloTable &table, std::span<const int>
 // Statistics
 std::vector<double> CollectMeasure(const MonteCarloTable &table, std::size_t column);
 double ComputeRelativeSpread(std::span<const double> samples, double absolute_floor);
+double ComputeColumnSpread(std::span<const double> samples, MeasureKind kind);
 double GetMeasureFloor(MeasureKind kind);
 bool HasMeasureSpread(const MonteCarloTable &table, std::size_t column);
 std::string DescribeUniformReading(const MonteCarloTable &table, std::size_t column);
@@ -164,6 +179,8 @@ std::size_t SuggestBinCount(std::size_t sample_count);
 Histogram BuildHistogram(std::span<const double> samples, std::size_t bin_count);
 
 // Table
+std::string QuoteCsvField(const std::string &text);
+std::string FormatCsvMeasureValue(std::optional<double> value);
 std::vector<std::size_t> OrderRuns(const MonteCarloTable &table, const RunSort &sort);
 std::vector<std::string> ListMonteCarloWarnings(const MonteCarloTable &table);
 std::string WriteMonteCarloCsv(const MonteCarloTable &table, const std::vector<std::string> &column_labels);

@@ -523,14 +523,14 @@ void OutputWindow::DrawTab(const PlotTab tab, const FrameResults &frame) {
         m_OperatingPointTab.Draw();
         break;
     case PlotTab::TRANSIENT:
-        m_TransientTab.Draw(frame);
+        m_TransientTab.Draw(frame, &m_Exporter);
         break;
     case PlotTab::SPECTRUM:
         // The spectrum goes over the stretch the transient statistics measure
         m_SpectrumTab.Draw(frame, m_TransientTab.GetClippedMeasuredSpan());
         break;
     case PlotTab::AC_SWEEP:
-        m_ACSweepTab.Draw(frame);
+        m_ACSweepTab.Draw(frame, &m_Exporter);
         break;
     case PlotTab::DC_SWEEP:
         m_DCSweepTab.Draw(frame);
