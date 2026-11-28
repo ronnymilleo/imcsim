@@ -494,115 +494,154 @@ void EditorWindow::RunPressedShortcuts(const ShortcutScope scope) {
 /**
  * @brief   Carries out a command, whichever menu, button or key asked for it.
  * @details A drag keeps pointers into the elements, so the commands that remove or replace them wait until it ends.
+ *          Each topic of commands is handled by its own method; the first one that knows the command carries it out.
  */
 void EditorWindow::RunCommand(const EditorCommand command) {
     if (IsDragging(m_Mode) && !CanRunDuringDrag(command)) {
         return;
     }
+    [[maybe_unused]] const bool is_known = RunFileCommand(command) || RunTurnCommand(command) || RunEditCommand(command)
+                                        || RunModeCommand(command) || RunBlockCommand(command);
+}
+
+/**
+ * @brief   New, Open, Save, Import, Export, Quit and Run.
+ * @return  True when the command is one of these and was carried out.
+ */
+bool EditorWindow::RunFileCommand(const EditorCommand command) {
     switch (command) {
     case EditorCommand::NEW:
         m_Files.RequestNew();
-        break;
+        return true;
     case EditorCommand::OPEN:
         m_Files.RequestOpen();
-        break;
+        return true;
     case EditorCommand::SAVE:
         m_Files.Save();
-        break;
+        return true;
     case EditorCommand::SAVE_AS:
         m_Files.SaveAs();
-        break;
+        return true;
     case EditorCommand::IMPORT:
         m_Files.Import();
-        break;
+        return true;
     case EditorCommand::IMPORT_SPICE:
         m_Files.ImportSpiceLibrary();
-        break;
+        return true;
     case EditorCommand::EXPORT_SCHEMATIC:
         m_Files.OpenExportPopup();
-        break;
+        return true;
     case EditorCommand::QUIT:
         RequestQuit();
-        break;
+        return true;
     case EditorCommand::RUN:
         m_Controls.PressRunKey();
-        break;
-    case EditorCommand::UNDO:
-        m_Navigator.GetShown().Undo();
-        break;
-    case EditorCommand::REDO:
-        m_Navigator.GetShown().Redo();
-        break;
-    case EditorCommand::ROTATE:
-    case EditorCommand::MIRROR:
-    case EditorCommand::FLIP:
-    case EditorCommand::ROTATE_KEEP_WIRES:
-    case EditorCommand::MIRROR_KEEP_WIRES:
-    case EditorCommand::FLIP_KEEP_WIRES:
-        RunTurnCommand(command);
-        break;
-    case EditorCommand::CUT:
-        if (IsSelecting(m_Mode)) {
-            CutSelectionToClipboard(m_Navigator.GetShown());
-        }
-        break;
-    case EditorCommand::COPY:
-        if (IsSelecting(m_Mode)) {
-            CopySelectionToClipboard(m_Navigator.GetShown());
-        }
-        break;
-    case EditorCommand::PASTE:
-        if (std::optional<PastedGroup> group = ReadClipboardGroup()) {
-            SetMode(PastingMode{.Group = std::move(*group)});
-        }
-        break;
-    case EditorCommand::SELECT_ALL:
-        SelectAll(m_Navigator.GetShown(), m_Mode);
-        break;
-    case EditorCommand::DELETE_SELECTION:
-        m_Navigator.GetShown().DeleteSelection();
-        break;
-    case EditorCommand::START_SELECTING:
-        SetMode(SelectingMode{});
-        break;
-    case EditorCommand::START_WIRING:
-        SetMode(WiringMode{});
-        break;
-    case EditorCommand::START_PROBING:
-        SetMode(ProbingMode{});
-        break;
-    case EditorCommand::PLACE_NET_LABEL:
-        SetMode(PlacingMode{.Type = Core::ComponentType::NET_LABEL});
-        break;
-    case EditorCommand::FIT:
-        m_View.RequestFit();
-        break;
-    case EditorCommand::CREATE_BLOCK:
-        m_Navigator.GetSession().RequestCreate();
-        break;
-    case EditorCommand::EDIT_BLOCK:
-        m_Navigator.EditSelectedBlock();
-        break;
-    case EditorCommand::OPEN_BLOCK_SETTINGS:
-        m_Navigator.OpenBlockSettings();
-        break;
-    case EditorCommand::APPLY_BLOCK:
-        m_Navigator.ApplyAndLeaveBlock();
-        break;
-    case EditorCommand::DISCARD_BLOCK:
-        m_Navigator.DiscardAndLeaveBlock();
-        break;
+        return true;
     default:
-        break;
+        return false;
     }
 }
 
 /**
  * @brief   Rotate, Mirror and Flip, and their variants that keep the wires where they are.
+ * @return  True when the command turns the selection.
  */
-void EditorWindow::RunTurnCommand(const EditorCommand command) {
-    if (const std::optional<TurnRequest> turn = GetTurnRequest(command)) {
-        TransformSelection(m_Navigator.GetShown(), m_Mode, turn->Kind, turn->IsKeepingWires);
+bool EditorWindow::RunTurnCommand(const EditorCommand command) {
+    const std::optional<TurnRequest> turn = GetTurnRequest(command);
+    if (!turn) {
+        return false;
+    }
+    TransformSelection(m_Navigator.GetShown(), m_Mode, turn->Kind, turn->IsKeepingWires);
+    return true;
+}
+
+/**
+ * @brief   Undo and Redo, the clipboard and the selection.
+ * @return  True when the command is one of these, even when there was nothing to cut or copy.
+ */
+bool EditorWindow::RunEditCommand(const EditorCommand command) {
+    switch (command) {
+    case EditorCommand::UNDO:
+        m_Navigator.GetShown().Undo();
+        return true;
+    case EditorCommand::REDO:
+        m_Navigator.GetShown().Redo();
+        return true;
+    case EditorCommand::CUT:
+        if (IsSelecting(m_Mode)) {
+            CutSelectionToClipboard(m_Navigator.GetShown());
+        }
+        return true;
+    case EditorCommand::COPY:
+        if (IsSelecting(m_Mode)) {
+            CopySelectionToClipboard(m_Navigator.GetShown());
+        }
+        return true;
+    case EditorCommand::PASTE:
+        if (std::optional<PastedGroup> group = ReadClipboardGroup()) {
+            SetMode(PastingMode{.Group = std::move(*group)});
+        }
+        return true;
+    case EditorCommand::SELECT_ALL:
+        SelectAll(m_Navigator.GetShown(), m_Mode);
+        return true;
+    case EditorCommand::DELETE_SELECTION:
+        m_Navigator.GetShown().DeleteSelection();
+        return true;
+    default:
+        return false;
+    }
+}
+
+/**
+ * @brief   The editing modes, and fitting the view to the schematic.
+ * @return  True when the command is one of these and was carried out.
+ */
+bool EditorWindow::RunModeCommand(const EditorCommand command) {
+    switch (command) {
+    case EditorCommand::START_SELECTING:
+        SetMode(SelectingMode{});
+        return true;
+    case EditorCommand::START_WIRING:
+        SetMode(WiringMode{});
+        return true;
+    case EditorCommand::START_PROBING:
+        SetMode(ProbingMode{});
+        return true;
+    case EditorCommand::PLACE_NET_LABEL:
+        SetMode(PlacingMode{.Type = Core::ComponentType::NET_LABEL});
+        return true;
+    case EditorCommand::FIT:
+        m_View.RequestFit();
+        return true;
+    default:
+        return false;
+    }
+}
+
+/**
+ * @brief   Creating, editing, applying and discarding blocks.
+ * @return  True when the command is one of these and was carried out.
+ */
+bool EditorWindow::RunBlockCommand(const EditorCommand command) {
+    switch (command) {
+    case EditorCommand::CREATE_BLOCK:
+        m_Navigator.GetSession().RequestCreate();
+        return true;
+    case EditorCommand::EDIT_BLOCK:
+        m_Navigator.EditSelectedBlock();
+        return true;
+    case EditorCommand::OPEN_BLOCK_SETTINGS:
+        m_Navigator.OpenBlockSettings();
+        return true;
+    case EditorCommand::APPLY_BLOCK:
+        m_Navigator.ApplyAndLeaveBlock();
+        return true;
+    case EditorCommand::DISCARD_BLOCK:
+        m_Navigator.DiscardAndLeaveBlock();
+        return true;
+    default:
+        return false;
     }
 }
 

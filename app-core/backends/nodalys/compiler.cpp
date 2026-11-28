@@ -246,7 +246,13 @@ private:
         if (!resolved) {
             return std::unexpected(resolved.error());
         }
-        const EntryContext &entry = *resolved;
+        return AddPart(*resolved, scope);
+    }
+
+    /**
+     * @brief   Adds the devices of a resolved part, as its family builds them.
+     */
+    std::expected<void, std::string> AddPart(const EntryContext &entry, const CompileScope &scope) {
         switch (GetFamily(entry.Type)) {
         case ComponentFamily::MARKER:
             return {};
