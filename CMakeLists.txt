@@ -42,7 +42,7 @@ set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/out/${BUILD_TYPE
 find_program(CLANG_FORMAT NAMES clang-format)
 if(CLANG_FORMAT)
     # Collect all source files for formatting
-    file(GLOB_RECURSE ALL_SOURCE_FILES
+    file(GLOB_RECURSE ALL_SOURCE_FILES CONFIGURE_DEPENDS
             ${CMAKE_CURRENT_SOURCE_DIR}/app-core/*.cpp
             ${CMAKE_CURRENT_SOURCE_DIR}/app-core/*.h
             ${CMAKE_CURRENT_SOURCE_DIR}/app-gui/*.cpp
