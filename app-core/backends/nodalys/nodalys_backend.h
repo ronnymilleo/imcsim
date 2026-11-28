@@ -44,6 +44,7 @@ public:
     SParametersRun RunSParameters(const Circuit &circuit, const SParameterSettings &settings) override;
     HarmonicBalanceRun
     RunHarmonicBalance(const Circuit &circuit, const HarmonicBalanceSettings &settings, RunControl *control) override;
+    LoopStabilityRun RunLoopStability(const Circuit &circuit, const LoopStabilitySettings &settings) override;
 
 private:
     BackendCapabilities m_Capabilities;

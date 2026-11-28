@@ -244,6 +244,9 @@ std::vector<CurrentVector> CurrentVectors(const Component &component) {
     if (type == ComponentType::CURRENT_SOURCE) {
         return {{component.GetName(), std::format("@{}[current]", name)}};
     }
+    if (type == ComponentType::LOOP_PROBE) {
+        return {{component.GetName(), BranchVectorName(std::format("V-{}", component.GetName()))}};
+    }
     return {{component.GetName(), BranchVectorName(name)}};
 }
 

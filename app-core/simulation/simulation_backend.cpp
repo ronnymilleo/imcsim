@@ -161,6 +161,8 @@ std::string_view GetAnalysisKindName(const AnalysisKind kind) {
         return "truth table";
     case AnalysisKind::HARMONIC_BALANCE:
         return "harmonic balance";
+    case AnalysisKind::LOOP_STABILITY:
+        return "loop stability";
     default:
         return "analysis";
     }
@@ -193,6 +195,20 @@ HarmonicBalanceRun SimulationBackend::RunHarmonicBalance(const Circuit & /*circu
                                                          RunControl * /*control*/) {
     HarmonicBalanceRun run;
     run.Result = std::unexpected(std::format("{} does not run the harmonic balance analysis", GetName()));
+    return run;
+}
+
+/**
+ * @brief   Measures the bilateral small-signal loop gain and stability margins across a 0 V loop probe.
+ * @param[in] circuit   Circuit to simulate, already checked.
+ * @param[in] settings  Loop probe and frequency range, already checked.
+ * @return  Loop gain, phase, crossover frequencies and margins or an error, plus the messages of the backend.
+ * @note    A backend that runs no loop stability analysis keeps this default, which says so.
+ */
+LoopStabilityRun SimulationBackend::RunLoopStability(const Circuit & /*circuit*/,
+                                                     const LoopStabilitySettings & /*settings*/) {
+    LoopStabilityRun run;
+    run.Result = std::unexpected(std::format("{} does not run the loop stability analysis", GetName()));
     return run;
 }
 

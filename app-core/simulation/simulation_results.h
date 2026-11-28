@@ -355,6 +355,23 @@ struct HarmonicBalance {
     std::string Strategy;
 };
 
+/**
+ * @struct  LoopStability
+ * @brief   Bilateral small-signal loop gain \f$T(j\omega)\f$, unwrapped phase, and stability margins across frequency.
+ */
+struct LoopStability {
+    std::string Probe;
+    std::vector<double> Frequencies;
+    std::vector<std::complex<double>> LoopGain;
+    std::vector<double> MagnitudesDecibels;
+    std::vector<double> PhasesDegrees;
+    std::optional<double> UnityGainFrequency;
+    std::optional<double> PhaseMarginDegrees;
+    std::optional<double> PhaseCrossoverFrequency;
+    std::optional<double> GainMarginDecibels;
+    std::vector<std::string> Warnings;
+};
+
 [[nodiscard]] double ComputeHarmonicBalanceThd(std::span<const std::complex<double>> phasors);
 
 /**
@@ -391,6 +408,8 @@ using TransferFunctionRun = SimulationRun<TransferFunction>;
 using TruthTableRun = SimulationRun<TruthTable>;
 /// Outcome of a periodic steady-state Harmonic Balance run.
 using HarmonicBalanceRun = SimulationRun<HarmonicBalance>;
+/// Outcome of a bilateral small-signal loop stability run.
+using LoopStabilityRun = SimulationRun<LoopStability>;
 
 } // namespace Core
 

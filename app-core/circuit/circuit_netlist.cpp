@@ -597,6 +597,8 @@ std::string FormatSourcePart(const Component &component, const std::vector<int> 
                            component.GetName(),
                            nodes[0],
                            FormatSpiceValue(static_cast<const LogicInput &>(component).GetVoltage()));
+    case ComponentType::LOOP_PROBE:
+        return std::format("V-{} {} {} DC 0\n", component.GetName(), nodes[0], nodes[1]);
     case ComponentType::VCC:
     default:
         return std::format("{} {} 0 DC {}\n", component.GetName(), nodes[0], FormatComponentValue(component));
@@ -806,6 +808,9 @@ std::vector<std::string> GetElementNames(const Component &component) {
     }
     if (IsSwitch(type)) {
         return {std::format("R-{}", name)};
+    }
+    if (type == ComponentType::LOOP_PROBE) {
+        return {std::format("V-{}", name)};
     }
     if (type == ComponentType::RELAY) {
         return {std::format("R-{}coil", name), std::format("L-{}coil", name), std::format("S-{}", name)};

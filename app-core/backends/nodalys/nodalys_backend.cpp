@@ -31,7 +31,8 @@ constexpr auto NODALYS_ANALYSES = {AnalysisKind::OPERATING_POINT,
                                    AnalysisKind::AC_SENSITIVITY,
                                    AnalysisKind::POLE_ZERO,
                                    AnalysisKind::S_PARAMETERS,
-                                   AnalysisKind::HARMONIC_BALANCE};
+                                   AnalysisKind::HARMONIC_BALANCE,
+                                   AnalysisKind::LOOP_STABILITY};
 
 /// The temperature a run simulates at unless it is stepped, which the models are given at unless tnom says otherwise.
 constexpr double SIMULATION_TEMPERATURE_CELSIUS = 27.0;
@@ -440,6 +441,27 @@ HarmonicBalanceRun NodalysBackend::RunHarmonicBalance(const Circuit &circuit,
         [&settings, node_count = circuit.GetNodeCount()](Nodalys::HarmonicBalanceResult result) {
             return ToHarmonicBalance(settings, std::move(result), node_count);
         });
+}
+
+/**
+ * @brief   Measures bilateral small-signal loop gain and stability margins across a 0 V loop probe.
+ * @param[in] circuit   Circuit to simulate, already checked.
+ * @param[in] settings  Loop probe and frequency range.
+ * @return  The loop gain, unwrapped phase and margins or an error, plus the messages of Nodalys.
+ */
+LoopStabilityRun NodalysBackend::RunLoopStability(const Circuit &circuit, const LoopStabilitySettings &settings) {
+    const Nodalys::LoopStabilityConfig config{.ProbeSource = settings.Probe,
+                                              .StartFrequency = settings.StartFrequency,
+                                              .StopFrequency = settings.StopFrequency,
+                                              .PointsPerDecade = settings.PointsPerDecade,
+                                              .SweepType = Nodalys::FrequencySweepType::DECADE};
+    return RunOnNodalys<LoopStabilityRun>(
+        circuit,
+        [&config, options = ToConvergenceOptions(circuit)](const Nodalys::Circuit &compiled,
+                                                           std::vector<Nodalys::DiagnosticMessage> *messages) {
+            return Nodalys::ComputeLoopStability(compiled, config, options, messages);
+        },
+        [](Nodalys::LoopStabilityResult result) { return ToLoopStability(std::move(result)); });
 }
 
 } // namespace Core

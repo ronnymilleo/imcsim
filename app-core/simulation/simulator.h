@@ -37,6 +37,7 @@ SParametersRun RunSParameters(const Circuit &circuit, const SParameterSettings &
 TruthTableRun RunTruthTable(const Circuit &circuit, const TruthTableSettings &settings, RunControl *control = nullptr);
 HarmonicBalanceRun
 RunHarmonicBalance(const Circuit &circuit, const HarmonicBalanceSettings &settings, RunControl *control = nullptr);
+LoopStabilityRun RunLoopStability(const Circuit &circuit, const LoopStabilitySettings &settings);
 
 } // namespace Core
 

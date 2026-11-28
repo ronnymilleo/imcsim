@@ -93,6 +93,19 @@ const Component *FindLogicInput(const Circuit &circuit, const std::string_view n
 }
 
 /**
+ * @brief   Finds a loop probe placed in the top-level circuit.
+ * @param[in] circuit  Circuit to look in.
+ * @param[in] name     Name of the loop probe (such as "LP1").
+ * @return  The part, or null when the circuit has no loop probe of that name.
+ */
+const Component *FindLoopProbe(const Circuit &circuit, const std::string_view name) {
+    const auto entry = std::ranges::find_if(circuit.GetEntries(), [name](const CircuitEntry &candidate) {
+        return candidate.Part->GetType() == ComponentType::LOOP_PROBE && candidate.Part->GetName() == name;
+    });
+    return entry != circuit.GetEntries().end() ? entry->Part : nullptr;
+}
+
+/**
  * @brief   Names the unit of a source.
  * @param[in] source  A voltage source, current source, supply rail, clock or logic input.
  * @return  "A" for a current source and "V" for the others.
@@ -156,6 +169,21 @@ std::vector<std::string> GetTruthTableInputs(const Circuit &circuit) {
     std::vector<std::string> names;
     for (const CircuitEntry &entry : circuit.GetEntries()) {
         if (entry.Part->GetType() == ComponentType::LOGIC_INPUT) {
+            names.push_back(entry.Part->GetName());
+        }
+    }
+    return names;
+}
+
+/**
+ * @brief   Lists the loop probes placed in the top-level circuit.
+ * @param[in] circuit  Circuit to look in.
+ * @return  Names of its loop probes, in circuit order.
+ */
+std::vector<std::string> GetLoopProbes(const Circuit &circuit) {
+    std::vector<std::string> names;
+    for (const CircuitEntry &entry : circuit.GetEntries()) {
+        if (entry.Part->GetType() == ComponentType::LOOP_PROBE) {
             names.push_back(entry.Part->GetName());
         }
     }

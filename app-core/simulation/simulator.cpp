@@ -11,6 +11,7 @@
 #include "simulation/check_ac_sweep.h"
 #include "simulation/check_dc_sweep.h"
 #include "simulation/check_harmonic_balance.h"
+#include "simulation/check_loop_stability.h"
 #include "simulation/check_noise.h"
 #include "simulation/check_pole_zero.h"
 #include "simulation/check_s_parameters.h"
@@ -468,6 +469,21 @@ RunHarmonicBalance(const Circuit &circuit, const HarmonicBalanceSettings &settin
         return {std::unexpected(*error), {}};
     }
     return GetBackend().RunHarmonicBalance(circuit, settings, control);
+}
+
+/**
+ * @brief   Computes bilateral small-signal loop gain and stability margins across a 0 V loop probe.
+ * @param[in] circuit   Circuit to simulate; it needs a ground component and a LoopProbe placed in series with the loop.
+ * @param[in] settings  Loop probe name and logarithmic frequency sweep settings.
+ * @return  Complex loop gain, unwrapped phase, unity-gain and phase crossovers, and margins, or an error, plus any
+ *          messages from the backend. Invalid settings and backends without `.stb` are rejected before running.
+ */
+LoopStabilityRun RunLoopStability(const Circuit &circuit, const LoopStabilitySettings &settings) {
+    if (const std::optional<std::string> error =
+            FindProblem(circuit, CheckLoopStabilitySettings(circuit, settings), AnalysisKind::LOOP_STABILITY)) {
+        return {std::unexpected(*error), {}};
+    }
+    return GetBackend().RunLoopStability(circuit, settings);
 }
 
 } // namespace Core
