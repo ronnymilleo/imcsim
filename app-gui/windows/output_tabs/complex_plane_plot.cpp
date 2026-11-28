@@ -31,6 +31,29 @@ constexpr float MIRROR_ALPHA = 0.55f;
 constexpr float PLOT_SIDE_MARGIN = 3.0f;
 constexpr float PLOT_BOTTOM_MARGIN = 5.0f;
 constexpr ImVec4 CRITICAL_COLOR(0.88f, 0.30f, 0.28f, 1.0f);
+/// Room a Polar plot leaves past its outer ring, as a share of its radius.
+constexpr double POLAR_EXTENT_FACTOR = 1.14;
+
+/**
+ * @struct  PlotExtent
+ * @brief   The grid of a plot and how far its axes reach from the origin.
+ */
+struct PlotExtent {
+    PolarGrid Grid;      ///< The rings and spokes of a Polar plot; a unit circle for a Nyquist plot, which draws none.
+    double Extent = 1.0; ///< Half the span of each axis.
+};
+
+/**
+ * @struct  LocusOptions
+ * @brief   How the loci of a plot are drawn, which every locus shares.
+ */
+struct LocusOptions {
+    bool IsMirroring = false; ///< Whether a Nyquist plot adds the conjugate locus of the negative frequencies.
+    bool HasLegend = false;
+    double ArrowLength = 0.0; ///< Length of the direction arrows, in plot units.
+    /// Added to the index of a locus to number the arrows of its mirror, so their IDs differ from those of the loci.
+    std::size_t MirrorIndexOffset = 0;
+};
 
 bool IsFiniteSample(const std::complex<double> value) {
     return std::isfinite(value.real()) && std::isfinite(value.imag());
@@ -264,6 +287,65 @@ void ShowHoveredLocusReading(const std::vector<ComplexLocus> &loci,
     }
 }
 
+/**
+ * @brief   Sizes the plot to the largest sample: a Polar plot to its outer ring, a Nyquist plot around the critical
+ *          point.
+ */
+PlotExtent FindPlotExtent(const ComplexPlaneKind kind, const std::vector<ComplexLocus> &loci) {
+    std::vector<std::vector<std::complex<double>>> curves;
+    curves.reserve(loci.size());
+    for (const ComplexLocus &locus : loci) {
+        curves.push_back(locus.Values);
+    }
+    const double max_mag = FindMaxComplexMagnitude(curves);
+    if (kind == ComplexPlaneKind::POLAR) {
+        PolarGrid grid = BuildPolarGrid(max_mag);
+        const double extent = grid.OuterRadius * POLAR_EXTENT_FACTOR;
+        return {.Grid = std::move(grid), .Extent = extent};
+    }
+    return {.Grid = PolarGrid{.OuterRadius = 1.0}, .Extent = ChooseNyquistExtent(max_mag)};
+}
+
+/**
+ * @brief   Draws the faint loci, such as earlier runs, under the others and without arrows.
+ */
+void PlotFaintLoci(const std::vector<ComplexLocus> &loci) {
+    for (std::size_t index = 0; index < loci.size(); ++index) {
+        const ComplexLocus &locus = loci[index];
+        if (!locus.IsFaint) {
+            continue;
+        }
+        const ImU32 faint = WithAlpha(locus.Color, FAINT_ALPHA);
+        if (locus.IsDashed) {
+            PlotDashedComplexSegments(std::format("faint_dash_{}", index), "", locus.Values, faint);
+        } else {
+            PlotSolidComplexCurve(std::format("##faint_{}", index), locus.Values, faint, false);
+        }
+    }
+}
+
+/**
+ * @brief   Draws a locus with its start marker and direction arrows, after its mirror when the plot mirrors.
+ */
+void PlotLocus(const std::size_t index, const ComplexLocus &locus, const LocusOptions &options) {
+    if (options.IsMirroring) {
+        const std::vector<std::complex<double>> mirrored = MirrorNegativeFrequencies(locus.Values);
+        const ImU32 mirror_color = WithAlpha(locus.Color, MIRROR_ALPHA);
+        PlotDashedComplexSegments(std::format("mirror_{}", index), "", mirrored, mirror_color);
+        PlotStartAndArrows(index + options.MirrorIndexOffset, mirrored, mirror_color, options.ArrowLength, false);
+    }
+    if (locus.IsDashed) {
+        PlotDashedComplexSegments(std::format("locus_dash_{}", index),
+                                  options.HasLegend ? locus.LegendLabel : "",
+                                  locus.Values,
+                                  locus.Color);
+    } else {
+        const std::string label = locus.LegendLabel.empty() ? std::format("##locus_{}", index) : locus.LegendLabel;
+        PlotSolidComplexCurve(label, locus.Values, locus.Color, options.HasLegend && !locus.LegendLabel.empty());
+    }
+    PlotStartAndArrows(index, locus.Values, locus.Color, options.ArrowLength, true);
+}
+
 } // namespace
 
 /**
@@ -287,64 +369,30 @@ void ComplexPlanePlot::Draw(const char *id,
     if (TakeResized(room)) {
         is_fitting = true;
     }
-    std::vector<std::vector<std::complex<double>>> curves;
-    curves.reserve(loci.size());
-    for (const ComplexLocus &locus : loci) {
-        curves.push_back(locus.Values);
-    }
-    const double max_mag = FindMaxComplexMagnitude(curves);
-    const PolarGrid polar_grid =
-        kind == ComplexPlaneKind::POLAR ? BuildPolarGrid(max_mag) : PolarGrid{.OuterRadius = 1.0};
-    const double extent =
-        kind == ComplexPlaneKind::POLAR ? polar_grid.OuterRadius * 1.14 : ChooseNyquistExtent(max_mag);
+    const PlotExtent plot_extent = FindPlotExtent(kind, loci);
 
     const ImPlotFlags plot_flags = ImPlotFlags_Equal | (has_legend ? ImPlotFlags_None : ImPlotFlags_NoLegend);
     if (!ImPlot::BeginPlot(id, ImVec2(-1.0f, -1.0f), plot_flags)) {
         return;
     }
-    SetupComplexAxes(kind, extent, GetChartAspect(room), has_legend, is_fitting);
+    SetupComplexAxes(kind, plot_extent.Extent, GetChartAspect(room), has_legend, is_fitting);
     is_fitting = false;
 
     if (kind == ComplexPlaneKind::POLAR) {
-        PlotPolarGrid(polar_grid);
+        PlotPolarGrid(plot_extent.Grid);
     } else {
         PlotNyquistGuides();
     }
 
-    const double arrow_len = ComputeWorldArrowLength();
+    const LocusOptions options{.IsMirroring = kind == ComplexPlaneKind::NYQUIST && mirror_negative_frequencies,
+                               .HasLegend = has_legend,
+                               .ArrowLength = ComputeWorldArrowLength(),
+                               .MirrorIndexOffset = loci.size()};
+    PlotFaintLoci(loci);
     for (std::size_t index = 0; index < loci.size(); ++index) {
-        const ComplexLocus &locus = loci[index];
-        if (!locus.IsFaint) {
-            continue;
+        if (!loci[index].IsFaint) {
+            PlotLocus(index, loci[index], options);
         }
-        const ImU32 faint = WithAlpha(locus.Color, FAINT_ALPHA);
-        if (locus.IsDashed) {
-            PlotDashedComplexSegments(std::format("faint_dash_{}", index), "", locus.Values, faint);
-        } else {
-            PlotSolidComplexCurve(std::format("##faint_{}", index), locus.Values, faint, false);
-        }
-    }
-    for (std::size_t index = 0; index < loci.size(); ++index) {
-        const ComplexLocus &locus = loci[index];
-        if (locus.IsFaint) {
-            continue;
-        }
-        if (kind == ComplexPlaneKind::NYQUIST && mirror_negative_frequencies) {
-            const std::vector<std::complex<double>> mirrored = MirrorNegativeFrequencies(locus.Values);
-            const ImU32 mirror_color = WithAlpha(locus.Color, MIRROR_ALPHA);
-            PlotDashedComplexSegments(std::format("mirror_{}", index), "", mirrored, mirror_color);
-            PlotStartAndArrows(index + loci.size(), mirrored, mirror_color, arrow_len, false);
-        }
-        const std::string label = locus.LegendLabel.empty() ? std::format("##locus_{}", index) : locus.LegendLabel;
-        if (locus.IsDashed) {
-            PlotDashedComplexSegments(std::format("locus_dash_{}", index),
-                                      has_legend ? locus.LegendLabel : "",
-                                      locus.Values,
-                                      locus.Color);
-        } else {
-            PlotSolidComplexCurve(label, locus.Values, locus.Color, has_legend && !locus.LegendLabel.empty());
-        }
-        PlotStartAndArrows(index, locus.Values, locus.Color, arrow_len, true);
     }
 
     ShowHoveredLocusReading(loci, describe_hover);

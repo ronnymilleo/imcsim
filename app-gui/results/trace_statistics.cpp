@@ -22,6 +22,15 @@ constexpr double CUTOFF_DROP = 3.0;
 /// Values this small next to the size of their trace are floating point residue, such as 1e-46 W for a zero.
 constexpr double NEGLIGIBLE_FRACTION = 1e-9;
 
+/**
+ * @struct  SampleSpan
+ * @brief   A span of the X axis of the samples, with From below To; in decades for a logarithmic trace.
+ */
+struct SampleSpan {
+    double From = 0.0;
+    double To = 0.0;
+};
+
 double Lerp(const TraceSample first, const TraceSample second, const double x) {
     if (second.X == first.X) {
         return first.Y;
@@ -86,6 +95,67 @@ std::optional<double> FindFallingFrequency(const std::vector<TraceSample> &sampl
     return std::nullopt;
 }
 
+/**
+ * @brief   The samples of a trace in rising X, with X in decades for a logarithmic trace.
+ */
+std::vector<TraceSample>
+ToRisingSamples(const std::span<const double> xs, const std::span<const double> ys, const bool logarithmic) {
+    std::vector<TraceSample> samples;
+    const std::size_t count = std::min(xs.size(), ys.size());
+    for (std::size_t index = 0; index < count; ++index) {
+        samples.push_back({logarithmic ? std::log10(xs[index]) : xs[index], ys[index]});
+    }
+    if (!samples.empty() && samples.front().X > samples.back().X) {
+        std::reverse(samples.begin(), samples.end());
+    }
+    return samples;
+}
+
+/**
+ * @brief   Orders the ends of a span and keeps it within the samples.
+ * @param[in] span         Ends of the span in either order, on the X axis of the trace.
+ * @param[in] samples      Rising samples, with X in decades for a logarithmic trace.
+ * @param[in] logarithmic  Converts the ends of the span to decades.
+ * @return  The span the samples cover, or none when it holds no length of the trace.
+ */
+std::optional<SampleSpan> ClampSpan(SampleSpan span, const std::vector<TraceSample> &samples, const bool logarithmic) {
+    if (samples.empty()) {
+        return std::nullopt;
+    }
+    if (logarithmic) {
+        span = {.From = std::log10(span.From), .To = std::log10(span.To)};
+    }
+    if (span.From > span.To) {
+        std::swap(span.From, span.To);
+    }
+    span.From = std::max(span.From, samples.front().X);
+    span.To = std::min(span.To, samples.back().X);
+    if (!(span.From < span.To)) {
+        return std::nullopt;
+    }
+    return span;
+}
+
+/**
+ * @brief   The samples within a span, with samples interpolated at both ends so measurements cover it exactly.
+ */
+std::vector<TraceSample> ClipToSpan(const std::vector<TraceSample> &samples, const SampleSpan span) {
+    std::vector<TraceSample> clipped;
+    for (std::size_t index = 0; index < samples.size(); ++index) {
+        const TraceSample sample = samples[index];
+        if (index > 0 && samples[index - 1].X < span.From && sample.X > span.From) {
+            clipped.push_back({span.From, Lerp(samples[index - 1], sample, span.From)});
+        }
+        if (sample.X >= span.From && sample.X <= span.To) {
+            clipped.push_back(sample);
+        }
+        if (index > 0 && samples[index - 1].X < span.To && sample.X > span.To) {
+            clipped.push_back({span.To, Lerp(samples[index - 1], sample, span.To)});
+        }
+    }
+    return clipped;
+}
+
 } // namespace
 
 /**
@@ -124,47 +194,15 @@ double InterpolateCrossing(const TraceSample first, const TraceSample second, co
  */
 std::vector<TraceSample> ClipTraceSamples(const std::span<const double> xs,
                                           const std::span<const double> ys,
-                                          double from,
-                                          double to,
+                                          const double from,
+                                          const double to,
                                           const bool logarithmic) {
-    std::vector<TraceSample> all;
-    const std::size_t count = std::min(xs.size(), ys.size());
-    for (std::size_t index = 0; index < count; ++index) {
-        all.push_back({logarithmic ? std::log10(xs[index]) : xs[index], ys[index]});
-    }
-    if (all.empty()) {
+    const std::vector<TraceSample> samples = ToRisingSamples(xs, ys, logarithmic);
+    const std::optional<SampleSpan> span = ClampSpan({.From = from, .To = to}, samples, logarithmic);
+    if (!span) {
         return {};
     }
-    if (all.front().X > all.back().X) {
-        std::reverse(all.begin(), all.end());
-    }
-    if (logarithmic) {
-        from = std::log10(from);
-        to = std::log10(to);
-    }
-    if (from > to) {
-        std::swap(from, to);
-    }
-    from = std::max(from, all.front().X);
-    to = std::min(to, all.back().X);
-    if (!(from < to)) {
-        return {};
-    }
-
-    std::vector<TraceSample> clipped;
-    for (std::size_t index = 0; index < all.size(); ++index) {
-        const TraceSample sample = all[index];
-        if (index > 0 && all[index - 1].X < from && sample.X > from) {
-            clipped.push_back({from, Lerp(all[index - 1], sample, from)});
-        }
-        if (sample.X >= from && sample.X <= to) {
-            clipped.push_back(sample);
-        }
-        if (index > 0 && all[index - 1].X < to && sample.X > to) {
-            clipped.push_back({to, Lerp(all[index - 1], sample, to)});
-        }
-    }
-    return clipped;
+    return ClipToSpan(samples, *span);
 }
 
 /**

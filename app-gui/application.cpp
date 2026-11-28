@@ -390,95 +390,124 @@ void Application::Render() {
 void Application::DrawMainMenuBar() {
     // Ctrl+comma opens the preferences in most desktop programs
     if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Comma, ImGuiInputFlags_RouteGlobal)) {
-        m_PreferencesWindow.SetOpen(true);
-        m_PreferencesWindow.Focus();
+        OpenPreferences();
     }
     if (!ImGui::BeginMainMenuBar()) {
         return;
     }
-    if (ImGui::BeginMenu("File")) {
-        m_EditorWindow.DrawFileMenuItems();
-        ImGui::Separator();
-        // The same list twice: Examples opens one in place of the schematic, Insert Example adds one to it
-        const auto draw_examples = [this](const bool insert) {
-            for (const char *group : GetExampleGroups()) {
-                if (!ImGui::BeginMenu(group)) {
-                    continue;
-                }
-                for (const Example &example : GetExamples()) {
-                    if (std::string_view(example.Group) != group) {
-                        continue;
-                    }
-                    if (ImGui::MenuItem(example.Title)) {
-                        if (insert) {
-                            m_EditorWindow.RequestInsertExample(example);
-                        } else {
-                            m_EditorWindow.RequestExample(example);
-                        }
-                    }
-                    if (ImGui::BeginItemTooltip()) {
-                        ImGui::PushTextWrapPos(ImGui::GetFontSize() * EXAMPLE_TOOLTIP_WIDTH);
-                        ImGui::TextUnformatted(example.Description);
-                        ImGui::PopTextWrapPos();
-                        ImGui::EndTooltip();
-                    }
-                }
-                ImGui::EndMenu();
+    DrawFileMenu();
+    DrawEditMenu();
+    DrawViewMenu();
+    DrawVersion();
+    ImGui::EndMainMenuBar();
+}
+
+void Application::DrawFileMenu() {
+    if (!ImGui::BeginMenu("File")) {
+        return;
+    }
+    m_EditorWindow.DrawFileMenuItems();
+    ImGui::Separator();
+    // The same list twice: Examples opens one in place of the schematic, Insert Example adds one to it
+    if (ImGui::BeginMenu("Examples")) {
+        DrawExampleMenu(false);
+        ImGui::EndMenu();
+    }
+    if (ImGui::BeginMenu("Insert Example")) {
+        DrawExampleMenu(true);
+        ImGui::EndMenu();
+    }
+    ImGui::Separator();
+    // Quitting asks the editor first, like closing the window
+    if (ImGui::MenuItem("Quit", GetShortcutLabel(EditorCommand::QUIT))) {
+        m_EditorWindow.RequestQuit();
+    }
+    ImGui::EndMenu();
+}
+
+/**
+ * @brief   Lists the examples by group, each with its description as a tooltip.
+ * @param[in] is_inserting  Whether a pick adds the example to the schematic, rather than opening it in its place.
+ */
+void Application::DrawExampleMenu(const bool is_inserting) {
+    for (const char *group : GetExampleGroups()) {
+        if (!ImGui::BeginMenu(group)) {
+            continue;
+        }
+        for (const Example &example : GetExamples()) {
+            if (std::string_view(example.Group) != group) {
+                continue;
             }
-        };
-        if (ImGui::BeginMenu("Examples")) {
-            draw_examples(false);
-            ImGui::EndMenu();
-        }
-        if (ImGui::BeginMenu("Insert Example")) {
-            draw_examples(true);
-            ImGui::EndMenu();
-        }
-        ImGui::Separator();
-        // Quitting asks the editor first, like closing the window
-        if (ImGui::MenuItem("Quit", GetShortcutLabel(EditorCommand::QUIT))) {
-            m_EditorWindow.RequestQuit();
-        }
-        ImGui::EndMenu();
-    }
-    if (ImGui::BeginMenu("Edit")) {
-        m_EditorWindow.DrawEditMenuItems();
-        ImGui::Separator();
-        if (ImGui::MenuItem("Preferences...", IMCSIM_SHORTCUT ",")) {
-            m_PreferencesWindow.SetOpen(true);
-            m_PreferencesWindow.Focus();
-        }
-        ImGui::EndMenu();
-    }
-    if (ImGui::BeginMenu("View")) {
-        m_EditorWindow.DrawViewMenuItems();
-        ImGui::Separator();
-        m_PreferencesWindow.DrawViewMenuItems();
-        ImGui::Separator();
-        // The editor cannot be closed, so only the side windows are listed
-        const std::array<AppWindow *, 4> closable_windows = {&m_PropertiesWindow,
-                                                             &m_NetlistWindow,
-                                                             &m_SimulationWindow,
-                                                             &m_OutputWindow};
-        for (AppWindow *window : closable_windows) {
-            bool open = window->IsOpen();
-            if (ImGui::MenuItem(window->GetWindowTitle().c_str(), nullptr, &open)) {
-                window->SetOpen(open);
+            if (ImGui::MenuItem(example.Title)) {
+                if (is_inserting) {
+                    m_EditorWindow.RequestInsertExample(example);
+                } else {
+                    m_EditorWindow.RequestExample(example);
+                }
+            }
+            if (ImGui::BeginItemTooltip()) {
+                ImGui::PushTextWrapPos(ImGui::GetFontSize() * EXAMPLE_TOOLTIP_WIDTH);
+                ImGui::TextUnformatted(example.Description);
+                ImGui::PopTextWrapPos();
+                ImGui::EndTooltip();
             }
         }
-        ImGui::Separator();
-        // Render() applies it right after the menu; the windows keep their open state and dock back in place
-        if (ImGui::MenuItem("Reset Layout")) {
-            m_ResetLayout = true;
-        }
         ImGui::EndMenu();
     }
-    // The version sits at the right end of the bar, out of the way
+}
+
+void Application::DrawEditMenu() {
+    if (!ImGui::BeginMenu("Edit")) {
+        return;
+    }
+    m_EditorWindow.DrawEditMenuItems();
+    ImGui::Separator();
+    if (ImGui::MenuItem("Preferences...", IMCSIM_SHORTCUT ",")) {
+        OpenPreferences();
+    }
+    ImGui::EndMenu();
+}
+
+void Application::DrawViewMenu() {
+    if (!ImGui::BeginMenu("View")) {
+        return;
+    }
+    m_EditorWindow.DrawViewMenuItems();
+    ImGui::Separator();
+    m_PreferencesWindow.DrawViewMenuItems();
+    ImGui::Separator();
+    // The editor cannot be closed, so only the side windows are listed
+    const std::array<AppWindow *, 4> closable_windows = {&m_PropertiesWindow,
+                                                         &m_NetlistWindow,
+                                                         &m_SimulationWindow,
+                                                         &m_OutputWindow};
+    for (AppWindow *window : closable_windows) {
+        bool open = window->IsOpen();
+        if (ImGui::MenuItem(window->GetWindowTitle().c_str(), nullptr, &open)) {
+            window->SetOpen(open);
+        }
+    }
+    ImGui::Separator();
+    // Render() applies it right after the menu; the windows keep their open state and dock back in place
+    if (ImGui::MenuItem("Reset Layout")) {
+        m_ResetLayout = true;
+    }
+    ImGui::EndMenu();
+}
+
+/**
+ * @brief   Shows the version at the right end of the menu bar, out of the way.
+ */
+void Application::DrawVersion() {
     const std::string version = std::format("imcsim {}", IMCSIM_VERSION);
     ImGui::SameLine(ImGui::GetWindowWidth() - ImGui::CalcTextSize(version.c_str()).x
                     - ImGui::GetStyle().ItemSpacing.x * 2.0f);
     ImGui::TextDisabled("%s", version.c_str());
-    ImGui::EndMainMenuBar();
+}
+
+void Application::OpenPreferences() {
+    m_PreferencesWindow.SetOpen(true);
+    m_PreferencesWindow.Focus();
 }
 
 /**

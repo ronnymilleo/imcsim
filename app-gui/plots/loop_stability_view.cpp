@@ -13,6 +13,8 @@
 #include <cstdint>
 #include <format>
 #include <numbers>
+#include <optional>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -95,6 +97,73 @@ std::string FormatMarginPair(const Core::LoopStability &result) {
     return "no crossover within the swept band";
 }
 
+/**
+ * @brief   Checks whether the loop gain rises above the floor anywhere in the sweep, which an unconnected probe does
+ * not.
+ */
+bool HasLoopGain(const Core::LoopStability &result) {
+    double max_magnitude = 0.0;
+    for (const std::complex<double> &t_val : result.LoopGain) {
+        max_magnitude = std::max(max_magnitude, std::abs(t_val));
+    }
+    return max_magnitude >= ZERO_GAIN_FLOOR;
+}
+
+/**
+ * @brief   Checks whether the Nyquist locus encircles -1, or a loop that stays above unity gain ends inverted, which
+ *          encircles it beyond the sweep.
+ */
+bool IsEncirclingCriticalPoint(const Core::LoopStability &result) {
+    const bool stays_above_unity_inverted = !result.UnityGainFrequency && !result.MagnitudesDecibels.empty()
+                                         && result.MagnitudesDecibels.front() > 0.0
+                                         && result.PhasesDegrees.back() <= -180.0;
+    return ComputeReturnDifferenceWindingRadians(result.LoopGain) > ENCIRCLEMENT_THRESHOLD_RAD
+        || stays_above_unity_inverted;
+}
+
+/**
+ * @brief   Finds why a loop is unstable: a negative phase margin, a negative gain margin, or a Nyquist encirclement,
+ *          checked in that order.
+ * @return  The verdict to show, or none when the loop is not unstable.
+ */
+std::optional<std::string> FindInstability(const Core::LoopStability &result) {
+    const std::optional<double> pm = result.PhaseMarginDegrees;
+    const std::optional<double> ugf = result.UnityGainFrequency;
+    const std::optional<double> gm = result.GainMarginDecibels;
+    const std::optional<double> pcf = result.PhaseCrossoverFrequency;
+    if (pm && ugf && *pm < -MARGINAL_PHASE_MARGIN_DEG) {
+        return std::format("Unstable: phase margin is {} deg at {}Hz",
+                           Core::FormatFixed(*pm, 1),
+                           Core::FormatValue(*ugf));
+    }
+    if (gm && pcf && *gm < -MARGINAL_GAIN_MARGIN_DB) {
+        return std::format("Unstable: gain margin is {} dB at {}Hz",
+                           Core::FormatFixed(*gm, 1),
+                           Core::FormatValue(*pcf));
+    }
+    if (IsEncirclingCriticalPoint(result)) {
+        return "Unstable: Nyquist locus encircles the critical point (-1 + j0)";
+    }
+    return std::nullopt;
+}
+
+/**
+ * @brief   Checks whether the loop sits on the edge of oscillation: through the critical point, or with a margin
+ *          about zero.
+ */
+bool IsOscillatory(const Core::LoopStability &result) {
+    const std::optional<double> pm = result.PhaseMarginDegrees;
+    const std::optional<double> gm = result.GainMarginDecibels;
+    return PassesThroughCriticalPoint(result.LoopGain) || (pm && std::abs(*pm) <= MARGINAL_PHASE_MARGIN_DEG)
+        || (gm && std::abs(*gm) <= MARGINAL_GAIN_MARGIN_DB);
+}
+
+bool HasLowMargin(const Core::LoopStability &result) {
+    const std::optional<double> pm = result.PhaseMarginDegrees;
+    const std::optional<double> gm = result.GainMarginDecibels;
+    return (pm && *pm < LOW_PHASE_MARGIN_DEG) || (gm && *gm < LOW_GAIN_MARGIN_DB);
+}
+
 } // namespace
 
 /**
@@ -103,48 +172,19 @@ std::string FormatMarginPair(const Core::LoopStability &result) {
  * @return  Stability state and human-readable one-line verdict.
  */
 LoopStabilityVerdict EvaluateLoopStabilityVerdict(const Core::LoopStability &result) {
-    double max_magnitude = 0.0;
-    for (const std::complex<double> &t_val : result.LoopGain) {
-        max_magnitude = std::max(max_magnitude, std::abs(t_val));
-    }
-    if (max_magnitude < ZERO_GAIN_FLOOR) {
+    if (!HasLoopGain(result)) {
         return {.State = LoopStabilityState::NO_LOOP_GAIN,
                 .Summary =
                     std::format("No active loop gain measured across {} (|T| = 0 across the sweep)", result.Probe)};
     }
-
-    const std::optional<double> pm = result.PhaseMarginDegrees;
-    const std::optional<double> ugf = result.UnityGainFrequency;
-    const std::optional<double> gm = result.GainMarginDecibels;
-    const std::optional<double> pcf = result.PhaseCrossoverFrequency;
-    const double winding_rad = ComputeReturnDifferenceWindingRadians(result.LoopGain);
-
-    if (pm && ugf && *pm < -MARGINAL_PHASE_MARGIN_DEG) {
-        return {.State = LoopStabilityState::UNSTABLE,
-                .Summary = std::format("Unstable: phase margin is {} deg at {}Hz",
-                                       Core::FormatFixed(*pm, 1),
-                                       Core::FormatValue(*ugf))};
+    if (std::optional<std::string> instability = FindInstability(result)) {
+        return {.State = LoopStabilityState::UNSTABLE, .Summary = std::move(*instability)};
     }
-    if (gm && pcf && *gm < -MARGINAL_GAIN_MARGIN_DB) {
-        return {.State = LoopStabilityState::UNSTABLE,
-                .Summary = std::format("Unstable: gain margin is {} dB at {}Hz",
-                                       Core::FormatFixed(*gm, 1),
-                                       Core::FormatValue(*pcf))};
-    }
-    const bool stays_above_unity_inverted = !ugf && !result.MagnitudesDecibels.empty()
-                                         && result.MagnitudesDecibels.front() > 0.0
-                                         && result.PhasesDegrees.back() <= -180.0;
-    if (winding_rad > ENCIRCLEMENT_THRESHOLD_RAD || stays_above_unity_inverted) {
-        return {.State = LoopStabilityState::UNSTABLE,
-                .Summary = "Unstable: Nyquist locus encircles the critical point (-1 + j0)"};
-    }
-
-    if (PassesThroughCriticalPoint(result.LoopGain) || (pm && std::abs(*pm) <= MARGINAL_PHASE_MARGIN_DEG)
-        || (gm && std::abs(*gm) <= MARGINAL_GAIN_MARGIN_DB)) {
+    if (IsOscillatory(result)) {
         return {.State = LoopStabilityState::MARGINALLY_STABLE,
                 .Summary = std::format("Marginally stable (oscillatory): {}", FormatMarginPair(result))};
     }
-    if ((pm && *pm < LOW_PHASE_MARGIN_DEG) || (gm && *gm < LOW_GAIN_MARGIN_DB)) {
+    if (HasLowMargin(result)) {
         return {.State = LoopStabilityState::MARGINALLY_STABLE,
                 .Summary = std::format("Marginally stable (low margin): {}", FormatMarginPair(result))};
     }

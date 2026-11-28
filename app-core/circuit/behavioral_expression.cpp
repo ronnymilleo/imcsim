@@ -21,6 +21,16 @@ using Kind = BehavioralReference::Kind;
 /// ngspice, parentheses, commas and the dot of a number or a current name.
 constexpr std::string_view OPERATOR_CHARACTERS = "+-*/^(),.<>=!&|?:%_";
 
+/**
+ * @struct  ReferenceWord
+ * @brief   A V or an I found in an expression, which may open a reference.
+ */
+struct ReferenceWord {
+    std::string_view Word; ///< "v", "V", "i" or "I", as written.
+    std::size_t Start = 0; ///< Where the word starts in the expression.
+    Kind Type = Kind::VOLTAGE;
+};
+
 bool IsSpace(const char character) {
     return std::isspace(static_cast<unsigned char>(character)) != 0;
 }
@@ -90,6 +100,55 @@ std::expected<std::vector<std::string>, std::string> ReadNames(const std::string
     return names;
 }
 
+/**
+ * @brief   Tells whether a word opens a voltage or a current reference; V and I ignore case.
+ */
+std::optional<Kind> GetReferenceKind(const std::string_view word) {
+    if (word == "v" || word == "V") {
+        return Kind::VOLTAGE;
+    }
+    if (word == "i" || word == "I") {
+        return Kind::CURRENT;
+    }
+    return std::nullopt;
+}
+
+/**
+ * @brief   Finds the parenthesis that follows a word, past any spaces.
+ * @return  Its position, or none when something else follows the word.
+ */
+std::optional<std::size_t> FindOpeningParenthesis(const std::string_view text, const std::size_t position) {
+    std::size_t open = position;
+    while (open < text.size() && IsSpace(text[open])) {
+        ++open;
+    }
+    if (open >= text.size() || text[open] != '(') {
+        return std::nullopt;
+    }
+    return open;
+}
+
+/**
+ * @brief   Reads the names of a V() or an I() whose parenthesis opens at open.
+ * @return  The reference, spanning from its word to its closing parenthesis, or what is wrong with its names.
+ */
+std::expected<BehavioralReference, std::string>
+ReadReference(const std::string_view text, const ReferenceWord &word, const std::size_t open) {
+    const std::size_t close = text.find(')', open);
+    const std::string_view arguments = text.substr(open + 1, close - open - 1);
+    if (arguments.contains('(')) {
+        return std::unexpected(std::format("{}() takes names, not an expression", word.Word));
+    }
+    auto names = ReadNames(arguments, word.Type);
+    if (!names) {
+        return std::unexpected(names.error());
+    }
+    return BehavioralReference{.Type = word.Type,
+                               .Names = std::move(*names),
+                               .Start = word.Start,
+                               .Length = close + 1 - word.Start};
+}
+
 } // namespace
 
 /**
@@ -118,30 +177,22 @@ std::expected<std::vector<BehavioralReference>, std::string> ParseBehavioralExpr
             ++position;
         }
         const std::string_view word = text.substr(start, position - start);
-        const bool is_voltage = word == "v" || word == "V";
-        if (!is_voltage && word != "i" && word != "I") {
+        const std::optional<Kind> type = GetReferenceKind(word);
+        if (!type) {
             continue;
-        }
-        std::size_t open = position;
-        while (open < text.size() && IsSpace(text[open])) {
-            ++open;
         }
         // A lone v or i, not followed by a parenthesis, is left to ngspice
-        if (open >= text.size() || text[open] != '(') {
+        const std::optional<std::size_t> open = FindOpeningParenthesis(text, position);
+        if (!open) {
             continue;
         }
-        const std::size_t close = text.find(')', open);
-        const std::string_view arguments = text.substr(open + 1, close - open - 1);
-        if (arguments.contains('(')) {
-            return std::unexpected(std::format("{}() takes names, not an expression", word));
+        std::expected<BehavioralReference, std::string> reference =
+            ReadReference(text, {.Word = word, .Start = start, .Type = *type}, *open);
+        if (!reference) {
+            return std::unexpected(reference.error());
         }
-        const Kind type = is_voltage ? Kind::VOLTAGE : Kind::CURRENT;
-        auto names = ReadNames(arguments, type);
-        if (!names) {
-            return std::unexpected(names.error());
-        }
-        references.push_back({.Type = type, .Names = std::move(*names), .Start = start, .Length = close + 1 - start});
-        position = close + 1;
+        position = reference->Start + reference->Length;
+        references.push_back(std::move(*reference));
     }
     return references;
 }

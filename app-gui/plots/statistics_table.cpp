@@ -52,6 +52,17 @@ constexpr std::string_view DEGREE_SIGN = "\xC2\xB0";
 constexpr int FIXED_DECIMALS = 2;
 
 /**
+ * @struct  TraceColumn
+ * @brief   The column of one trace while its cells are added, a row at a time from the top.
+ */
+struct TraceColumn {
+    std::vector<StatisticsRow> &Rows;
+    MeasuredTrace Trace;
+    double Scale = 0.0;  ///< Size of the trace in the span, which tells residue from real values in every reading.
+    std::size_t Row = 0; ///< Row the next cell goes in.
+};
+
+/**
  * @brief   A reading with its unit; one negligible next to the size of the trace reads "~0", so it is not mistaken for
  *          an exact zero, with the exact value as its tooltip.
  */
@@ -110,6 +121,79 @@ std::string RatioUnit(const std::string_view target_unit, const std::string_view
     return std::format("{}/{}", target_unit, reference_unit);
 }
 
+void AddCell(TraceColumn &column, StatisticsCell cell) {
+    column.Rows[column.Row++].Cells.push_back(std::move(cell));
+}
+
+/**
+ * @brief   Adds the oscilloscope and event readings of a trace, or a dash in each row when it has no points in the
+ * span.
+ */
+void AddMeasuredCells(TraceColumn &column,
+                      const std::optional<TraceStatistics> &statistics,
+                      const std::optional<TransientEvents> &events) {
+    const std::string_view unit = column.Trace.Unit;
+    if (!statistics) {
+        for (std::size_t row = 0; row < MEASURED_ROWS.size(); ++row) {
+            AddCell(column, PlainCell(std::nullopt, unit));
+        }
+        return;
+    }
+    // Every event of a default TransientEvents is empty, as when the events could not be measured
+    const TransientEvents measured = events.value_or(TransientEvents{});
+    const std::optional<double> period =
+        statistics->Frequency ? std::optional(1.0 / *statistics->Frequency) : std::nullopt;
+    AddCell(column, MeasureCell(statistics->PeakToPeak, column.Scale, unit));
+    AddCell(column, MeasureCell(statistics->Maximum, column.Scale, unit));
+    AddCell(column, MeasureCell(statistics->Minimum, column.Scale, unit));
+    AddCell(column, MeasureCell(statistics->Mean, column.Scale, unit));
+    AddCell(column, MeasureCell(statistics->RMS, column.Scale, unit));
+    AddCell(column, PlainCell(statistics->Frequency, "Hz"));
+    AddCell(column, PlainCell(period, "s"));
+    AddCell(column, FixedCell(measured.DutyCycle, "%"));
+    AddCell(column, PlainCell(measured.RiseTime, "s"));
+    AddCell(column, PlainCell(measured.FallTime, "s"));
+    AddCell(column, PlainCell(measured.SlewRate, std::format("{}/s", unit)));
+    AddCell(column, FixedCell(measured.Overshoot, "%"));
+    AddCell(column, PlainCell(measured.SettlingTime, "s"));
+    AddCell(column, PlainCell(measured.CrossingTime, "s"));
+}
+
+/**
+ * @brief   Adds the delay and the amplitude ratio of a trace against the reference trace.
+ * @param[in,out] column     Column of the trace.
+ * @param[in]     times      Times of the transient.
+ * @param[in]     reference  The first trace, or null when the column is the reference or has no points in the span,
+ *                           which reads a dash in both rows.
+ * @param[in]     span       Span the readings cover.
+ */
+void AddTwoTraceCells(TraceColumn &column,
+                      const std::span<const double> times,
+                      const MeasuredTrace *reference,
+                      const PlotSpan span) {
+    if (reference == nullptr) {
+        AddCell(column, PlainCell(std::nullopt, "s"));
+        AddCell(column, PlainCell(std::nullopt, ""));
+        return;
+    }
+    const std::span<const double> values = column.Trace.Values;
+    AddCell(column, PlainCell(ComputePropagationDelay(times, reference->Values, values, span.From, span.To), "s"));
+    AddCell(column,
+            PlainCell(ComputeTraceRatio(times, reference->Values, values, span.From, span.To),
+                      RatioUnit(column.Trace.Unit, reference->Unit)));
+}
+
+/**
+ * @brief   Adds the value of a trace at both cursors and their difference.
+ */
+void AddCursorCells(TraceColumn &column, const std::span<const double> times, const PlotCursors &cursors) {
+    const double at_a = InterpolateAt(times, column.Trace.Values, cursors.A, false);
+    const double at_b = InterpolateAt(times, column.Trace.Values, cursors.B, false);
+    AddCell(column, MeasureCell(at_a, column.Scale, column.Trace.Unit));
+    AddCell(column, MeasureCell(at_b, column.Scale, column.Trace.Unit));
+    AddCell(column, MeasureCell(at_b - at_a, column.Scale, column.Trace.Unit));
+}
+
 } // namespace
 
 /**
@@ -141,47 +225,18 @@ std::vector<StatisticsRow> BuildTransientStatistics(const std::span<const double
         const std::optional<TraceStatistics> statistics =
             ComputeTraceStatistics(times, trace.Values, span.From, span.To);
         const std::optional<TransientEvents> events = ComputeTransientEvents(times, trace.Values, span.From, span.To);
-        // The size of the trace in the span tells residue from real values in every reading
-        const double scale = statistics ? std::max(std::abs(statistics->Maximum), std::abs(statistics->Minimum)) : 0.0;
-        std::size_t row = 0;
-        const auto add = [&rows, &row](StatisticsCell cell) { rows[row++].Cells.push_back(std::move(cell)); };
-        if (statistics) {
-            add(MeasureCell(statistics->PeakToPeak, scale, trace.Unit));
-            add(MeasureCell(statistics->Maximum, scale, trace.Unit));
-            add(MeasureCell(statistics->Minimum, scale, trace.Unit));
-            add(MeasureCell(statistics->Mean, scale, trace.Unit));
-            add(MeasureCell(statistics->RMS, scale, trace.Unit));
-            add(PlainCell(statistics->Frequency, "Hz"));
-            add(PlainCell(statistics->Frequency ? std::optional(1.0 / *statistics->Frequency) : std::nullopt, "s"));
-            add(FixedCell(events ? events->DutyCycle : std::nullopt, "%"));
-            add(PlainCell(events ? events->RiseTime : std::nullopt, "s"));
-            add(PlainCell(events ? events->FallTime : std::nullopt, "s"));
-            add(PlainCell(events ? events->SlewRate : std::nullopt, std::format("{}/s", trace.Unit)));
-            add(FixedCell(events ? events->Overshoot : std::nullopt, "%"));
-            add(PlainCell(events ? events->SettlingTime : std::nullopt, "s"));
-            add(PlainCell(events ? events->CrossingTime : std::nullopt, "s"));
-        } else {
-            while (row < MEASURED_ROWS.size()) {
-                add(PlainCell(std::nullopt, trace.Unit));
-            }
-        }
+        TraceColumn column{.Rows = rows,
+                           .Trace = trace,
+                           .Scale = statistics ? std::max(std::abs(statistics->Maximum), std::abs(statistics->Minimum))
+                                               : 0.0,
+                           .Row = 0};
+        AddMeasuredCells(column, statistics, events);
         if (has_two_traces) {
-            if (index == 0 || !statistics) {
-                add(PlainCell(std::nullopt, "s"));
-                add(PlainCell(std::nullopt, ""));
-            } else {
-                const MeasuredTrace &reference = traces.front();
-                add(PlainCell(ComputePropagationDelay(times, reference.Values, trace.Values, span.From, span.To), "s"));
-                add(PlainCell(ComputeTraceRatio(times, reference.Values, trace.Values, span.From, span.To),
-                              RatioUnit(trace.Unit, reference.Unit)));
-            }
+            const bool can_compare = index > 0 && statistics.has_value();
+            AddTwoTraceCells(column, times, can_compare ? &traces.front() : nullptr, span);
         }
         if (cursors) {
-            const double at_a = InterpolateAt(times, trace.Values, cursors->A, false);
-            const double at_b = InterpolateAt(times, trace.Values, cursors->B, false);
-            add(MeasureCell(at_a, scale, trace.Unit));
-            add(MeasureCell(at_b, scale, trace.Unit));
-            add(MeasureCell(at_b - at_a, scale, trace.Unit));
+            AddCursorCells(column, times, *cursors);
         }
     }
     return rows;

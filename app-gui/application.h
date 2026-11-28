@@ -122,6 +122,12 @@ private:
     void NewFrame();
     void Render();
     void DrawMainMenuBar();
+    void DrawFileMenu();
+    void DrawExampleMenu(bool is_inserting);
+    void DrawEditMenu();
+    void DrawViewMenu();
+    void DrawVersion();
+    void OpenPreferences();
     void UpdateWindowTitle();
     void ShowNewResults();
     void RerunAfterEdits();

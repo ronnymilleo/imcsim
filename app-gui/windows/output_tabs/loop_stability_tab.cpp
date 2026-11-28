@@ -25,6 +25,19 @@ namespace {
 
 constexpr float CROSSOVER_MARKER_SIZE = 5.5f;
 constexpr float MARGIN_GUIDE_WEIGHT = 2.0f;
+/// Phase at which the loop gain crosses over, where the gain margin is read.
+constexpr double CROSSOVER_PHASE_DEGREES = -180.0;
+
+/**
+ * @struct  MarginGuide
+ * @brief   A vertical segment that shows a stability margin, from the reference line to the trace.
+ */
+struct MarginGuide {
+    double Frequency = 0.0;
+    double FromY = 0.0;
+    double ToY = 0.0;
+    double Margin = 0.0; ///< A negative margin draws the guide in the error color.
+};
 
 ImVec4 VerdictColor(const LoopStabilityState state) {
     switch (state) {
@@ -44,6 +57,59 @@ void DrawMetricCell(const char *label, const std::string &value) {
     ImGui::TextDisabled("%s", label);
     ImGui::SameLine();
     ImGui::TextUnformatted(value.c_str());
+}
+
+void PlotCrossoverMarker(const char *id, const double x, const double y) {
+    const ImVec4 accent = GetPalette().Accent;
+    ImPlotSpec marker_spec;
+    marker_spec.Marker = ImPlotMarker_Circle;
+    marker_spec.MarkerSize = CROSSOVER_MARKER_SIZE;
+    marker_spec.MarkerFillColor = accent;
+    marker_spec.MarkerLineColor = accent;
+    ImPlot::PlotScatter(id, &x, &y, 1, marker_spec);
+}
+
+void PlotMarginGuide(const char *id, const MarginGuide &guide) {
+    const std::array<double, 2> xs = {guide.Frequency, guide.Frequency};
+    const std::array<double, 2> ys = {guide.FromY, guide.ToY};
+    ImPlotSpec spec;
+    spec.LineColor = guide.Margin >= 0.0 ? GetPalette().Accent : GetErrorTextColor();
+    spec.LineWeight = MARGIN_GUIDE_WEIGHT;
+    ImPlot::PlotLine(id, xs.data(), ys.data(), 2, spec);
+}
+
+/**
+ * @brief   Marks the unity-gain crossover on the magnitude plot, and the gain margin down from 0 dB at the phase
+ *          crossover.
+ */
+void PlotMagnitudeMarks(const Core::LoopStability &result) {
+    if (const std::optional<double> ugf = result.UnityGainFrequency) {
+        PlotCrossoverMarker("##ugf_pt", *ugf, 0.0);
+    }
+    if (result.PhaseCrossoverFrequency && result.GainMarginDecibels) {
+        PlotMarginGuide("##gm_seg",
+                        {.Frequency = *result.PhaseCrossoverFrequency,
+                         .FromY = 0.0,
+                         .ToY = -*result.GainMarginDecibels,
+                         .Margin = *result.GainMarginDecibels});
+    }
+}
+
+/**
+ * @brief   Marks the phase crossover on the phase plot, and the phase margin up from -180 degrees at the unity-gain
+ *          crossover.
+ */
+void PlotPhaseMarks(const Core::LoopStability &result) {
+    if (const std::optional<double> pcf = result.PhaseCrossoverFrequency) {
+        PlotCrossoverMarker("##pcf_pt", *pcf, CROSSOVER_PHASE_DEGREES);
+    }
+    if (result.UnityGainFrequency && result.PhaseMarginDegrees) {
+        PlotMarginGuide("##pm_seg",
+                        {.Frequency = *result.UnityGainFrequency,
+                         .FromY = CROSSOVER_PHASE_DEGREES,
+                         .ToY = CROSSOVER_PHASE_DEGREES + *result.PhaseMarginDegrees,
+                         .Margin = *result.PhaseMarginDegrees});
+    }
 }
 
 } // namespace
@@ -188,7 +254,7 @@ void LoopStabilityTab::DrawBodePlot(const Core::LoopStability &result, const boo
     ImPlot::SetupAxes("Frequency", is_phase ? "Phase (deg)" : "Magnitude (dB)");
     SetupLogFrequencyAxis(&m_View);
 
-    const double ref_y = is_phase ? -180.0 : 0.0;
+    const double ref_y = is_phase ? CROSSOVER_PHASE_DEGREES : 0.0;
     const std::array<double, 2> ref_xs = {result.Frequencies.front(), result.Frequencies.back()};
     const std::array<double, 2> ref_ys = {ref_y, ref_y};
     PlotDashedLine("##stb_ref",
@@ -208,45 +274,10 @@ void LoopStabilityTab::DrawBodePlot(const Core::LoopStability &result, const boo
                      static_cast<int>(result.Frequencies.size()),
                      curve_spec);
 
-    const ImVec4 accent = GetPalette().Accent;
-    if (!is_phase) {
-        if (const std::optional<double> ugf = result.UnityGainFrequency) {
-            const double x = *ugf;
-            const double y = 0.0;
-            ImPlotSpec marker_spec;
-            marker_spec.Marker = ImPlotMarker_Circle;
-            marker_spec.MarkerSize = CROSSOVER_MARKER_SIZE;
-            marker_spec.MarkerFillColor = accent;
-            marker_spec.MarkerLineColor = accent;
-            ImPlot::PlotScatter("##ugf_pt", &x, &y, 1, marker_spec);
-        }
-        if (result.PhaseCrossoverFrequency && result.GainMarginDecibels) {
-            const std::array<double, 2> gm_xs = {*result.PhaseCrossoverFrequency, *result.PhaseCrossoverFrequency};
-            const std::array<double, 2> gm_ys = {0.0, -*result.GainMarginDecibels};
-            ImPlotSpec gm_spec;
-            gm_spec.LineColor = *result.GainMarginDecibels >= 0.0 ? accent : GetErrorTextColor();
-            gm_spec.LineWeight = MARGIN_GUIDE_WEIGHT;
-            ImPlot::PlotLine("##gm_seg", gm_xs.data(), gm_ys.data(), 2, gm_spec);
-        }
+    if (is_phase) {
+        PlotPhaseMarks(result);
     } else {
-        if (const std::optional<double> pcf = result.PhaseCrossoverFrequency) {
-            const double x = *pcf;
-            const double y = -180.0;
-            ImPlotSpec marker_spec;
-            marker_spec.Marker = ImPlotMarker_Circle;
-            marker_spec.MarkerSize = CROSSOVER_MARKER_SIZE;
-            marker_spec.MarkerFillColor = accent;
-            marker_spec.MarkerLineColor = accent;
-            ImPlot::PlotScatter("##pcf_pt", &x, &y, 1, marker_spec);
-        }
-        if (result.UnityGainFrequency && result.PhaseMarginDegrees) {
-            const std::array<double, 2> pm_xs = {*result.UnityGainFrequency, *result.UnityGainFrequency};
-            const std::array<double, 2> pm_ys = {-180.0, -180.0 + *result.PhaseMarginDegrees};
-            ImPlotSpec pm_spec;
-            pm_spec.LineColor = *result.PhaseMarginDegrees >= 0.0 ? accent : GetErrorTextColor();
-            pm_spec.LineWeight = MARGIN_GUIDE_WEIGHT;
-            ImPlot::PlotLine("##pm_seg", pm_xs.data(), pm_ys.data(), 2, pm_spec);
-        }
+        PlotMagnitudeMarks(result);
     }
 
     if (ImPlot::IsPlotHovered()) {
