@@ -25,7 +25,11 @@ struct VoltageProbe {
     std::optional<int> Node;
 };
 
+// Probes
+VoltageProbe MakeVoltageProbe(int node, const Connectivity &connectivity);
+
 // Following
+VoltageProbe FollowVoltageProbe(VoltageProbe probe, const Connectivity &connectivity);
 std::vector<VoltageProbe> FollowVoltageProbes(std::vector<VoltageProbe> probes, const Connectivity &connectivity);
 
 } // namespace GUI

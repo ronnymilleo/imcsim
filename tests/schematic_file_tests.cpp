@@ -728,6 +728,45 @@ TEST_CASE("Measurements that cannot be read are skipped with a warning", "[schem
     CHECK(loaded.Measurements.Currents == std::vector<std::string>{"R1"});
 }
 
+TEST_CASE("Readings load back unchanged, with their nodes, currents and reference nodes", "[schematic_file]") {
+    const GUI::SavedMeasurements measurements{
+        .Voltages = {},
+        .Currents = {},
+        .MathChannels = {},
+        .Buses = {},
+        .Readings = {{.Node = GUI::GridPoint{4, 0}, .Kind = GUI::MeasureKind::RISE_TIME},
+                     {.Current = "Q1.C", .Kind = GUI::MeasureKind::DC_CURRENT},
+                     {.Node = GUI::GridPoint{4, 0},
+                      .Kind = GUI::MeasureKind::PROPAGATION_DELAY,
+                      .ReferenceNode = GUI::GridPoint{-2, 0}}}};
+    const std::string text = GUI::SaveSchematic({}, {}, {}, measurements);
+    CHECK(text.find("\"propagation_delay\"") != std::string::npos);
+
+    const GUI::LoadedSchematic loaded = LoadOrFail(text);
+    CHECK(loaded.Warnings.empty());
+    CHECK(loaded.Measurements == measurements);
+}
+
+TEST_CASE("A file from before the readings opens with none", "[schematic_file]") {
+    const std::string text = R"({"format": "imcsim-schematic", "version": 1, "measurements": )"
+                             R"({"voltages": [[1, 2]], "currents": ["R1"]}})";
+    const GUI::LoadedSchematic loaded = LoadOrFail(text);
+    CHECK(loaded.Warnings.empty());
+    CHECK(loaded.Measurements.Readings.empty());
+}
+
+TEST_CASE("Readings that cannot be read, such as one of a quantity no version knows, are skipped with a warning",
+          "[schematic_file]") {
+    // An unknown quantity, a delay without its reference node, a reading of nothing and an entry that is no object
+    const std::string text = R"({"format": "imcsim-schematic", "version": 1, "measurements": {"readings": [)"
+                             R"({"kind": "mean", "node": [1, 2]}, {"kind": "jitter", "node": [1, 2]},)"
+                             R"({"kind": "propagation_delay", "node": [1, 2]}, {"kind": "rms"}, 4]}})";
+    const GUI::LoadedSchematic loaded = LoadOrFail(text);
+    CHECK(loaded.Warnings.size() == 1);
+    CHECK(loaded.Measurements.Readings
+          == std::vector<GUI::SavedReading>{{.Node = GUI::GridPoint{1, 2}, .Kind = GUI::MeasureKind::MEAN}});
+}
+
 TEST_CASE("Controlled sources keep their gain and the current they follow", "[schematic_file]") {
     std::vector<std::unique_ptr<GUI::UIElement>> elements;
     elements.push_back(GUI::CreateElement(Core::ComponentType::CCVS, {0, 0}, GUI::Rotation::R90));
