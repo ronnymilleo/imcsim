@@ -24,6 +24,7 @@
 #include "windows/output_tabs/frame_results.h"
 #include "windows/output_tabs/harmonic_balance_tab.h"
 #include "windows/output_tabs/loop_stability_tab.h"
+#include "windows/output_tabs/measurements_tab.h"
 #include "windows/output_tabs/monte_carlo_tab.h"
 #include "windows/output_tabs/noise_tab.h"
 #include "windows/output_tabs/operating_point_tab.h"
@@ -102,6 +103,7 @@ private:
     SParameterTab m_SParameterTab;
     HarmonicBalanceTab m_HarmonicBalanceTab;
     LoopStabilityTab m_LoopStabilityTab;
+    MeasurementsTab m_MeasurementsTab;
     MonteCarloTab m_MonteCarloTab;
     PlotTab m_ShownTab = PlotTab::TRANSIENT; ///< The tab shown this frame, which Export saves.
     std::optional<PlotTab> m_TabToShow;      ///< Tab to bring to the front on the next frame, after a new result.
@@ -127,6 +129,8 @@ private:
     std::optional<Analysis> FindFailedAnalysis(PlotTab tab) const;
     void DrawRunFailure(Analysis analysis) const;
     void DrawTab(PlotTab tab, const FrameResults &frame);
+    void DrawPlotTab(PlotTab tab, const FrameResults &frame);
+    void DrawTableTab(PlotTab tab);
     void DrawSensitivity();
     void DrawMonteCarlo();
     void DrawOtherAnalyses(float width);
