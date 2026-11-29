@@ -5,6 +5,7 @@
 
 #include "results/truth_table.h"
 
+#include "test_printers.h"
 #include <catch2/catch_test_macros.hpp>
 #include <string>
 #include <vector>
@@ -79,4 +80,16 @@ TEST_CASE("The table is written as Markdown with its input names and output labe
              "| 0 | 1 | 0 |\n"
              "| 1 | 0 | X |\n"
              "| 1 | 1 | X |\n");
+}
+
+TEST_CASE("The table is laid out with a column per input and per output, all of text", "[truth_table]") {
+    const GUI::ResultTable result = GUI::TabulateTruthTable(MakeTable(), {"V(OUT)"}, {});
+    CHECK(result.Columns == std::vector<std::string>{"V1", "V2", "V(OUT)"});
+    REQUIRE(result.Rows.size() == 4);
+    CHECK(result.Rows[1]
+          == std::vector<GUI::ResultCell>{GUI::MakeTextCell("0"), GUI::MakeTextCell("1"), GUI::MakeTextCell("0")});
+    // A row without an operating point reads X
+    CHECK(result.Rows[3][2] == GUI::MakeTextCell("X"));
+    // Logic states are not numbers, so the CSV writes them as the screen shows them
+    CHECK(GUI::FormatResultTableCsv(result) == "V1,V2,V(OUT)\n0,0,0\n0,1,0\n1,0,X\n1,1,X\n");
 }

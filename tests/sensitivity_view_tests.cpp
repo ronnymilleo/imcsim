@@ -112,3 +112,25 @@ TEST_CASE("The sensitivity table and summary show worst-case deviations when par
     CHECK(single_summary->contains("1 toleranced part:"));
     CHECK(single_summary->contains("±125mV (extreme)"));
 }
+
+TEST_CASE("The sensitivity table holds the texts of the screen over the numbers in SI units", "[sensitivity_view]") {
+    Core::Sensitivity sensitivity = MakeSensitivity();
+    sensitivity.Parts[0].TolerancePercent = 5.0;
+    const GUI::ResultTable table = GUI::TabulateSensitivity(sensitivity);
+
+    CHECK(table.Columns
+          == std::vector<std::string>{"Part", "Value", "Absolute", "Per 1 %", "Worst case", "Share of largest"});
+    REQUIRE(table.Rows.size() == 5);
+    // Per 1 % is the normalized sensitivity over 100, and the worst case is 5 % of it
+    CHECK(table.Rows[0]
+          == std::vector<GUI::ResultCell>{GUI::MakeTextCell("R1"),
+                                          {.Text = "4.7kOhm", .Value = 4.7e3},
+                                          {.Text = "-200uV/Ohm", .Value = -2e-4},
+                                          {.Text = "-10mV", .Value = -1e-2},
+                                          {.Text = "±50mV (5%)", .Value = 5e-2},
+                                          {.Text = "100.0 %", .Value = 1.0}});
+    // A block has no value of its own and an untoleranced part no worst case, so neither has a number
+    CHECK(table.Rows[1][1] == GUI::MakeTextCell(""));
+    CHECK(table.Rows[1][4] == GUI::MakeTextCell("-"));
+    CHECK(table.Rows[1][5].Text == "10.0 %");
+}

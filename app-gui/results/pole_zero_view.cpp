@@ -108,6 +108,29 @@ std::string DescribePoleZeroRoot(const Core::PoleZeroRoot &root) {
 }
 
 /**
+ * @brief   Lays the table out as the Output window shows it, to copy or export.
+ * @param[in] result  The result.
+ * @return  The columns of POLE_ZERO_COLUMNS and the rows of MakePoleZeroRows(), with the texts of the screen and, under
+ *          them, the numbers: the real and imaginary parts in rad/s, the latter positive for a pair, the frequency in
+ *          Hz, and the quality factor and damping ratio of a pair; "inf" and "-" stay text.
+ */
+ResultTable TabulatePoleZero(const Core::PoleZero &result) {
+    ResultTable table{.Columns = {POLE_ZERO_COLUMNS.begin(), POLE_ZERO_COLUMNS.end()}, .Rows = {}};
+    const std::vector<PoleZeroRow> rows = MakePoleZeroRows(result);
+    for (std::size_t index = 0; index < rows.size(); ++index) {
+        const PoleZeroRow &row = rows[index];
+        const Core::PoleZeroRoot &root = result.Roots[index];
+        table.Rows.push_back({MakeTextCell(row.Kind),
+                              {.Text = row.Real, .Value = root.Real},
+                              {.Text = row.Imaginary, .Value = root.Imaginary},
+                              {.Text = row.Frequency, .Value = root.NaturalFrequencyHertz},
+                              {.Text = row.Quality, .Value = root.QualityFactor},
+                              {.Text = row.Damping, .Value = root.DampingRatio}});
+    }
+    return table;
+}
+
+/**
  * @brief   Lists the points of the s-plane for the poles or the zeros that are in the left or in the right half-plane.
  * @param[in] result               The result.
  * @param[in] is_pole              True for the poles, false for the zeros.

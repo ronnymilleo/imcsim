@@ -8,6 +8,7 @@
 #define IMCSIM_TRUTH_TABLE_H
 
 #include "results/logic_trace.h"
+#include "results/result_table.h"
 #include "simulation/simulator.h"
 #include <cstddef>
 #include <optional>
@@ -26,6 +27,9 @@ ReadTruthTableOutputs(const Core::TruthTable &table, std::size_t row, const std:
 std::string FormatTruthTableMarkdown(const Core::TruthTable &table,
                                      const std::vector<std::string> &output_labels,
                                      const std::vector<LogicNode> &logic_nodes);
+ResultTable TabulateTruthTable(const Core::TruthTable &table,
+                               const std::vector<std::string> &output_labels,
+                               const std::vector<LogicNode> &logic_nodes);
 
 } // namespace GUI
 
