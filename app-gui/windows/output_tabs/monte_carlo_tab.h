@@ -44,8 +44,6 @@ private:
 
     std::optional<std::size_t> ResolveColumn(const MonteCarloTable &table);
     void PickTrace(const MeasureColumn &column);
-    std::string LabelColumn(const MeasureColumn &column) const;
-    std::string LabelTrace(const MeasureColumn &column) const;
     void DrawColumnPicker(const MonteCarloTable &table, std::size_t &column);
     void DrawHistogram(const MonteCarloTable &table, std::size_t column);
     void DrawRunTable(const MonteCarloTable &table, std::size_t column);

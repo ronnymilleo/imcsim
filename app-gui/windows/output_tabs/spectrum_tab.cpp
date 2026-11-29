@@ -10,6 +10,7 @@
 #include "base/value_field.h"
 #include "implot.h"
 #include "plots/plot_figures.h"
+#include "results/measure_format.h"
 #include "spice/spice_value.h"
 #include "windows/output_tabs/cursor_widgets.h"
 #include "windows/output_tabs/plot_widgets.h"

@@ -11,6 +11,7 @@
 #include "implot.h"
 #include "plots/plot_figures.h"
 #include "plots/plot_helpers.h"
+#include "results/measure_format.h"
 #include "schematic/probing.h"
 #include "spice/spice_value.h"
 #include "windows/output_tabs/cursor_widgets.h"

@@ -7,6 +7,7 @@
 
 #include "base/theme.h"
 #include "base/value_field.h"
+#include "results/measure_format.h"
 #include "results/trace_statistics.h"
 #include "schematic/probing.h"
 #include "spice/spice_value.h"
@@ -129,27 +130,6 @@ CursorReading ReadCursorFrequency(const PlotCursors &cursors) {
  */
 CursorReading ReadCursorDecades(const PlotCursors &cursors) {
     return {"B/A", cursors.A > 0.0 ? FormatFixed(std::log10(cursors.B / cursors.A), " dec") : std::string(NO_VALUE)};
-}
-
-/**
- * @brief   Writes a measured value with four significant digits, a SPICE suffix and its unit, such as "4.700kOhm".
- * @param[in] value  Numeric quantity to format.
- * @param[in] unit   Unit suffix appended after the SPICE scale prefix.
- * @return  Formatted measurement string with unit.
- */
-std::string FormatQuantity(const double value, const char *unit) {
-    return std::format("{}{}", Core::FormatMeasurement(value), unit);
-}
-
-/**
- * @brief   Writes a value with two decimals and its unit: decibels and degrees read better with fixed decimals than
- *          with SPICE suffixes, which would show 500m dB.
- * @param[in] value  Numeric value to format.
- * @param[in] unit   Unit suffix appended directly after the two-decimal number.
- * @return  Fixed two-decimal string with unit.
- */
-std::string FormatFixed(const double value, const char *unit) {
-    return Core::FormatFixed(value, 2) + unit;
 }
 
 /**
