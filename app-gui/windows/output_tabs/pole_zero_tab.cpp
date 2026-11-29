@@ -11,7 +11,9 @@
 #include "results/pole_zero_view.h"
 #include "schematic/probing.h"
 #include "spice/spice_value.h"
+#include "windows/output_tabs/plot_tab.h"
 #include "windows/output_tabs/plot_widgets.h"
+#include "windows/output_tabs/result_table_actions.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -109,8 +111,9 @@ PoleZeroTab::PoleZeroTab(Schematic &schematic, const ResultStore &results)
 /**
  * @brief   Draws the tab: what was analyzed, the s-plane on the left and the table on the right, or how to get a
  * result.
+ * @param[in,out] exporter  Exporter whose save dialog the CSV button of the table opens.
  */
-void PoleZeroTab::Draw() {
+void PoleZeroTab::Draw(PlotExporter &exporter) {
     const std::optional<Core::PoleZero> &result = m_Results.GetPoleZero();
     if (!result) {
         ImGui::TextDisabled(
@@ -124,7 +127,7 @@ void PoleZeroTab::Draw() {
     }
     ImGui::EndChild();
     if (ImGui::BeginChild("pole_zero_table", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders)) {
-        DrawTable(*result);
+        DrawTable(*result, exporter);
     }
     ImGui::EndChild();
 }
@@ -206,24 +209,26 @@ void PoleZeroTab::SetupPlaneAxes(const Core::PoleZero &result, const bool is_fit
 }
 
 /**
- * @brief   One row per pole or zero, with the natural frequency, quality factor and damping ratio of each.
+ * @brief   One row per pole or zero, with the natural frequency, quality factor and damping ratio of each, under the
+ *          buttons that copy and export it.
  */
-void PoleZeroTab::DrawTable(const Core::PoleZero &result) {
+void PoleZeroTab::DrawTable(const Core::PoleZero &result, PlotExporter &exporter) {
     const std::vector<PoleZeroRow> rows = MakePoleZeroRows(result);
     if (rows.empty()) {
         ImGui::TextDisabled("No poles or zeros left after the cancelling pairs");
         return;
     }
+    DrawResultTableActions(TabulatePoleZero(result),
+                           exporter,
+                           m_Schematic.GetFilePath(),
+                           GetTabFileSuffix(PlotTab::POLE_ZERO));
     constexpr ImGuiTableFlags TABLE_FLAGS =
         ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit;
-    if (ImGui::BeginTable("pole_zero_rows", 6, TABLE_FLAGS)) {
+    if (ImGui::BeginTable("pole_zero_rows", static_cast<int>(POLE_ZERO_COLUMNS.size()), TABLE_FLAGS)) {
         // Each column is as wide as its widest text, so nothing is cut at any window size
-        ImGui::TableSetupColumn("Root");
-        ImGui::TableSetupColumn("Real (rad/s)");
-        ImGui::TableSetupColumn("Imaginary (rad/s)");
-        ImGui::TableSetupColumn("Frequency");
-        ImGui::TableSetupColumn("Q");
-        ImGui::TableSetupColumn("Damping");
+        for (const char *column : POLE_ZERO_COLUMNS) {
+            ImGui::TableSetupColumn(column);
+        }
         ImGui::TableHeadersRow();
         for (const PoleZeroRow &row : rows) {
             ImGui::TableNextRow();

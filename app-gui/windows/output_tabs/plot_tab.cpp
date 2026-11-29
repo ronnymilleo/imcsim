@@ -57,6 +57,46 @@ const char *GetTabLabel(const PlotTab tab) {
 }
 
 /**
+ * @brief   The suffix the file of an export from a tab takes after the name of the schematic.
+ * @param[in] tab  The tab.
+ * @return  Such as "ac-sweep", or "plot" for a tab it does not know.
+ */
+const char *GetTabFileSuffix(const PlotTab tab) {
+    switch (tab) {
+    case PlotTab::OPERATING_POINT:
+        return "operating-point";
+    case PlotTab::TRANSIENT:
+        return "transient";
+    case PlotTab::SPECTRUM:
+        return "spectrum";
+    case PlotTab::AC_SWEEP:
+        return "ac-sweep";
+    case PlotTab::DC_SWEEP:
+        return "dc-sweep";
+    case PlotTab::NOISE:
+        return "noise";
+    case PlotTab::TRANSFER_FUNCTION:
+        return "transfer-function";
+    case PlotTab::SENSITIVITY:
+        return "sensitivity";
+    case PlotTab::POLE_ZERO:
+        return "poles-and-zeros";
+    case PlotTab::S_PARAMETERS:
+        return "s-parameters";
+    case PlotTab::TRUTH_TABLE:
+        return "truth-table";
+    case PlotTab::HARMONIC_BALANCE:
+        return "harmonic-balance";
+    case PlotTab::LOOP_STABILITY:
+        return "loop-stability";
+    case PlotTab::MONTE_CARLO:
+        return "monte-carlo";
+    default:
+        return "plot";
+    }
+}
+
+/**
  * @brief   Picks the tabs the bar shows: those with a result, so twelve labels never crowd and clip each other, and the
  *          one the user is on, so an edit that drops its result does not pull it away before the run that follows.
  * @param[in] has_result  Whether each tab has a result.

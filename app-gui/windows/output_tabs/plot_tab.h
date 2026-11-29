@@ -66,6 +66,7 @@ struct TabListing {
 // Tabs
 std::size_t ToIndex(PlotTab tab);
 const char *GetTabLabel(PlotTab tab);
+const char *GetTabFileSuffix(PlotTab tab);
 TabListing ListTabs(const TabResults &has_result, std::optional<PlotTab> kept);
 
 // Analyses

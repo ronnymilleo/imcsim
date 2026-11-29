@@ -7,6 +7,7 @@
 #ifndef IMCSIM_OPERATING_POINT_TAB_H
 #define IMCSIM_OPERATING_POINT_TAB_H
 
+#include "plots/plot_exporter.h"
 #include "plots/trace_fit_state.h"
 #include "results/result_store.h"
 #include "schematic/schematic.h"
@@ -28,7 +29,7 @@ public:
     OperatingPointTab(Schematic &schematic, ResultStore &results);
 
     void Update();
-    void Draw();
+    void Draw(PlotExporter &exporter);
     const Core::DCSweep *GetStepSweep() const;
 
 private:

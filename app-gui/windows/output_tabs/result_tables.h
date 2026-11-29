@@ -6,6 +6,7 @@
 #ifndef IMCSIM_RESULT_TABLES_H
 #define IMCSIM_RESULT_TABLES_H
 
+#include "plots/plot_exporter.h"
 #include "results/result_store.h"
 #include "schematic/preferences.h"
 #include "schematic/schematic.h"
@@ -17,9 +18,12 @@ namespace GUI {
 void SelectPart(Schematic &schematic, const std::string &name);
 
 // Tables
-void DrawTransferFunctionTab(const ResultStore &results, Schematic &schematic);
-void DrawSensitivityTab(const ResultStore &results, Schematic &schematic, Preferences &preferences);
-void DrawTruthTableTab(const ResultStore &results, Schematic &schematic);
+void DrawTransferFunctionTab(const ResultStore &results, Schematic &schematic, PlotExporter &exporter);
+void DrawSensitivityTab(const ResultStore &results,
+                        Schematic &schematic,
+                        Preferences &preferences,
+                        PlotExporter &exporter);
+void DrawTruthTableTab(const ResultStore &results, Schematic &schematic, PlotExporter &exporter);
 
 } // namespace GUI
 

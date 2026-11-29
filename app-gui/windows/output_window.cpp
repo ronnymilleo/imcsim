@@ -56,40 +56,6 @@ bool BeginTabBarBefore(const char *id, const float reserved_width) {
     return ImGui::BeginTabBarEx(tab_bar, bounds, ImGuiTabBarFlags_IsFocused);
 }
 
-const char *GetTabFileSuffix(const PlotTab tab) {
-    switch (tab) {
-    case PlotTab::OPERATING_POINT:
-        return "operating-point";
-    case PlotTab::TRANSIENT:
-        return "transient";
-    case PlotTab::SPECTRUM:
-        return "spectrum";
-    case PlotTab::AC_SWEEP:
-        return "ac-sweep";
-    case PlotTab::DC_SWEEP:
-        return "dc-sweep";
-    case PlotTab::NOISE:
-        return "noise";
-    case PlotTab::TRANSFER_FUNCTION:
-        return "transfer-function";
-    case PlotTab::SENSITIVITY:
-        return "sensitivity";
-    case PlotTab::POLE_ZERO:
-        return "poles-and-zeros";
-    case PlotTab::S_PARAMETERS:
-        return "s-parameters";
-    case PlotTab::TRUTH_TABLE:
-        return "truth-table";
-    case PlotTab::HARMONIC_BALANCE:
-        return "harmonic-balance";
-    case PlotTab::LOOP_STABILITY:
-        return "loop-stability";
-    case PlotTab::MONTE_CARLO:
-        return "monte-carlo";
-    }
-    return "plot";
-}
-
 const char *GetTabTitle(const PlotTab tab) {
     switch (tab) {
     case PlotTab::OPERATING_POINT:
@@ -526,7 +492,7 @@ void OutputWindow::DrawRunFailure(const Analysis analysis) const {
 void OutputWindow::DrawTab(const PlotTab tab, const FrameResults &frame) {
     switch (tab) {
     case PlotTab::OPERATING_POINT:
-        m_OperatingPointTab.Draw();
+        m_OperatingPointTab.Draw(m_Exporter);
         break;
     case PlotTab::TRANSIENT:
         m_TransientTab.Draw(frame, &m_Exporter);
@@ -545,13 +511,13 @@ void OutputWindow::DrawTab(const PlotTab tab, const FrameResults &frame) {
         m_NoiseTab.Draw();
         break;
     case PlotTab::TRANSFER_FUNCTION:
-        DrawTransferFunctionTab(m_Results, m_Schematic);
+        DrawTransferFunctionTab(m_Results, m_Schematic, m_Exporter);
         break;
     case PlotTab::SENSITIVITY:
         DrawSensitivity();
         break;
     case PlotTab::POLE_ZERO:
-        m_PoleZeroTab.Draw();
+        m_PoleZeroTab.Draw(m_Exporter);
         break;
     case PlotTab::S_PARAMETERS:
         m_SParameterTab.Draw(m_Exporter);
@@ -563,7 +529,7 @@ void OutputWindow::DrawTab(const PlotTab tab, const FrameResults &frame) {
         m_LoopStabilityTab.Draw();
         break;
     case PlotTab::TRUTH_TABLE:
-        DrawTruthTableTab(m_Results, m_Schematic);
+        DrawTruthTableTab(m_Results, m_Schematic, m_Exporter);
         break;
     case PlotTab::MONTE_CARLO:
         DrawMonteCarlo();
@@ -580,7 +546,7 @@ void OutputWindow::DrawSensitivity() {
     if (m_Results.GetACSensitivity()) {
         m_ACSensitivityTab.Draw();
     } else {
-        DrawSensitivityTab(m_Results, m_Schematic, m_Preferences);
+        DrawSensitivityTab(m_Results, m_Schematic, m_Preferences, m_Exporter);
     }
 }
 

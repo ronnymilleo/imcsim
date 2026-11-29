@@ -6,6 +6,7 @@
 #ifndef IMCSIM_POLE_ZERO_TAB_H
 #define IMCSIM_POLE_ZERO_TAB_H
 
+#include "plots/plot_exporter.h"
 #include "results/result_store.h"
 #include "schematic/schematic.h"
 #include "simulation/simulation_results.h"
@@ -25,7 +26,7 @@ class PoleZeroTab {
 public:
     PoleZeroTab(Schematic &schematic, const ResultStore &results);
 
-    void Draw();
+    void Draw(PlotExporter &exporter);
 
 private:
     Schematic &m_Schematic;
@@ -37,7 +38,7 @@ private:
     void DrawSummary(const Core::PoleZero &result);
     void DrawPlane(const Core::PoleZero &result);
     void SetupPlaneAxes(const Core::PoleZero &result, bool is_fitting);
-    void DrawTable(const Core::PoleZero &result);
+    void DrawTable(const Core::PoleZero &result, PlotExporter &exporter);
 };
 
 } // namespace GUI
