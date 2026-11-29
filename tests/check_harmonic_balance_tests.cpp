@@ -7,6 +7,7 @@
 #include "circuit/components/clock.h"
 #include "circuit/components/logic_input.h"
 #include "circuit/components/logic_part.h"
+#include "circuit/components/resistor.h"
 #include "circuit/components/subcircuit.h"
 #include "circuit/components/voltage_source.h"
 #include "circuit/subcircuit.h"
@@ -96,4 +97,58 @@ TEST_CASE("A frequency is a harmonic of the fundamental only near an integer mul
     CHECK_FALSE(Core::FindHarmonicNumber(3.1e3, 1e3).has_value());
     // Below the fundamental there is no harmonic
     CHECK_FALSE(Core::FindHarmonicNumber(400.0, 1e3).has_value());
+}
+
+TEST_CASE("Parts that do not vary give no harmonic drive", "[check_harmonic_balance][hb]") {
+    Core::Resistor resistor;
+    CHECK(Core::GetHarmonicDrive(resistor).Kind == Core::HarmonicDriveKind::NONE);
+
+    Core::VoltageSource source;
+    source.SetSourceType(Core::Source::SourceType::DC);
+    CHECK(Core::GetHarmonicDrive(source).Kind == Core::HarmonicDriveKind::NONE);
+
+    // An AC of zero amplitude and a pulse whose levels are equal hold a constant value
+    source.SetSourceType(Core::Source::SourceType::AC);
+    source.SetAC({.Amplitude = 0.0, .Frequency = 1e3});
+    CHECK(Core::GetHarmonicDrive(source).Kind == Core::HarmonicDriveKind::NONE);
+    source.SetSourceType(Core::Source::SourceType::PULSE);
+    source.SetPulse({.Low = 2.0, .High = 2.0});
+    CHECK(Core::GetHarmonicDrive(source).Kind == Core::HarmonicDriveKind::NONE);
+}
+
+TEST_CASE("Clocks, AC sources and pulse trains drive a harmonic balance at their frequency",
+          "[check_harmonic_balance][hb]") {
+    Core::Clock clock;
+    clock.SetParameters({.Frequency = 2e3});
+    CHECK(Core::GetHarmonicDrive(clock).Kind == Core::HarmonicDriveKind::PERIODIC);
+    CHECK(Core::GetHarmonicDrive(clock).Frequency == 2e3);
+
+    Core::VoltageSource source;
+    source.SetSourceType(Core::Source::SourceType::AC);
+    source.SetAC({.Amplitude = 1.0, .Frequency = 50.0});
+    CHECK(Core::GetHarmonicDrive(source).Kind == Core::HarmonicDriveKind::PERIODIC);
+    CHECK(Core::GetHarmonicDrive(source).Frequency == 50.0);
+
+    source.SetSourceType(Core::Source::SourceType::PULSE);
+    source.SetPulse({.Low = 0.0, .High = 5.0, .Period = 1e-3});
+    CHECK(Core::GetHarmonicDrive(source).Kind == Core::HarmonicDriveKind::PERIODIC);
+    CHECK(Core::GetHarmonicDrive(source).Frequency == 1e3);
+
+    // A pulse without a positive period still drives, at 0 Hz, which the check then refuses
+    source.SetPulse({.Low = 0.0, .High = 5.0, .Period = 0.0});
+    CHECK(Core::GetHarmonicDrive(source).Kind == Core::HarmonicDriveKind::PERIODIC);
+    CHECK(Core::GetHarmonicDrive(source).Frequency == 0.0);
+}
+
+TEST_CASE("Waveforms that do not repeat cannot drive a harmonic balance", "[check_harmonic_balance][hb]") {
+    Core::VoltageSource source;
+    for (const Core::Source::SourceType type : {Core::Source::SourceType::EXP,
+                                                Core::Source::SourceType::SFFM,
+                                                Core::Source::SourceType::AM,
+                                                Core::Source::SourceType::PWL,
+                                                Core::Source::SourceType::NOISE,
+                                                Core::Source::SourceType::RANDOM}) {
+        source.SetSourceType(type);
+        CHECK(Core::GetHarmonicDrive(source).Kind == Core::HarmonicDriveKind::UNSUPPORTED);
+    }
 }

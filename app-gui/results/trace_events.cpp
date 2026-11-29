@@ -37,6 +37,15 @@ struct MidpointCrossing {
 };
 
 /**
+ * @struct  ReferenceLevels
+ * @brief   The levels the 10%, 50% and 90% points of a trace are measured between.
+ */
+struct ReferenceLevels {
+    double Low = 0.0;
+    double High = 0.0;
+};
+
+/**
  * @brief   Detects whether the waveform transitions from an initial level to a steady final tail within the span.
  */
 std::optional<StepLevels>
@@ -223,6 +232,60 @@ std::optional<double> MeasureSettlingTime(const std::vector<TraceSample> &sample
     return 0.0;
 }
 
+/**
+ * @brief   Picks the levels a trace is measured between: those of a settled step when it makes most of the swing, so a
+ *          small overshoot does not move the 50% point, else the extremes of the trace.
+ * @param[in] step   The settled step of the trace, or none.
+ * @param[in] min_y  Lowest value of the trace.
+ * @param[in] max_y  Highest value of the trace.
+ */
+ReferenceLevels FindReferenceLevels(const std::optional<StepLevels> &step, const double min_y, const double max_y) {
+    if (step && std::abs(step->Step) >= FULL_STEP_SHARE * (max_y - min_y)) {
+        return {.Low = std::min(step->Initial, step->Final), .High = std::max(step->Initial, step->Final)};
+    }
+    return {.Low = min_y, .High = max_y};
+}
+
+/**
+ * @brief   Finds the 50% crossings of a trace, between its reference levels.
+ * @return  The crossings in time order; none for fewer than two samples or a flat or negligible swing.
+ */
+std::vector<MidpointCrossing> FindTraceCrossings(const std::vector<TraceSample> &samples) {
+    if (samples.size() < 2) {
+        return {};
+    }
+    const auto [lowest, highest] = std::ranges::minmax(samples, {}, &TraceSample::Y);
+    const double swing = highest.Y - lowest.Y;
+    const double scale = std::max(std::abs(lowest.Y), std::abs(highest.Y));
+    if (swing <= 0.0 || IsNegligible(swing, scale)) {
+        return {};
+    }
+    const ReferenceLevels levels =
+        FindReferenceLevels(FindSettledStep(samples, lowest.Y, highest.Y), lowest.Y, highest.Y);
+    return FindMidpointCrossings(samples, 0.5 * (levels.Low + levels.High), swing);
+}
+
+/**
+ * @brief   Times the first target crossing that follows the first reference crossing in the same direction.
+ * @param[in] reference  Crossings of the reference trace, at least one.
+ * @param[in] target     Crossings of the target trace, at least one.
+ * @return  The delay in seconds, or none when no target crossing matches.
+ */
+std::optional<double> MatchCrossingDelay(const std::vector<MidpointCrossing> &reference,
+                                         const std::vector<MidpointCrossing> &target) {
+    const MidpointCrossing first_reference = reference.front();
+    for (const MidpointCrossing &crossing : target) {
+        if (crossing.IsRising == first_reference.IsRising && crossing.Time >= first_reference.Time) {
+            return crossing.Time - first_reference.Time;
+        }
+    }
+    // Single-edge inverting stages (such as a NOT gate on a step input) cross 50% once in the opposite direction
+    if (reference.size() == 1 && target.size() == 1) {
+        return target.front().Time - first_reference.Time;
+    }
+    return std::nullopt;
+}
+
 } // namespace
 
 /**
@@ -253,16 +316,11 @@ std::optional<TransientEvents> ComputeTransientEvents(const std::span<const doub
     }
 
     const std::optional<StepLevels> step = FindSettledStep(samples, min_y, max_y);
-    double ref_low = min_y;
-    double ref_high = max_y;
-    if (step && std::abs(step->Step) >= FULL_STEP_SHARE * swing) {
-        ref_low = std::min(step->Initial, step->Final);
-        ref_high = std::max(step->Initial, step->Final);
-    }
-    const double excursion = ref_high - ref_low;
-    const double low_edge = ref_low + LOW_EDGE_FRACTION * excursion;
-    const double midpoint = ref_low + MID_FRACTION * excursion;
-    const double high_edge = ref_low + HIGH_EDGE_FRACTION * excursion;
+    const ReferenceLevels levels = FindReferenceLevels(step, min_y, max_y);
+    const double excursion = levels.High - levels.Low;
+    const double low_edge = levels.Low + LOW_EDGE_FRACTION * excursion;
+    const double midpoint = levels.Low + MID_FRACTION * excursion;
+    const double high_edge = levels.Low + HIGH_EDGE_FRACTION * excursion;
 
     const std::vector<MidpointCrossing> crossings = FindMidpointCrossings(samples, midpoint, excursion);
     if (!crossings.empty()) {
@@ -305,48 +363,14 @@ std::optional<double> ComputePropagationDelay(const std::span<const double> time
                                               const std::span<const double> target,
                                               const double from,
                                               const double to) {
-    const std::vector<TraceSample> ref_samples = ClipTraceSamples(times, reference, from, to, false);
-    const std::vector<TraceSample> target_samples = ClipTraceSamples(times, target, from, to, false);
-    if (ref_samples.size() < 2 || target_samples.size() < 2) {
-        return std::nullopt;
-    }
-    const auto [ref_min, ref_max] = std::ranges::minmax(ref_samples, {}, &TraceSample::Y);
-    const auto [target_min, target_max] = std::ranges::minmax(target_samples, {}, &TraceSample::Y);
-    const double ref_swing = ref_max.Y - ref_min.Y;
-    const double target_swing = target_max.Y - target_min.Y;
-    const double ref_scale = std::max(std::abs(ref_min.Y), std::abs(ref_max.Y));
-    const double target_scale = std::max(std::abs(target_min.Y), std::abs(target_max.Y));
-    if (ref_swing <= 0.0 || IsNegligible(ref_swing, ref_scale) || target_swing <= 0.0
-        || IsNegligible(target_swing, target_scale)) {
-        return std::nullopt;
-    }
-
-    const auto mid_of = [](const std::vector<TraceSample> &samples, const double min_y, const double max_y) {
-        const std::optional<StepLevels> step = FindSettledStep(samples, min_y, max_y);
-        if (step && std::abs(step->Step) >= FULL_STEP_SHARE * (max_y - min_y)) {
-            return 0.5 * (step->Initial + step->Final);
-        }
-        return 0.5 * (min_y + max_y);
-    };
-    const std::vector<MidpointCrossing> ref_crossings =
-        FindMidpointCrossings(ref_samples, mid_of(ref_samples, ref_min.Y, ref_max.Y), ref_swing);
+    const std::vector<MidpointCrossing> reference_crossings =
+        FindTraceCrossings(ClipTraceSamples(times, reference, from, to, false));
     const std::vector<MidpointCrossing> target_crossings =
-        FindMidpointCrossings(target_samples, mid_of(target_samples, target_min.Y, target_max.Y), target_swing);
-    if (ref_crossings.empty() || target_crossings.empty()) {
+        FindTraceCrossings(ClipTraceSamples(times, target, from, to, false));
+    if (reference_crossings.empty() || target_crossings.empty()) {
         return std::nullopt;
     }
-
-    const MidpointCrossing first_ref = ref_crossings.front();
-    for (const MidpointCrossing &crossing : target_crossings) {
-        if (crossing.IsRising == first_ref.IsRising && crossing.Time >= first_ref.Time) {
-            return crossing.Time - first_ref.Time;
-        }
-    }
-    // Single-edge inverting stages (such as a NOT gate on a step input) cross 50% once in the opposite direction
-    if (ref_crossings.size() == 1 && target_crossings.size() == 1) {
-        return target_crossings.front().Time - first_ref.Time;
-    }
-    return std::nullopt;
+    return MatchCrossingDelay(reference_crossings, target_crossings);
 }
 
 /**

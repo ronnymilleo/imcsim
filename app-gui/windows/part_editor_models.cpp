@@ -108,6 +108,86 @@ constexpr auto OP_AMP_FIELDS = std::to_array<ParameterField<Core::OpAmpParameter
 });
 
 /**
+ * @brief   Draws the combo of the ready models, the library models that fit the part and the custom choice, and
+ *          applies the pick.
+ * @return  True when the part changed model.
+ */
+template <typename Part, typename Model>
+bool DrawModelCombo(Part &part,
+                    const std::span<const Model> models,
+                    const char *custom_name,
+                    const std::span<const Core::LibraryModel> library_models) {
+    // A library model may share its name with a ready one, so it says where it comes from
+    const std::string preview =
+        part.HasLibraryModel() ? std::format("{} (library)", part.GetModelName()) : std::string(part.GetModelName());
+    if (!ImGui::BeginCombo("##Model", preview.c_str())) {
+        return false;
+    }
+    bool changed = false;
+    for (const Model &model : models) {
+        const bool selected = &model == part.GetModel();
+        if (ImGui::Selectable(model.Name, selected) && !selected) {
+            part.SetModel(model);
+            changed = true;
+        }
+        if (selected) {
+            ImGui::SetItemDefaultFocus();
+        }
+    }
+    // The models imported from libraries that fit the part, after the ready ones
+    for (const Core::LibraryModel &model : library_models) {
+        if (!Core::CanUseLibraryModel(part.GetType(), model.Kind)) {
+            continue;
+        }
+        const bool selected = part.GetLibraryModel() == model.Name;
+        if (ImGui::Selectable(std::format("{} (library)", model.Name).c_str(), selected) && !selected) {
+            part.SetLibraryModel(model.Name);
+            changed = true;
+        }
+    }
+    if (ImGui::Selectable(custom_name, part.IsCustom()) && !part.IsCustom()) {
+        part.SetCustom();
+        changed = true;
+    }
+    ImGui::EndCombo();
+    return changed;
+}
+
+/**
+ * @brief   Draws what the model of a part says: where a library model comes from, the description of a ready model,
+ *          or the fields of custom parameters, and applies an edit of those.
+ * @return  True when a custom parameter changed.
+ */
+template <typename Part, typename Parameters, std::size_t Count>
+bool DrawModelDetails(Part &part,
+                      const std::array<ParameterField<Parameters>, Count> &fields,
+                      std::array<ValueField, Count> &value_fields) {
+    if (part.HasLibraryModel()) {
+        ImGui::TextDisabled("From a SPICE library: its parameters are those of its .model text");
+        return false;
+    }
+    if (!part.IsCustom()) {
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetFontSize() * DESCRIPTION_WRAP_FONT_SIZES);
+        ImGui::TextDisabled("%s", part.GetModel()->Description);
+        ImGui::PopTextWrapPos();
+        return false;
+    }
+    Parameters parameters = part.GetParameters();
+    const auto is_valid = [&part](const Parameters &candidate) { return part.IsValidParameters(candidate); };
+    // A long list scrolls, so the editor stays small enough for a popover
+    ImGui::SetNextWindowSizeConstraints({0.0f, 0.0f},
+                                        {FLT_MAX, ImGui::GetFrameHeightWithSpacing() * MAX_VISIBLE_PARAMETERS});
+    ImGui::BeginChild("parameters", {0.0f, 0.0f}, ImGuiChildFlags_AutoResizeX | ImGuiChildFlags_AutoResizeY);
+    bool changed = false;
+    if (DrawParameterFields(fields, value_fields, "", is_valid, parameters)) {
+        part.SetCustomParameters(parameters);
+        changed = true;
+    }
+    ImGui::EndChild();
+    return changed;
+}
+
+/**
  * @brief   Draws the model combo of a part that offers ready models, models imported from libraries or custom
  *          parameters, its description or its custom fields, and applies a change; returns whether the part changed.
  * @details Custom starts from the parameters of the model it replaces, so a ready part can be tweaked.
@@ -119,63 +199,14 @@ bool DrawModelChoice(Part &part,
                      const std::array<ParameterField<Parameters>, Count> &fields,
                      std::array<ValueField, Count> &value_fields,
                      const std::span<const Core::LibraryModel> library_models = {}) {
-    bool changed = false;
     DrawFieldLabel("Model");
-    // A library model may share its name with a ready one, so it says where it comes from
-    const std::string preview =
-        part.HasLibraryModel() ? std::format("{} (library)", part.GetModelName()) : std::string(part.GetModelName());
-    if (ImGui::BeginCombo("##Model", preview.c_str())) {
-        for (const Model &model : models) {
-            const bool selected = &model == part.GetModel();
-            if (ImGui::Selectable(model.Name, selected) && !selected) {
-                part.SetModel(model);
-                changed = true;
-            }
-            if (selected) {
-                ImGui::SetItemDefaultFocus();
-            }
-        }
-        // The models imported from libraries that fit the part, after the ready ones
-        for (const Core::LibraryModel &model : library_models) {
-            if (!Core::CanUseLibraryModel(part.GetType(), model.Kind)) {
-                continue;
-            }
-            const bool selected = part.GetLibraryModel() == model.Name;
-            if (ImGui::Selectable(std::format("{} (library)", model.Name).c_str(), selected) && !selected) {
-                part.SetLibraryModel(model.Name);
-                changed = true;
-            }
-        }
-        if (ImGui::Selectable(custom_name, part.IsCustom()) && !part.IsCustom()) {
-            part.SetCustom();
-            LoadParameterFields(fields, value_fields, part.GetParameters());
-            changed = true;
-        }
-        ImGui::EndCombo();
+    const bool was_custom = part.IsCustom();
+    const bool is_model_changed = DrawModelCombo(part, models, custom_name, library_models);
+    if (part.IsCustom() && !was_custom) {
+        LoadParameterFields(fields, value_fields, part.GetParameters());
     }
-
-    if (part.HasLibraryModel()) {
-        ImGui::TextDisabled("From a SPICE library: its parameters are those of its .model text");
-        return changed;
-    }
-    if (!part.IsCustom()) {
-        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetFontSize() * DESCRIPTION_WRAP_FONT_SIZES);
-        ImGui::TextDisabled("%s", part.GetModel()->Description);
-        ImGui::PopTextWrapPos();
-        return changed;
-    }
-    Parameters parameters = part.GetParameters();
-    const auto is_valid = [&part](const Parameters &candidate) { return part.IsValidParameters(candidate); };
-    // A long list scrolls, so the editor stays small enough for a popover
-    ImGui::SetNextWindowSizeConstraints({0.0f, 0.0f},
-                                        {FLT_MAX, ImGui::GetFrameHeightWithSpacing() * MAX_VISIBLE_PARAMETERS});
-    ImGui::BeginChild("parameters", {0.0f, 0.0f}, ImGuiChildFlags_AutoResizeX | ImGuiChildFlags_AutoResizeY);
-    if (DrawParameterFields(fields, value_fields, "", is_valid, parameters)) {
-        part.SetCustomParameters(parameters);
-        changed = true;
-    }
-    ImGui::EndChild();
-    return changed;
+    const bool are_parameters_changed = DrawModelDetails(part, fields, value_fields);
+    return is_model_changed || are_parameters_changed;
 }
 
 /**

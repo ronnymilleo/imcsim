@@ -48,6 +48,46 @@ std::optional<std::string> CheckSourceHarmonicRatio(const std::string_view name,
     return std::nullopt;
 }
 
+/**
+ * @brief   Explains why a source whose waveform harmonic balance cannot represent stops the analysis.
+ * @param[in] part  A source with an unsupported waveform.
+ */
+std::string DescribeUnsupportedWaveform(const Component &part) {
+    const auto &source = static_cast<const Source &>(part);
+    return std::format("{} uses a {} waveform, which harmonic balance does not support",
+                       part.GetName(),
+                       GetSourceTypeName(source.GetSourceType()));
+}
+
+HarmonicDrive GetSourceDrive(const Source &source) {
+    switch (source.GetSourceType()) {
+    case Source::SourceType::DC:
+        return {};
+    case Source::SourceType::AC: {
+        const ACParameters &ac = source.GetAC();
+        if (ac.Amplitude == 0.0) {
+            return {};
+        }
+        return {.Kind = HarmonicDriveKind::PERIODIC, .Frequency = ac.Frequency};
+    }
+    case Source::SourceType::PULSE: {
+        const PulseParameters &pulse = source.GetPulse();
+        if (pulse.High == pulse.Low) {
+            return {};
+        }
+        return {.Kind = HarmonicDriveKind::PERIODIC, .Frequency = pulse.Period > 0.0 ? 1.0 / pulse.Period : 0.0};
+    }
+    case Source::SourceType::EXP:
+    case Source::SourceType::SFFM:
+    case Source::SourceType::AM:
+    case Source::SourceType::PWL:
+    case Source::SourceType::NOISE:
+    case Source::SourceType::RANDOM:
+    default:
+        return {.Kind = HarmonicDriveKind::UNSUPPORTED};
+    }
+}
+
 } // namespace
 
 /**
@@ -62,50 +102,15 @@ std::optional<std::string> CheckHarmonicBalanceSettings(const Circuit &circuit,
         return error;
     }
     for (const Component *part : CollectParts(circuit)) {
-        if (part->GetType() == ComponentType::CLOCK) {
-            const double frequency = static_cast<const Clock &>(*part).GetParameters().Frequency;
-            if (std::optional<std::string> error = CheckSourceHarmonicRatio(part->GetName(), frequency, settings)) {
+        const HarmonicDrive drive = GetHarmonicDrive(*part);
+        if (drive.Kind == HarmonicDriveKind::UNSUPPORTED) {
+            return DescribeUnsupportedWaveform(*part);
+        }
+        if (drive.Kind == HarmonicDriveKind::PERIODIC) {
+            if (std::optional<std::string> error =
+                    CheckSourceHarmonicRatio(part->GetName(), drive.Frequency, settings)) {
                 return error;
             }
-            continue;
-        }
-        if (!IsSource(part->GetType())) {
-            continue;
-        }
-        const auto &source = static_cast<const Source &>(*part);
-        switch (source.GetSourceType()) {
-        case Source::SourceType::DC:
-            break;
-        case Source::SourceType::AC: {
-            const ACParameters &ac = source.GetAC();
-            if (ac.Amplitude != 0.0) {
-                if (std::optional<std::string> error =
-                        CheckSourceHarmonicRatio(part->GetName(), ac.Frequency, settings)) {
-                    return error;
-                }
-            }
-            break;
-        }
-        case Source::SourceType::PULSE: {
-            const PulseParameters &pulse = source.GetPulse();
-            if (pulse.High != pulse.Low) {
-                const double frequency = pulse.Period > 0.0 ? 1.0 / pulse.Period : 0.0;
-                if (std::optional<std::string> error = CheckSourceHarmonicRatio(part->GetName(), frequency, settings)) {
-                    return error;
-                }
-            }
-            break;
-        }
-        case Source::SourceType::EXP:
-        case Source::SourceType::SFFM:
-        case Source::SourceType::AM:
-        case Source::SourceType::PWL:
-        case Source::SourceType::NOISE:
-        case Source::SourceType::RANDOM:
-        default:
-            return std::format("{} uses a {} waveform, which harmonic balance does not support",
-                               part->GetName(),
-                               GetSourceTypeName(source.GetSourceType()));
         }
     }
     return std::nullopt;
@@ -147,6 +152,23 @@ std::optional<int> FindHarmonicNumber(const double frequency, const double funda
         return std::nullopt;
     }
     return static_cast<int>(nearest);
+}
+
+/**
+ * @brief   Tells whether a part drives a harmonic balance, and at which frequency.
+ * @param[in] part  Any part of the circuit.
+ * @return  PERIODIC with the frequency for a clock, an AC source of non-zero amplitude or a pulse train whose levels
+ *          differ; UNSUPPORTED for a source whose waveform does not repeat; NONE for everything else.
+ */
+HarmonicDrive GetHarmonicDrive(const Component &part) {
+    if (part.GetType() == ComponentType::CLOCK) {
+        return {.Kind = HarmonicDriveKind::PERIODIC,
+                .Frequency = static_cast<const Clock &>(part).GetParameters().Frequency};
+    }
+    if (!IsSource(part.GetType())) {
+        return {};
+    }
+    return GetSourceDrive(static_cast<const Source &>(part));
 }
 
 } // namespace Core

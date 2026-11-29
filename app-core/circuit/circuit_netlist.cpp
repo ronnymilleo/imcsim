@@ -696,6 +696,29 @@ bool WritesNoElement(const ComponentType type) {
     return family == ComponentFamily::MARKER || family == ComponentFamily::LOGIC_DISPLAY;
 }
 
+/**
+ * @brief   Whether the netlist writes a part as one subcircuit instance: an op-amp macromodel, a fuse, a thyristor, a
+ *          DIAC or an IGBT.
+ * @note    An ideal op-amp is written as elements of its own, which the caller checks first.
+ */
+bool IsWrittenAsSubcircuit(const ComponentType type) {
+    return type == ComponentType::OP_AMP || type == ComponentType::FUSE || IsThyristor(type)
+        || type == ComponentType::DIAC || IsIGBT(type);
+}
+
+/**
+ * @brief   The elements FormatIdealOpAmp() writes: the transconductance, resistor and capacitor of the gain stage, the
+ *          two diodes that clamp it to the supplies and the output buffer.
+ */
+std::vector<std::string> GetIdealOpAmpElementNames(const std::string &name) {
+    return {std::format("G-{}", name),
+            std::format("R-{}", name),
+            std::format("C-{}", name),
+            std::format("D-{}-P", name),
+            std::format("D-{}-N", name),
+            std::format("E-{}", name)};
+}
+
 } // namespace
 
 /**
@@ -792,15 +815,9 @@ std::vector<std::string> GetElementNames(const Component &component) {
         return GetLogicElementNames(component);
     }
     if (type == ComponentType::OP_AMP && static_cast<const OpAmp &>(component).IsIdeal()) {
-        return {std::format("G-{}", name),
-                std::format("R-{}", name),
-                std::format("C-{}", name),
-                std::format("D-{}-P", name),
-                std::format("D-{}-N", name),
-                std::format("E-{}", name)};
+        return GetIdealOpAmpElementNames(name);
     }
-    if (type == ComponentType::OP_AMP || type == ComponentType::FUSE || IsThyristor(type) || type == ComponentType::DIAC
-        || IsIGBT(type)) {
+    if (IsWrittenAsSubcircuit(type)) {
         return {std::format("X-{}", name)};
     }
     if (type == ComponentType::POTENTIOMETER) {

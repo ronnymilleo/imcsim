@@ -181,15 +181,10 @@ double InterpolateLogFrequency(const double f0, const double f1, const double fr
 }
 
 /**
- * @brief   Finds the unity-gain (0 dB) crossover with the smallest phase margin and the -180 degree phase crossover
- *          with the smallest gain margin.
+ * @brief   Finds the unity-gain (0 dB) crossover with the smallest phase margin.
  */
-void ExtractStabilityMargins(LoopStabilityResult &result) {
+void ExtractPhaseMargin(LoopStabilityResult &result) {
     const std::size_t count = result.Frequencies.size();
-    if (count < 2) {
-        return;
-    }
-
     for (std::size_t i = 0; i + 1 < count; ++i) {
         const double m0 = result.MagnitudesDecibels[i];
         const double m1 = result.MagnitudesDecibels[i + 1];
@@ -205,7 +200,13 @@ void ExtractStabilityMargins(LoopStabilityResult &result) {
             }
         }
     }
+}
 
+/**
+ * @brief   Finds the -180 degree phase crossover, either way, with the smallest gain margin.
+ */
+void ExtractGainMargin(LoopStabilityResult &result) {
+    const std::size_t count = result.Frequencies.size();
     for (std::size_t i = 0; i + 1 < count; ++i) {
         const double p0 = result.PhasesDegrees[i];
         const double p1 = result.PhasesDegrees[i + 1];
@@ -223,6 +224,18 @@ void ExtractStabilityMargins(LoopStabilityResult &result) {
             }
         }
     }
+}
+
+/**
+ * @brief   Finds the unity-gain (0 dB) crossover with the smallest phase margin and the -180 degree phase crossover
+ *          with the smallest gain margin.
+ */
+void ExtractStabilityMargins(LoopStabilityResult &result) {
+    if (result.Frequencies.size() < 2) {
+        return;
+    }
+    ExtractPhaseMargin(result);
+    ExtractGainMargin(result);
 }
 
 /**

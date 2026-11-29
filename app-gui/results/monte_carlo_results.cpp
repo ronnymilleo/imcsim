@@ -10,6 +10,7 @@
 #include "results/trace_statistics.h"
 #include "spice/spice_value.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <format>
 #include <numeric>
@@ -38,10 +39,103 @@ constexpr std::size_t MAX_BIN_COUNT = 40;
 constexpr std::size_t MAX_LISTED_FAILURES = 10;
 constexpr double MIN_HISTOGRAM_HALF_WIDTH = 1e-12;
 constexpr double RELATIVE_HISTOGRAM_HALF_WIDTH = 1e-3;
+constexpr std::size_t STATISTICS_READING_COUNT = 6;
+constexpr std::size_t EVENT_READING_COUNT = 7;
+/// Name of a quantity the table of traits does not list.
+constexpr const char *UNKNOWN_MEASURE_NAME = "";
+/// Unit of a quantity the table of traits does not list: a node voltage, as most quantities are.
+constexpr const char *DEFAULT_MEASURE_UNIT = "V";
+
+/**
+ * @struct  Reading
+ * @brief   One quantity read from a trace, before it becomes a column of the measurement.
+ */
+struct Reading {
+    MeasureKind Kind;
+    std::optional<double> Value; ///< Empty when the trace does not show the quantity.
+};
+
+/**
+ * @struct  MeasureTraits
+ * @brief   How a measured quantity is named and in which unit it is read on a node voltage trace.
+ */
+struct MeasureTraits {
+    MeasureKind Kind;
+    const char *Name;
+    const char *Unit; ///< Empty for a dimensionless ratio.
+};
+
+constexpr auto MEASURE_TRAITS = std::to_array<MeasureTraits>({
+    {.Kind = MeasureKind::MEAN, .Name = "Mean", .Unit = "V"},
+    {.Kind = MeasureKind::RMS, .Name = "RMS", .Unit = "V"},
+    {.Kind = MeasureKind::PEAK_TO_PEAK, .Name = "Peak to peak", .Unit = "V"},
+    {.Kind = MeasureKind::FREQUENCY, .Name = "Frequency", .Unit = "Hz"},
+    {.Kind = MeasureKind::DUTY_CYCLE, .Name = "Duty cycle", .Unit = "%"},
+    {.Kind = MeasureKind::RISE_TIME, .Name = "Rise time", .Unit = "s"},
+    {.Kind = MeasureKind::FALL_TIME, .Name = "Fall time", .Unit = "s"},
+    {.Kind = MeasureKind::SLEW_RATE, .Name = "Slew rate", .Unit = "V/s"},
+    {.Kind = MeasureKind::OVERSHOOT, .Name = "Overshoot", .Unit = "%"},
+    {.Kind = MeasureKind::SETTLING_TIME, .Name = "Settling time", .Unit = "s"},
+    {.Kind = MeasureKind::CROSSING_TIME, .Name = "50% crossing", .Unit = "s"},
+    {.Kind = MeasureKind::PROPAGATION_DELAY, .Name = "Propagation delay", .Unit = "s"},
+    {.Kind = MeasureKind::TRACE_RATIO, .Name = "Amplitude ratio", .Unit = ""},
+    {.Kind = MeasureKind::PEAK_GAIN, .Name = "Peak gain", .Unit = "dB"},
+    {.Kind = MeasureKind::PEAK_FREQUENCY, .Name = "Peak frequency", .Unit = "Hz"},
+    {.Kind = MeasureKind::LOWER_CUTOFF, .Name = "Lower -3 dB frequency", .Unit = "Hz"},
+    {.Kind = MeasureKind::UPPER_CUTOFF, .Name = "Upper -3 dB frequency", .Unit = "Hz"},
+    {.Kind = MeasureKind::UNITY_GAIN_FREQUENCY, .Name = "Unity-gain frequency", .Unit = "Hz"},
+    {.Kind = MeasureKind::PHASE_MARGIN, .Name = "Phase margin", .Unit = "°"},
+    {.Kind = MeasureKind::MINIMUM, .Name = "Minimum", .Unit = "V"},
+    {.Kind = MeasureKind::MAXIMUM, .Name = "Maximum", .Unit = "V"},
+    {.Kind = MeasureKind::DC_VOLTAGE, .Name = "DC voltage", .Unit = "V"},
+    {.Kind = MeasureKind::DC_CURRENT, .Name = "DC current", .Unit = "A"},
+});
 
 void AddColumn(Measurement &measurement, const int node, const MeasureKind kind, const std::optional<double> value) {
     measurement.Columns.push_back({.Node = node, .Kind = kind});
     measurement.Values.push_back(value);
+}
+
+/**
+ * @brief   The oscilloscope readings of a trace, in the order the table lists them.
+ * @param[in] statistics  What the trace measured, or none when it was too short to measure.
+ * @return  One reading per quantity; every value is empty when there are no statistics.
+ */
+std::array<Reading, STATISTICS_READING_COUNT> GetStatisticsReadings(const std::optional<TraceStatistics> &statistics) {
+    const TraceStatistics measured = statistics.value_or(TraceStatistics{});
+    std::array<Reading, STATISTICS_READING_COUNT> readings = {{
+        {.Kind = MeasureKind::MEAN, .Value = measured.Mean},
+        {.Kind = MeasureKind::RMS, .Value = measured.RMS},
+        {.Kind = MeasureKind::PEAK_TO_PEAK, .Value = measured.PeakToPeak},
+        {.Kind = MeasureKind::MINIMUM, .Value = measured.Minimum},
+        {.Kind = MeasureKind::MAXIMUM, .Value = measured.Maximum},
+        {.Kind = MeasureKind::FREQUENCY, .Value = measured.Frequency},
+    }};
+    if (!statistics) {
+        for (Reading &reading : readings) {
+            reading.Value.reset();
+        }
+    }
+    return readings;
+}
+
+/**
+ * @brief   The event readings of a trace, in the order the table lists them.
+ * @param[in] events  What the trace measured, or none when it was too short to measure.
+ * @return  One reading per quantity; every value is empty when there are no events.
+ */
+std::array<Reading, EVENT_READING_COUNT> GetEventReadings(const std::optional<TransientEvents> &events) {
+    // Every event of a default TransientEvents is empty, so missing events need no special case
+    const TransientEvents measured = events.value_or(TransientEvents{});
+    return {{
+        {.Kind = MeasureKind::DUTY_CYCLE, .Value = measured.DutyCycle},
+        {.Kind = MeasureKind::RISE_TIME, .Value = measured.RiseTime},
+        {.Kind = MeasureKind::FALL_TIME, .Value = measured.FallTime},
+        {.Kind = MeasureKind::SLEW_RATE, .Value = measured.SlewRate},
+        {.Kind = MeasureKind::OVERSHOOT, .Value = measured.Overshoot},
+        {.Kind = MeasureKind::SETTLING_TIME, .Value = measured.SettlingTime},
+        {.Kind = MeasureKind::CROSSING_TIME, .Value = measured.CrossingTime},
+    }};
 }
 
 void AddTraceReadings(Measurement &measurement,
@@ -55,23 +149,12 @@ void AddTraceReadings(Measurement &measurement,
         statistics = ComputeTraceStatistics(times, values, times.front(), times.back());
         events = ComputeTransientEvents(times, values, times.front(), times.back());
     }
-    const auto push = [&](const MeasureKind kind, const std::optional<double> value) {
-        measurement.Columns.push_back({.Node = node, .Kind = kind, .Current = current});
-        measurement.Values.push_back(value);
+    const auto push = [&](const Reading &reading) {
+        measurement.Columns.push_back({.Node = node, .Kind = reading.Kind, .Current = current});
+        measurement.Values.push_back(reading.Value);
     };
-    push(MeasureKind::MEAN, statistics ? std::optional(statistics->Mean) : std::nullopt);
-    push(MeasureKind::RMS, statistics ? std::optional(statistics->RMS) : std::nullopt);
-    push(MeasureKind::PEAK_TO_PEAK, statistics ? std::optional(statistics->PeakToPeak) : std::nullopt);
-    push(MeasureKind::MINIMUM, statistics ? std::optional(statistics->Minimum) : std::nullopt);
-    push(MeasureKind::MAXIMUM, statistics ? std::optional(statistics->Maximum) : std::nullopt);
-    push(MeasureKind::FREQUENCY, statistics ? statistics->Frequency : std::nullopt);
-    push(MeasureKind::DUTY_CYCLE, events ? events->DutyCycle : std::nullopt);
-    push(MeasureKind::RISE_TIME, events ? events->RiseTime : std::nullopt);
-    push(MeasureKind::FALL_TIME, events ? events->FallTime : std::nullopt);
-    push(MeasureKind::SLEW_RATE, events ? events->SlewRate : std::nullopt);
-    push(MeasureKind::OVERSHOOT, events ? events->Overshoot : std::nullopt);
-    push(MeasureKind::SETTLING_TIME, events ? events->SettlingTime : std::nullopt);
-    push(MeasureKind::CROSSING_TIME, events ? events->CrossingTime : std::nullopt);
+    std::ranges::for_each(GetStatisticsReadings(statistics), push);
+    std::ranges::for_each(GetEventReadings(events), push);
 }
 
 /**
@@ -97,6 +180,15 @@ std::optional<double> GetSortValue(const MonteCarloRun &run, const RunSort &sort
     default:
         return static_cast<double>(run_number);
     }
+}
+
+/**
+ * @brief   Finds how a measured quantity is named and read.
+ * @return  Its entry in MEASURE_TRAITS, or null when the table does not list it.
+ */
+const MeasureTraits *FindMeasureTraits(const MeasureKind kind) {
+    const auto traits = std::ranges::find(MEASURE_TRAITS, kind, &MeasureTraits::Kind);
+    return traits != MEASURE_TRAITS.end() ? &*traits : nullptr;
 }
 
 } // namespace
@@ -252,56 +344,8 @@ Measurement MeasureOperatingPoint(const Core::OperatingPoint &operating_point) {
  * @return  Such as "Mean" or "Upper -3 dB frequency".
  */
 const char *GetMeasureName(const MeasureKind kind) {
-    switch (kind) {
-    case MeasureKind::MEAN:
-        return "Mean";
-    case MeasureKind::RMS:
-        return "RMS";
-    case MeasureKind::PEAK_TO_PEAK:
-        return "Peak to peak";
-    case MeasureKind::FREQUENCY:
-        return "Frequency";
-    case MeasureKind::DUTY_CYCLE:
-        return "Duty cycle";
-    case MeasureKind::RISE_TIME:
-        return "Rise time";
-    case MeasureKind::FALL_TIME:
-        return "Fall time";
-    case MeasureKind::SLEW_RATE:
-        return "Slew rate";
-    case MeasureKind::OVERSHOOT:
-        return "Overshoot";
-    case MeasureKind::SETTLING_TIME:
-        return "Settling time";
-    case MeasureKind::CROSSING_TIME:
-        return "50% crossing";
-    case MeasureKind::PROPAGATION_DELAY:
-        return "Propagation delay";
-    case MeasureKind::TRACE_RATIO:
-        return "Amplitude ratio";
-    case MeasureKind::PEAK_GAIN:
-        return "Peak gain";
-    case MeasureKind::PEAK_FREQUENCY:
-        return "Peak frequency";
-    case MeasureKind::LOWER_CUTOFF:
-        return "Lower -3 dB frequency";
-    case MeasureKind::UPPER_CUTOFF:
-        return "Upper -3 dB frequency";
-    case MeasureKind::UNITY_GAIN_FREQUENCY:
-        return "Unity-gain frequency";
-    case MeasureKind::PHASE_MARGIN:
-        return "Phase margin";
-    case MeasureKind::MINIMUM:
-        return "Minimum";
-    case MeasureKind::MAXIMUM:
-        return "Maximum";
-    case MeasureKind::DC_VOLTAGE:
-        return "DC voltage";
-    case MeasureKind::DC_CURRENT:
-        return "DC current";
-    default:
-        return "";
-    }
+    const MeasureTraits *traits = FindMeasureTraits(kind);
+    return traits != nullptr ? traits->Name : UNKNOWN_MEASURE_NAME;
 }
 
 /**
@@ -310,41 +354,8 @@ const char *GetMeasureName(const MeasureKind kind) {
  * @return  "V", "A", "Hz", "s", "%", "V/s", "dB", the degree sign, or empty for a dimensionless ratio.
  */
 const char *GetMeasureUnit(const MeasureKind kind) {
-    switch (kind) {
-    case MeasureKind::DC_CURRENT:
-        return "A";
-    case MeasureKind::FREQUENCY:
-    case MeasureKind::PEAK_FREQUENCY:
-    case MeasureKind::LOWER_CUTOFF:
-    case MeasureKind::UPPER_CUTOFF:
-    case MeasureKind::UNITY_GAIN_FREQUENCY:
-        return "Hz";
-    case MeasureKind::RISE_TIME:
-    case MeasureKind::FALL_TIME:
-    case MeasureKind::SETTLING_TIME:
-    case MeasureKind::CROSSING_TIME:
-    case MeasureKind::PROPAGATION_DELAY:
-        return "s";
-    case MeasureKind::DUTY_CYCLE:
-    case MeasureKind::OVERSHOOT:
-        return "%";
-    case MeasureKind::SLEW_RATE:
-        return "V/s";
-    case MeasureKind::TRACE_RATIO:
-        return "";
-    case MeasureKind::PEAK_GAIN:
-        return "dB";
-    case MeasureKind::PHASE_MARGIN:
-        return "°";
-    case MeasureKind::MEAN:
-    case MeasureKind::RMS:
-    case MeasureKind::PEAK_TO_PEAK:
-    case MeasureKind::MINIMUM:
-    case MeasureKind::MAXIMUM:
-    case MeasureKind::DC_VOLTAGE:
-    default:
-        return "V";
-    }
+    const MeasureTraits *traits = FindMeasureTraits(kind);
+    return traits != nullptr ? traits->Unit : DEFAULT_MEASURE_UNIT;
 }
 
 /**

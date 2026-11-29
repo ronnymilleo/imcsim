@@ -952,6 +952,219 @@ void Examine(const GUI::Example &example,
     Judge(example, analysis, known, RunBoth(std::forward<Run>(run), std::forward<Compare>(compare), known));
 }
 
+/**
+ * @struct  ExampleRun
+ * @brief   An example loaded for the comparison, with the circuit and the settings its analyses run on.
+ */
+struct ExampleRun {
+    const GUI::Example &Example;
+    const Core::Circuit &Circuit;
+    const GUI::SimulationSettings &Settings;
+    GUI::Schematic &Schematic;
+    int NodeCount = 0;
+};
+
+void ExamineOperatingPoint(const ExampleRun &run) {
+    Examine(
+        run.Example,
+        run.Circuit,
+        OPERATING_POINT_NAME,
+        Core::AnalysisKind::OPERATING_POINT,
+        [&run] { return Core::RunOperatingPoint(run.Circuit); },
+        [&run](DifferenceLog &log, const Core::OperatingPoint &expected, const Core::OperatingPoint &actual) {
+            CompareOperatingPoints(log, expected, actual, run.NodeCount);
+        });
+}
+
+/**
+ * @brief   The transient of an example, unless it holds a source whose random draws differ between engines.
+ */
+void ExamineTransient(const ExampleRun &run) {
+    if (HasRandomSource(run.Circuit)) {
+        const Core::TransientRun nodalys_run =
+            Core::NodalysBackend().RunTransient(run.Circuit, run.Settings.Transient, std::nullopt, {});
+        REQUIRE(nodalys_run.Result.has_value());
+        REQUIRE_FALSE(nodalys_run.Result->Times.empty());
+        WARN(std::format("Skipped transient comparison of {}: it holds a noise or random source, whose random "
+                         "draws differ between engines",
+                         run.Example.FileName));
+        return;
+    }
+    Examine(
+        run.Example,
+        run.Circuit,
+        TRANSIENT_NAME,
+        Core::AnalysisKind::TRANSIENT,
+        [&] { return Core::RunTransient(run.Circuit, run.Settings.Transient); },
+        [&](DifferenceLog &log, const Core::Transient &expected, const Core::Transient &actual) {
+            CompareTransients(log, expected, actual, run.Settings.Transient, run.NodeCount);
+        });
+}
+
+void ExamineACSweep(const ExampleRun &run) {
+    Examine(
+        run.Example,
+        run.Circuit,
+        AC_SWEEP_NAME,
+        Core::AnalysisKind::AC_SWEEP,
+        [&] { return Core::RunACSweep(run.Circuit, run.Settings.ACSweep); },
+        [&run](DifferenceLog &log, const Core::ACSweep &expected, const Core::ACSweep &actual) {
+            CompareACSweeps(log, expected, actual, run.NodeCount);
+        });
+}
+
+/**
+ * @brief   The DC sweep of an example, over the sources it names, stepped by a second one when it says so.
+ */
+void ExamineDCSweep(const ExampleRun &run) {
+    const std::vector<GUI::SweepSource> sources = GUI::ListSweepSources(run.Circuit);
+    REQUIRE_FALSE(sources.empty());
+    Core::DCSweepSettings sweep{.Swept = run.Settings.SweptRange};
+    sweep.Swept.Source = GUI::ResolveSweepSource(run.Settings.SweptRange, sources, GUI::SWEPT_SOURCE_INDEX);
+    if (run.Settings.StepSource) {
+        sweep.Stepped = run.Settings.SteppedRange;
+        sweep.Stepped->Source = GUI::ResolveSweepSource(run.Settings.SteppedRange, sources, GUI::STEPPED_SOURCE_INDEX);
+    }
+    Examine(
+        run.Example,
+        run.Circuit,
+        DC_SWEEP_NAME,
+        Core::AnalysisKind::DC_SWEEP,
+        [&] { return Core::RunDCSweep(run.Circuit, sweep); },
+        [&run](DifferenceLog &log, const Core::DCSweep &expected, const Core::DCSweep &actual) {
+            CompareDCSweeps(log, expected, actual, run.NodeCount);
+        });
+}
+
+void ExaminePoleZero(const ExampleRun &run) {
+    const std::vector<std::string> sources = Core::GetTransferFunctionInputSources(run.Circuit);
+    const std::optional<int> output = GUI::ResolveOutputNode(run.Settings.PoleZeroOutput, run.Circuit, run.Schematic);
+    REQUIRE_FALSE(sources.empty());
+    REQUIRE(output);
+    const Core::PoleZeroSettings run_settings{.OutputNode = *output,
+                                              .InputSource =
+                                                  GUI::ResolveOptionalInput(run.Settings.PoleZeroSource, sources)};
+    Examine(
+        run.Example,
+        run.Circuit,
+        POLE_ZERO_NAME,
+        Core::AnalysisKind::POLE_ZERO,
+        [&] { return Core::RunPoleZero(run.Circuit, run_settings); },
+        [](DifferenceLog &log, const Core::PoleZero &expected, const Core::PoleZero &actual) {
+            ComparePoleZeros(log, expected, actual);
+        });
+}
+
+void ExamineSParameters(const ExampleRun &run) {
+    Examine(
+        run.Example,
+        run.Circuit,
+        S_PARAMETERS_NAME,
+        Core::AnalysisKind::S_PARAMETERS,
+        [&] { return Core::RunSParameters(run.Circuit, run.Settings.SParameters); },
+        [](DifferenceLog &log, const Core::SParameters &expected, const Core::SParameters &actual) {
+            CompareSParameters(log, expected, actual);
+        });
+}
+
+void ExamineTruthTable(const ExampleRun &run) {
+    const std::vector<std::string> available = Core::GetTruthTableInputs(run.Circuit);
+    const Core::TruthTableSettings run_settings{
+        .Inputs = GUI::ResolveTruthTableInputs(run.Settings.TruthTableInputs, available),
+        .OutputNodes = GUI::ListMeasuredNodes(run.Circuit, run.Schematic)};
+    Examine(
+        run.Example,
+        run.Circuit,
+        TRUTH_TABLE_NAME,
+        Core::AnalysisKind::OPERATING_POINT,
+        [&] { return Core::RunTruthTable(run.Circuit, run_settings); },
+        [](DifferenceLog &log, const Core::TruthTable &expected, const Core::TruthTable &actual) {
+            CompareTruthTables(log, expected, actual);
+        });
+}
+
+/**
+ * @brief   Compares the analysis saved in the example; harmonic balance runs only on Nodalys, so it is skipped.
+ */
+void ExamineSavedAnalysis(const ExampleRun &run) {
+    switch (run.Settings.Selected) {
+    case GUI::Analysis::TRANSIENT:
+        ExamineTransient(run);
+        break;
+    case GUI::Analysis::AC_SWEEP:
+        ExamineACSweep(run);
+        break;
+    case GUI::Analysis::DC_SWEEP:
+        ExamineDCSweep(run);
+        break;
+    case GUI::Analysis::POLE_ZERO:
+        ExaminePoleZero(run);
+        break;
+    case GUI::Analysis::S_PARAMETERS:
+        ExamineSParameters(run);
+        break;
+    case GUI::Analysis::TRUTH_TABLE:
+        ExamineTruthTable(run);
+        break;
+    case GUI::Analysis::HARMONIC_BALANCE:
+        WARN(std::format("Skipped harmonic balance of {}: only Nodalys runs it", run.Example.FileName));
+        break;
+    case GUI::Analysis::NOISE:
+    case GUI::Analysis::TRANSFER_FUNCTION:
+    case GUI::Analysis::SENSITIVITY:
+    case GUI::Analysis::OPERATING_POINT:
+    default:
+        break;
+    }
+}
+
+/**
+ * @brief   Compares the small-signal analyses at the defaults the editor would pick, on the examples that offer them.
+ */
+void ExamineSmallSignalAnalyses(const ExampleRun &run) {
+    const std::optional<int> output = GUI::ResolveOutputNode(std::nullopt, run.Circuit, run.Schematic);
+    if (!output) {
+        return;
+    }
+    const std::vector<std::string> noise_sources = Core::GetNoiseInputSources(run.Circuit);
+    if (!noise_sources.empty()) {
+        const Core::NoiseSettings noise{.OutputNode = *output, .InputSource = noise_sources.front()};
+        Examine(
+            run.Example,
+            run.Circuit,
+            NOISE_NAME,
+            Core::AnalysisKind::NOISE,
+            [&] { return Core::RunNoise(run.Circuit, noise); },
+            [](DifferenceLog &log, const Core::Noise &expected, const Core::Noise &actual) {
+                CompareNoise(log, expected, actual);
+            });
+    }
+    const std::vector<std::string> transfer_sources = Core::GetTransferFunctionInputSources(run.Circuit);
+    // ngspice refuses a circuit with nodesets here, which Examine() skips as it skips any refusal
+    if (!transfer_sources.empty()) {
+        const Core::TransferFunctionSettings transfer{.OutputNode = *output, .InputSource = transfer_sources.front()};
+        Examine(
+            run.Example,
+            run.Circuit,
+            TRANSFER_FUNCTION_NAME,
+            Core::AnalysisKind::TRANSFER_FUNCTION,
+            [&] { return Core::RunTransferFunction(run.Circuit, transfer); },
+            [](DifferenceLog &log, const Core::TransferFunction &expected, const Core::TransferFunction &actual) {
+                CompareTransferFunctions(log, expected, actual);
+            });
+    }
+    const Core::SensitivitySettings sensitivity{.OutputNode = *output};
+    Examine(
+        run.Example,
+        run.Circuit,
+        SENSITIVITY_NAME,
+        Core::AnalysisKind::SENSITIVITY,
+        [&] { return Core::RunSensitivity(run.Circuit, sensitivity); },
+        [](DifferenceLog &log, const Core::Sensitivity &expected, const Core::Sensitivity &actual) {
+            CompareSensitivities(log, expected, actual);
+        });
+}
+
 } // namespace
 
 TEST_CASE("A known difference allows its quantities to differ by its bound and no more", "[cross_validation]") {
@@ -1139,170 +1352,14 @@ TEST_CASE("Every example gives the same results on ngspice and on Nodalys", "[cr
     schematic.RestoreMeasurements(loaded->Measurements);
     const Core::Circuit circuit = schematic.GetCircuit();
     const GUI::SimulationSettings settings = schematic.GetSimulationSettings();
-    const int node_count = circuit.GetNodeCount();
+    const ExampleRun run{.Example = example,
+                         .Circuit = circuit,
+                         .Settings = settings,
+                         .Schematic = schematic,
+                         .NodeCount = circuit.GetNodeCount()};
 
     // The operating point is what every analysis starts from, so it is compared for every example
-    Examine(
-        example,
-        circuit,
-        OPERATING_POINT_NAME,
-        Core::AnalysisKind::OPERATING_POINT,
-        [&circuit] { return Core::RunOperatingPoint(circuit); },
-        [node_count](DifferenceLog &log, const Core::OperatingPoint &expected, const Core::OperatingPoint &actual) {
-            CompareOperatingPoints(log, expected, actual, node_count);
-        });
-
-    // The analysis saved in the example
-    switch (settings.Selected) {
-    case GUI::Analysis::TRANSIENT:
-        if (HasRandomSource(circuit)) {
-            const Core::TransientRun nodalys_run =
-                Core::NodalysBackend().RunTransient(circuit, settings.Transient, std::nullopt, {});
-            REQUIRE(nodalys_run.Result.has_value());
-            REQUIRE_FALSE(nodalys_run.Result->Times.empty());
-            WARN(std::format("Skipped transient comparison of {}: it holds a noise or random source, whose random "
-                             "draws differ between engines",
-                             example.FileName));
-            break;
-        }
-        Examine(
-            example,
-            circuit,
-            TRANSIENT_NAME,
-            Core::AnalysisKind::TRANSIENT,
-            [&] { return Core::RunTransient(circuit, settings.Transient); },
-            [&, node_count](DifferenceLog &log, const Core::Transient &expected, const Core::Transient &actual) {
-                CompareTransients(log, expected, actual, settings.Transient, node_count);
-            });
-        break;
-    case GUI::Analysis::AC_SWEEP:
-        Examine(
-            example,
-            circuit,
-            AC_SWEEP_NAME,
-            Core::AnalysisKind::AC_SWEEP,
-            [&] { return Core::RunACSweep(circuit, settings.ACSweep); },
-            [node_count](DifferenceLog &log, const Core::ACSweep &expected, const Core::ACSweep &actual) {
-                CompareACSweeps(log, expected, actual, node_count);
-            });
-        break;
-    case GUI::Analysis::DC_SWEEP: {
-        const std::vector<GUI::SweepSource> sources = GUI::ListSweepSources(circuit);
-        REQUIRE_FALSE(sources.empty());
-        Core::DCSweepSettings sweep{.Swept = settings.SweptRange};
-        sweep.Swept.Source = GUI::ResolveSweepSource(settings.SweptRange, sources, GUI::SWEPT_SOURCE_INDEX);
-        if (settings.StepSource) {
-            sweep.Stepped = settings.SteppedRange;
-            sweep.Stepped->Source = GUI::ResolveSweepSource(settings.SteppedRange, sources, GUI::STEPPED_SOURCE_INDEX);
-        }
-        Examine(
-            example,
-            circuit,
-            DC_SWEEP_NAME,
-            Core::AnalysisKind::DC_SWEEP,
-            [&] { return Core::RunDCSweep(circuit, sweep); },
-            [node_count](DifferenceLog &log, const Core::DCSweep &expected, const Core::DCSweep &actual) {
-                CompareDCSweeps(log, expected, actual, node_count);
-            });
-        break;
-    }
-    case GUI::Analysis::POLE_ZERO: {
-        const std::vector<std::string> sources = Core::GetTransferFunctionInputSources(circuit);
-        const std::optional<int> output = GUI::ResolveOutputNode(settings.PoleZeroOutput, circuit, schematic);
-        REQUIRE_FALSE(sources.empty());
-        REQUIRE(output);
-        const Core::PoleZeroSettings run_settings{.OutputNode = *output,
-                                                  .InputSource =
-                                                      GUI::ResolveOptionalInput(settings.PoleZeroSource, sources)};
-        Examine(
-            example,
-            circuit,
-            POLE_ZERO_NAME,
-            Core::AnalysisKind::POLE_ZERO,
-            [&] { return Core::RunPoleZero(circuit, run_settings); },
-            [](DifferenceLog &log, const Core::PoleZero &expected, const Core::PoleZero &actual) {
-                ComparePoleZeros(log, expected, actual);
-            });
-        break;
-    }
-    case GUI::Analysis::S_PARAMETERS:
-        Examine(
-            example,
-            circuit,
-            S_PARAMETERS_NAME,
-            Core::AnalysisKind::S_PARAMETERS,
-            [&] { return Core::RunSParameters(circuit, settings.SParameters); },
-            [](DifferenceLog &log, const Core::SParameters &expected, const Core::SParameters &actual) {
-                CompareSParameters(log, expected, actual);
-            });
-        break;
-    case GUI::Analysis::TRUTH_TABLE: {
-        const std::vector<std::string> available = Core::GetTruthTableInputs(circuit);
-        const Core::TruthTableSettings run_settings{
-            .Inputs = GUI::ResolveTruthTableInputs(settings.TruthTableInputs, available),
-            .OutputNodes = GUI::ListMeasuredNodes(circuit, schematic)};
-        Examine(
-            example,
-            circuit,
-            TRUTH_TABLE_NAME,
-            Core::AnalysisKind::OPERATING_POINT,
-            [&] { return Core::RunTruthTable(circuit, run_settings); },
-            [](DifferenceLog &log, const Core::TruthTable &expected, const Core::TruthTable &actual) {
-                CompareTruthTables(log, expected, actual);
-            });
-        break;
-    }
-    case GUI::Analysis::HARMONIC_BALANCE:
-        WARN(std::format("Skipped harmonic balance of {}: only Nodalys runs it", example.FileName));
-        break;
-    case GUI::Analysis::NOISE:
-    case GUI::Analysis::TRANSFER_FUNCTION:
-    case GUI::Analysis::SENSITIVITY:
-    case GUI::Analysis::OPERATING_POINT:
-    default:
-        break;
-    }
-
-    // The small-signal analyses at the defaults the editor would pick, on the examples that offer them
-    const std::optional<int> output = GUI::ResolveOutputNode(std::nullopt, circuit, schematic);
-    if (!output) {
-        return;
-    }
-    const std::vector<std::string> noise_sources = Core::GetNoiseInputSources(circuit);
-    if (!noise_sources.empty()) {
-        const Core::NoiseSettings noise{.OutputNode = *output, .InputSource = noise_sources.front()};
-        Examine(
-            example,
-            circuit,
-            NOISE_NAME,
-            Core::AnalysisKind::NOISE,
-            [&] { return Core::RunNoise(circuit, noise); },
-            [](DifferenceLog &log, const Core::Noise &expected, const Core::Noise &actual) {
-                CompareNoise(log, expected, actual);
-            });
-    }
-    const std::vector<std::string> transfer_sources = Core::GetTransferFunctionInputSources(circuit);
-    // ngspice refuses a circuit with nodesets here, which Examine() skips as it skips any refusal
-    if (!transfer_sources.empty()) {
-        const Core::TransferFunctionSettings transfer{.OutputNode = *output, .InputSource = transfer_sources.front()};
-        Examine(
-            example,
-            circuit,
-            TRANSFER_FUNCTION_NAME,
-            Core::AnalysisKind::TRANSFER_FUNCTION,
-            [&] { return Core::RunTransferFunction(circuit, transfer); },
-            [](DifferenceLog &log, const Core::TransferFunction &expected, const Core::TransferFunction &actual) {
-                CompareTransferFunctions(log, expected, actual);
-            });
-    }
-    const Core::SensitivitySettings sensitivity{.OutputNode = *output};
-    Examine(
-        example,
-        circuit,
-        SENSITIVITY_NAME,
-        Core::AnalysisKind::SENSITIVITY,
-        [&] { return Core::RunSensitivity(circuit, sensitivity); },
-        [](DifferenceLog &log, const Core::Sensitivity &expected, const Core::Sensitivity &actual) {
-            CompareSensitivities(log, expected, actual);
-        });
+    ExamineOperatingPoint(run);
+    ExamineSavedAnalysis(run);
+    ExamineSmallSignalAnalyses(run);
 }

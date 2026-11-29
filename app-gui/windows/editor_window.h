@@ -178,7 +178,11 @@ private:
     void HandleCommandRequest();
     void RunPressedShortcuts(ShortcutScope scope);
     void RunCommand(EditorCommand command);
-    void RunTurnCommand(EditorCommand command);
+    [[nodiscard]] bool RunFileCommand(EditorCommand command);
+    [[nodiscard]] bool RunTurnCommand(EditorCommand command);
+    [[nodiscard]] bool RunEditCommand(EditorCommand command);
+    [[nodiscard]] bool RunModeCommand(EditorCommand command);
+    [[nodiscard]] bool RunBlockCommand(EditorCommand command);
 };
 
 } // namespace GUI

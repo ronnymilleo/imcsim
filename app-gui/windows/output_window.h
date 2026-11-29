@@ -127,6 +127,8 @@ private:
     std::optional<Analysis> FindFailedAnalysis(PlotTab tab) const;
     void DrawRunFailure(Analysis analysis) const;
     void DrawTab(PlotTab tab, const FrameResults &frame);
+    void DrawSensitivity();
+    void DrawMonteCarlo();
     void DrawOtherAnalyses(float width);
 
     // Export

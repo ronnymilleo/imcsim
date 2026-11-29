@@ -548,12 +548,7 @@ void OutputWindow::DrawTab(const PlotTab tab, const FrameResults &frame) {
         DrawTransferFunctionTab(m_Results, m_Schematic);
         break;
     case PlotTab::SENSITIVITY:
-        // The tab shows the last sensitivity made, DC or AC
-        if (m_Results.GetACSensitivity()) {
-            m_ACSensitivityTab.Draw();
-        } else {
-            DrawSensitivityTab(m_Results, m_Schematic, m_Preferences);
-        }
+        DrawSensitivity();
         break;
     case PlotTab::POLE_ZERO:
         m_PoleZeroTab.Draw();
@@ -571,14 +566,32 @@ void OutputWindow::DrawTab(const PlotTab tab, const FrameResults &frame) {
         DrawTruthTableTab(m_Results, m_Schematic);
         break;
     case PlotTab::MONTE_CARLO:
-        if (m_MonteCarloTab.Draw()) {
-            m_Exporter.StartText(m_MonteCarloTab.BuildCsv(),
-                                 m_Schematic.GetFilePath(),
-                                 GetTabFileSuffix(PlotTab::MONTE_CARLO));
-        }
+        DrawMonteCarlo();
         break;
     default:
         break;
+    }
+}
+
+/**
+ * @brief   Draws the Sensitivity tab with the last sensitivity made, DC or AC.
+ */
+void OutputWindow::DrawSensitivity() {
+    if (m_Results.GetACSensitivity()) {
+        m_ACSensitivityTab.Draw();
+    } else {
+        DrawSensitivityTab(m_Results, m_Schematic, m_Preferences);
+    }
+}
+
+/**
+ * @brief   Draws the Monte Carlo tab, and starts the export of its table as CSV when the tab asks for it.
+ */
+void OutputWindow::DrawMonteCarlo() {
+    if (m_MonteCarloTab.Draw()) {
+        m_Exporter.StartText(m_MonteCarloTab.BuildCsv(),
+                             m_Schematic.GetFilePath(),
+                             GetTabFileSuffix(PlotTab::MONTE_CARLO));
     }
 }
 
