@@ -6,6 +6,7 @@
 
 #include "results/monte_carlo_results.h"
 
+#include "base/csv_fields.h"
 #include "results/trace_events.h"
 #include "results/trace_statistics.h"
 #include "spice/spice_value.h"
@@ -673,22 +674,6 @@ Histogram BuildHistogram(const std::span<const double> samples, const std::size_
         ++histogram.Counts[std::min(index, bin_count - 1)];
     }
     return histogram;
-}
-
-/**
- * @brief   Quotes a CSV field when it contains commas, quotes or newlines.
- * @param[in] text  Unescaped field text.
- * @return  RFC 4180 CSV field text.
- */
-std::string QuoteCsvField(const std::string &text) {
-    if (text.find_first_of(",\"\n") == std::string::npos) {
-        return text;
-    }
-    std::string quoted = "\"";
-    for (const char character : text) {
-        quoted += character == '"' ? "\"\"" : std::string(1, character);
-    }
-    return quoted + "\"";
 }
 
 /**

@@ -6,6 +6,7 @@
 
 #include "results/step_measurements.h"
 
+#include "base/csv_fields.h"
 #include <algorithm>
 #include <format>
 

@@ -179,7 +179,6 @@ std::size_t SuggestBinCount(std::size_t sample_count);
 Histogram BuildHistogram(std::span<const double> samples, std::size_t bin_count);
 
 // Table
-std::string QuoteCsvField(const std::string &text);
 std::string FormatCsvMeasureValue(std::optional<double> value);
 std::vector<std::size_t> OrderRuns(const MonteCarloTable &table, const RunSort &sort);
 std::vector<std::string> ListMonteCarloWarnings(const MonteCarloTable &table);
