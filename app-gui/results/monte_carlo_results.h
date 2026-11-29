@@ -9,6 +9,7 @@
 #ifndef IMCSIM_MONTE_CARLO_RESULTS_H
 #define IMCSIM_MONTE_CARLO_RESULTS_H
 
+#include "schematic/reading_definition.h"
 #include "simulation/simulation_results.h"
 #include <cstddef>
 #include <optional>
@@ -18,56 +19,6 @@
 #include <vector>
 
 namespace GUI {
-
-/**
- * @enum    MeasureKind
- * @brief   What is measured in each run, after the analysis: the readings of the oscilloscope for a transient, of the
- *          Bode plot for an AC sweep and of the curve tracer for a DC sweep on the voltage of a node, and the DC value
- *          of a node voltage or a current for an operating point.
- */
-enum class MeasureKind {
-    MEAN,
-    RMS,
-    PEAK_TO_PEAK,
-    FREQUENCY,
-    DUTY_CYCLE,
-    RISE_TIME,
-    FALL_TIME,
-    SLEW_RATE,
-    OVERSHOOT,
-    SETTLING_TIME,
-    CROSSING_TIME,
-    PROPAGATION_DELAY,
-    TRACE_RATIO,
-    PEAK_GAIN,
-    PEAK_FREQUENCY,
-    LOWER_CUTOFF,
-    UPPER_CUTOFF,
-    UNITY_GAIN_FREQUENCY,
-    PHASE_MARGIN,
-    MINIMUM,
-    MAXIMUM,
-    DC_VOLTAGE,
-    DC_CURRENT,
-};
-
-/**
- * @struct  MeasureColumn
- * @brief   One quantity measured on one node, or on one current, optionally relative to a reference node.
- */
-struct MeasureColumn {
-    int Node = 0;
-    MeasureKind Kind = MeasureKind::MEAN;
-    /// The current measured, as the results name it, such as "R1" or "Q1.C"; empty for a quantity of a node.
-    std::string Current;
-    int ReferenceNode = 0; ///< Non-zero when Kind compares Node against another node (delay or amplitude ratio).
-
-    /**
-     * @brief   Checks whether two MeasureColumn instances hold equal values.
-     * @return  True when every field is equal.
-     */
-    bool operator==(const MeasureColumn &) const = default;
-};
 
 /**
  * @struct  Measurement
@@ -154,10 +105,7 @@ Measurement MeasureTransientWithReference(const Core::Transient &transient, int 
 Measurement MeasureACSweep(const Core::ACSweep &sweep);
 Measurement MeasureDCSweep(const Core::DCSweep &sweep);
 Measurement MeasureOperatingPoint(const Core::OperatingPoint &operating_point);
-const char *GetMeasureName(MeasureKind kind);
-const char *GetMeasureUnit(MeasureKind kind);
 const char *GetColumnUnit(const MeasureColumn &column);
-bool IsFixedMeasureUnit(std::string_view unit);
 
 // Columns
 std::vector<int> ListTableNodes(const MonteCarloTable &table);
@@ -179,7 +127,6 @@ std::size_t SuggestBinCount(std::size_t sample_count);
 Histogram BuildHistogram(std::span<const double> samples, std::size_t bin_count);
 
 // Table
-std::string QuoteCsvField(const std::string &text);
 std::string FormatCsvMeasureValue(std::optional<double> value);
 std::vector<std::size_t> OrderRuns(const MonteCarloTable &table, const RunSort &sort);
 std::vector<std::string> ListMonteCarloWarnings(const MonteCarloTable &table);

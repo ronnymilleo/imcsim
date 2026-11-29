@@ -25,6 +25,7 @@
 #include "circuit/components/voltage_source.h"
 #include "schematic/element_factory.h"
 #include "schematic/schematic_file.h"
+#include "schematic_loading.h"
 #include "test_printers.h"
 #include <catch2/catch_test_macros.hpp>
 #include <format>
@@ -35,14 +36,6 @@
 #include <vector>
 
 namespace {
-
-GUI::LoadedSchematic LoadOrFail(const std::string &text) {
-    auto loaded = GUI::LoadSchematic(text);
-    if (!loaded) {
-        FAIL(loaded.error());
-    }
-    return std::move(*loaded);
-}
 
 std::string Document(const std::string &elements, const std::string &wires) {
     return R"({"format": "imcsim-schematic", "version": 1, "elements": [)" + elements + R"(], "wires": [)" + wires
@@ -677,55 +670,6 @@ TEST_CASE("An unknown selected analysis falls back to the transient with a warni
     CHECK(loaded.Warnings.size() == 1);
     CHECK(loaded.Settings.Selected == GUI::Analysis::TRANSIENT);
     CHECK(loaded.Settings.ACSweep.StopFrequency == 1e3);
-}
-
-TEST_CASE("Measurements load back unchanged, and files without them leave the key out", "[schematic_file]") {
-    const GUI::SavedMeasurements measurements{.Voltages = {{2, 3}, {-1, 0}}, .Currents = {"R1", "Q1.C"}};
-    const GUI::LoadedSchematic loaded = LoadOrFail(GUI::SaveSchematic({}, {}, {}, measurements));
-    CHECK(loaded.Warnings.empty());
-    CHECK(loaded.Measurements == measurements);
-
-    CHECK(GUI::SaveSchematic({}, {}, {}, {}).find("\"measurements\"") == std::string::npos);
-}
-
-TEST_CASE("Math channels load back unchanged, operation and expression alike", "[schematic_file]") {
-    const GUI::SavedMeasurements measurements{
-        .Voltages = {},
-        .Currents = {},
-        .MathChannels = {{.Name = "M1", .First = "V(OUT)", .Operator = GUI::MathOperator::MULTIPLY, .Second = "I(R1)"},
-                         {.Name = "M3",
-                          .Shown = false,
-                          .UsesExpression = true,
-                          .First = "V(1)",
-                          .Second = "V(2)",
-                          .Expression = "ddt(V(OUT))"}}};
-    const GUI::LoadedSchematic loaded = LoadOrFail(GUI::SaveSchematic({}, {}, {}, measurements));
-    CHECK(loaded.Warnings.empty());
-    CHECK(loaded.Measurements == measurements);
-}
-
-TEST_CASE("Math channels that cannot be read are skipped with a warning", "[schematic_file]") {
-    // No name, an operator that is none of the four, and an entry that is no object
-    // The JSON holds )" inside V(1)", so the raw strings take a delimiter
-    const std::string text = R"json({"format": "imcsim-schematic", "version": 1, "measurements": {"math": [)json"
-                             R"json({"name": "M1", "expression": "V(1)", "uses_expression": true},)json"
-                             R"json({"first": "V(1)"}, {"name": "M2", "operator": "%"}, 4]}})json";
-    const GUI::LoadedSchematic loaded = LoadOrFail(text);
-    CHECK(loaded.Warnings.size() == 1);
-    REQUIRE(loaded.Measurements.MathChannels.size() == 1);
-    CHECK(loaded.Measurements.MathChannels[0].Expression == "V(1)");
-    // Fields left out keep those of a new channel
-    CHECK(loaded.Measurements.MathChannels[0].Shown);
-    CHECK(loaded.Measurements.MathChannels[0].Operator == GUI::MathOperator::SUBTRACT);
-}
-
-TEST_CASE("Measurements that cannot be read are skipped with a warning", "[schematic_file]") {
-    const std::string text = R"({"format": "imcsim-schematic", "version": 1, "measurements": )"
-                             R"({"voltages": [[1, 2], [1.5, 2], "x"], "currents": ["R1", 3]}})";
-    const GUI::LoadedSchematic loaded = LoadOrFail(text);
-    CHECK(loaded.Warnings.size() == 2);
-    CHECK(loaded.Measurements.Voltages == std::vector<GUI::GridPoint>{{1, 2}});
-    CHECK(loaded.Measurements.Currents == std::vector<std::string>{"R1"});
 }
 
 TEST_CASE("Controlled sources keep their gain and the current they follow", "[schematic_file]") {

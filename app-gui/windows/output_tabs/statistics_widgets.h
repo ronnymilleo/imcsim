@@ -29,8 +29,6 @@ CursorReading ReadCursorFrequency(const PlotCursors &cursors);
 CursorReading ReadCursorDecades(const PlotCursors &cursors);
 
 // Statistics
-std::string FormatQuantity(double value, const char *unit);
-std::string FormatFixed(double value, const char *unit);
 std::string FormatOptionalQuantity(std::optional<double> value, const char *unit);
 void DrawStatistic(const char *name, const std::string &value);
 void DrawMeasuredValue(const char *name, double value, double scale, const char *unit);

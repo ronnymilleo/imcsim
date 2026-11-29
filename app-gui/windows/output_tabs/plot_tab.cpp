@@ -5,7 +5,137 @@
 
 #include "windows/output_tabs/plot_tab.h"
 
+#include <algorithm>
+
 namespace GUI {
+
+namespace {
+
+/// What a tab the table of traits does not list is named, on the bar and in the Export menu.
+constexpr const char *UNKNOWN_TAB_NAME = "";
+/// The suffix of an export from a tab the table of traits does not list.
+constexpr const char *UNKNOWN_TAB_FILE_SUFFIX = "plot";
+
+/**
+ * @struct  TabTraits
+ * @brief   How a tab is named, what its exports are called and which analysis it reports.
+ */
+struct TabTraits {
+    PlotTab Tab;
+    const char *Label;      ///< Name on the tab bar, such as "AC sweep".
+    const char *Title;      ///< Name inside a sentence, such as in the Export menu: "AC sweep" or "noise".
+    const char *FileSuffix; ///< Suffix of an export after the name of the schematic, such as "ac-sweep".
+    /// The analysis whose last run the tab reports; none for a tab that reads the results of others.
+    std::optional<Analysis> Reported;
+    /// Whether the tab shows its result as tables, which it copies and exports itself, so Export has no figure of it.
+    bool IsTable;
+};
+
+constexpr auto TAB_TRAITS = std::to_array<TabTraits>({
+    {.Tab = PlotTab::OPERATING_POINT,
+     .Label = "Operating point",
+     .Title = "operating point",
+     .FileSuffix = "operating-point",
+     .Reported = Analysis::OPERATING_POINT,
+     .IsTable = true},
+    {.Tab = PlotTab::TRANSIENT,
+     .Label = "Transient",
+     .Title = "transient",
+     .FileSuffix = "transient",
+     .Reported = Analysis::TRANSIENT,
+     .IsTable = false},
+    {.Tab = PlotTab::SPECTRUM,
+     .Label = "Spectrum",
+     .Title = "spectrum",
+     .FileSuffix = "spectrum",
+     .Reported = std::nullopt,
+     .IsTable = false},
+    {.Tab = PlotTab::AC_SWEEP,
+     .Label = "AC sweep",
+     .Title = "AC sweep",
+     .FileSuffix = "ac-sweep",
+     .Reported = Analysis::AC_SWEEP,
+     .IsTable = false},
+    {.Tab = PlotTab::DC_SWEEP,
+     .Label = "DC sweep",
+     .Title = "DC sweep",
+     .FileSuffix = "dc-sweep",
+     .Reported = Analysis::DC_SWEEP,
+     .IsTable = false},
+    {.Tab = PlotTab::NOISE,
+     .Label = "Noise",
+     .Title = "noise",
+     .FileSuffix = "noise",
+     .Reported = Analysis::NOISE,
+     .IsTable = false},
+    {.Tab = PlotTab::TRANSFER_FUNCTION,
+     .Label = "Transfer function",
+     .Title = "transfer function",
+     .FileSuffix = "transfer-function",
+     .Reported = Analysis::TRANSFER_FUNCTION,
+     .IsTable = true},
+    // A DC sensitivity is a table and an AC one a plot, so the tab exports as the shown one does
+    {.Tab = PlotTab::SENSITIVITY,
+     .Label = "Sensitivity",
+     .Title = "sensitivity",
+     .FileSuffix = "sensitivity",
+     .Reported = Analysis::SENSITIVITY,
+     .IsTable = false},
+    {.Tab = PlotTab::POLE_ZERO,
+     .Label = "Poles and zeros",
+     .Title = "poles and zeros",
+     .FileSuffix = "poles-and-zeros",
+     .Reported = Analysis::POLE_ZERO,
+     .IsTable = true},
+    {.Tab = PlotTab::S_PARAMETERS,
+     .Label = "S-parameters",
+     .Title = "S-parameters",
+     .FileSuffix = "s-parameters",
+     .Reported = Analysis::S_PARAMETERS,
+     .IsTable = false},
+    {.Tab = PlotTab::TRUTH_TABLE,
+     .Label = "Truth table",
+     .Title = "truth table",
+     .FileSuffix = "truth-table",
+     .Reported = Analysis::TRUTH_TABLE,
+     .IsTable = true},
+    {.Tab = PlotTab::HARMONIC_BALANCE,
+     .Label = "Harmonic balance",
+     .Title = "harmonic balance",
+     .FileSuffix = "harmonic-balance",
+     .Reported = Analysis::HARMONIC_BALANCE,
+     .IsTable = false},
+    {.Tab = PlotTab::LOOP_STABILITY,
+     .Label = "Loop stability",
+     .Title = "loop stability",
+     .FileSuffix = "loop-stability",
+     .Reported = Analysis::LOOP_STABILITY,
+     .IsTable = false},
+    {.Tab = PlotTab::MEASUREMENTS,
+     .Label = "Measurements",
+     .Title = "measurements",
+     .FileSuffix = "measurements",
+     .Reported = std::nullopt,
+     .IsTable = true},
+    // Monte Carlo is a run mode of the analysis it repeats; its histogram goes with the table of runs it exports
+    {.Tab = PlotTab::MONTE_CARLO,
+     .Label = "Monte Carlo",
+     .Title = "Monte Carlo",
+     .FileSuffix = "monte-carlo",
+     .Reported = std::nullopt,
+     .IsTable = true},
+});
+
+/**
+ * @brief   Finds how a tab is named and what it reports.
+ * @return  Its entry in TAB_TRAITS, or null when the table does not list it.
+ */
+const TabTraits *FindTabTraits(const PlotTab tab) {
+    const auto traits = std::ranges::find(TAB_TRAITS, tab, &TabTraits::Tab);
+    return traits != TAB_TRAITS.end() ? &*traits : nullptr;
+}
+
+} // namespace
 
 /**
  * @brief   The position of a tab in PLOT_TABS and in a TabResults.
@@ -22,38 +152,38 @@ std::size_t ToIndex(const PlotTab tab) {
  * @return  Its name, such as "AC sweep".
  */
 const char *GetTabLabel(const PlotTab tab) {
-    switch (tab) {
-    case PlotTab::OPERATING_POINT:
-        return "Operating point";
-    case PlotTab::TRANSIENT:
-        return "Transient";
-    case PlotTab::SPECTRUM:
-        return "Spectrum";
-    case PlotTab::AC_SWEEP:
-        return "AC sweep";
-    case PlotTab::DC_SWEEP:
-        return "DC sweep";
-    case PlotTab::NOISE:
-        return "Noise";
-    case PlotTab::TRANSFER_FUNCTION:
-        return "Transfer function";
-    case PlotTab::SENSITIVITY:
-        return "Sensitivity";
-    case PlotTab::POLE_ZERO:
-        return "Poles and zeros";
-    case PlotTab::S_PARAMETERS:
-        return "S-parameters";
-    case PlotTab::TRUTH_TABLE:
-        return "Truth table";
-    case PlotTab::HARMONIC_BALANCE:
-        return "Harmonic balance";
-    case PlotTab::LOOP_STABILITY:
-        return "Loop stability";
-    case PlotTab::MONTE_CARLO:
-        return "Monte Carlo";
-    default:
-        return "";
-    }
+    const TabTraits *traits = FindTabTraits(tab);
+    return traits != nullptr ? traits->Label : UNKNOWN_TAB_NAME;
+}
+
+/**
+ * @brief   The name of a tab inside a sentence, as the Export menu writes it.
+ * @param[in] tab  The tab.
+ * @return  Its name, such as "AC sweep" or "noise".
+ */
+const char *GetTabTitle(const PlotTab tab) {
+    const TabTraits *traits = FindTabTraits(tab);
+    return traits != nullptr ? traits->Title : UNKNOWN_TAB_NAME;
+}
+
+/**
+ * @brief   The suffix the file of an export from a tab takes after the name of the schematic.
+ * @param[in] tab  The tab.
+ * @return  Such as "ac-sweep", or "plot" for a tab it does not know.
+ */
+const char *GetTabFileSuffix(const PlotTab tab) {
+    const TabTraits *traits = FindTabTraits(tab);
+    return traits != nullptr ? traits->FileSuffix : UNKNOWN_TAB_FILE_SUFFIX;
+}
+
+/**
+ * @brief   Tells whether a tab shows its result as tables, which it copies and exports itself.
+ * @param[in] tab  The tab.
+ * @return  True for the tabs the Export button has no figure of, such as the operating point and the measurements.
+ */
+bool IsTableTab(const PlotTab tab) {
+    const TabTraits *traits = FindTabTraits(tab);
+    return traits != nullptr && traits->IsTable;
 }
 
 /**
@@ -78,76 +208,22 @@ TabListing ListTabs(const TabResults &has_result, const std::optional<PlotTab> k
 /**
  * @brief   The analysis whose last run a tab reports.
  * @param[in] tab  The tab.
- * @return  The analysis, or none for the spectrum, which transforms the transient, and for Monte Carlo, a run mode of
- *          the analysis it repeats.
+ * @return  The analysis, or none for the spectrum, which transforms the transient, for the measurements, which read
+ *          several, and for Monte Carlo, a run mode of the analysis it repeats.
  */
 std::optional<Analysis> GetTabAnalysis(const PlotTab tab) {
-    switch (tab) {
-    case PlotTab::OPERATING_POINT:
-        return Analysis::OPERATING_POINT;
-    case PlotTab::TRANSIENT:
-        return Analysis::TRANSIENT;
-    case PlotTab::AC_SWEEP:
-        return Analysis::AC_SWEEP;
-    case PlotTab::DC_SWEEP:
-        return Analysis::DC_SWEEP;
-    case PlotTab::NOISE:
-        return Analysis::NOISE;
-    case PlotTab::TRANSFER_FUNCTION:
-        return Analysis::TRANSFER_FUNCTION;
-    case PlotTab::SENSITIVITY:
-        return Analysis::SENSITIVITY;
-    case PlotTab::POLE_ZERO:
-        return Analysis::POLE_ZERO;
-    case PlotTab::S_PARAMETERS:
-        return Analysis::S_PARAMETERS;
-    case PlotTab::TRUTH_TABLE:
-        return Analysis::TRUTH_TABLE;
-    case PlotTab::HARMONIC_BALANCE:
-        return Analysis::HARMONIC_BALANCE;
-    case PlotTab::LOOP_STABILITY:
-        return Analysis::LOOP_STABILITY;
-    case PlotTab::SPECTRUM:
-    case PlotTab::MONTE_CARLO:
-    default:
-        return std::nullopt;
-    }
+    const TabTraits *traits = FindTabTraits(tab);
+    return traits != nullptr ? traits->Reported : std::nullopt;
 }
 
 /**
  * @brief   The tab that shows the result of an analysis, or why its last run failed.
  * @param[in] analysis  The analysis.
- * @return  Its tab.
+ * @return  Its tab, or the operating point for an analysis no tab reports.
  */
 PlotTab GetAnalysisTab(const Analysis analysis) {
-    switch (analysis) {
-    case Analysis::OPERATING_POINT:
-        return PlotTab::OPERATING_POINT;
-    case Analysis::TRANSIENT:
-        return PlotTab::TRANSIENT;
-    case Analysis::AC_SWEEP:
-        return PlotTab::AC_SWEEP;
-    case Analysis::DC_SWEEP:
-        return PlotTab::DC_SWEEP;
-    case Analysis::NOISE:
-        return PlotTab::NOISE;
-    case Analysis::TRANSFER_FUNCTION:
-        return PlotTab::TRANSFER_FUNCTION;
-    case Analysis::SENSITIVITY:
-        return PlotTab::SENSITIVITY;
-    case Analysis::POLE_ZERO:
-        return PlotTab::POLE_ZERO;
-    case Analysis::S_PARAMETERS:
-        return PlotTab::S_PARAMETERS;
-    case Analysis::TRUTH_TABLE:
-        return PlotTab::TRUTH_TABLE;
-    case Analysis::HARMONIC_BALANCE:
-        return PlotTab::HARMONIC_BALANCE;
-    case Analysis::LOOP_STABILITY:
-        return PlotTab::LOOP_STABILITY;
-    default:
-        return PlotTab::OPERATING_POINT;
-    }
+    const auto traits = std::ranges::find(TAB_TRAITS, std::optional(analysis), &TabTraits::Reported);
+    return traits != TAB_TRAITS.end() ? traits->Tab : PlotTab::OPERATING_POINT;
 }
 
 } // namespace GUI

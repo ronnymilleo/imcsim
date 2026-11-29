@@ -5,7 +5,7 @@
 
 #include "plots/plot_export.h"
 
-#include <cmath>
+#include "base/csv_fields.h"
 #include <complex>
 #include <format>
 
@@ -13,32 +13,8 @@ namespace GUI {
 
 namespace {
 
-/**
- * @brief   Quotes a field that holds a separator, a quote or a line break, doubling its quotes.
- */
-std::string QuoteCsvField(const std::string &text) {
-    if (text.find_first_of(",\"\n") == std::string::npos) {
-        return text;
-    }
-    std::string quoted = "\"";
-    for (const char character : text) {
-        quoted += character;
-        if (character == '"') {
-            quoted += '"';
-        }
-    }
-    return quoted + "\"";
-}
-
 std::string CsvHeader(const std::string &name, const std::string &unit) {
     return QuoteCsvField(unit.empty() ? name : std::format("{} ({})", name, unit));
-}
-
-/**
- * @brief   Shortest text that reads back as the same number; missing samples stay empty.
- */
-std::string FormatCsvValue(const double value) {
-    return std::isfinite(value) ? std::format("{}", value) : "";
 }
 
 /**
@@ -52,11 +28,11 @@ std::string RenderSmithCsv(const ExportSmith &smith) {
     text += "\n";
     const std::size_t rows = smith.Traces.empty() ? 0 : smith.Traces.front().Frequencies.size();
     for (std::size_t row = 0; row < rows; ++row) {
-        text += FormatCsvValue(smith.Traces.front().Frequencies[row]);
+        text += FormatCsvNumber(smith.Traces.front().Frequencies[row]);
         for (const ExportSmithTrace &trace : smith.Traces) {
             const bool has_value = row < trace.Values.size();
-            text += "," + (has_value ? FormatCsvValue(trace.Values[row].real()) : "") + ","
-                  + (has_value ? FormatCsvValue(trace.Values[row].imag()) : "");
+            text += "," + (has_value ? FormatCsvNumber(trace.Values[row].real()) : "") + ","
+                  + (has_value ? FormatCsvNumber(trace.Values[row].imag()) : "");
         }
         text += "\n";
     }
@@ -78,9 +54,9 @@ std::string RenderCirclesCsv(const ExportSmith &smith) {
         const bool has_center = circle.Shape != "none";
         // Adding zero turns a negative zero, which a circle around the origin can hold, into a plain 0
         const std::complex<double> center = circle.Center + std::complex<double>(0.0, 0.0);
-        text += QuoteCsvField(circle.Name) + "," + FormatCsvValue(circle.FrequencyHertz) + "," + circle.Shape + ","
-              + (has_center ? FormatCsvValue(center.real()) : "") + ","
-              + (has_center ? FormatCsvValue(center.imag()) : "") + "," + FormatCsvValue(circle.Radius) + ","
+        text += QuoteCsvField(circle.Name) + "," + FormatCsvNumber(circle.FrequencyHertz) + "," + circle.Shape + ","
+              + (has_center ? FormatCsvNumber(center.real()) : "") + ","
+              + (has_center ? FormatCsvNumber(center.imag()) : "") + "," + FormatCsvNumber(circle.Radius) + ","
               + QuoteCsvField(circle.StableRegion) + "\n";
     }
     return text;
@@ -98,11 +74,11 @@ std::string RenderComplexPlaneCsv(const ExportComplexPlane &plane) {
     text += "\n";
     const std::size_t rows = plane.Traces.empty() ? 0 : plane.Traces.front().Frequencies.size();
     for (std::size_t row = 0; row < rows; ++row) {
-        text += FormatCsvValue(plane.Traces.front().Frequencies[row]);
+        text += FormatCsvNumber(plane.Traces.front().Frequencies[row]);
         for (const ExportComplexTrace &trace : plane.Traces) {
             const bool has_value = row < trace.Values.size();
-            text += "," + (has_value ? FormatCsvValue(trace.Values[row].real()) : "") + ","
-                  + (has_value ? FormatCsvValue(trace.Values[row].imag()) : "");
+            text += "," + (has_value ? FormatCsvNumber(trace.Values[row].real()) : "") + ","
+                  + (has_value ? FormatCsvNumber(trace.Values[row].imag()) : "");
         }
         text += "\n";
     }
@@ -145,12 +121,12 @@ std::string RenderCsv(const ExportFigure &figure) {
     }
     text += "\n";
     for (std::size_t row = 0; row < figure.Xs.size(); ++row) {
-        text += FormatCsvValue(figure.Xs[row]);
+        text += FormatCsvNumber(figure.Xs[row]);
         for (const ExportSeries *series : columns) {
             text += ",";
             const std::vector<double> &samples = series->Samples.empty() ? series->Values : series->Samples;
             if (row < samples.size()) {
-                text += FormatCsvValue(samples[row]);
+                text += FormatCsvNumber(samples[row]);
             }
         }
         text += "\n";

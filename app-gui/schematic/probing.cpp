@@ -109,6 +109,15 @@ std::string GetMeasurementLabel(const MeasurementTarget &target, const Connectiv
 }
 
 /**
+ * @brief   Finds what a measured column is measured on.
+ * @param[in] column  Measured column.
+ * @return  Its node voltage, or its current when it has one.
+ */
+MeasurementTarget GetColumnTarget(const MeasureColumn &column) {
+    return {.Node = column.Current.empty() ? std::optional(column.Node) : std::nullopt, .Current = column.Current};
+}
+
+/**
  * @brief   Reads a measurement in an operating point, or in a transient read at one instant.
  * @param[in] target           A node voltage or a current.
  * @param[in] operating_point  The values of the circuit.

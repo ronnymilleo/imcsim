@@ -8,7 +8,9 @@
 #ifndef IMCSIM_SENSITIVITY_VIEW_H
 #define IMCSIM_SENSITIVITY_VIEW_H
 
+#include "results/result_table.h"
 #include "simulation/simulation_results.h"
+#include <array>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -21,6 +23,10 @@ inline constexpr double SENSITIVITY_PERCENT = 100.0;
 
 /// Sensitivities span decades, so the heat scale is logarithmic and shows this many below the largest one.
 inline constexpr double SENSITIVITY_DECADES = 4.0;
+
+/// Headers of the columns of the sensitivity table, on the screen and in what is copied or exported.
+inline constexpr std::array<const char *, 6> SENSITIVITY_COLUMNS =
+    {"Part", "Value", "Absolute", "Per 1 %", "Worst case", "Share of largest"};
 
 /**
  * @struct  SensitivityRow
@@ -35,7 +41,8 @@ struct SensitivityRow {
     std::string Normalized; ///< Volts for a 1 % change of the value, signed.
     /// Worst-case output change at the part's tolerance, such as "±125mV (5%)", or "-" when untoleranced.
     std::string Tolerance;
-    double Share = 0.0; ///< The size of the normalized sensitivity as a share of the largest, from 0 to 1.
+    double Share = 0.0;    ///< The size of the normalized sensitivity as a share of the largest, from 0 to 1.
+    std::string ShareText; ///< The share in percent, such as "42.0 %".
 };
 
 // Labels
@@ -51,6 +58,7 @@ std::optional<float> FindSensitivityLevel(const Core::Sensitivity &sensitivity, 
 // Table
 std::vector<SensitivityRow> MakeSensitivityRows(const Core::Sensitivity &sensitivity);
 std::optional<std::string> FormatWorstCaseSummary(const Core::Sensitivity &sensitivity);
+ResultTable TabulateSensitivity(const Core::Sensitivity &sensitivity);
 
 } // namespace GUI
 

@@ -6,7 +6,7 @@
 #include "results/truth_table.h"
 
 #include <algorithm>
-#include <format>
+#include <utility>
 
 namespace GUI {
 
@@ -79,26 +79,33 @@ ReadTruthTableOutputs(const Core::TruthTable &table, const std::size_t row, cons
 std::string FormatTruthTableMarkdown(const Core::TruthTable &table,
                                      const std::vector<std::string> &output_labels,
                                      const std::vector<LogicNode> &logic_nodes) {
-    std::vector<std::string> columns = table.InputNames;
-    columns.insert(columns.end(), output_labels.begin(), output_labels.end());
-    std::string text = "|";
-    std::string separator = "|";
-    for (const std::string &column : columns) {
-        text += std::format(" {} |", column);
-        separator += " --- |";
-    }
-    text += "\n" + separator + "\n";
+    return FormatResultTableMarkdown(TabulateTruthTable(table, output_labels, logic_nodes));
+}
+
+/**
+ * @brief   Lays the table out as the Output window shows it, to copy or export.
+ * @param[in] table          Truth table to lay out.
+ * @param[in] output_labels  Name of each output node, as the plots label it, in the order of the table.
+ * @param[in] logic_nodes    Nodes the logic parts connect to, with their levels.
+ * @return  A column per input, then one per output, and a row per combination of the inputs with 0, 1 or X, all as
+ *          text, since they are logic states and not numbers.
+ */
+ResultTable TabulateTruthTable(const Core::TruthTable &table,
+                               const std::vector<std::string> &output_labels,
+                               const std::vector<LogicNode> &logic_nodes) {
+    ResultTable result{.Columns = table.InputNames, .Rows = {}};
+    result.Columns.insert(result.Columns.end(), output_labels.begin(), output_labels.end());
     for (std::size_t row = 0; row < table.Rows.size(); ++row) {
-        text += "|";
+        std::vector<ResultCell> cells;
         for (const bool is_high : table.Rows[row].InputsHigh) {
-            text += is_high ? " 1 |" : " 0 |";
+            cells.push_back(MakeTextCell(is_high ? "1" : "0"));
         }
         for (const LogicState state : ReadTruthTableOutputs(table, row, logic_nodes)) {
-            text += std::format(" {} |", GetLogicStateName(state));
+            cells.push_back(MakeTextCell(GetLogicStateName(state)));
         }
-        text += "\n";
+        result.Rows.push_back(std::move(cells));
     }
-    return text;
+    return result;
 }
 
 } // namespace GUI

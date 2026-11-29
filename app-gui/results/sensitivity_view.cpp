@@ -17,6 +17,9 @@ namespace GUI {
 
 namespace {
 
+/// A share of 1 is 100 percent.
+constexpr double PERCENT_PER_SHARE = 100.0;
+
 std::string FormatUnit(const std::string &unit, const std::string &prefix) {
     return unit.empty() ? prefix : std::format("{}/{}", prefix, unit);
 }
@@ -101,6 +104,7 @@ std::vector<SensitivityRow> MakeSensitivityRows(const Core::Sensitivity &sensiti
         row.Normalized = std::format("{}V", Core::FormatValue(part.Normalized / SENSITIVITY_PERCENT));
         row.Tolerance = FormatPartTolerance(part);
         row.Share = largest > 0.0 ? std::abs(part.Normalized) / largest : 0.0;
+        row.ShareText = std::format("{:.1f} %", row.Share * PERCENT_PER_SHARE);
         rows.push_back(std::move(row));
     }
     return rows;
@@ -122,6 +126,29 @@ std::optional<std::string> FormatWorstCaseSummary(const Core::Sensitivity &sensi
                        part_word,
                        Core::FormatValue(worst_case.ExtremeVolts),
                        Core::FormatValue(worst_case.RssVolts));
+}
+
+/**
+ * @brief   Lays the table out as the Output window shows it, to copy or export.
+ * @param[in] sensitivity  The result.
+ * @return  The columns of SENSITIVITY_COLUMNS and a row per part in the order of the result, with the texts of the
+ *          screen and, under them, the numbers in SI units: volts per unit of the value, volts per 1 %, the worst-case
+ *          change in volts and the share from 0 to 1.
+ */
+ResultTable TabulateSensitivity(const Core::Sensitivity &sensitivity) {
+    ResultTable table{.Columns = {SENSITIVITY_COLUMNS.begin(), SENSITIVITY_COLUMNS.end()}, .Rows = {}};
+    const std::vector<SensitivityRow> rows = MakeSensitivityRows(sensitivity);
+    for (std::size_t index = 0; index < rows.size(); ++index) {
+        const SensitivityRow &row = rows[index];
+        const Core::PartSensitivity &part = sensitivity.Parts[index];
+        table.Rows.push_back({MakeTextCell(row.Part),
+                              {.Text = row.Value, .Value = part.Value},
+                              {.Text = row.Absolute, .Value = part.Absolute},
+                              {.Text = row.Normalized, .Value = part.Normalized / SENSITIVITY_PERCENT},
+                              {.Text = row.Tolerance, .Value = Core::GetPartWorstCaseChange(part)},
+                              {.Text = row.ShareText, .Value = row.Share}});
+    }
+    return table;
 }
 
 } // namespace GUI

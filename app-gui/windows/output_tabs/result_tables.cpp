@@ -10,15 +10,13 @@
 #include "imgui.h"
 #include "results/logic_trace.h"
 #include "results/sensitivity_view.h"
-#include "results/trace_statistics.h"
+#include "results/transfer_function_view.h"
 #include "results/truth_table.h"
 #include "schematic/probing.h"
-#include "spice/spice_value.h"
-#include "windows/output_tabs/plot_widgets.h"
+#include "windows/output_tabs/plot_tab.h"
+#include "windows/output_tabs/result_table_actions.h"
 #include <algorithm>
 #include <cfloat>
-#include <cmath>
-#include <format>
 #include <optional>
 #include <string>
 #include <vector>
@@ -44,41 +42,34 @@ std::vector<bool> ReadCurrentInputs(const Core::TruthTable &table, const Core::C
 }
 
 /**
- * @brief   Draws the transfer function as a table of three small-signal DC values; an impedance that ngspice reports as
- *          practically infinite, such as an input path held open, reads as an open circuit instead of a giant number.
- * @param[in] transfer   The result.
- * @param[in] schematic  The names of nets, for the output node.
+ * @brief   Draws the transfer function as a table of three small-signal DC values, under the buttons that copy and
+ *          export it.
+ * @param[in]     transfer   The result.
+ * @param[in]     schematic  The names of nets, for the output node, and the file the export is named after.
+ * @param[in,out] exporter   Exporter whose save dialog the CSV button opens.
  */
-void DrawTransferFunction(const Core::TransferFunction &transfer, Schematic &schematic) {
+void DrawTransferFunction(const Core::TransferFunction &transfer, Schematic &schematic, PlotExporter &exporter) {
+    const ResultTable table = TabulateTransferFunction(transfer);
+    DrawResultTableActions(table, exporter, schematic.GetFilePath(), GetTabFileSuffix(PlotTab::TRANSFER_FUNCTION));
     constexpr ImGuiTableFlags TABLE_FLAGS =
         ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp;
-    if (ImGui::BeginTable("transfer_function", 3, TABLE_FLAGS)) {
-        ImGui::TableSetupColumn("Quantity");
-        ImGui::TableSetupColumn("Value");
-        ImGui::TableSetupColumn("Unit");
+    if (ImGui::BeginTable("transfer_function", static_cast<int>(table.Columns.size()), TABLE_FLAGS)) {
+        for (const std::string &column : table.Columns) {
+            ImGui::TableSetupColumn(column.c_str());
+        }
         ImGui::TableHeadersRow();
-        ImGui::TableNextRow();
-        ImGui::TableNextColumn();
-        ImGui::TextDisabled("Gain");
-        ImGui::TableNextColumn();
-        ImGui::TextUnformatted(Core::FormatMeasurement(transfer.Gain).c_str());
-        ImGui::TableNextColumn();
-        // The gain is a ratio of like units for a voltage source and a transimpedance for a current source
-        ImGui::TextUnformatted(std::format("V/{}", transfer.InputUnit).c_str());
-        const auto draw_impedance = [](const char *name, const double ohms) {
+        for (const std::vector<ResultCell> &row : table.Rows) {
             ImGui::TableNextRow();
-            ImGui::TableNextColumn();
-            ImGui::TextDisabled("%s", name);
-            ImGui::TableNextColumn();
-            const bool open = !std::isfinite(ohms) || std::abs(ohms) >= OPEN_RESISTANCE;
-            ImGui::TextUnformatted(open ? "open" : Core::FormatMeasurement(ohms).c_str());
-            ImGui::TableNextColumn();
-            if (!open) {
-                ImGui::TextUnformatted("Ohm");
+            // The first cell names the quantity, dimmed, so the values stand out
+            for (std::size_t column = 0; column < row.size(); ++column) {
+                ImGui::TableNextColumn();
+                if (column == 0) {
+                    ImGui::TextDisabled("%s", row[column].Text.c_str());
+                } else {
+                    ImGui::TextUnformatted(row[column].Text.c_str());
+                }
             }
-        };
-        draw_impedance("Input impedance", transfer.InputImpedance);
-        draw_impedance("Output impedance", transfer.OutputImpedance);
+        }
         ImGui::EndTable();
     }
     ImGui::PushTextWrapPos(0.0f);
@@ -89,11 +80,18 @@ void DrawTransferFunction(const Core::TransferFunction &transfer, Schematic &sch
 }
 
 /**
- * @brief   Draws the sensitivity as a table of parts, the most influential first; a click on a row selects the part.
- * @param[in] sensitivity  The result.
- * @param[in] schematic    The names of nets, for the output node, and the parts a click selects.
+ * @brief   Draws the sensitivity as a table of parts, the most influential first, under the buttons that copy and
+ *          export it; a click on a row selects the part.
+ * @param[in]     sensitivity  The result.
+ * @param[in]     schematic    The names of nets, for the output node, the parts a click selects and the file the
+ *                             export is named after.
+ * @param[in,out] exporter     Exporter whose save dialog the CSV button opens.
  */
-void DrawSensitivity(const Core::Sensitivity &sensitivity, Schematic &schematic) {
+void DrawSensitivity(const Core::Sensitivity &sensitivity, Schematic &schematic, PlotExporter &exporter) {
+    DrawResultTableActions(TabulateSensitivity(sensitivity),
+                           exporter,
+                           schematic.GetFilePath(),
+                           GetTabFileSuffix(PlotTab::SENSITIVITY));
     ImGui::PushTextWrapPos(0.0f);
     ImGui::TextDisabled("How the DC voltage of %s changes with the value of each part, around the operating point",
                         GetVoltageLabel(schematic.GetConnectivity(), sensitivity.OutputNode).c_str());
@@ -113,14 +111,11 @@ void DrawSensitivity(const Core::Sensitivity &sensitivity, Schematic &schematic)
     const ImVec2 table_size = {0.0f,
                                std::max(ImGui::GetContentRegionAvail().y - ImGui::GetFrameHeightWithSpacing() * 2.0f,
                                         ImGui::GetFontSize() * 6.0f)};
-    if (ImGui::BeginTable("sensitivity", 6, TABLE_FLAGS, table_size)) {
+    if (ImGui::BeginTable("sensitivity", static_cast<int>(SENSITIVITY_COLUMNS.size()), TABLE_FLAGS, table_size)) {
         ImGui::TableSetupScrollFreeze(0, 1);
-        ImGui::TableSetupColumn("Part");
-        ImGui::TableSetupColumn("Value");
-        ImGui::TableSetupColumn("Absolute");
-        ImGui::TableSetupColumn("Per 1 %");
-        ImGui::TableSetupColumn("Worst case");
-        ImGui::TableSetupColumn("Share of largest");
+        for (const char *column : SENSITIVITY_COLUMNS) {
+            ImGui::TableSetupColumn(column);
+        }
         ImGui::TableHeadersRow();
         for (const SensitivityRow &row : MakeSensitivityRows(sensitivity)) {
             ImGui::TableNextRow();
@@ -137,9 +132,7 @@ void DrawSensitivity(const Core::Sensitivity &sensitivity, Schematic &schematic)
             ImGui::TableNextColumn();
             ImGui::TextUnformatted(row.Tolerance.c_str());
             ImGui::TableNextColumn();
-            ImGui::ProgressBar(static_cast<float>(row.Share),
-                               {-FLT_MIN, 0.0f},
-                               std::format("{:.1f} %", row.Share * 100.0).c_str());
+            ImGui::ProgressBar(static_cast<float>(row.Share), {-FLT_MIN, 0.0f}, row.ShareText.c_str());
         }
         ImGui::EndTable();
     }
@@ -155,21 +148,23 @@ void DrawSensitivity(const Core::Sensitivity &sensitivity, Schematic &schematic)
 /**
  * @brief   Draws one row per combination of the inputs, in counting order: 0 dimmed, 1 bright and X, which no operating
  *          point or a voltage between the logic levels gives, in the warning color; the row the inputs are in now is
- *          highlighted.
- * @param[in] table      The result.
- * @param[in] schematic  The circuit as it is now, for the logic levels and the current inputs.
+ *          highlighted. The buttons that copy and export the table are above it.
+ * @param[in]     table      The result.
+ * @param[in]     schematic  The circuit as it is now, for the logic levels and the current inputs, and the file the
+ *                           export is named after.
+ * @param[in,out] exporter   Exporter whose save dialog the CSV button opens.
  */
-void DrawTruthTable(const Core::TruthTable &table, Schematic &schematic) {
+void DrawTruthTable(const Core::TruthTable &table, Schematic &schematic, PlotExporter &exporter) {
     const Core::Circuit &circuit = schematic.GetCircuit();
     const std::vector<LogicNode> logic_nodes = FindLogicNodes(circuit);
     std::vector<std::string> output_labels;
     for (const int node : table.OutputNodes) {
         output_labels.push_back(GetVoltageLabel(schematic.GetConnectivity(), node));
     }
-    if (ImGui::Button("Copy as Markdown")) {
-        ImGui::SetClipboardText(FormatTruthTableMarkdown(table, output_labels, logic_nodes).c_str());
-    }
-    ImGui::SetItemTooltip("Put the table on the clipboard, to paste into notes or documents");
+    DrawResultTableActions(TabulateTruthTable(table, output_labels, logic_nodes),
+                           exporter,
+                           schematic.GetFilePath(),
+                           GetTabFileSuffix(PlotTab::TRUTH_TABLE));
     ImGui::SameLine();
     ImGui::TextDisabled("%zu combinations; X is a voltage between the logic levels, or no operating point",
                         table.Rows.size());
@@ -237,12 +232,13 @@ void SelectPart(Schematic &schematic, const std::string &name) {
 
 /**
  * @brief   Draws the Transfer function tab: the table of the last transfer function, or how to get one.
- * @param[in] results    The results, whose transfer function is shown.
- * @param[in] schematic  The schematic, for the names of nets.
+ * @param[in]     results    The results, whose transfer function is shown.
+ * @param[in]     schematic  The schematic, for the names of nets and the file the export is named after.
+ * @param[in,out] exporter   Exporter whose save dialog the CSV button opens.
  */
-void DrawTransferFunctionTab(const ResultStore &results, Schematic &schematic) {
+void DrawTransferFunctionTab(const ResultStore &results, Schematic &schematic, PlotExporter &exporter) {
     if (const auto &transfer = results.GetTransferFunction()) {
-        DrawTransferFunction(*transfer, schematic);
+        DrawTransferFunction(*transfer, schematic, exporter);
     } else {
         ImGui::TextDisabled("No transfer function for the current circuit; pick it beside Run in the editor");
     }
@@ -250,11 +246,16 @@ void DrawTransferFunctionTab(const ResultStore &results, Schematic &schematic) {
 
 /**
  * @brief   Draws the Sensitivity tab: the table of the last sensitivity, or how to get one.
- * @param[in] results      The results, whose sensitivity is shown.
- * @param[in] schematic    The schematic, for the names of nets and the parts a click selects.
+ * @param[in]     results      The results, whose sensitivity is shown.
+ * @param[in]     schematic    The schematic, for the names of nets, the parts a click selects and the file the export
+ *                             is named after.
  * @param[in,out] preferences  Whose wire coloring the checkbox at the top sets to Sensitivity, or back to Plain.
+ * @param[in,out] exporter     Exporter whose save dialog the CSV button opens.
  */
-void DrawSensitivityTab(const ResultStore &results, Schematic &schematic, Preferences &preferences) {
+void DrawSensitivityTab(const ResultStore &results,
+                        Schematic &schematic,
+                        Preferences &preferences,
+                        PlotExporter &exporter) {
     if (const auto &sensitivity = results.GetSensitivity()) {
         bool is_colored = preferences.WireColors == WireColoring::SENSITIVITY;
         if (ImGui::Checkbox("Color the schematic", &is_colored)) {
@@ -262,7 +263,7 @@ void DrawSensitivityTab(const ResultStore &results, Schematic &schematic, Prefer
         }
         ImGui::SetItemTooltip(
             "Color the parts by their influence on the output, as View > Wire Colors > Sensitivity does");
-        DrawSensitivity(*sensitivity, schematic);
+        DrawSensitivity(*sensitivity, schematic, exporter);
     } else {
         ImGui::TextDisabled("No sensitivity for the current circuit; pick it beside Run in the editor");
     }
@@ -270,12 +271,14 @@ void DrawSensitivityTab(const ResultStore &results, Schematic &schematic, Prefer
 
 /**
  * @brief   Draws the Truth table tab: the last truth table, or how to get one.
- * @param[in] results    The results, whose truth table is shown.
- * @param[in] schematic  The circuit as it is now, for the logic levels and the names of nets.
+ * @param[in]     results    The results, whose truth table is shown.
+ * @param[in]     schematic  The circuit as it is now, for the logic levels, the names of nets and the file the export
+ *                           is named after.
+ * @param[in,out] exporter   Exporter whose save dialog the CSV button opens.
  */
-void DrawTruthTableTab(const ResultStore &results, Schematic &schematic) {
+void DrawTruthTableTab(const ResultStore &results, Schematic &schematic, PlotExporter &exporter) {
     if (const auto &truth_table = results.GetTruthTable()) {
-        DrawTruthTable(*truth_table, schematic);
+        DrawTruthTable(*truth_table, schematic, exporter);
     } else {
         ImGui::TextDisabled("No truth table for the current circuit; pick it beside Run in the editor");
     }

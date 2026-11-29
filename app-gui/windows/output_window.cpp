@@ -56,74 +56,6 @@ bool BeginTabBarBefore(const char *id, const float reserved_width) {
     return ImGui::BeginTabBarEx(tab_bar, bounds, ImGuiTabBarFlags_IsFocused);
 }
 
-const char *GetTabFileSuffix(const PlotTab tab) {
-    switch (tab) {
-    case PlotTab::OPERATING_POINT:
-        return "operating-point";
-    case PlotTab::TRANSIENT:
-        return "transient";
-    case PlotTab::SPECTRUM:
-        return "spectrum";
-    case PlotTab::AC_SWEEP:
-        return "ac-sweep";
-    case PlotTab::DC_SWEEP:
-        return "dc-sweep";
-    case PlotTab::NOISE:
-        return "noise";
-    case PlotTab::TRANSFER_FUNCTION:
-        return "transfer-function";
-    case PlotTab::SENSITIVITY:
-        return "sensitivity";
-    case PlotTab::POLE_ZERO:
-        return "poles-and-zeros";
-    case PlotTab::S_PARAMETERS:
-        return "s-parameters";
-    case PlotTab::TRUTH_TABLE:
-        return "truth-table";
-    case PlotTab::HARMONIC_BALANCE:
-        return "harmonic-balance";
-    case PlotTab::LOOP_STABILITY:
-        return "loop-stability";
-    case PlotTab::MONTE_CARLO:
-        return "monte-carlo";
-    }
-    return "plot";
-}
-
-const char *GetTabTitle(const PlotTab tab) {
-    switch (tab) {
-    case PlotTab::OPERATING_POINT:
-        return "operating point";
-    case PlotTab::TRANSIENT:
-        return "transient";
-    case PlotTab::SPECTRUM:
-        return "spectrum";
-    case PlotTab::AC_SWEEP:
-        return "AC sweep";
-    case PlotTab::DC_SWEEP:
-        return "DC sweep";
-    case PlotTab::NOISE:
-        return "noise";
-    case PlotTab::TRANSFER_FUNCTION:
-        return "transfer function";
-    case PlotTab::SENSITIVITY:
-        return "sensitivity";
-    case PlotTab::POLE_ZERO:
-        return "poles and zeros";
-    case PlotTab::S_PARAMETERS:
-        return "S-parameters";
-    case PlotTab::TRUTH_TABLE:
-        return "truth table";
-    case PlotTab::HARMONIC_BALANCE:
-        return "harmonic balance";
-    case PlotTab::LOOP_STABILITY:
-        return "loop stability";
-    case PlotTab::MONTE_CARLO:
-        return "Monte Carlo";
-    }
-    return "";
-}
-
 } // namespace
 
 /**
@@ -149,7 +81,7 @@ OutputWindow::OutputWindow(Schematic &schematic,
       m_NoiseTab(schematic, results), m_ACSensitivityTab(schematic, results, preferences),
       m_PoleZeroTab(schematic, results), m_SParameterTab(schematic, results),
       m_HarmonicBalanceTab(schematic, results, preferences), m_LoopStabilityTab(results),
-      m_MonteCarloTab(schematic, results) {
+      m_MeasurementsTab(schematic, results), m_MonteCarloTab(schematic, results) {
     SetInitialSize(INITIAL_SIZE);
 }
 
@@ -486,6 +418,7 @@ TabResults OutputWindow::FindTabResults() const {
     set(PlotTab::TRUTH_TABLE, m_Results.GetTruthTable().has_value());
     set(PlotTab::HARMONIC_BALANCE, m_Results.GetHarmonicBalance().has_value());
     set(PlotTab::LOOP_STABILITY, m_Results.GetLoopStability().has_value());
+    set(PlotTab::MEASUREMENTS, m_MeasurementsTab.HasResult());
     set(PlotTab::MONTE_CARLO, m_Results.GetMonteCarlo().has_value());
     return has_result;
 }
@@ -524,10 +457,20 @@ void OutputWindow::DrawRunFailure(const Analysis analysis) const {
  * @param[in] frame  The results worked out for this frame.
  */
 void OutputWindow::DrawTab(const PlotTab tab, const FrameResults &frame) {
+    if (IsTableTab(tab)) {
+        DrawTableTab(tab);
+    } else {
+        DrawPlotTab(tab, frame);
+    }
+}
+
+/**
+ * @brief   Draws a tab that plots the traces of the frame.
+ * @param[in] tab    The tab, which is open and not a table tab.
+ * @param[in] frame  The results worked out for this frame.
+ */
+void OutputWindow::DrawPlotTab(const PlotTab tab, const FrameResults &frame) {
     switch (tab) {
-    case PlotTab::OPERATING_POINT:
-        m_OperatingPointTab.Draw();
-        break;
     case PlotTab::TRANSIENT:
         m_TransientTab.Draw(frame, &m_Exporter);
         break;
@@ -544,14 +487,8 @@ void OutputWindow::DrawTab(const PlotTab tab, const FrameResults &frame) {
     case PlotTab::NOISE:
         m_NoiseTab.Draw();
         break;
-    case PlotTab::TRANSFER_FUNCTION:
-        DrawTransferFunctionTab(m_Results, m_Schematic);
-        break;
     case PlotTab::SENSITIVITY:
         DrawSensitivity();
-        break;
-    case PlotTab::POLE_ZERO:
-        m_PoleZeroTab.Draw();
         break;
     case PlotTab::S_PARAMETERS:
         m_SParameterTab.Draw(m_Exporter);
@@ -562,8 +499,31 @@ void OutputWindow::DrawTab(const PlotTab tab, const FrameResults &frame) {
     case PlotTab::LOOP_STABILITY:
         m_LoopStabilityTab.Draw();
         break;
+    default:
+        break;
+    }
+}
+
+/**
+ * @brief   Draws a tab that shows its result as tables, which it copies and exports itself.
+ * @param[in] tab  The tab, which is open and a table tab.
+ */
+void OutputWindow::DrawTableTab(const PlotTab tab) {
+    switch (tab) {
+    case PlotTab::OPERATING_POINT:
+        m_OperatingPointTab.Draw(m_Exporter);
+        break;
+    case PlotTab::TRANSFER_FUNCTION:
+        DrawTransferFunctionTab(m_Results, m_Schematic, m_Exporter);
+        break;
+    case PlotTab::POLE_ZERO:
+        m_PoleZeroTab.Draw(m_Exporter);
+        break;
     case PlotTab::TRUTH_TABLE:
-        DrawTruthTableTab(m_Results, m_Schematic);
+        DrawTruthTableTab(m_Results, m_Schematic, m_Exporter);
+        break;
+    case PlotTab::MEASUREMENTS:
+        m_MeasurementsTab.Draw(m_Exporter);
         break;
     case PlotTab::MONTE_CARLO:
         DrawMonteCarlo();
@@ -580,7 +540,7 @@ void OutputWindow::DrawSensitivity() {
     if (m_Results.GetACSensitivity()) {
         m_ACSensitivityTab.Draw();
     } else {
-        DrawSensitivityTab(m_Results, m_Schematic, m_Preferences);
+        DrawSensitivityTab(m_Results, m_Schematic, m_Preferences, m_Exporter);
     }
 }
 
@@ -651,9 +611,13 @@ void OutputWindow::DrawExportButton(const ImVec2 tab_row,
 }
 
 /**
- * @brief   Whether the shown tab has something to export: a result with a measured trace or a math channel.
+ * @brief   Whether the shown tab has something to export: a result with a measured trace or a math channel. A table tab
+ *          exports its tables itself.
  */
 bool OutputWindow::CanExport(const FrameResults &frame) const {
+    if (IsTableTab(m_ShownTab)) {
+        return false;
+    }
     switch (m_ShownTab) {
     case PlotTab::TRANSIENT:
         return m_TransientTab.CanExport(frame);
@@ -673,11 +637,6 @@ bool OutputWindow::CanExport(const FrameResults &frame) const {
         return m_HarmonicBalanceTab.CanExport();
     case PlotTab::LOOP_STABILITY:
         return m_LoopStabilityTab.CanExport();
-    case PlotTab::OPERATING_POINT:
-    case PlotTab::TRANSFER_FUNCTION:
-    case PlotTab::POLE_ZERO:
-    case PlotTab::TRUTH_TABLE:
-    case PlotTab::MONTE_CARLO:
     default:
         return false;
     }
@@ -694,10 +653,13 @@ bool OutputWindow::HasLongerRun() const {
 }
 
 /**
- * @brief   The figure of the shown tab, which CanExport() has found something to export in.
+ * @brief   The figure of the shown tab, which CanExport() has found something to export in; none for a table tab.
  */
 ExportFigure
 OutputWindow::BuildShownFigure(const FrameResults &frame, const bool is_whole_run, const bool is_table) const {
+    if (IsTableTab(m_ShownTab)) {
+        return {};
+    }
     switch (m_ShownTab) {
     case PlotTab::TRANSIENT:
         return m_TransientTab.BuildFigure(frame, is_whole_run);
@@ -717,11 +679,6 @@ OutputWindow::BuildShownFigure(const FrameResults &frame, const bool is_whole_ru
         return m_HarmonicBalanceTab.BuildFigure();
     case PlotTab::LOOP_STABILITY:
         return m_LoopStabilityTab.BuildFigure(is_table);
-    case PlotTab::OPERATING_POINT:
-    case PlotTab::TRANSFER_FUNCTION:
-    case PlotTab::POLE_ZERO:
-    case PlotTab::TRUTH_TABLE:
-    case PlotTab::MONTE_CARLO:
     default:
         return {};
     }

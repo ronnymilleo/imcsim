@@ -6,6 +6,7 @@
 
 #include "results/pole_zero_view.h"
 
+#include "test_printers.h"
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <cmath>
@@ -58,6 +59,29 @@ TEST_CASE("The table has one row per root, with a pair on one row", "[pole_zero_
     CHECK(rows[1].Quality == "-");
     CHECK(rows[1].Damping == "-");
     CHECK(rows[2].Kind == "zero");
+}
+
+TEST_CASE("The pole-zero table holds the texts of the screen over the numbers of each root", "[pole_zero_view]") {
+    Core::PoleZero result;
+    result.Roots = {MakePair(true, -4500.0, 5000.0, 1070.0, 0.74), MakeReal(false, -6e6, 9.5e5)};
+    const GUI::ResultTable table = GUI::TabulatePoleZero(result);
+
+    CHECK(table.Columns
+          == std::vector<std::string>{"Root", "Real (rad/s)", "Imaginary (rad/s)", "Frequency", "Q", "Damping"});
+    REQUIRE(table.Rows.size() == 2);
+    // A pair keeps its positive imaginary part as the number, since "+/-" is not one
+    CHECK(table.Rows[0]
+          == std::vector<GUI::ResultCell>{GUI::MakeTextCell("pole"),
+                                          {.Text = "-4.5k", .Value = -4500.0},
+                                          {.Text = "+/-5k", .Value = 5000.0},
+                                          {.Text = "1.07kHz", .Value = 1070.0},
+                                          {.Text = "0.74", .Value = 0.74},
+                                          {.Text = "0.676", .Value = 1.0 / (2.0 * 0.74)}});
+    // A real root has no quality factor or damping, so its dashes stay text
+    CHECK(table.Rows[1][0].Text == "zero");
+    CHECK(table.Rows[1][2] == GUI::ResultCell{.Text = "0", .Value = 0.0});
+    CHECK(table.Rows[1][4] == GUI::MakeTextCell("-"));
+    CHECK(table.Rows[1][5] == GUI::MakeTextCell("-"));
 }
 
 TEST_CASE("A pair on the imaginary axis reads an infinite quality factor, and a right half-plane root is flagged",

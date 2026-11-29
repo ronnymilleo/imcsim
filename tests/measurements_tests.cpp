@@ -126,3 +126,104 @@ TEST_CASE("A probe follows its net when the nodes are numbered again", "[measure
 
     CHECK(measurements.IsVoltageMeasured(*after.GetNode({6, 0})));
 }
+
+TEST_CASE("A reading follows its nodes when they are numbered again, each reading on its own", "[measurements]") {
+    TwoNets schematic;
+    const GUI::Connectivity before(schematic.Elements, schematic.Wires);
+    const int output = *before.GetNode({6, 0});
+    const int input = *before.GetNode({-2, 0});
+    GUI::Measurements measurements;
+    measurements.AddReading({.Node = output, .Kind = GUI::MeasureKind::PROPAGATION_DELAY, .ReferenceNode = input},
+                            before);
+    // A second reading of the same node stays a reading of its own, unlike a second probe
+    measurements.AddReading({.Node = output, .Kind = GUI::MeasureKind::RMS}, before);
+
+    schematic.Elements.insert(schematic.Elements.begin(),
+                              GUI::CreateElement(Core::ComponentType::RESISTOR, {0, 20}, GUI::Rotation::R0));
+    const GUI::Connectivity after(schematic.Elements, schematic.Wires);
+    measurements.FollowNodes(after);
+
+    const std::vector<GUI::MeasureColumn> readings = measurements.ListReadings();
+    REQUIRE(readings.size() == 2);
+    CHECK(readings[0]
+          == GUI::MeasureColumn{.Node = *after.GetNode({6, 0}),
+                                .Kind = GUI::MeasureKind::PROPAGATION_DELAY,
+                                .ReferenceNode = *after.GetNode({-2, 0})});
+    CHECK(readings[1] == GUI::MeasureColumn{.Node = *after.GetNode({6, 0}), .Kind = GUI::MeasureKind::RMS});
+}
+
+TEST_CASE("A reading keeps a reference node only for a quantity that compares", "[measurements]") {
+    const TwoNets schematic;
+    const GUI::Connectivity connectivity(schematic.Elements, schematic.Wires);
+    const int output = *connectivity.GetNode({6, 0});
+    const int input = *connectivity.GetNode({-2, 0});
+    GUI::Measurements measurements;
+    measurements.AddReading({.Node = output, .Kind = GUI::MeasureKind::MEAN, .ReferenceNode = input}, connectivity);
+    measurements.AddReading({.Node = output, .Kind = GUI::MeasureKind::DC_CURRENT, .Current = "R1"}, connectivity);
+
+    CHECK(measurements.ListReadings()
+          == std::vector<GUI::MeasureColumn>{
+              {.Node = output, .Kind = GUI::MeasureKind::MEAN},
+              {.Node = 0, .Kind = GUI::MeasureKind::DC_CURRENT, .Current = "R1"},
+          });
+    measurements.RemoveReading(0);
+    measurements.RemoveReading(5);
+    REQUIRE(measurements.ListReadings().size() == 1);
+    CHECK(measurements.ListReadings()[0].Current == "R1");
+}
+
+TEST_CASE("Renaming a part keeps the readings of its currents on it", "[measurements]") {
+    const TwoNets schematic;
+    const GUI::Connectivity connectivity(schematic.Elements, schematic.Wires);
+    GUI::Measurements measurements;
+    measurements.AddReading({.Kind = GUI::MeasureKind::RMS, .Current = "Q1.C"}, connectivity);
+    measurements.AddReading({.Kind = GUI::MeasureKind::RMS, .Current = "Q10.C"}, connectivity);
+
+    measurements.RenamePart("Q1", "QOUT");
+
+    const std::vector<GUI::MeasureColumn> readings = measurements.ListReadings();
+    REQUIRE(readings.size() == 2);
+    CHECK(readings[0].Current == "QOUT.C");
+    CHECK(readings[1].Current == "Q10.C");
+}
+
+TEST_CASE("Saved readings come back on their nodes, and wait on a point that is on no node", "[measurements]") {
+    const TwoNets schematic;
+    const GUI::Connectivity connectivity(schematic.Elements, schematic.Wires);
+    const int output = *connectivity.GetNode({6, 0});
+    const int input = *connectivity.GetNode({-2, 0});
+    GUI::Measurements measurements;
+    measurements.AddReading({.Node = output, .Kind = GUI::MeasureKind::TRACE_RATIO, .ReferenceNode = input},
+                            connectivity);
+    measurements.AddReading({.Kind = GUI::MeasureKind::DC_CURRENT, .Current = "R1"}, connectivity);
+    GUI::SavedMeasurements saved = measurements.Save(connectivity);
+    REQUIRE(saved.Readings.size() == 2);
+    CHECK_FALSE(saved.Readings[1].Node.has_value());
+    // A point of the ground net is on no node a reading can show
+    saved.Readings.push_back({.Node = GUI::GridPoint{-4, 8}, .Kind = GUI::MeasureKind::MEAN});
+
+    GUI::Measurements restored;
+    restored.Restore(saved, connectivity);
+
+    const std::vector<GUI::MeasureColumn> readings = restored.ListReadings();
+    REQUIRE(readings.size() == 3);
+    CHECK(readings[0] == measurements.ListReadings()[0]);
+    CHECK(readings[1] == measurements.ListReadings()[1]);
+    CHECK(readings[2] == GUI::MeasureColumn{.Node = 0, .Kind = GUI::MeasureKind::MEAN});
+    CHECK(restored.Save(connectivity).Readings == saved.Readings);
+}
+
+TEST_CASE("Clearing the voltage probes drops the readings of nodes and keeps those of currents", "[measurements]") {
+    const TwoNets schematic;
+    const GUI::Connectivity connectivity(schematic.Elements, schematic.Wires);
+    GUI::Measurements measurements;
+    measurements.AddReading({.Node = *connectivity.GetNode({6, 0}), .Kind = GUI::MeasureKind::MEAN}, connectivity);
+    measurements.AddReading({.Kind = GUI::MeasureKind::MEAN, .Current = "R1"}, connectivity);
+
+    measurements.ClearVoltageProbes();
+    REQUIRE(measurements.ListReadings().size() == 1);
+    CHECK(measurements.ListReadings()[0].Current == "R1");
+
+    measurements.Clear();
+    CHECK(measurements.ListReadings().empty());
+}

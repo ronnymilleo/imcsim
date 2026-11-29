@@ -9,6 +9,8 @@
 #include "base/theme.h"
 #include "imgui.h"
 #include "implot.h"
+#include "results/measure_format.h"
+#include "results/measure_labels.h"
 #include "schematic/probing.h"
 #include "spice/spice_value.h"
 #include "windows/output_tabs/plot_widgets.h"
@@ -31,7 +33,7 @@ std::string FormatMeasure(const std::optional<double> value, const char *unit) {
     if (!value) {
         return "-";
     }
-    return IsFixedMeasureUnit(unit) ? FormatFixed(*value, unit) : FormatQuantity(*value, unit);
+    return FormatMeasureValue(*value, unit);
 }
 
 } // namespace
@@ -90,9 +92,7 @@ std::string MonteCarloTab::BuildCsv() const {
     }
     std::vector<std::string> labels;
     for (const MeasureColumn &column : table->Columns) {
-        const char *unit = GetColumnUnit(column);
-        labels.push_back(std::string_view(unit).empty() ? LabelColumn(column)
-                                                        : std::format("{} ({})", LabelColumn(column), unit));
+        labels.push_back(LabelMeasureHeader(column, m_Schematic.GetConnectivity()));
     }
     return WriteMonteCarloCsv(*table, labels);
 }
@@ -130,33 +130,13 @@ void MonteCarloTab::PickTrace(const MeasureColumn &column) {
     m_Kind = column.Kind;
 }
 
-std::string MonteCarloTab::LabelColumn(const MeasureColumn &column) const {
-    if (column.ReferenceNode > 0) {
-        return std::format("{} vs {} {}",
-                           LabelTrace(column),
-                           GetVoltageLabel(m_Schematic.GetConnectivity(), column.ReferenceNode),
-                           GetMeasureName(column.Kind));
-    }
-    return std::format("{} {}", LabelTrace(column), GetMeasureName(column.Kind));
-}
-
-/**
- * @brief   Names the node or the current of a column, as the trace list does: V(OUT) or I(R1).
- */
-std::string MonteCarloTab::LabelTrace(const MeasureColumn &column) const {
-    if (!column.Current.empty()) {
-        return std::format("I({})", column.Current);
-    }
-    return GetVoltageLabel(m_Schematic.GetConnectivity(), column.Node);
-}
-
 /**
  * @brief   Two lists: the node or current, and the quantities measured on it.
  */
 void MonteCarloTab::DrawColumnPicker(const MonteCarloTable &table, std::size_t &column) {
     const MeasureColumn &shown = table.Columns[column];
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 8.0f);
-    if (ImGui::BeginCombo("##monte_carlo_node", LabelTrace(shown).c_str())) {
+    if (ImGui::BeginCombo("##monte_carlo_node", LabelMeasureTrace(shown, m_Schematic.GetConnectivity()).c_str())) {
         for (const int node : ListTableNodes(table)) {
             const bool is_shown = shown.Current.empty() && node == shown.Node;
             if (ImGui::Selectable(GetVoltageLabel(m_Schematic.GetConnectivity(), node).c_str(), is_shown)) {
@@ -338,10 +318,8 @@ void MonteCarloTab::DrawRunTable(const MonteCarloTable &table, const std::size_t
  */
 void MonteCarloTab::DrawStatistics(const MonteCarloTable &table, const std::size_t column) {
     const char *unit = GetColumnUnit(table.Columns[column]);
-    const auto format_stat = [unit](const double value) {
-        return IsFixedMeasureUnit(unit) ? FormatFixed(value, unit) : FormatQuantity(value, unit);
-    };
-    ImGui::TextDisabled("%s", LabelColumn(table.Columns[column]).c_str());
+    const auto format_stat = [unit](const double value) { return FormatMeasureValue(value, unit); };
+    ImGui::TextDisabled("%s", LabelMeasureColumn(table.Columns[column], m_Schematic.GetConnectivity()).c_str());
     if (!BeginStatisticsTable("monte_carlo_statistics")) {
         return;
     }

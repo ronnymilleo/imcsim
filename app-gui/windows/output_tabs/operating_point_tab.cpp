@@ -9,10 +9,12 @@
 #include "base/theme.h"
 #include "imgui.h"
 #include "implot.h"
+#include "results/operating_point_view.h"
 #include "results/parameter_step.h"
-#include "spice/spice_value.h"
 #include "windows/output_tabs/cursor_widgets.h"
+#include "windows/output_tabs/plot_tab.h"
 #include "windows/output_tabs/plot_widgets.h"
+#include "windows/output_tabs/result_table_actions.h"
 #include "windows/output_tabs/step_widgets.h"
 #include <format>
 #include <optional>
@@ -31,16 +33,23 @@ constexpr float STEP_PLOT_HEIGHT = 16.0f;
 constexpr float STEP_MARKER_SIZE = 3.0f;
 
 /**
- * @brief   Draws the operating point as tables of DC values, one row per node and per current, under its warnings.
- * @param[in] operating_point  The result.
- * @param[in] schematic        The names of nets, which a node shows before its number.
+ * @brief   Draws the operating point as tables of DC values, one row per node and per current, under its warnings and
+ *          the buttons that copy and export it.
+ * @param[in]     operating_point  The result.
+ * @param[in]     schematic        The names of nets, which a node shows before its number, and the file the export is
+ *                                 named after.
+ * @param[in,out] exporter         Exporter whose save dialog the CSV button opens.
  */
-void DrawOperatingPoint(const Core::OperatingPoint &operating_point, Schematic &schematic) {
+void DrawOperatingPoint(const Core::OperatingPoint &operating_point, Schematic &schematic, PlotExporter &exporter) {
     ImGui::PushTextWrapPos(0.0f);
     for (const std::string &warning : operating_point.Warnings) {
         ImGui::TextColored(GetWarningTextColor(), "%s", warning.c_str());
     }
     ImGui::PopTextWrapPos();
+    DrawResultTableActions(TabulateOperatingPoint(operating_point, schematic.GetConnectivity()),
+                           exporter,
+                           schematic.GetFilePath(),
+                           GetTabFileSuffix(PlotTab::OPERATING_POINT));
     constexpr ImGuiTableFlags TABLE_FLAGS =
         ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp;
     // Fixed widths, so the currents fit beside the voltages
@@ -52,18 +61,10 @@ void DrawOperatingPoint(const Core::OperatingPoint &operating_point, Schematic &
         for (std::size_t node = 0; node < operating_point.NodeVoltages.size(); ++node) {
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
-            // A node a net label named shows its name before its number
             const std::optional<std::string> net = schematic.GetConnectivity().GetNetName(static_cast<int>(node));
-            std::string name = std::format("{}", node);
-            if (node == 0) {
-                name = "0 (ground)";
-            } else if (net) {
-                name = std::format("{} ({})", *net, node);
-            }
-            ImGui::TextUnformatted(name.c_str());
+            ImGui::TextUnformatted(FormatNodeName(node, net).c_str());
             ImGui::TableNextColumn();
-            ImGui::TextUnformatted(
-                std::format("{}V", Core::FormatMeasurement(operating_point.NodeVoltages[node])).c_str());
+            ImGui::TextUnformatted(MakeMeasurementCell(operating_point.NodeVoltages[node], "V").Text.c_str());
         }
         ImGui::EndTable();
     }
@@ -80,7 +81,7 @@ void DrawOperatingPoint(const Core::OperatingPoint &operating_point, Schematic &
             ImGui::TableNextColumn();
             ImGui::TextUnformatted(current.Name.c_str());
             ImGui::TableNextColumn();
-            ImGui::TextUnformatted(std::format("{}A", Core::FormatMeasurement(current.Current)).c_str());
+            ImGui::TextUnformatted(MakeMeasurementCell(current.Current, "A").Text.c_str());
         }
         ImGui::EndTable();
     }
@@ -172,8 +173,9 @@ void OperatingPointTab::Update() {
 /**
  * @brief   Draws the tab: the step picker and the plot of a stepped run, then the tables of the step shown, or how to
  *          get an operating point.
+ * @param[in,out] exporter  Exporter whose save dialog the CSV button of the tables opens.
  */
-void OperatingPointTab::Draw() {
+void OperatingPointTab::Draw(PlotExporter &exporter) {
     const auto &operating_point = m_Results.GetOperatingPoint();
     if (!operating_point) {
         ImGui::TextDisabled("No operating point for the current circuit; pick it beside Run in the editor");
@@ -193,7 +195,7 @@ void OperatingPointTab::Draw() {
     }
     // The selector may have picked another step this frame
     if (const auto &shown = m_Results.GetOperatingPoint()) {
-        DrawOperatingPoint(*shown, m_Schematic);
+        DrawOperatingPoint(*shown, m_Schematic, exporter);
     }
 }
 

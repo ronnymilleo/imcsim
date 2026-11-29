@@ -44,7 +44,7 @@ std::string WriteDocument(const std::span<const UIElement *const> elements,
         document["models"] = WriteLibraryModels(models);
     }
     if (!measurements.Voltages.empty() || !measurements.Currents.empty() || !measurements.MathChannels.empty()
-        || !measurements.Buses.empty()) {
+        || !measurements.Buses.empty() || !measurements.Readings.empty()) {
         document["measurements"] = WriteMeasurements(measurements);
     }
     return document.dump(2) + "\n";

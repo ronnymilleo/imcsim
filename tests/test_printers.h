@@ -7,6 +7,7 @@
 #define IMCSIM_TEST_PRINTERS_H
 
 #include "base/helpers.h"
+#include "results/result_table.h"
 #include "simulation/live_change.h"
 #include "ui_elements/ui_wire.h"
 #include <catch2/catch_tostring.hpp>
@@ -59,6 +60,22 @@ struct Catch::StringMaker<Core::LiveChange> {
                            change.Element,
                            change.Quantity == Core::LiveQuantity::RESISTANCE ? "resistance" : "dc",
                            change.Value);
+    }
+};
+
+/**
+ * @struct  Catch::StringMaker<GUI::ResultCell>
+ * @brief   Formats a cell of a result table for Catch2 failure messages.
+ */
+template <>
+struct Catch::StringMaker<GUI::ResultCell> {
+    /**
+     * @brief   Formats a cell by its text and, when it has one, its number.
+     * @param[in] cell  Cell to format.
+     * @return  Such as `"4.700V" (4.7)`, or `"open"` for a cell of text.
+     */
+    static std::string convert(const GUI::ResultCell &cell) {
+        return cell.Value ? std::format("\"{}\" ({})", cell.Text, *cell.Value) : std::format("\"{}\"", cell.Text);
     }
 };
 

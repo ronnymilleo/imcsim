@@ -10,6 +10,8 @@
 #include "imgui.h"
 #include "implot.h"
 #include "plots/statistics_table.h"
+#include "results/measure_format.h"
+#include "results/measure_labels.h"
 #include "schematic/probing.h"
 #include "spice/spice_value.h"
 #include "windows/output_tabs/plot_widgets.h"
@@ -35,37 +37,11 @@ int PickReferenceNode(const std::size_t node_count, Schematic &schematic) {
     return measured.empty() ? 1 : measured.front();
 }
 
-std::string LabelTrace(const MeasureColumn &column, Schematic &schematic) {
-    if (!column.Current.empty()) {
-        return std::format("I({})", column.Current);
-    }
-    return GetVoltageLabel(schematic.GetConnectivity(), column.Node);
-}
-
-std::string LabelColumn(const MeasureColumn &column, Schematic &schematic) {
-    if (column.ReferenceNode > 0) {
-        return std::format("{} vs {} {}",
-                           LabelTrace(column, schematic),
-                           GetVoltageLabel(schematic.GetConnectivity(), column.ReferenceNode),
-                           GetMeasureName(column.Kind));
-    }
-    return std::format("{} {}", LabelTrace(column, schematic), GetMeasureName(column.Kind));
-}
-
-std::string LabelKind(const MeasureColumn &column, Schematic &schematic) {
-    if (column.ReferenceNode > 0) {
-        return std::format("{} (vs {})",
-                           GetMeasureName(column.Kind),
-                           GetVoltageLabel(schematic.GetConnectivity(), column.ReferenceNode));
-    }
-    return GetMeasureName(column.Kind);
-}
-
 std::string FormatCell(const std::optional<double> value, const char *unit) {
     if (!value) {
         return std::string(NO_VALUE);
     }
-    return IsFixedMeasureUnit(unit) ? FormatFixed(*value, unit) : FormatQuantity(*value, unit);
+    return FormatMeasureValue(*value, unit);
 }
 
 ImU32 ColorForColumn(const MeasureColumn &column, const StepMeasureTable &table) {
@@ -187,7 +163,7 @@ void StepMeasurePanel::DrawControls(const StepMeasureTable &table,
     ImGui::SameLine();
     const MeasureColumn &shown = table.Columns[column];
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * TRACE_COMBO_WIDTH);
-    if (ImGui::BeginCombo("##step_measure_trace", LabelTrace(shown, schematic).c_str())) {
+    if (ImGui::BeginCombo("##step_measure_trace", LabelMeasureTrace(shown, schematic.GetConnectivity()).c_str())) {
         for (const int node : ListStepMeasureNodes(table)) {
             const bool is_selected = shown.Current.empty() && shown.Node == node;
             if (ImGui::Selectable(GetVoltageLabel(schematic.GetConnectivity(), node).c_str(), is_selected)) {
@@ -215,11 +191,11 @@ void StepMeasurePanel::DrawControls(const StepMeasureTable &table,
     ImGui::SameLine();
     const MeasureColumn &active = table.Columns[column];
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * KIND_COMBO_WIDTH);
-    if (ImGui::BeginCombo("##step_measure_kind", LabelKind(active, schematic).c_str())) {
+    if (ImGui::BeginCombo("##step_measure_kind", LabelMeasureKind(active, schematic.GetConnectivity()).c_str())) {
         const std::vector<std::size_t> choices = ListStepTraceColumns(table, active.Node, active.Current);
         for (const std::size_t candidate : choices) {
             const MeasureColumn &item = table.Columns[candidate];
-            if (ImGui::Selectable(LabelKind(item, schematic).c_str(), candidate == column)) {
+            if (ImGui::Selectable(LabelMeasureKind(item, schematic.GetConnectivity()).c_str(), candidate == column)) {
                 column = candidate;
                 RememberPick(item);
             }
@@ -271,7 +247,7 @@ void StepMeasurePanel::DrawTrendPlot(const StepMeasureTable &table,
         const ImVec4 color = ImGui::ColorConvertU32ToFloat4(AdaptToBackground(ColorForColumn(picked, table)));
         ImPlotSpec line_spec;
         line_spec.LineColor = color;
-        ImPlot::PlotLine(LabelColumn(picked, schematic).c_str(),
+        ImPlot::PlotLine(LabelMeasureColumn(picked, schematic.GetConnectivity()).c_str(),
                          xs.data(),
                          ys.data(),
                          static_cast<int>(xs.size()),
@@ -358,9 +334,7 @@ std::string StepMeasurePanel::BuildCsv(const StepMeasureTable &table, Schematic 
     std::vector<std::string> labels;
     labels.reserve(table.Columns.size());
     for (const MeasureColumn &column : table.Columns) {
-        const char *unit = GetColumnUnit(column);
-        labels.push_back(std::string_view(unit).empty() ? LabelColumn(column, schematic)
-                                                        : std::format("{} ({})", LabelColumn(column, schematic), unit));
+        labels.push_back(LabelMeasureHeader(column, schematic.GetConnectivity()));
     }
     return WriteStepMeasuresCsv(table, labels);
 }

@@ -38,6 +38,27 @@ nlohmann::json WriteBus(const LogicBus &bus) {
     };
 }
 
+nlohmann::json WritePoint(const GridPoint point) {
+    return {point.X, point.Y};
+}
+
+/**
+ * @brief   A reading keeps a point of each of its nodes, and the name of its current, only when it has them.
+ */
+nlohmann::json WriteReading(const SavedReading &reading) {
+    nlohmann::json object = {{"kind", GetMeasureKey(reading.Kind)}};
+    if (reading.Node) {
+        object["node"] = WritePoint(*reading.Node);
+    }
+    if (!reading.Current.empty()) {
+        object["current"] = reading.Current;
+    }
+    if (reading.ReferenceNode) {
+        object["reference"] = WritePoint(*reading.ReferenceNode);
+    }
+    return object;
+}
+
 /**
  * @brief   Reads every entry of a list that read_entry accepts.
  * @details Returns false when the key holds no list or some entry was skipped; a missing key is an empty list.
@@ -128,17 +149,44 @@ std::optional<LogicBus> ReadBusValue(const nlohmann::json &value) {
     return bus;
 }
 
+/**
+ * @brief   A reading needs a quantity it knows and a node or a current to read it on, and a quantity that compares
+ *          needs its reference node; without them it would read something else.
+ */
+std::optional<SavedReading> ReadReadingValue(const nlohmann::json &value) {
+    if (!value.is_object()) {
+        return std::nullopt;
+    }
+    const std::optional<std::string> key = ReadString(value, "kind");
+    const std::optional<MeasureKind> kind = key ? ParseMeasureKey(*key) : std::nullopt;
+    if (!kind) {
+        return std::nullopt;
+    }
+    SavedReading reading{.Node = ReadPoint(value, "node"),
+                         .Current = ReadString(value, "current").value_or(""),
+                         .Kind = *kind,
+                         .ReferenceNode = std::nullopt};
+    if (IsComparedMeasure(*kind)) {
+        reading.ReferenceNode = ReadPoint(value, "reference");
+    }
+    const bool has_target = reading.Node.has_value() != !reading.Current.empty();
+    if (!has_target || (IsComparedMeasure(*kind) && !reading.ReferenceNode)) {
+        return std::nullopt;
+    }
+    return reading;
+}
+
 } // namespace
 
 /**
  * @brief   Writes the traces the plots show.
  * @param[in] measurements  Traces to write; the lists that are empty are left out.
- * @return  An object with the voltages and currents, and the math channels and buses when there are any.
+ * @return  An object with the voltages and currents, and the math channels, buses and readings when there are any.
  */
 nlohmann::json WriteMeasurements(const SavedMeasurements &measurements) {
     nlohmann::json voltages = nlohmann::json::array();
     for (const GridPoint point : measurements.Voltages) {
-        voltages.push_back({point.X, point.Y});
+        voltages.push_back(WritePoint(point));
     }
     nlohmann::json measurements_object = {{"voltages", voltages}, {"currents", measurements.Currents}};
     if (!measurements.MathChannels.empty()) {
@@ -154,6 +202,13 @@ nlohmann::json WriteMeasurements(const SavedMeasurements &measurements) {
             buses.push_back(WriteBus(bus));
         }
         measurements_object["buses"] = buses;
+    }
+    if (!measurements.Readings.empty()) {
+        nlohmann::json readings = nlohmann::json::array();
+        for (const SavedReading &reading : measurements.Readings) {
+            readings.push_back(WriteReading(reading));
+        }
+        measurements_object["readings"] = readings;
     }
     return measurements_object;
 }
@@ -187,6 +242,9 @@ SavedMeasurements ReadMeasurements(const nlohmann::json &document, std::vector<s
     }
     if (!ReadList(*object, "buses", ReadBusValue, measurements.Buses)) {
         warnings.push_back("Some logic buses could not be read and were skipped");
+    }
+    if (!ReadList(*object, "readings", ReadReadingValue, measurements.Readings)) {
+        warnings.push_back("Some readings of the Measurements tab could not be read and were skipped");
     }
     return measurements;
 }

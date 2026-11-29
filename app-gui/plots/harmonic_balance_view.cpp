@@ -6,6 +6,7 @@
 
 #include "plots/harmonic_balance_view.h"
 
+#include "base/csv_fields.h"
 #include "base/node_colors.h"
 #include "imgui.h"
 #include "implot.h"
@@ -61,22 +62,6 @@ double ComputePhaseDegrees(const std::complex<double> phasor) {
     }
     const double degrees = std::arg(phasor) * (180.0 / std::numbers::pi);
     return std::abs(degrees) < PHASE_NOISE_FLOOR ? 0.0 : degrees;
-}
-
-std::string EscapeCsvField(const std::string_view text) {
-    if (text.find_first_of(",\"\r\n") == std::string_view::npos) {
-        return std::string(text);
-    }
-    std::string escaped = "\"";
-    for (const char ch : text) {
-        if (ch == '"') {
-            escaped += "\"\"";
-        } else {
-            escaped.push_back(ch);
-        }
-    }
-    escaped.push_back('"');
-    return escaped;
 }
 
 } // namespace
@@ -335,12 +320,12 @@ std::string BuildHarmonicBalanceCsv(const Core::HarmonicBalance &result,
                        result.FundamentalFrequency,
                        result.Frequencies.empty() ? 0 : result.Frequencies.size() - 1,
                        result.Times.size(),
-                       EscapeCsvField(result.Strategy),
+                       QuoteCsvField(result.Strategy),
                        result.Iterations);
     out << "\nSignal,Unit,DC,THD (%)\n";
     for (const HarmonicTraceSummary &summary : summaries) {
         out << std::format("{},{},{:.9g},{:.6g}\n",
-                           EscapeCsvField(summary.Label),
+                           QuoteCsvField(summary.Label),
                            summary.Unit,
                            summary.DcValue,
                            summary.ThdPercent);
@@ -350,7 +335,7 @@ std::string BuildHarmonicBalanceCsv(const Core::HarmonicBalance &result,
     for (const HarmonicTraceSummary &summary : summaries) {
         for (const HarmonicTableRow &row : summary.Rows) {
             out << std::format("{},{},{},{:.9g},{:.9g},{:.6g},{:.6g},{:.6g}\n",
-                               EscapeCsvField(summary.Label),
+                               QuoteCsvField(summary.Label),
                                summary.Unit,
                                row.Order,
                                row.FrequencyHertz,
@@ -382,7 +367,7 @@ std::string BuildHarmonicBalanceCsv(const Core::HarmonicBalance &result,
     if (!result.Times.empty() && !columns.empty()) {
         out << "\nTime (s)";
         for (const WaveformColumn &column : columns) {
-            out << ',' << EscapeCsvField(column.Label);
+            out << ',' << QuoteCsvField(column.Label);
         }
         out << '\n';
         for (std::size_t sample = 0; sample < result.Times.size(); ++sample) {
