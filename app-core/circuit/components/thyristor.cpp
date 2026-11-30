@@ -12,6 +12,42 @@
 
 namespace Core {
 
+namespace {
+
+/**
+ * @brief   Checks the on-state line, the blocking resistance and the holding current, which the latch needs.
+ */
+bool HasValidMainPath(const ThyristorParameters &parameters) {
+    return parameters.OnResistance > 0.0 && parameters.OnResistance < parameters.OffResistance
+        && parameters.OnThresholdVoltage >= 0.0 && parameters.HoldingCurrent > 0.0
+        && std::isfinite(parameters.HoldingCurrentTemperatureCoefficient);
+}
+
+/**
+ * @brief   Checks the gate junction and the turn-off current of a GTO, zero on the other types.
+ */
+bool HasValidGate(const ThyristorParameters &parameters) {
+    return parameters.GateTriggerCurrent > 0.0 && parameters.GateTriggerVoltage >= 0.0
+        && parameters.GateResistance > 0.0 && parameters.GateTurnOffCurrent >= 0.0;
+}
+
+/**
+ * @brief   Checks the breakover, the critical dv/dt and the turn-off time, each disabled at zero.
+ */
+bool HasValidSecondOrderFigures(const ThyristorParameters &parameters) {
+    return parameters.BreakoverVoltage >= 0.0 && parameters.CriticalDvDt >= 0.0 && parameters.TurnOffTime >= 0.0;
+}
+
+/**
+ * @brief   Checks the ratings the run is checked against, each skipped at zero.
+ */
+bool HasValidRatings(const ThyristorParameters &parameters) {
+    return parameters.MaxRepetitivePeakVoltage >= 0.0 && parameters.MaxOnStateCurrent >= 0.0
+        && parameters.MaxSurgeCurrent >= 0.0 && parameters.MaxI2t >= 0.0;
+}
+
+} // namespace
+
 /**
  * @brief   Creates a thyristor that fires at 1 mA of gate current, holds on above 5 mA of main current and drops
  *          0.8 V plus 10 mOhm on the on-state line.
@@ -66,13 +102,8 @@ void Thyristor::SetParameters(const ThyristorParameters &parameters) {
  *          either sign but must be finite.
  */
 bool Thyristor::IsValidParameters(const ThyristorParameters &parameters) {
-    return parameters.OnResistance > 0.0 && parameters.OnResistance < parameters.OffResistance
-        && parameters.OnThresholdVoltage >= 0.0 && parameters.HoldingCurrent > 0.0
-        && parameters.GateTriggerCurrent > 0.0 && parameters.GateTriggerVoltage >= 0.0
-        && parameters.GateResistance > 0.0 && parameters.BreakoverVoltage >= 0.0 && parameters.CriticalDvDt >= 0.0
-        && parameters.TurnOffTime >= 0.0 && std::isfinite(parameters.HoldingCurrentTemperatureCoefficient)
-        && parameters.GateTurnOffCurrent >= 0.0 && parameters.MaxRepetitivePeakVoltage >= 0.0
-        && parameters.MaxOnStateCurrent >= 0.0 && parameters.MaxSurgeCurrent >= 0.0 && parameters.MaxI2t >= 0.0;
+    return HasValidMainPath(parameters) && HasValidGate(parameters) && HasValidSecondOrderFigures(parameters)
+        && HasValidRatings(parameters);
 }
 
 /**
