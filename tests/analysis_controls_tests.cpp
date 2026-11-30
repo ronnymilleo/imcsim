@@ -1063,7 +1063,9 @@ TEST_CASE("Stopping a Monte Carlo run keeps the runs made and says it stopped ea
     schematic.SetListener(&results);
     OpenMonteCarloFilter(schematic, GUI::Analysis::TRANSIENT, 1000);
     GUI::SimulationSettings settings = schematic.GetSimulationSettings();
-    settings.Transient = {.StopTime = 0.5, .TimeStep = 1e-6};
+    // Each run is light, so the first one ends well inside the wait even under a sanitizer, while a thousand of them
+    // still take far longer than the stop takes to arrive
+    settings.Transient = {.StopTime = 0.05, .TimeStep = 1e-6};
     schematic.SetSimulationSettings(settings);
     GUI::AnalysisControls controls(schematic, results);
 
