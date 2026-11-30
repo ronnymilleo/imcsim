@@ -6,10 +6,12 @@
 #ifndef IMCSIM_TEST_PRINTERS_H
 #define IMCSIM_TEST_PRINTERS_H
 
+#include "analysis/run_report.h"
 #include "base/helpers.h"
 #include "results/result_table.h"
 #include "simulation/live_change.h"
 #include "ui_elements/ui_wire.h"
+#include "windows/output_tabs/plot_tab.h"
 #include <catch2/catch_tostring.hpp>
 #include <format>
 #include <string>
@@ -76,6 +78,49 @@ struct Catch::StringMaker<GUI::ResultCell> {
      */
     static std::string convert(const GUI::ResultCell &cell) {
         return cell.Value ? std::format("\"{}\" ({})", cell.Text, *cell.Value) : std::format("\"{}\"", cell.Text);
+    }
+};
+
+/**
+ * @struct  Catch::StringMaker<GUI::PlotTab>
+ * @brief   Formats a tab of the Output window for Catch2 failure messages.
+ */
+template <>
+struct Catch::StringMaker<GUI::PlotTab> {
+    /**
+     * @brief   Formats a tab by its title.
+     * @param[in] tab  Tab to format.
+     * @return  The title of the tab, such as "AC Sweep".
+     */
+    static std::string convert(const GUI::PlotTab tab) { return GUI::GetTabTitle(tab); }
+};
+
+/**
+ * @struct  Catch::StringMaker<GUI::RunOutcome>
+ * @brief   Formats how a run went for Catch2 failure messages.
+ */
+template <>
+struct Catch::StringMaker<GUI::RunOutcome> {
+    /**
+     * @brief   Formats an outcome by its name.
+     * @param[in] outcome  Outcome to format.
+     * @return  The name of the outcome, such as "failed".
+     */
+    static std::string convert(const GUI::RunOutcome outcome) {
+        switch (outcome) {
+        case GUI::RunOutcome::NONE:
+            return "none";
+        case GUI::RunOutcome::SUCCEEDED:
+            return "succeeded";
+        case GUI::RunOutcome::SUCCEEDED_WITH_WARNINGS:
+            return "succeeded with warnings";
+        case GUI::RunOutcome::STOPPED:
+            return "stopped";
+        case GUI::RunOutcome::FAILED:
+            return "failed";
+        default:
+            return std::format("outcome {}", static_cast<int>(outcome));
+        }
     }
 };
 
