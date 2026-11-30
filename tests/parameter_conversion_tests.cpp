@@ -40,9 +40,15 @@ TEST_CASE("Every model figure of a semiconductor reaches Nodalys, and the rating
                                         .GateSourceOverlap = 1e-9,
                                         .GateDrainOverlap = 2e-9,
                                         .Width = 2e-3,
-                                        .Length = 1e-6};
-    CHECK(Core::ToNodalys(mosfet)
-          == Nodalys::MosfetParameters{.ThresholdVoltage = 2.1,
+                                        .Length = 1e-6,
+                                        .BodySaturationCurrent = 2e-12,
+                                        .BodyEmissionCoefficient = 1.3,
+                                        .BodySeriesResistance = 0.01,
+                                        .BodyJunctionCapacitance = 1e-9,
+                                        .BodyJunctionPotential = 0.6,
+                                        .BodyGradingCoefficient = 0.4,
+                                        .BodyTransitTime = 50e-9};
+    Nodalys::MosfetParameters expected{.ThresholdVoltage = 2.1,
                                        .Transconductance = 0.4,
                                        .ChannelModulation = 0.01,
                                        .DrainResistance = 0.1,
@@ -50,7 +56,18 @@ TEST_CASE("Every model figure of a semiconductor reaches Nodalys, and the rating
                                        .GateSourceOverlap = 1e-9,
                                        .GateDrainOverlap = 2e-9,
                                        .Width = 2e-3,
-                                       .Length = 1e-6});
+                                       .Length = 1e-6};
+    // The body diode keeps the rest of the Nodalys defaults, such as its lack of breakdown
+    expected.BodyDiode.SaturationCurrent = 2e-12;
+    expected.BodyDiode.EmissionCoefficient = 1.3;
+    expected.BodyDiode.SeriesResistance = 0.01;
+    expected.BodyDiode.JunctionCapacitance = 1e-9;
+    expected.BodyDiode.JunctionPotential = 0.6;
+    expected.BodyDiode.GradingCoefficient = 0.4;
+    expected.BodyDiode.TransitTime = 50e-9;
+    CHECK(Core::ToNodalys(mosfet) == expected);
+    // A part left at its defaults gets the default body diode of Nodalys, so its results do not move
+    CHECK(Core::ToNodalys(Core::MOSFETParameters{}).BodyDiode == Nodalys::MosfetParameters{}.BodyDiode);
 
     const Core::BJTParameters bjt{.SaturationCurrent = 2e-14,
                                   .ForwardBeta = 250.0,

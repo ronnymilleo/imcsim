@@ -40,6 +40,7 @@ public:
     int AllocateInternalNode();
     int AllocateBranch();
     void MarkDynamic(int unknown);
+    int PrepareDiodeNodes(int anode, int cathode, const DiodeParameters &params);
     Device *AddDevice(std::unique_ptr<Device> device);
     void RegisterElement(const std::string &name, Device *device);
     void RegisterElementAlias(const std::string &name, Device *device);

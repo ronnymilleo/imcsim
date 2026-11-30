@@ -109,6 +109,25 @@ void CircuitCompiler::MarkDynamic(const int unknown) {
 }
 
 /**
+ * @brief   Allocates the internal node of a diode with a series resistance, and marks the nodes of its junction dynamic
+ *          when the junction stores charge.
+ * @details The diode, a body diode or a co-packaged one alike, puts its junction between the anode and the internal
+ *          node, or the cathode when it has no series resistance.
+ * @param[in] anode    Anode unknown, or negative for ground.
+ * @param[in] cathode  Cathode unknown, or negative for ground.
+ * @param[in] params   Parameters of the diode, which tell whether it has a series resistance and a charge.
+ * @return  The internal node, or -1 when the diode has no series resistance.
+ */
+int CircuitCompiler::PrepareDiodeNodes(const int anode, const int cathode, const DiodeParameters &params) {
+    const int internal = params.SeriesResistance > 0.0 ? AllocateInternalNode() : -1;
+    if (params.JunctionCapacitance > 0.0 || params.TransitTime > 0.0) {
+        MarkDynamic(anode);
+        MarkDynamic(internal >= 0 ? internal : cathode);
+    }
+    return internal;
+}
+
+/**
  * @brief   Takes ownership of a device and appends it to the compiled circuit.
  * @param[in] device  Device instance to register.
  * @return  Non-owning pointer to the stored device.

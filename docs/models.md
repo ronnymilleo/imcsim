@@ -780,12 +780,28 @@ N- and P-channel MOSFETs use the SPICE level 1 model (`M`), the Shichman-Hodges 
 | RD, RS | drain and source resistances |
 | CGSO, CGDO | gate-source and gate-drain overlap capacitances |
 | W, L | channel width and length |
+| IS, N | saturation current and emission coefficient of the body diode |
+| RB | series resistance of the body diode |
+| CJO, VJ, M | zero-bias junction capacitance, junction potential and grading coefficient of the body diode |
+| TT | transit time of the body diode, which sets its reverse recovery |
 
 Ready models: 2N7000, BS170 and IRF540N (N-channel), BS250 and IRF9540N (P-channel).
 
 - The body is tied to the source, as in a discrete MOSFET, so there is no body effect.
-- The body diode is the level 1 drain-body junction with ngspice defaults: it conducts in reverse, but drops about
-  0.9 V at 30 A where an IRF540N drops about 1.3 V at 16 A, and has no reverse recovery.
+- The body diode runs from the source to the drain of an N-channel part (the other way for a P-channel one) and is
+  the diode of Nodalys with the figures above, so it behaves as a diode part with the same IS, N, RS, CJO, VJ, M and
+  TT would, without breakdown. Its defaults are the level 1 drain junction of ngspice (IS 10 fA, N 1, VJ 0.8 V, M 0.5,
+  nothing else), which the ready models keep: it conducts in reverse, but drops about 0.9 V at 30 A where an IRF540N
+  drops about 1.3 V at 16 A, and has no reverse recovery. RB adds its drop at high current, and TT stores the charge
+  TT x IF while it conducts IF, which a hard turn-off sweeps out as the reverse recovery charge.
+- **The body diode figures of a part are Nodalys-only**: ngspice runs the level 1 model with its own junction at the
+  defaults, and the Netlist window and the export do not write them. A library `.model` card may give them under
+  these names, or under the level 1 names of the drain junction (CBD for CJO, PB for VJ, MJ for M), and when a card
+  has both, these win; ngspice reads such a card itself, and its level 1 model takes IS, CBD, PB and MJ but not N, RB
+  or TT.
+- When a stepped analysis steps the temperature, Nodalys moves the body diode by the temperature law of a diode
+  (EG 1.11 eV, XTI 3), whose forward drop stays within 2 mV of the level 1 junction of ngspice from -40 to 150 °C.
+  Like the level 1 junction of ngspice, it adds no noise. See [`nodalys/mosfet_device.md`](nodalys/mosfet_device.md).
 - Like transistors, the ratings (VDS, VGS, ID, P max) are checked after each simulation, except for a model imported
   from a library (see [Blocks and library models](#blocks-and-library-models)).
 - Not modeled: subthreshold conduction, velocity saturation and other short-channel effects, the nonlinear gate

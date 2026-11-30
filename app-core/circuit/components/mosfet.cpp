@@ -5,6 +5,7 @@
 
 #include "circuit/components/mosfet.h"
 
+#include "circuit/components/diode.h"
 #include "circuit/components/model_catalog.h"
 #include "circuit/library_model.h"
 #include <array>
@@ -90,6 +91,17 @@ constexpr auto MOSFET_MODELS = std::to_array<MOSFETModel>({
      ComponentType::PMOS},
 });
 
+/**
+ * @brief   Whether the body diode can be simulated: IS, N and VJ positive, RB, CJO and TT not negative, and M above
+ *          zero and at most the largest grading coefficient ngspice accepts.
+ */
+bool IsValidBodyDiode(const MOSFETParameters &parameters) {
+    return parameters.BodySaturationCurrent > 0.0 && parameters.BodyEmissionCoefficient > 0.0
+        && parameters.BodySeriesResistance >= 0.0 && parameters.BodyJunctionCapacitance >= 0.0
+        && parameters.BodyJunctionPotential > 0.0 && parameters.BodyGradingCoefficient > 0.0
+        && parameters.BodyGradingCoefficient <= MAX_GRADING_COEFFICIENT && parameters.BodyTransitTime >= 0.0;
+}
+
 } // namespace
 
 /**
@@ -110,15 +122,15 @@ std::unique_ptr<Component> MOSFET::Clone() const {
 /**
  * @brief   Checks whether custom parameters can be simulated.
  * @param[in] parameters  Candidate parameters.
- * @return  True when KP, W, L and the ratings are positive and LAMBDA, RD, RS, CGSO and CGDO are not negative. VTO
- *          may have either sign, so depletion parts can be modeled too.
+ * @return  True when KP, W, L and the ratings are positive and LAMBDA, RD, RS, CGSO and CGDO are not negative, and
+ *          the body diode is valid. VTO may have either sign, so depletion parts can be modeled too.
  */
 bool MOSFET::IsValidParameters(const MOSFETParameters &parameters) {
     return parameters.Transconductance > 0.0 && parameters.ChannelModulation >= 0.0 && parameters.DrainResistance >= 0.0
         && parameters.SourceResistance >= 0.0 && parameters.GateSourceOverlap >= 0.0
         && parameters.GateDrainOverlap >= 0.0 && parameters.Width > 0.0 && parameters.Length > 0.0
-        && parameters.MaxDrainSourceVoltage > 0.0 && parameters.MaxGateSourceVoltage > 0.0
-        && parameters.MaxDrainCurrent > 0.0 && parameters.MaxPower > 0.0;
+        && IsValidBodyDiode(parameters) && parameters.MaxDrainSourceVoltage > 0.0
+        && parameters.MaxGateSourceVoltage > 0.0 && parameters.MaxDrainCurrent > 0.0 && parameters.MaxPower > 0.0;
 }
 
 /**

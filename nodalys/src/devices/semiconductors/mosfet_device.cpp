@@ -6,17 +6,28 @@
 
 #include "devices/semiconductors/mosfet_device.h"
 
-#include "devices/pn_junction.h"
 #include "devices/semiconductor_math.h"
-#include <algorithm>
 #include <cmath>
 
 namespace Nodalys {
 
 namespace {
 
-/// Default SPICE saturation current (\f$I_S = 10^{-14}\text{ A}\f$) of the level-1 MOSFET body-drain diode.
-constexpr double MOSFET_BODY_SATURATION_CURRENT = 1e-14;
+// Terminals of the body diode, as DiodeDevice numbers them
+constexpr int DIODE_ANODE = 0;
+constexpr int DIODE_CATHODE = 1;
+
+/**
+ * @brief   Builds the body diode between the source and the intrinsic drain, in the direction it conducts.
+ */
+DiodeDevice MakeBodyDiode(const int intrinsic_drain,
+                          const int source,
+                          const int internal_body,
+                          const DiodeParameters &parameters,
+                          const bool pmos) {
+    const MosfetDevice::BodyDiodeNodes nodes = MosfetDevice::FindBodyDiodeNodes(intrinsic_drain, source, pmos);
+    return {nodes.Anode, nodes.Cathode, internal_body, parameters};
+}
 
 } // namespace
 
@@ -27,6 +38,8 @@ constexpr double MOSFET_BODY_SATURATION_CURRENT = 1e-14;
  * @param[in] source           External source MNA node index.
  * @param[in] internal_drain   Internal drain MNA node index (negative if \f$R_D = 0\f$).
  * @param[in] internal_source  Internal source MNA node index (negative if \f$R_S = 0\f$).
+ * @param[in] internal_body    Internal node of the body diode, between its junction and its series resistance
+ *                             (negative if the body diode has no series resistance).
  * @param[in] parameters       MOSFET model parameters at nominal temperature.
  * @param[in] pmos             True for PMOS polarity, false for NMOS.
  */
@@ -35,22 +48,40 @@ MosfetDevice::MosfetDevice(const int drain,
                            const int source,
                            const int internal_drain,
                            const int internal_source,
+                           const int internal_body,
                            MosfetParameters parameters,
                            const bool pmos)
     : m_Drain(drain), m_Gate(gate), m_Source(source), m_D(internal_drain >= 0 ? internal_drain : drain),
-      m_S(internal_source >= 0 ? internal_source : source), m_Given(parameters), m_Parameters(parameters), m_Pmos(pmos),
-      m_Beta(parameters.Transconductance * parameters.Width / parameters.Length), m_Vt(THERMAL_VOLTAGE),
-      m_Cgs(parameters.GateSourceOverlap * parameters.Width), m_Cgd(parameters.GateDrainOverlap * parameters.Width),
-      m_Critical(PnCriticalVoltage(MOSFET_BODY_SATURATION_CURRENT, THERMAL_VOLTAGE)) {
+      m_S(internal_source >= 0 ? internal_source : source),
+      m_BodyDiode(MakeBodyDiode(m_D, source, internal_body, parameters.BodyDiode, pmos)), m_Given(parameters),
+      m_Parameters(parameters), m_Pmos(pmos),
+      m_Beta(parameters.Transconductance * parameters.Width / parameters.Length),
+      m_Cgs(parameters.GateSourceOverlap * parameters.Width), m_Cgd(parameters.GateDrainOverlap * parameters.Width) {
     ApplyTemperature(m_Thermal);
 }
 
 /**
- * @brief   Scales the transconductance, the threshold voltage and the body-diode thermal voltage with the temperature.
+ * @brief   Finds the terminals of the body-drain diode.
+ * @details The body is tied to the external source terminal. For NMOS the anode is the source and the cathode the
+ *          drain; for PMOS the anode is the drain and the cathode the source.
+ * @param[in] intrinsic_drain  Drain node behind the drain resistance.
+ * @param[in] source           External source node, which the body is tied to.
+ * @param[in] pmos             True for PMOS polarity, false for NMOS.
+ * @return  The anode and the cathode of the diode.
+ */
+MosfetDevice::BodyDiodeNodes
+MosfetDevice::FindBodyDiodeNodes(const int intrinsic_drain, const int source, const bool pmos) {
+    return {.Anode = pmos ? intrinsic_drain : source, .Cathode = pmos ? source : intrinsic_drain};
+}
+
+/**
+ * @brief   Scales the transconductance and the threshold voltage with the temperature, and moves the body diode to it.
  * @details In SPICE level 1 (`mos1temp.c`), the mobility drops as \f$(T / T_{nom})^{-3/2}\f$ and the threshold voltage
  *          follows half the shift of the surface potential \f$\phi\f$ and the silicon band gap:
  *          \f$V_{TO}(T) = V_{TO} + \frac{1}{2} (s (\phi(T) - \phi) - (E_g(T) - E_g(T_{nom})))\f$ with \f$s = +1\f$ for
  * NMOS and \f$-1\f$ for PMOS. The series resistances and overlap capacitances have no coefficient set, so they stay.
+ * The body diode follows the law of a diode, whose forward drop stays within 2 mV of the level-1 junction of ngspice
+ * (`mos1temp.c`) from -40 to 150 °C.
  */
 void MosfetDevice::ApplyTemperature(const ThermalConditions &thermal) {
     m_Thermal = thermal;
@@ -63,8 +94,7 @@ void MosfetDevice::ApplyTemperature(const ThermalConditions &thermal) {
     const double polarity = m_Pmos ? -1.0 : 1.0;
     m_Parameters.ThresholdVoltage =
         m_Given.ThresholdVoltage + 0.5 * (polarity * (phi_t - m_Given.SurfacePotential) - eg_delta);
-    m_Vt = GetThermalVoltage(thermal);
-    m_Critical = PnCriticalVoltage(MOSFET_BODY_SATURATION_CURRENT, m_Vt);
+    m_BodyDiode.SetTemperature(thermal);
 }
 
 MosfetDevice::Channel MosfetDevice::Evaluate(const double vgs_eff, const double vds_eff) const {
@@ -114,17 +144,15 @@ MosfetDevice::ChannelState MosfetDevice::EvaluateChannel(const std::vector<doubl
 }
 
 /**
- * @brief   Finds the terminals of the body-drain diode.
- * @details The body is tied to the external source terminal. For NMOS the anode is the source and the cathode the
- *          drain; for PMOS the anode is the drain and the cathode the source.
+ * @brief   The terminal of the body diode on the drain side: its cathode for an NMOS, its anode for a PMOS.
  */
-MosfetDevice::BodyDiodeNodes MosfetDevice::GetBodyDiodeNodes() const {
-    return {.Anode = m_Pmos ? m_D : m_Source, .Cathode = m_Pmos ? m_Source : m_D};
+int MosfetDevice::GetBodyDiodeDrainTerminal() const {
+    return m_Pmos ? DIODE_ANODE : DIODE_CATHODE;
 }
 
 void MosfetDevice::StampOverlapCapacitances(MnaSystem &sys, const std::vector<double> &x, const TimeContext &time) {
     m_Gcgs = m_Gcgd = m_Ieqgs = m_Ieqgd = 0.0;
-    if (!time.IsTransient || !HasTransientState()) {
+    if (!time.IsTransient || !HasOverlapCapacitance()) {
         return;
     }
     const double vgs = NodeVoltage(x, m_Gate) - NodeVoltage(x, m_Source);
@@ -163,13 +191,7 @@ void MosfetDevice::Stamp(MnaSystem &sys, const std::vector<double> &x, const Tim
     sys.AddA(s_eff, s_eff, channel.Gm);
     StampCurrentSource(sys, d_eff, s_eff, ieq);
 
-    const BodyDiodeNodes body = GetBodyDiodeNodes();
-    const double vbody = NodeVoltage(x, body.Anode) - NodeVoltage(x, body.Cathode);
-    const double diode_exp = Exponential(vbody / m_Vt);
-    const double diode_current = MOSFET_BODY_SATURATION_CURRENT * (diode_exp - 1.0);
-    const double diode_cond = MOSFET_BODY_SATURATION_CURRENT * diode_exp / m_Vt;
-    StampNortonBranch(sys, body.Anode, body.Cathode, diode_cond, diode_current, vbody);
-
+    m_BodyDiode.Stamp(sys, x, time);
     StampOverlapCapacitances(sys, x, time);
 }
 
@@ -181,10 +203,7 @@ double MosfetDevice::TerminalCurrent(const int terminal, const std::vector<doubl
     const double channel_into_drain = state.IsReversed ? -i_d_eff_to_s_eff : i_d_eff_to_s_eff;
 
     // Body diode current entering the physical drain terminal m_D
-    const BodyDiodeNodes body = GetBodyDiodeNodes();
-    const double vbody = NodeVoltage(x, body.Anode) - NodeVoltage(x, body.Cathode);
-    const double diode_current = MOSFET_BODY_SATURATION_CURRENT * (Exponential(vbody / m_Vt) - 1.0);
-    const double diode_into_drain = m_Pmos ? diode_current : -diode_current;
+    const double diode_into_drain = m_BodyDiode.TerminalCurrent(GetBodyDiodeDrainTerminal(), x);
 
     // Gate overlap capacitive currents (flowing from Gate to Source and from Gate to Drain)
     const double vgs = NodeVoltage(x, m_Gate) - NodeVoltage(x, m_Source);
@@ -202,7 +221,8 @@ double MosfetDevice::TerminalCurrent(const int terminal, const std::vector<doubl
     }
 }
 
-void MosfetDevice::StampAc(MnaSystem &reactive, const std::vector<double> &) const {
+void MosfetDevice::StampAc(MnaSystem &reactive, const std::vector<double> &x_dc) const {
+    m_BodyDiode.StampAc(reactive, x_dc);
     if (m_Cgs > 0.0) {
         StampConductance(reactive, m_Gate, m_Source, m_Cgs);
     }
@@ -211,7 +231,8 @@ void MosfetDevice::StampAc(MnaSystem &reactive, const std::vector<double> &) con
     }
 }
 
-void MosfetDevice::StampCharge(MnaSystem &sys, const std::vector<double> & /*x*/) const {
+void MosfetDevice::StampCharge(MnaSystem &sys, const std::vector<double> &x) const {
+    m_BodyDiode.StampCharge(sys, x);
     if (m_Cgs > 0.0) {
         StampConductance(sys, m_Gate, m_Source, m_Cgs);
     }
@@ -223,13 +244,14 @@ void MosfetDevice::StampCharge(MnaSystem &sys, const std::vector<double> & /*x*/
 double MosfetDevice::TerminalCharge(const int terminal, const std::vector<double> &x) const {
     const double q_gs = m_Cgs * (NodeVoltage(x, m_Gate) - NodeVoltage(x, m_Source));
     const double q_gd = m_Cgd * (NodeVoltage(x, m_Gate) - NodeVoltage(x, m_Drain));
+    const double q_diode_drain = m_BodyDiode.TerminalCharge(GetBodyDiodeDrainTerminal(), x);
     switch (terminal) {
     case 0: // Drain
-        return -q_gd;
+        return -q_gd + q_diode_drain;
     case 1: // Gate
         return q_gs + q_gd;
     default: // Source
-        return -q_gs;
+        return -q_gs - q_diode_drain;
     }
 }
 
@@ -247,11 +269,8 @@ std::complex<double> MosfetDevice::AcTerminalCurrent(const int terminal,
         channel.Gm * (vg_ac - vs_eff_ac) + channel.Gds * (vd_eff_ac - vs_eff_ac);
     const std::complex<double> channel_into_drain = state.IsReversed ? -i_d_eff_to_s_eff : i_d_eff_to_s_eff;
 
-    const BodyDiodeNodes body = GetBodyDiodeNodes();
-    const double vbody_dc = NodeVoltage(x_dc, body.Anode) - NodeVoltage(x_dc, body.Cathode);
-    const double diode_cond = MOSFET_BODY_SATURATION_CURRENT * Exponential(vbody_dc / m_Vt) / m_Vt;
-    const std::complex<double> vbody_ac = AcNodeVoltage(x_ac, body.Anode) - AcNodeVoltage(x_ac, body.Cathode);
-    const std::complex<double> diode_into_drain = (m_Pmos ? diode_cond : -diode_cond) * vbody_ac;
+    const std::complex<double> diode_into_drain =
+        m_BodyDiode.AcTerminalCurrent(GetBodyDiodeDrainTerminal(), x_dc, x_ac, omega);
 
     const std::complex<double> igs_ac =
         std::complex<double>(0.0, omega * m_Cgs) * (vg_ac - AcNodeVoltage(x_ac, m_Source));
@@ -268,6 +287,14 @@ std::complex<double> MosfetDevice::AcTerminalCurrent(const int terminal,
     }
 }
 
+/**
+ * @brief   The thermal noise of the drain and source resistances and of the channel, seen at the output.
+ * @details The body diode adds none, as the level-1 MOSFET of ngspice (`mos1noi.c`) gives its junctions no noise.
+ * @param[in] x_dc          Converged DC operating point vector.
+ * @param[in] adjoint       Adjoint vector solving \f$Y(j\omega)^T \cdot \lambda = e_{\text{out}}\f$.
+ * @param[in] frequency_hz  Evaluation frequency in Hertz, which the white noise of the MOSFET does not depend on.
+ * @return  Output noise variance density in \f$\text{V}^2/\text{Hz}\f$.
+ */
 double MosfetDevice::OutputNoiseVariance(const std::vector<double> &x_dc,
                                          const std::vector<std::complex<double>> &adjoint,
                                          const double /*frequency_hz*/) const {
@@ -289,24 +316,16 @@ double MosfetDevice::OutputNoiseVariance(const std::vector<double> &x_dc,
 }
 
 bool MosfetDevice::Limit(std::vector<double> &x_new, const std::vector<double> &x_old) const {
-    const BodyDiodeNodes body = GetBodyDiodeNodes();
-    const double voltage_new = NodeVoltage(x_new, body.Anode) - NodeVoltage(x_new, body.Cathode);
-    const double voltage_old = NodeVoltage(x_old, body.Anode) - NodeVoltage(x_old, body.Cathode);
-    const double limited = PnLimit(voltage_new, voltage_old, m_Critical, m_Vt);
-    const double delta = limited - voltage_new;
-    if (delta == 0.0 || m_D < 0) {
-        return false;
-    }
-    x_new[static_cast<std::size_t>(m_D)] += m_Pmos ? delta : -delta;
-    return true;
+    return m_BodyDiode.Limit(x_new, x_old);
 }
 
-bool MosfetDevice::HasTransientState() const {
+bool MosfetDevice::HasOverlapCapacitance() const {
     return m_Cgs > 0.0 || m_Cgd > 0.0;
 }
 
 void MosfetDevice::AcceptStep(const std::vector<double> &x) {
-    if (!HasTransientState()) {
+    m_BodyDiode.AcceptStep(x);
+    if (!HasOverlapCapacitance()) {
         return;
     }
     const double vgs = NodeVoltage(x, m_Gate) - NodeVoltage(x, m_Source);
@@ -318,6 +337,7 @@ void MosfetDevice::AcceptStep(const std::vector<double> &x) {
 }
 
 void MosfetDevice::RejectStep() {
+    m_BodyDiode.RejectStep();
     m_HistoryGs = m_SavedHistoryGs;
     m_HistoryGd = m_SavedHistoryGd;
 }

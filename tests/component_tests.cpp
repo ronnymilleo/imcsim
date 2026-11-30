@@ -731,6 +731,14 @@ TEST_CASE("Custom transistor parameters must be in the range ngspice simulates",
     CHECK_FALSE(mosfet.IsValidParameters({.Length = 0.0}));
     CHECK_FALSE(mosfet.IsValidParameters({.MaxGateSourceVoltage = 0.0}));
     CHECK_FALSE(mosfet.IsValidParameters({.MaxDrainCurrent = -1.0}));
+    // The body diode takes the limits of a diode part
+    CHECK_FALSE(mosfet.IsValidParameters({.BodySaturationCurrent = 0.0}));
+    CHECK_FALSE(mosfet.IsValidParameters({.BodyEmissionCoefficient = 0.0}));
+    CHECK_FALSE(mosfet.IsValidParameters({.BodySeriesResistance = -1.0}));
+    CHECK_FALSE(mosfet.IsValidParameters({.BodyJunctionCapacitance = -1e-12}));
+    CHECK_FALSE(mosfet.IsValidParameters({.BodyJunctionPotential = 0.0}));
+    CHECK_FALSE(mosfet.IsValidParameters({.BodyGradingCoefficient = 0.95}));
+    CHECK_FALSE(mosfet.IsValidParameters({.BodyTransitTime = -1e-9}));
 }
 
 TEST_CASE("Controlled sources have a gain in the unit of their output over their control", "[component]") {
