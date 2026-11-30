@@ -82,11 +82,11 @@
 │   │   ├── netlist_parser.h           SPICE netlist parser and ParseSpiceNumber
 │   │   ├── subcircuit_text.h          SPICE-text .subckt expander API
 │   │   ├── exporters.h                CSV, JSON, SPICE Raw, and Touchstone exporters
-│   │   └── logic_bridge.h             Discrete-to-analog Verilog co-simulation bridge
+│   │   └── logic_bridge.h             Logic level conversion helpers, groundwork for co-simulation
 │   └── src/
 │       ├── api/                       CircuitBuilder implementation and Circuit internals
 │       ├── analyses/                  Solvers: .op, .dc, .tran, .ac, .tf, .noise, .sp, .pz, .sens (DC and AC), .hb
-│       ├── bridge/                    LogicBridge: Verilog discrete-to-analog co-simulation
+│       ├── bridge/                    Logic level conversion helpers (no co-simulation yet)
 │       ├── cli/                       Standalone CLI binary entry point (`nodalys`)
 │       ├── compiler/                  CircuitDescription, CircuitCompiler, macromodels, and CompiledCircuit
 │       ├── devices/                   Passive, source, semiconductor, fuse, switch, and smooth logic models
@@ -120,7 +120,7 @@
 | `src/devices/` | Device models: linear passives, independent/controlled/behavioral sources, hysteretic switches, relays, transformers, fuses, ideal & Boyle op-amps, nonlinear semiconductors (Shockley diode, Gummel-Poon BJT, Shichman-Hodges Level-1 MOSFET), and smooth continuous logic gates. |
 | `src/expression/` | The language of the behavioral source: a recursive-descent parser to a flat program, forward-mode automatic differentiation, and the value and partial derivatives of every operator and function ([`behavioral_source.md`](./behavioral_source.md)). |
 | `src/analyses/` | Complete numerical solvers for DC Operating Point, DC Sweep (1D/2D), Time-Domain Transient, AC Small-Signal Sweep, DC Transfer Function, AC Adjoint Noise, Multiport S-Parameters, Pole-Zero, DC and AC Sensitivity, and Harmonic Balance. |
-| `src/bridge/` | `LogicBridge` translating discrete event-driven logic levels (`0`, `1`, `X`, `Z`) into continuous analog waveforms with realistic slew rates and configurable supply rails. |
+| `src/bridge/` | Groundwork for a future co-simulation bridge: conversion between voltages and logic levels (`0`, `1`, `X`, `Z`) against the rails of the smooth logic parameters, a $C^\infty$ `tanh` ramp between two voltages, and a `CoSimPin` descriptor. No device, transient hook or Verilog engine uses them yet. |
 | `src/parser/` & `src/export/` | SPICE netlist syntax parser supporting engineering scales (`1k`, `100n`, `4.7u`), the expansion of a subcircuit kept as SPICE text, which the `X` lines of a netlist use too (`subcircuit_*.cpp`, `netlist_subcircuits.cpp`, [`subcircuit_text.md`](./subcircuit_text.md)) and multi-format simulation result export (CSV, JSON, SPICE Raw, Touchstone). |
 | `src/cli/` | Standalone CLI tool (`nodalys`) processing netlists from files or `stdin` with command-line options (`--analysis`, `--format`, `--output`). |
 
@@ -170,7 +170,7 @@
 | **Macromodels** | Ideal Op-Amp, Boyle Op-Amp (LTC AN48) | ✅ | ✅ **Ready** | Real datasheet-level macromodel with CMRR, slew rate, finite gain-bandwidth, and output clamp. |
 | **Continuous Logic ($C^\infty$)** | NOT, BUFFER, AND, NAND, OR, NOR, XOR, XNOR, Schmitt Trigger | ✅ (`digital.cm`) | ✅ **Ready** | Hyperbolic tangent smooth macromodels with inertial delay RC filtering and Thevenin output stages. |
 | **Sequential Logic** | D Flip-Flop, SR Latch, SR Flip-Flop, T Flip-Flop, JK Flip-Flop | ✅ (`digital.cm`) | ✅ **Ready** | Cross-coupled multi-stage implementations with Newton-Raphson voltage change damping; the D flip-flop is the classic 7474 six-gate form, whose active-high asynchronous set and reset (`CircuitBuilder::AddDFlipFlop()`) override the clock. |
-| **Co-Simulation Bridge** | Verilog discrete-to-analog converter | ❌ | ✅ **Ready** | Converts discrete HDL levels (`0`, `1`, `X`, `Z`) to continuous analog ramps with slew limiting. |
+| **Co-Simulation Bridge** | Verilog discrete-to-analog converter | ❌ | Planned *(groundwork only)* | Only the level conversion helpers and a smooth ramp exist in `src/bridge/`; the event-driven digital engine with analog bridges and the Verilog module hook that would use them are not written yet. |
 
 ---
 
