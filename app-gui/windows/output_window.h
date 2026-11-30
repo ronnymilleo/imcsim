@@ -75,6 +75,7 @@ public:
                  Preferences &preferences);
     ~OutputWindow() override = default;
 
+    PlotTab GetShownTab() const;
     void ShowTab(PlotTab tab, bool may_come_to_front = true);
 
 private:

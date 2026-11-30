@@ -86,6 +86,14 @@ OutputWindow::OutputWindow(Schematic &schematic,
 }
 
 /**
+ * @brief   Tells which tab the window drew last.
+ * @return  The tab in front in the last frame the window was drawn, or the transient before any result.
+ */
+PlotTab OutputWindow::GetShownTab() const {
+    return m_ShownTab;
+}
+
+/**
  * @brief   Opens the window, if closed, on one of its tabs, and brings it to the front on the next frame.
  * @param[in] tab                Tab of the analysis whose result just arrived.
  * @param[in] may_come_to_front  False to leave the window behind whatever the preference, as for a live run, which
