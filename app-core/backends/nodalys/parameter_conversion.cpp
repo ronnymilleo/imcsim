@@ -99,20 +99,30 @@ Nodalys::IgbtParameters ToNodalys(const IGBTParameters &parameters) {
 }
 
 /**
- * @brief   The level 1 model and channel size of a MOSFET part, without its ratings.
+ * @brief   The level 1 model, channel size and body diode of a MOSFET part, without its ratings.
  * @param[in] parameters  Parameters of the part.
  * @return  The same figures for the Nodalys MOSFET.
  */
 Nodalys::MosfetParameters ToNodalys(const MOSFETParameters &parameters) {
-    return {.ThresholdVoltage = parameters.ThresholdVoltage,
-            .Transconductance = parameters.Transconductance,
-            .ChannelModulation = parameters.ChannelModulation,
-            .DrainResistance = parameters.DrainResistance,
-            .SourceResistance = parameters.SourceResistance,
-            .GateSourceOverlap = parameters.GateSourceOverlap,
-            .GateDrainOverlap = parameters.GateDrainOverlap,
-            .Width = parameters.Width,
-            .Length = parameters.Length};
+    Nodalys::MosfetParameters figures{.ThresholdVoltage = parameters.ThresholdVoltage,
+                                      .Transconductance = parameters.Transconductance,
+                                      .ChannelModulation = parameters.ChannelModulation,
+                                      .DrainResistance = parameters.DrainResistance,
+                                      .SourceResistance = parameters.SourceResistance,
+                                      .GateSourceOverlap = parameters.GateSourceOverlap,
+                                      .GateDrainOverlap = parameters.GateDrainOverlap,
+                                      .Width = parameters.Width,
+                                      .Length = parameters.Length};
+    // The rest of the body diode, such as its lack of breakdown, keeps the defaults of the Nodalys MOSFET
+    Nodalys::DiodeParameters &body = figures.BodyDiode;
+    body.SaturationCurrent = parameters.BodySaturationCurrent;
+    body.EmissionCoefficient = parameters.BodyEmissionCoefficient;
+    body.SeriesResistance = parameters.BodySeriesResistance;
+    body.JunctionCapacitance = parameters.BodyJunctionCapacitance;
+    body.JunctionPotential = parameters.BodyJunctionPotential;
+    body.GradingCoefficient = parameters.BodyGradingCoefficient;
+    body.TransitTime = parameters.BodyTransitTime;
+    return figures;
 }
 
 /**

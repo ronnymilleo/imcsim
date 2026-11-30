@@ -5,6 +5,7 @@
 
 #include "circuit/spice_library.h"
 
+#include "backends/nodalys/model_parser.h"
 #include "circuit/circuit.h"
 #include "circuit/components/diode.h"
 #include "circuit/components/ground.h"
@@ -285,6 +286,37 @@ TEST_CASE("A diode that uses a library model is written with it and simulates", 
     diode.SetCustom();
     CHECK_FALSE(diode.HasLibraryModel());
     CHECK(diode.IsCustom());
+}
+
+TEST_CASE("A level-1 MOSFET library model gives Nodalys its body diode, by its VDMOS or its level-1 names",
+          "[spice_library]") {
+    Core::MOSFET mosfet(Core::ComponentType::NMOS);
+    mosfet.SetName("M1");
+    mosfet.SetLibraryModel("M2N7000");
+    Core::Circuit circuit;
+    circuit.Add(mosfet, {1, 2, 0});
+    // A 2N7000 card as vendors publish it, with the level-1 names of the drain junction beside N and TT
+    circuit.AddLibraryModel(*Core::ReadLibraryModel(".model M2N7000 NMOS(LEVEL=1 VTO=1.904 KP=0.1513 IS=125.7f N=1.1 "
+                                                    "RB=0.3 CBD=35.9p PB=0.7 MJ=0.45 TT=495n)"));
+    const auto level_one = Core::ResolveParameters(circuit, mosfet);
+    REQUIRE(level_one.has_value());
+    CHECK(level_one->BodySaturationCurrent == Catch::Approx(125.7e-15));
+    CHECK(level_one->BodyEmissionCoefficient == Catch::Approx(1.1));
+    CHECK(level_one->BodySeriesResistance == Catch::Approx(0.3));
+    CHECK(level_one->BodyJunctionCapacitance == Catch::Approx(35.9e-12));
+    CHECK(level_one->BodyJunctionPotential == Catch::Approx(0.7));
+    CHECK(level_one->BodyGradingCoefficient == Catch::Approx(0.45));
+    CHECK(level_one->BodyTransitTime == Catch::Approx(495e-9));
+
+    // On a card with both, the VDMOS names win
+    mosfet.SetLibraryModel("MBOTH");
+    circuit.AddLibraryModel(
+        *Core::ReadLibraryModel(".model MBOTH NMOS(LEVEL=1 CBD=35.9p CJO=50p PB=0.7 VJ=0.6 MJ=0.45 M=0.3)"));
+    const auto both = Core::ResolveParameters(circuit, mosfet);
+    REQUIRE(both.has_value());
+    CHECK(both->BodyJunctionCapacitance == Catch::Approx(50e-12));
+    CHECK(both->BodyJunctionPotential == Catch::Approx(0.6));
+    CHECK(both->BodyGradingCoefficient == Catch::Approx(0.3));
 }
 
 TEST_CASE("A MOSFET with a library model takes its channel size from the model", "[spice_library]") {

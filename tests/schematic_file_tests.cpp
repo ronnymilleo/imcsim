@@ -420,6 +420,8 @@ TEST_CASE("Transistors keep their model or custom parameters", "[schematic_file]
     nmos.SetCustom();
     Core::MOSFETParameters parameters = nmos.GetParameters();
     parameters.ThresholdVoltage = 1.2;
+    parameters.BodySeriesResistance = 0.02;
+    parameters.BodyTransitTime = 80e-9;
     parameters.MaxPower = 1.5;
     nmos.SetCustomParameters(parameters);
 
@@ -431,6 +433,8 @@ TEST_CASE("Transistors keep their model or custom parameters", "[schematic_file]
     const auto &nmos_copy = static_cast<const Core::MOSFET &>(loaded.Elements[1]->GetComponent());
     CHECK(nmos_copy.IsCustom());
     CHECK(nmos_copy.GetParameters().ThresholdVoltage == 1.2);
+    CHECK(nmos_copy.GetParameters().BodySeriesResistance == 0.02);
+    CHECK(nmos_copy.GetParameters().BodyTransitTime == 80e-9);
     CHECK(nmos_copy.GetParameters().MaxPower == 1.5);
     CHECK(nmos_copy.GetParameters().Transconductance == parameters.Transconductance);
 }
