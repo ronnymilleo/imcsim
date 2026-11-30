@@ -265,6 +265,10 @@ and terminal 3 the gate. The part has no value; you set the figures a datasheet 
   voltage re-applied inside the window fires it again, which is the commutation failure of a forced-commutated
   circuit. A voltage already applied when the device releases does not re-fire it, so the natural commutation of a
   rectifier still lands.
+- **IH temperature coefficient** (`IH tempco`, 0 = constant, in 1/K): the holding current given at the nominal
+  temperature (`TNOM` in the solver options) follows the temperature of the run as `IH * exp(tempco * (T - TNOM))`.
+  Datasheets show it falling as the device heats, roughly halving from 25 to 125 C, which about -7m/K reproduces; a
+  run stepped over temperature then releases a hot device at a lower current than a cold one.
 - **Ratings** (0 = not checked, the default): the repetitive peak off-state voltage `VDRM`, taken as `VRRM` too and
   checked on the peak either way; the on-state current **IT max**, the average forward current `IT(AV)`; the
   non-repetitive surge `ITSM`, checked on the peak of the anode current; and the `I2t` for fusing, checked on the
@@ -281,9 +285,10 @@ real device. Two diodes of a vanishing drop keep the pair's base current from le
 of a reverse-biased thyristor from finding a path through it to the anode, as the junctions of a real device block.
 `RG` and `RT` are parameters of the instance; the holding current, the trigger current and the on-state threshold
 emerge from the transistors, close to the figures of Nodalys. There is no breakover on ngspice: the pair blocks
-whatever forward voltage the circuit puts on it. Neither the critical `dv/dt` nor the turn-off time reach it: the
-emitter junctions of the pair have a fixed capacitance that softens the switching, the collector junctions have
-none, so a fast-rising anode voltage fires nothing, and it recovers its blocking as soon as the current releases.
+whatever forward voltage the circuit puts on it. Neither the critical `dv/dt`, the turn-off time nor the temperature
+coefficient of the holding current reach it: the emitter junctions of the pair have a fixed capacitance that softens
+the switching, the collector junctions have none, so a fast-rising anode voltage fires nothing, and it recovers its
+blocking as soon as the current releases.
 
 - **The engines agree on the rectification**: the half-wave controlled rectifier of the example, fired at 60 degrees
   into 100 Ohm, averages the same 2.2 V on both, its anode current matches within 1 %, and the bridge example
@@ -298,8 +303,10 @@ none, so a fast-rising anode voltage fires nothing, and it recovers its blocking
   of that step, as the displacement current drives it while the voltage moves. The recovery re-fires on a voltage
   that rises back past the on-state threshold, so a voltage already present at the release does not re-fire it;
   while the window runs the device has not regained its blocking, and the holding-current release waits for it to
-  close. There is no reverse recovery, no re-applied-voltage rating, and no temperature dependence of the holding
-  current.
+  close. There is no reverse recovery and no re-applied-voltage rating.
+- **The temperature coefficient of the holding current is Nodalys-only** too. It follows the temperature of the run,
+  not a junction temperature, so the device does not heat itself; the other figures do not move with temperature. On
+  ngspice the holding current of the pair moves only as far as the transistor models do.
 - Every run starts blocking, and the circuit fires it. In the small-signal analyses the state is frozen at the
   operating point; a harmonic balance and a pole-zero are refused with the reason, as they are for the hysteretic
   switch, since the roots through a blocking state are numerically meaningless.
@@ -325,9 +332,9 @@ it has no breakover, dv/dt firing or turn-off time.
   circuit with a TRIAC runs on the Gear integration, as one with a thyristor or a fuse does.
 - The same figures as the SCR set it, and the critical `dv/dt` and the turn-off time apply to the magnitudes: a
   fast voltage change of either sign fires a blocking TRIAC, and a voltage of either sign re-applied inside the
-  recovery window re-fires it. The other limits also apply: no separate latching
-  current, no reverse recovery and no temperature dependence. Every run starts blocking, and a harmonic balance and
-  a pole-zero are refused with the reason.
+  recovery window re-fires it, and the temperature coefficient scales its holding current as it does an SCR's. The
+  other limits also apply: no separate latching current, no reverse recovery and no self-heating. Every run starts
+  blocking, and a harmonic balance and a pole-zero are refused with the reason.
 - **Ratings** are those of the SCR, but the on-state current **IT max** is `IT(RMS)`, the time-weighted RMS of the MT2
   current over the run, since a current that flows both ways averages near zero; `VDRM`, `ITSM` and `I2t` read the
   magnitude, whichever way it flows.
