@@ -7,6 +7,7 @@
 #define NODALYS_MOSFET_DEVICE_H
 
 #include "devices/device.h"
+#include "devices/semiconductors/diode_device.h"
 #include "nodalys/types.h"
 
 namespace Nodalys {
@@ -16,17 +17,27 @@ namespace Nodalys {
  * @brief   An N-channel or P-channel MOSFET using the SPICE level-1 (Shichman-Hodges) model with symmetric
  *          source/drain reversal for \f$V_{DS} < 0\f$, body-drain diode, and gate-overlap capacitances.
  * @details
- * Terminal indices: `0 = Drain`, `1 = Gate`, `2 = Source`.
+ * Terminal indices: `0 = Drain`, `1 = Gate`, `2 = Source`. The body diode is a DiodeDevice the MOSFET owns, with
+ * its series resistance, junction charge and temperature law, so its currents add to those of the drain and source.
  */
 class MosfetDevice : public Device, public NonlinearDevice, public TransientDevice {
 public:
+    /// The two terminals of the body-drain diode, in the direction it conducts.
+    struct BodyDiodeNodes {
+        int Anode;
+        int Cathode;
+    };
+
     MosfetDevice(int drain,
                  int gate,
                  int source,
                  int internal_drain,
                  int internal_source,
+                 int internal_body,
                  MosfetParameters parameters,
                  bool pmos);
+
+    [[nodiscard]] static BodyDiodeNodes FindBodyDiodeNodes(int intrinsic_drain, int source, bool pmos);
 
     void Stamp(MnaSystem &sys, const std::vector<double> &x, const TimeContext &time) override;
     void StampAc(MnaSystem &reactive, const std::vector<double> &x_dc) const override;
@@ -65,37 +76,30 @@ private:
         Channel Conduction; ///< Current and conductances in the effective frame.
     };
 
-    /// The two terminals of the body-drain diode, in the direction it conducts.
-    struct BodyDiodeNodes {
-        int Anode;
-        int Cathode;
-    };
-
     int m_Drain;
     int m_Gate;
     int m_Source;
     int m_D;                       ///< Intrinsic drain node (`internal_drain` if \f$R_D > 0\f$, else `m_Drain`).
     int m_S;                       ///< Intrinsic source node (`internal_source` if \f$R_S > 0\f$, else `m_Source`).
+    DiodeDevice m_BodyDiode;       ///< From the source to the intrinsic drain of an NMOS, the other way for a PMOS.
     MosfetParameters m_Given;      ///< The parameters as the model gives them, at the nominal temperature.
     MosfetParameters m_Parameters; ///< The parameters at the temperature of the run, which every evaluation reads.
     ThermalConditions m_Thermal;
     bool m_Pmos;
     double m_Beta; ///< \f$\text{KP} \cdot (W / L)\f$.
-    double m_Vt;
     /// Gate-source (\f$C_{GSO} \cdot W\f$) and gate-drain (\f$C_{GDO} \cdot W\f$) linear overlap capacitances.
     double m_Cgs;
     double m_Cgd;
     ChargeHistory m_HistoryGs, m_SavedHistoryGs;
     ChargeHistory m_HistoryGd, m_SavedHistoryGd;
     double m_Gcgs = 0.0, m_Ieqgs = 0.0, m_Gcgd = 0.0, m_Ieqgd = 0.0;
-    double m_Critical; ///< `PNJLIM` critical voltage of the body-drain junction diode.
 
-    bool HasTransientState() const;
+    bool HasOverlapCapacitance() const;
     void ApplyTemperature(const ThermalConditions &thermal);
     void StampOverlapCapacitances(MnaSystem &sys, const std::vector<double> &x, const TimeContext &time);
     Channel Evaluate(double vgs_eff, double vds_eff) const;
     ChannelState EvaluateChannel(const std::vector<double> &x) const;
-    BodyDiodeNodes GetBodyDiodeNodes() const;
+    int GetBodyDiodeDrainTerminal() const;
 };
 
 } // namespace Nodalys

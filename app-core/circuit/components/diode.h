@@ -15,6 +15,9 @@
 
 namespace Core {
 
+/// The largest grading coefficient M of a junction that ngspice accepts.
+inline constexpr double MAX_GRADING_COEFFICIENT = 0.9;
+
 /**
  * @struct  DiodeParameters
  * @brief   Parameters of the SPICE diode model (IS, N, RS, BV, IBV, CJO, VJ, M, TT) and its ratings, in SI units.

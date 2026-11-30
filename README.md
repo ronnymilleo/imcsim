@@ -161,7 +161,7 @@ roughly in the order they are likely to come.
 
 - **Digital**: Verilog modules placed as parts and simulated together with the analog circuit
 - **Sources, parts and models**: power semiconductors (IGBT, GTO and thyristor rating warnings), a calculator
-  from the geometry of a line to its electrical figures, and a MOSFET body diode and higher-level MOSFET models
+  from the geometry of a line to its electrical figures, and higher-level MOSFET models
 - **Analyses**: loop gain and stability margins (`.stb`) on Nodalys, measurements (`.meas`) on result traces, and the
   noise figure of a two-port
 

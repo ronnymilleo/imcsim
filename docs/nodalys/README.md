@@ -61,6 +61,10 @@
     - Algorithms: the smooth minimum of the saturated channel $K/2\,v_{ov}^2$ and the on-state line $V_0 + R_{CE} I_C$, the constant capacitances of the datasheet around it, a tail current as a first-order lag on the conduction, and Newton limiting of the collector at the knee (`DEVlimvds` and `pnjlim` style).
     - Verification: the on-state line, the Miller plateau, the tail charge $\alpha I \tau$ and the convergence of the operating point across supplies, loads and gate drives.
 
+17. **[MOSFET Device (level 1, body diode)](./mosfet_device.md)**
+    - Algorithms: the Shichman-Hodges square law with the source and drain swapped for a reversed channel, and a body diode that is a diode device of its own inside the MOSFET, with its saturation current, emission coefficient, series resistance, junction capacitance and transit time.
+    - Verification: the default level 1 junction, the drop of the series resistance, the reverse recovery charge $T_T I_F$ of a hard turn-off and the temperature law of the diode.
+
 ---
 
 ## Architecture & Modular Layout
@@ -161,7 +165,7 @@
 | **Behavioral Sources** | `B` element | ✅ | ✅ **Ready** | An expression of node voltages, currents and time with exact derivatives for Newton, the operators and functions of `ngspice`; what `ngspice` reads and `Nodalys` does not (`limit`, the random functions, `hertz`) is refused by name before the run ([`behavioral_source.md`](./behavioral_source.md)). |
 | **Fuses** | `imcsim_fuse` subcircuit | ✅ | ✅ **Ready** | Native device with a thermal state and a latch, with the blow time of `ngspice` within 3 % ([`fuse_device.md`](./fuse_device.md)). |
 | **Controlled Sources** | VCVS, VCCS, CCCS, CCVS | ✅ | ✅ **Ready** | Stamped into linear MNA system; zero-voltage current probes handled natively. |
-| **Semiconductors** | Diode, Zener, LED, BJT (NPN/PNP), MOSFET (NMOS/PMOS) | ✅ | ✅ **Ready** | Shockley diode, Gummel-Poon BJT, Shichman-Hodges Level-1 MOSFET with charge depletion/diffusion. |
+| **Semiconductors** | Diode, Zener, LED, BJT (NPN/PNP), MOSFET (NMOS/PMOS) | ✅ | ✅ **Ready** | Shockley diode, Gummel-Poon BJT, Shichman-Hodges Level-1 MOSFET with charge depletion/diffusion, and a body diode with series resistance, junction capacitance and reverse recovery ([`mosfet_device.md`](./mosfet_device.md)). |
 | **IGBT** | N-channel IGBT, optional co-packaged diode | ❌ | ✅ **Ready** | Native device from datasheet figures: channel and on-state line, constant capacitances, turn-off tail ([`igbt_device.md`](./igbt_device.md)). |
 | **Macromodels** | Ideal Op-Amp, Boyle Op-Amp (LTC AN48) | ✅ | ✅ **Ready** | Real datasheet-level macromodel with CMRR, slew rate, finite gain-bandwidth, and output clamp. |
 | **Continuous Logic ($C^\infty$)** | NOT, BUFFER, AND, NAND, OR, NOR, XOR, XNOR, Schmitt Trigger | ✅ (`digital.cm`) | ✅ **Ready** | Hyperbolic tangent smooth macromodels with inertial delay RC filtering and Thevenin output stages. |

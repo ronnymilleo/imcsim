@@ -193,6 +193,15 @@ BuiltParameters<MosfetParameters> BuildMosfetParameters(const ParsedModel &model
     p.Length = card.Get("L", p.Length);
     p.Width = card.Get("W", p.Width);
     p.SurfacePotential = card.Get("PHI", p.SurfacePotential);
+    // The body diode takes the names of a VDMOS card, and the level-1 names of the drain junction as aliases
+    DiodeParameters &body = p.BodyDiode;
+    body.SaturationCurrent = card.Get("IS", body.SaturationCurrent);
+    body.EmissionCoefficient = card.Get("N", body.EmissionCoefficient);
+    body.SeriesResistance = card.Get("RB", body.SeriesResistance);
+    body.JunctionCapacitance = card.GetAny({"CJO", "CBD"}, body.JunctionCapacitance);
+    body.JunctionPotential = card.GetAny({"VJ", "PB"}, body.JunctionPotential);
+    body.GradingCoefficient = card.GetAny({"M", "MJ"}, body.GradingCoefficient);
+    body.TransitTime = card.Get("TT", body.TransitTime);
     return card.Finish(p);
 }
 

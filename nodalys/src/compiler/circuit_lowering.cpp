@@ -185,11 +185,7 @@ void CircuitCompiler::Lower(const DiodeSpec &spec) {
     const DiodeParameters params = ScaleByArea(spec.Params, spec.Area);
     const int ua = MapNode(spec.Anode);
     const int uc = MapNode(spec.Cathode);
-    const int internal = (params.SeriesResistance > 0.0) ? AllocateInternalNode() : -1;
-    if (params.JunctionCapacitance > 0.0 || params.TransitTime > 0.0) {
-        MarkDynamic(ua);
-        MarkDynamic(internal >= 0 ? internal : uc);
-    }
+    const int internal = PrepareDiodeNodes(ua, uc, params);
     Device *dev = AddDevice(std::make_unique<DiodeDevice>(ua, uc, internal, params));
     RegisterElement(spec.Name, dev);
     m_Compiled.NoiseGroups.push_back({spec.Name, {dev}});
@@ -278,7 +274,11 @@ void CircuitCompiler::Lower(const MosfetSpec &spec) {
         MarkDynamic(ug);
         MarkDynamic(int_s >= 0 ? int_s : us);
     }
-    Device *dev = AddDevice(std::make_unique<MosfetDevice>(ud, ug, us, int_d, int_s, spec.Params, !spec.IsNmos));
+    const MosfetDevice::BodyDiodeNodes body =
+        MosfetDevice::FindBodyDiodeNodes(int_d >= 0 ? int_d : ud, us, !spec.IsNmos);
+    const int int_body = PrepareDiodeNodes(body.Anode, body.Cathode, spec.Params.BodyDiode);
+    Device *dev =
+        AddDevice(std::make_unique<MosfetDevice>(ud, ug, us, int_d, int_s, int_body, spec.Params, !spec.IsNmos));
     m_Compiled.ElementsByName[spec.Name] = dev;
     RegisterTerminalCurrents(spec.Name, dev, {"D", "G", "S"});
     m_Compiled.NoiseGroups.push_back({spec.Name, {dev}});

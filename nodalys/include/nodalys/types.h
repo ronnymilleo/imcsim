@@ -8,6 +8,7 @@
 
 #include "nodalys/waveform_types.h"
 #include <cstddef>
+#include <limits>
 #include <optional>
 #include <string>
 #include <utility>
@@ -266,7 +267,7 @@ struct IgbtParameters {
 
 /**
  * @struct  MosfetParameters
- * @brief   Level-1 Shichman-Hodges MOSFET parameters.
+ * @brief   Level-1 Shichman-Hodges MOSFET parameters, with the diode from the body, tied to the source, to the drain.
  */
 struct MosfetParameters {
     double ThresholdVoltage = 0.0;
@@ -280,6 +281,9 @@ struct MosfetParameters {
     double Length = 100e-6;
     /// Surface potential `PHI` in volts, which the threshold voltage follows with the temperature.
     double SurfacePotential = 0.6;
+    /// The body diode: the drain junction of level 1 with its ngspice defaults (`IS` of 10 fA, `PB` of 0.8 V), and
+    /// no breakdown, as ngspice has none when `BV` is not given.
+    DiodeParameters BodyDiode{.BreakdownVoltage = std::numeric_limits<double>::infinity(), .JunctionPotential = 0.8};
 
     /**
      * @brief   Compares two MosfetParameters values for equality.
