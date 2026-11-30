@@ -304,6 +304,7 @@ Nodalys::ThyristorParameters ToNodalys(const ThyristorParameters &parameters) {
             .BreakoverVoltage = parameters.BreakoverVoltage,
             .CriticalDvDt = parameters.CriticalDvDt,
             .TurnOffTime = parameters.TurnOffTime,
+            .HoldingCurrentTemperatureCoefficient = parameters.HoldingCurrentTemperatureCoefficient,
             .GateTurnOffCurrent = parameters.GateTurnOffCurrent,
             .IsBidirectional = parameters.IsBidirectional};
 }

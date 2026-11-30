@@ -1057,6 +1057,31 @@ TEST_CASE("A TRIAC keeps its ratings, and a file without them leaves them unchec
     CHECK(old_part.GetParameters().MaxI2t == 0.0);
 }
 
+TEST_CASE("A thyristor keeps the temperature coefficient of its holding current, and a file without one has none",
+          "[schematic_file]") {
+    std::vector<std::unique_ptr<GUI::UIElement>> elements;
+    elements.push_back(GUI::CreateElement(Core::ComponentType::THYRISTOR, {6, 6}, GUI::Rotation::R0));
+    auto &scr = static_cast<Core::Thyristor &>(elements.back()->GetComponent());
+    scr.SetName("SCR1");
+    scr.SetParameters({.HoldingCurrentTemperatureCoefficient = -7e-3});
+
+    const GUI::LoadedSchematic loaded = LoadOrFail(GUI::SaveSchematic(elements, {}, {}, {}));
+    CHECK(loaded.Warnings.empty());
+    REQUIRE(loaded.Elements.size() == 1);
+    const auto &copy = static_cast<const Core::Thyristor &>(loaded.Elements[0]->GetComponent());
+    CHECK(copy.GetParameters().HoldingCurrentTemperatureCoefficient == -7e-3);
+
+    // Files written before the coefficient existed load with a holding current that ignores the temperature
+    const GUI::LoadedSchematic older = LoadOrFail(Document(
+        R"({"type": "Thyristor", "x": 1, "y": 1, "rotation": 0, "name": "SCR1", "parameters": {"holding_current": 0.01}})",
+        ""));
+    REQUIRE(older.Elements.size() == 1);
+    CHECK(static_cast<const Core::Thyristor &>(older.Elements[0]->GetComponent())
+              .GetParameters()
+              .HoldingCurrentTemperatureCoefficient
+          == 0.0);
+}
+
 TEST_CASE("A GTO keeps its type and its gate turn-off current, and an SCR saved without one has none",
           "[schematic_file]") {
     std::vector<std::unique_ptr<GUI::UIElement>> elements;

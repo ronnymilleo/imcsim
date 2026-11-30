@@ -43,7 +43,8 @@ ThyristorDevice::ThyristorDevice(const int anode,
                                  const int cathode,
                                  const int gate,
                                  const ThyristorParameters parameters)
-    : m_Anode(anode), m_Cathode(cathode), m_Gate(gate), m_Parameters(parameters) {
+    : m_Anode(anode), m_Cathode(cathode), m_Gate(gate), m_Parameters(parameters),
+      m_HoldingCurrent(parameters.HoldingCurrent) {
 }
 
 /**
@@ -189,7 +190,7 @@ bool ThyristorDevice::ShouldRelease(const std::vector<double> &x, const bool is_
     if (IsGateTurnOff(x)) {
         return true;
     }
-    const bool is_held = Magnitude(MainCurrent(x)) >= m_Parameters.HoldingCurrent;
+    const bool is_held = Magnitude(MainCurrent(x)) >= m_HoldingCurrent;
     return !IsGateOn(x) && !is_held && !is_recovering && !m_IsDvDtFired;
 }
 
@@ -372,15 +373,15 @@ double ThyristorDevice::PredictHoldingCurrentCrossing() const {
     if (m_Parameters.IsBidirectional) {
         const double magnitude = std::fabs(m_Accepted.Current);
         const double magnitude_slope = m_Accepted.Current >= 0.0 ? slope : -slope;
-        if (magnitude_slope >= 0.0 || magnitude <= m_Parameters.HoldingCurrent) {
+        if (magnitude_slope >= 0.0 || magnitude <= m_HoldingCurrent) {
             return NONE;
         }
-        return m_Accepted.Time + (m_Parameters.HoldingCurrent - magnitude) / magnitude_slope;
+        return m_Accepted.Time + (m_HoldingCurrent - magnitude) / magnitude_slope;
     }
-    if (slope >= 0.0 || m_Accepted.Current <= m_Parameters.HoldingCurrent) {
+    if (slope >= 0.0 || m_Accepted.Current <= m_HoldingCurrent) {
         return NONE;
     }
-    return m_Accepted.Time + (m_Parameters.HoldingCurrent - m_Accepted.Current) / slope;
+    return m_Accepted.Time + (m_HoldingCurrent - m_Accepted.Current) / slope;
 }
 
 /**
@@ -416,6 +417,20 @@ double ThyristorDevice::NextBreakpoint(const double time) const {
     }
     const double crossing = std::min(PredictHoldingCurrentCrossing(), PredictGateTurnOffCrossing());
     return crossing - time >= MIN_BREAKPOINT_GAP ? crossing : std::numeric_limits<double>::infinity();
+}
+
+/**
+ * @brief   Moves the holding current to the temperature of the run.
+ * @details Datasheets show the holding current of a thyristor falling as the junction heats, roughly halving from
+ *          25 to 125 degrees Celsius; the exponential law \f$I_H(T) = I_H\, e^{k (T - T_{nom})}\f$ follows such a
+ *          curve with one coefficient. A coefficient of zero, or a run at the nominal temperature, multiplies by
+ *          exactly one, so the given figure is kept to the last bit.
+ * @param[in] thermal  Temperature of the run and the nominal temperature the holding current is given at.
+ */
+void ThyristorDevice::SetTemperature(const ThermalConditions &thermal) {
+    const double rise_kelvin = thermal.TemperatureKelvin - thermal.NominalKelvin;
+    m_HoldingCurrent =
+        m_Parameters.HoldingCurrent * std::exp(m_Parameters.HoldingCurrentTemperatureCoefficient * rise_kelvin);
 }
 
 std::unique_ptr<Device> ThyristorDevice::Clone() const {

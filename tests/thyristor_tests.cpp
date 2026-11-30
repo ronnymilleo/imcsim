@@ -18,6 +18,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <numbers>
 #include <optional>
@@ -267,6 +268,21 @@ TEST_CASE("A thyristor starts with the datasheet figures, and clones keep them",
     CHECK(part.GetParameters().CriticalDvDt == 2e6);
     CHECK(part.GetParameters().TurnOffTime == 60e-6);
     CHECK(Core::Thyristor::IsValidParameters(part.GetParameters()));
+}
+
+TEST_CASE("A thyristor keeps a temperature coefficient of its holding current of either sign, but not an infinite one",
+          "[thyristor]") {
+    Core::Thyristor part;
+    // Zero by default, so the holding current stays the figure given at the nominal temperature
+    CHECK(part.GetParameters().HoldingCurrentTemperatureCoefficient == 0.0);
+    part.SetParameters({.HoldingCurrentTemperatureCoefficient = -7e-3});
+    CHECK(part.GetParameters().HoldingCurrentTemperatureCoefficient == -7e-3);
+    CHECK(Core::Thyristor::IsValidParameters(part.GetParameters()));
+    CHECK(Core::Thyristor::IsValidParameters({.HoldingCurrentTemperatureCoefficient = 2e-3}));
+    CHECK_FALSE(Core::Thyristor::IsValidParameters(
+        {.HoldingCurrentTemperatureCoefficient = std::numeric_limits<double>::infinity()}));
+    CHECK_FALSE(Core::Thyristor::IsValidParameters(
+        {.HoldingCurrentTemperatureCoefficient = std::numeric_limits<double>::quiet_NaN()}));
 }
 
 TEST_CASE("A thyristor reports the currents of its anode, cathode and gate", "[thyristor]") {

@@ -20,7 +20,8 @@ namespace Core {
  * @details The on-state is the datasheet line \f$V_{TM} = V_0 + R_T I_T\f$. Nodalys takes every figure as a parameter;
  *          the ngspice subcircuit of an SCR follows the gate and slope resistances exactly, while its holding and
  *          trigger currents and its on-state threshold emerge from the two-transistor pair, close to these defaults.
- * The breakover, the critical dv/dt and the turn-off time run on Nodalys only; the ngspice pair has none of them.
+ * The breakover, the critical dv/dt, the turn-off time and the temperature coefficient of the holding current run
+ *          on Nodalys only; the ngspice pair has none of them.
  *          `IsBidirectional` is set by the part, not by the editor: a TRIAC conducts both ways and fires in all four
  *          gate quadrants, an SCR one way only. `GateTurnOffCurrent` is set for a GTO only, whose negative gate current
  *          of at least that size releases it whatever its main current; the part zeroes it for the other types.
@@ -40,6 +41,10 @@ struct ThyristorParameters {
     /// \f$t_q\f$: recovery time after a release, during which a re-applied forward voltage re-fires the device;
     /// zero disables it, in seconds (Nodalys only).
     double TurnOffTime = 0.0;
+    /// Exponential temperature coefficient \f$k\f$ of the holding current, \f$I_H(T) = I_H\, e^{k (T - T_{nom})}\f$
+    /// with \f$I_H\f$ given at the nominal temperature; negative makes it fall as the device heats, zero keeps it
+    /// constant, in 1 per kelvin (Nodalys only).
+    double HoldingCurrentTemperatureCoefficient = 0.0;
     /// \f$I_{GQ}\f$: negative gate current that turns a conducting GTO off while its main current flows, in Amperes
     /// (Nodalys only); zero on a GTO disables the turn-off, and an SCR or a TRIAC always keeps zero.
     double GateTurnOffCurrent = 0.0;

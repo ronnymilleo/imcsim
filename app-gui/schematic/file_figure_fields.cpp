@@ -53,6 +53,7 @@ constexpr auto THYRISTOR_KEYS = std::to_array<ParameterKey<Core::ThyristorParame
     {"breakover", &Core::ThyristorParameters::BreakoverVoltage},
     {"critical_dvdt", &Core::ThyristorParameters::CriticalDvDt},
     {"turn_off_time", &Core::ThyristorParameters::TurnOffTime},
+    {"holding_current_temperature_coefficient", &Core::ThyristorParameters::HoldingCurrentTemperatureCoefficient},
     {"gate_turn_off_current", &Core::ThyristorParameters::GateTurnOffCurrent},
     {"vdrm", &Core::ThyristorParameters::MaxRepetitivePeakVoltage},
     {"it_max", &Core::ThyristorParameters::MaxOnStateCurrent},
