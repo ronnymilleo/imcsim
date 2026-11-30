@@ -6,6 +6,7 @@
 
 #include "circuit/components/thyristor.h"
 
+#include <cmath>
 #include <format>
 #include <memory>
 
@@ -61,16 +62,17 @@ void Thyristor::SetParameters(const ThyristorParameters &parameters) {
  * @param[in] parameters  Candidate parameters.
  * @return  True when every resistance is positive, the on-state line lies inside the blocking one and every current
  *          and voltage is non-negative, with a breakover, a critical dv/dt, a turn-off time, a gate turn-off current
- *          and each rating of zero meaning disabled.
+ *          and each rating of zero meaning disabled; the temperature coefficient of the holding current may take
+ *          either sign but must be finite.
  */
 bool Thyristor::IsValidParameters(const ThyristorParameters &parameters) {
     return parameters.OnResistance > 0.0 && parameters.OnResistance < parameters.OffResistance
         && parameters.OnThresholdVoltage >= 0.0 && parameters.HoldingCurrent > 0.0
         && parameters.GateTriggerCurrent > 0.0 && parameters.GateTriggerVoltage >= 0.0
         && parameters.GateResistance > 0.0 && parameters.BreakoverVoltage >= 0.0 && parameters.CriticalDvDt >= 0.0
-        && parameters.TurnOffTime >= 0.0 && parameters.GateTurnOffCurrent >= 0.0
-        && parameters.MaxRepetitivePeakVoltage >= 0.0 && parameters.MaxOnStateCurrent >= 0.0
-        && parameters.MaxSurgeCurrent >= 0.0 && parameters.MaxI2t >= 0.0;
+        && parameters.TurnOffTime >= 0.0 && std::isfinite(parameters.HoldingCurrentTemperatureCoefficient)
+        && parameters.GateTurnOffCurrent >= 0.0 && parameters.MaxRepetitivePeakVoltage >= 0.0
+        && parameters.MaxOnStateCurrent >= 0.0 && parameters.MaxSurgeCurrent >= 0.0 && parameters.MaxI2t >= 0.0;
 }
 
 /**

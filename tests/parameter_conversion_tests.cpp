@@ -103,7 +103,8 @@ TEST_CASE("A waveform reaches Nodalys as it is, and an AC source starts at phase
           == Nodalys::SwitchParameters{.Threshold = 1.0, .Hysteresis = 0.2, .OnResistance = 0.5, .OffResistance = 1e6});
 }
 
-TEST_CASE("Every thyristor figure reaches Nodalys, including the dv/dt and turn-off figures",
+TEST_CASE("Every thyristor figure reaches Nodalys, including the dv/dt, turn-off and holding-current temperature "
+          "figures",
           "[parameter_conversion]") {
     // Values unlike the defaults, so a figure left out or swapped with another shows
     const Core::ThyristorParameters thyristor{.OnResistance = 0.02,
@@ -116,6 +117,7 @@ TEST_CASE("Every thyristor figure reaches Nodalys, including the dv/dt and turn-
                                               .BreakoverVoltage = 400.0,
                                               .CriticalDvDt = 2e6,
                                               .TurnOffTime = 60e-6,
+                                              .HoldingCurrentTemperatureCoefficient = -7e-3,
                                               .IsBidirectional = true};
     CHECK(Core::ToNodalys(thyristor)
           == Nodalys::ThyristorParameters{.OnResistance = 0.02,
@@ -128,5 +130,6 @@ TEST_CASE("Every thyristor figure reaches Nodalys, including the dv/dt and turn-
                                           .BreakoverVoltage = 400.0,
                                           .CriticalDvDt = 2e6,
                                           .TurnOffTime = 60e-6,
+                                          .HoldingCurrentTemperatureCoefficient = -7e-3,
                                           .IsBidirectional = true});
 }

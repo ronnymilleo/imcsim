@@ -1,8 +1,8 @@
 /**
  * @file    thyristor_device_tests.cpp
  * @brief   Tests of the thyristor (SCR), TRIAC and GTO of Nodalys: the gate firing, the latch, the holding current, the
- *          blocking states, the dv/dt firing, the turn-off recovery, the four quadrants of the TRIAC, the gate
- *          turn-off of the GTO and the controlled rectifier against its closed form.
+ *          blocking states, the dv/dt firing, the turn-off recovery, the holding current over temperature, the four
+ *          quadrants of the TRIAC, the gate turn-off of the GTO and the controlled rectifier against its closed form.
  */
 
 #include <catch2/catch_test_macros.hpp>
@@ -48,6 +48,15 @@ constexpr int LOAD = 2;
 constexpr int GATE = 3;
 /// Node between the two sources of the TRIAC that reads a fast voltage fall.
 constexpr int BIAS = 4;
+/// Supply and load of the half-wave controlled rectifier, in Volts, Hertz and Ohms.
+constexpr double RECTIFIER_AMPLITUDE = 10.0;
+constexpr double RECTIFIER_FREQUENCY = 50.0;
+constexpr double RECTIFIER_LOAD_OHMS = 100.0;
+/// A temperature coefficient that halves the holding current over 100 K, as a datasheet curve from 25 to 125 degrees
+/// Celsius shows, in 1 per kelvin.
+const double HALVING_PER_100_KELVIN = std::log(0.5) / 100.0;
+/// Temperature of a hot run, 100 K above the nominal 27 degrees Celsius.
+constexpr double HOT_CELSIUS = 127.0;
 
 /**
  * @brief   A supply on node 1 feeding the thyristor to node 2, where a load goes to ground, and a gate drive on node 3.
@@ -99,6 +108,44 @@ Nodalys::Circuit BuildCommutatedLoop(const Nodalys::ThyristorParameters &params,
     auto circuit = builder.Build();
     REQUIRE(circuit.has_value());
     return std::move(*circuit);
+}
+
+/**
+ * @brief   A half-wave controlled rectifier: a 10 V, 50 Hz sine feeding the thyristor into 100 Ohm, with the gate
+ *          pulsed from ground.
+ */
+Nodalys::Circuit BuildControlledRectifier(const Nodalys::ThyristorParameters &params,
+                                          const Nodalys::PulseParameters &gate_pulse) {
+    Nodalys::CircuitBuilder builder;
+    builder.AddVsine("V1", SUPPLY, 0, {.Amplitude = RECTIFIER_AMPLITUDE, .Frequency = RECTIFIER_FREQUENCY});
+    builder.AddThyristor("SCR1", SUPPLY, LOAD, GATE, params);
+    builder.AddResistor("R1", LOAD, 0, RECTIFIER_LOAD_OHMS);
+    builder.AddVpulse("Vg", GATE, 0, gate_pulse);
+    auto circuit = builder.Build();
+    REQUIRE(circuit.has_value());
+    return std::move(*circuit);
+}
+
+/**
+ * @brief   The instant a fired rectifier turns off: the first point after the load has taken the supply where it has
+ *          lost its voltage again.
+ */
+double TurnOffTime(const Nodalys::TransientResult &result) {
+    const std::vector<double> &load = result.NodeVoltages[LOAD];
+    const auto fired = std::ranges::find_if(load, [](const double volts) { return volts > 1.0; });
+    REQUIRE(fired != load.end());
+    const auto off = std::find_if(fired, load.end(), [](const double volts) { return volts < 0.1; });
+    REQUIRE(off != load.end());
+    return result.Times[static_cast<std::size_t>(off - load.begin())];
+}
+
+/**
+ * @brief   The instant the anode current of the rectifier falls to a holding current, just before the zero of the sine:
+ *          \f$(\pi - \arcsin(I_H R / V_m)) / \omega\f$.
+ */
+double HoldingCurrentCrossing(const double holding_current) {
+    return (std::numbers::pi - std::asin(holding_current * RECTIFIER_LOAD_OHMS / RECTIFIER_AMPLITUDE))
+         / (2.0 * std::numbers::pi * RECTIFIER_FREQUENCY);
 }
 
 Nodalys::TransientResult RunTransient(const Nodalys::Circuit &circuit, const double stop_time, const double time_step) {
@@ -247,26 +294,18 @@ TEST_CASE("A half-wave controlled rectifier averages the closed form of its firi
     // An ideal on-state (no V0) so the average is exactly Vm(1 + cos alpha) / (2 pi)
     Nodalys::ThyristorParameters ideal = SCR;
     ideal.OnThresholdVoltage = 0.0;
-    const double amplitude = 10.0;
-    const double frequency = 50.0;
-    const double period = 1.0 / frequency;
+    const double period = 1.0 / RECTIFIER_FREQUENCY;
     for (const double angle_degrees : {60.0, 90.0}) {
         const double alpha = angle_degrees * std::numbers::pi / 180.0;
         const Nodalys::PulseParameters pulse{.High = 5.0,
-                                             .Delay = alpha / (2.0 * std::numbers::pi * frequency),
+                                             .Delay = alpha / (2.0 * std::numbers::pi * RECTIFIER_FREQUENCY),
                                              .RiseTime = 1e-6,
                                              .FallTime = 1e-6,
                                              .Width = 0.5e-3,
                                              .Period = period};
-        Nodalys::CircuitBuilder builder;
-        builder.AddVsine("V1", SUPPLY, 0, {.Amplitude = amplitude, .Frequency = frequency});
-        builder.AddThyristor("SCR1", SUPPLY, LOAD, GATE, ideal);
-        builder.AddResistor("R1", LOAD, 0, 100.0);
-        builder.AddVpulse("Vg", GATE, 0, pulse);
-        auto circuit = builder.Build();
-        REQUIRE(circuit.has_value());
-        const Nodalys::TransientResult result = RunTransient(*circuit, 2.0 * period, 20e-6);
-        const double expected = amplitude * (1.0 + std::cos(alpha)) / (2.0 * std::numbers::pi);
+        const Nodalys::TransientResult result =
+            RunTransient(BuildControlledRectifier(ideal, pulse), 2.0 * period, 20e-6);
+        const double expected = RECTIFIER_AMPLITUDE * (1.0 + std::cos(alpha)) / (2.0 * std::numbers::pi);
         INFO("firing angle " << angle_degrees << " degrees");
         CHECK_THAT(MeanLoadVoltageOverPeriod(result, period), WithinAbs(expected, 0.05));
     }
@@ -277,32 +316,16 @@ TEST_CASE("The transient lands on the commutation instant of a controlled rectif
     // pi - arcsin(IH*R/Vm); the predicted breakpoint must land the turn-off there, not a step late
     Nodalys::ThyristorParameters ideal = SCR;
     ideal.OnThresholdVoltage = 0.0;
-    const double amplitude = 10.0;
-    const double frequency = 50.0;
-    const double period = 1.0 / frequency;
+    const double period = 1.0 / RECTIFIER_FREQUENCY;
     const Nodalys::PulseParameters pulse{.High = 5.0,
                                          .Delay = period / 6.0,
                                          .RiseTime = 1e-6,
                                          .FallTime = 1e-6,
                                          .Width = 0.5e-3,
                                          .Period = period};
-    Nodalys::CircuitBuilder builder;
-    builder.AddVsine("V1", SUPPLY, 0, {.Amplitude = amplitude, .Frequency = frequency});
-    builder.AddThyristor("SCR1", SUPPLY, LOAD, GATE, ideal);
-    builder.AddResistor("R1", LOAD, 0, 100.0);
-    builder.AddVpulse("Vg", GATE, 0, pulse);
-    auto circuit = builder.Build();
-    REQUIRE(circuit.has_value());
-    const Nodalys::TransientResult result = RunTransient(*circuit, period, 20e-6);
-    // The first point after the firing where the load has lost its voltage is the turn-off
-    const std::vector<double> &load = result.NodeVoltages[LOAD];
-    const auto fired = std::ranges::find_if(load, [](const double volts) { return volts > 1.0; });
-    REQUIRE(fired != load.end());
-    const auto off = std::find_if(fired, load.end(), [](const double volts) { return volts < 0.1; });
-    REQUIRE(off != load.end());
-    const double turn_off = result.Times[static_cast<std::size_t>(off - load.begin())];
-    const double expected =
-        (std::numbers::pi - std::asin(SCR.HoldingCurrent * 100.0 / amplitude)) / (2.0 * std::numbers::pi * frequency);
+    const Nodalys::TransientResult result = RunTransient(BuildControlledRectifier(ideal, pulse), period, 20e-6);
+    const double turn_off = TurnOffTime(result);
+    const double expected = HoldingCurrentCrossing(SCR.HoldingCurrent);
     INFO("turn-off at " << turn_off << " s, holding-current crossing " << expected << " s");
     CHECK_THAT(turn_off, WithinAbs(expected, 1e-4));
 }
@@ -357,6 +380,72 @@ TEST_CASE("Forward voltage re-applied within the turn-off time re-fires a thyris
         RunTransient(BuildCommutatedLoop(slow_turn_off, late, 100.0, gate), 3e-3, 1e-5);
     CHECK_THAT(LoadVoltageAt(blocked, 1.0e-3), WithinAbs(0.0, 0.05));
     CHECK_THAT(LoadVoltageAt(blocked, 2.25e-3), WithinAbs(0.0, 0.05));
+}
+
+TEST_CASE("A hot thyristor holds a current below its nominal holding current when the holding current falls with "
+          "temperature",
+          "[nodalys][thyristor]") {
+    // A 2.6 kOhm load carries 3.5 mA, below the 5 mA holding current at 27 C but above the 2.5 mA it falls to at 127 C
+    Nodalys::ThyristorParameters heat_sensitive = SCR;
+    heat_sensitive.HoldingCurrentTemperatureCoefficient = HALVING_PER_100_KELVIN;
+    const Nodalys::PulseParameters pulse{.High = 5.0, .Delay = 1e-3, .Width = 0.2e-3, .Period = 1.0};
+    Nodalys::Circuit circuit = BuildPulsedScrLoop(heat_sensitive, 10.0, 2.6e3, pulse);
+    const Nodalys::TransientResult nominal = RunTransient(circuit, 2e-3, 1e-5);
+    CHECK_THAT(LoadVoltageAt(nominal, 1.1e-3), WithinAbs(9.1, 0.01));
+    CHECK_THAT(LoadVoltageAt(nominal, 1.5e-3), WithinAbs(0.0, 0.1));
+    circuit.SetTemperature(HOT_CELSIUS);
+    const Nodalys::TransientResult hot = RunTransient(circuit, 2e-3, 1e-5);
+    CHECK_THAT(LoadVoltageAt(hot, 1.5e-3), WithinAbs(9.1, 0.01));
+}
+
+TEST_CASE("A cold thyristor releases a current above its nominal holding current", "[nodalys][thyristor]") {
+    // A 1.5 kOhm load carries 6.1 mA, above the 5 mA holding current at 27 C but below the 7.1 mA it rises to at -23 C
+    Nodalys::ThyristorParameters heat_sensitive = SCR;
+    heat_sensitive.HoldingCurrentTemperatureCoefficient = HALVING_PER_100_KELVIN;
+    const Nodalys::PulseParameters pulse{.High = 5.0, .Delay = 1e-3, .Width = 0.2e-3, .Period = 1.0};
+    Nodalys::Circuit circuit = BuildPulsedScrLoop(heat_sensitive, 10.0, 1.5e3, pulse);
+    const Nodalys::TransientResult nominal = RunTransient(circuit, 2e-3, 1e-5);
+    CHECK_THAT(LoadVoltageAt(nominal, 1.5e-3), WithinAbs(9.1, 0.01));
+    circuit.SetTemperature(-23.0);
+    const Nodalys::TransientResult cold = RunTransient(circuit, 2e-3, 1e-5);
+    CHECK_THAT(LoadVoltageAt(cold, 1.1e-3), WithinAbs(9.1, 0.01));
+    CHECK_THAT(LoadVoltageAt(cold, 1.5e-3), WithinAbs(0.0, 0.1));
+}
+
+TEST_CASE("Without a temperature coefficient the holding current ignores the temperature", "[nodalys][thyristor]") {
+    // The same 3.5 mA load as the hot run: the device releases at 127 C as it does at 27 C, at exactly the same points
+    const Nodalys::PulseParameters pulse{.High = 5.0, .Delay = 1e-3, .Width = 0.2e-3, .Period = 1.0};
+    Nodalys::Circuit circuit = BuildPulsedScrLoop(SCR, 10.0, 2.6e3, pulse);
+    const Nodalys::TransientResult nominal = RunTransient(circuit, 2e-3, 1e-5);
+    circuit.SetTemperature(HOT_CELSIUS);
+    const Nodalys::TransientResult hot = RunTransient(circuit, 2e-3, 1e-5);
+    CHECK_THAT(LoadVoltageAt(hot, 1.5e-3), WithinAbs(0.0, 0.1));
+    CHECK(hot.Times == nominal.Times);
+    CHECK(hot.NodeVoltages[LOAD] == nominal.NodeVoltages[LOAD]);
+}
+
+TEST_CASE("The transient lands on the commutation at the holding current of the run temperature",
+          "[nodalys][thyristor]") {
+    // A 50 mA holding current crosses at 150 degrees of the sine at 27 C; halved at 127 C, it crosses at 165.5
+    // degrees, 0.86 ms later; both the release and the predicted breakpoint must read the figure of the run
+    Nodalys::ThyristorParameters heat_sensitive = SCR;
+    heat_sensitive.OnThresholdVoltage = 0.0;
+    heat_sensitive.HoldingCurrent = 50e-3;
+    heat_sensitive.HoldingCurrentTemperatureCoefficient = HALVING_PER_100_KELVIN;
+    const double period = 1.0 / RECTIFIER_FREQUENCY;
+    const Nodalys::PulseParameters pulse{.High = 5.0,
+                                         .Delay = period / 6.0,
+                                         .RiseTime = 1e-6,
+                                         .FallTime = 1e-6,
+                                         .Width = 0.5e-3,
+                                         .Period = period};
+    Nodalys::Circuit circuit = BuildControlledRectifier(heat_sensitive, pulse);
+    circuit.SetTemperature(HOT_CELSIUS);
+    const Nodalys::TransientResult result = RunTransient(circuit, period, 20e-6);
+    const double turn_off = TurnOffTime(result);
+    const double expected = HoldingCurrentCrossing(heat_sensitive.HoldingCurrent / 2.0);
+    INFO("turn-off at " << turn_off << " s, holding-current crossing " << expected << " s");
+    CHECK_THAT(turn_off, WithinAbs(expected, 1e-4));
 }
 
 TEST_CASE("Harmonic balance refuses a thyristor", "[nodalys][thyristor]") {
