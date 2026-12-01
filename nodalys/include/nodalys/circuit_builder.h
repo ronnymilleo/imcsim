@@ -49,6 +49,10 @@ public:
                                         NodeId p2_pos,
                                         NodeId p2_neg,
                                         const TransmissionLineParameters &params = {});
+    CircuitBuilder &AddSParameterBlock(std::string name,
+                                       std::vector<NodeId> port_nodes,
+                                       NodeId reference,
+                                       SParameterBlockParameters params);
 
     // Independent Sources (Voltage & Current)
     CircuitBuilder &

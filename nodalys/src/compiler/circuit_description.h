@@ -216,6 +216,14 @@ struct ResistorSpec {
     double Resistance = 0.0;
 };
 
+/// Specification for a linear N-port given by a table of scattering matrices, every port referred to one node.
+struct SParameterBlockSpec {
+    std::string Name;
+    std::vector<NodeId> PortNodes; ///< Positive terminal of each port, in port order.
+    NodeId Reference = 0;          ///< Negative terminal shared by every port.
+    SParameterBlockParameters Params;
+};
+
 /// Specification for a voltage-controlled hysteretic switch (`S` element).
 struct SwitchSpec {
     std::string Name;
@@ -306,6 +314,7 @@ struct CircuitDescription {
                                      PotentiometerSpec,
                                      RelaySpec,
                                      ResistorSpec,
+                                     SParameterBlockSpec,
                                      SwitchSpec,
                                      ThyristorSpec,
                                      TransformerSpec,

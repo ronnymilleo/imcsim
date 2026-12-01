@@ -7,6 +7,7 @@
 #define NODALYS_TYPES_H
 
 #include "nodalys/waveform_types.h"
+#include <complex>
 #include <cstddef>
 #include <limits>
 #include <optional>
@@ -432,6 +433,42 @@ struct TransmissionLineParameters {
      * @return  True when all fields match.
      */
     bool operator==(const TransmissionLineParameters &) const = default;
+};
+
+/**
+ * @struct  SParameterPoint
+ * @brief   The scattering matrix of a linear N-port at one frequency, as a network analyzer measures it.
+ */
+struct SParameterPoint {
+    double FrequencyHz = 0.0;
+    /// The \f$N \times N\f$ matrix row by row: entry \f$S_{ij}\f$ sits at index \f$(i - 1) N + (j - 1)\f$.
+    std::vector<std::complex<double>> Matrix;
+
+    /**
+     * @brief   Compares two SParameterPoint values for equality.
+     * @return  True when all fields match.
+     */
+    bool operator==(const SParameterPoint &) const = default;
+};
+
+/**
+ * @struct  SParameterBlockParameters
+ * @brief   A linear N-port given by a table of scattering matrices, such as one read from a Touchstone file.
+ * @details Every port is referred to the same real reference impedance. Between the points of the table each entry is
+ *          interpolated linearly in magnitude and in unwrapped phase over frequency; below the first point and above
+ *          the last one the edge matrix holds. The DC operating point takes the real part of the first matrix, which is
+ *          the measured DC when the table starts at 0 Hz. The block has no time-domain model, so a transient refuses
+ *          it.
+ */
+struct SParameterBlockParameters {
+    double ReferenceOhms = 50.0;         ///< Reference impedance \f$Z_0\f$ of every port, in Ohms.
+    std::vector<SParameterPoint> Points; ///< At strictly increasing frequencies, at least one.
+
+    /**
+     * @brief   Compares two SParameterBlockParameters values for equality.
+     * @return  True when all fields match.
+     */
+    bool operator==(const SParameterBlockParameters &) const = default;
 };
 
 } // namespace Nodalys
