@@ -16,13 +16,13 @@
 #include "circuit/components/resistor.h"
 #include "circuit/components/vcc.h"
 #include "circuit/components/voltage_source.h"
-#include "implot.h"
 #include "nodalys_in_use.h"
 #include "plots/loop_stability_view.h"
 #include "plots/plot_export.h"
 #include "results/result_store.h"
 #include "schematic/element_factory.h"
 #include "schematic/schematic_file.h"
+#include "scoped_implot_context.h"
 #include "simulation/analysis_sources.h"
 #include "simulation/check_loop_stability.h"
 #include "simulation/simulation_backend.h"
@@ -42,24 +42,6 @@ using Catch::Matchers::WithinAbs;
 using Catch::Matchers::WithinRel;
 
 namespace {
-
-/**
- * @struct  ScopedImPlotContext
- * @brief   Owns temporary ImGui and ImPlot contexts so trace colors and plot exports run headlessly.
- */
-struct ScopedImPlotContext {
-    ImGuiContext *Gui = ImGui::CreateContext();
-    ImPlotContext *Plot = ImPlot::CreateContext();
-
-    ScopedImPlotContext() = default;
-    ScopedImPlotContext(const ScopedImPlotContext &) = delete;
-    ScopedImPlotContext &operator=(const ScopedImPlotContext &) = delete;
-
-    ~ScopedImPlotContext() noexcept {
-        ImPlot::DestroyContext(Plot);
-        ImGui::DestroyContext(Gui);
-    }
-};
 
 /**
  * @struct  OpAmpLoopFixture
@@ -216,7 +198,7 @@ TEST_CASE("CheckLoopStabilitySettings validates probe placement and RunLoopStabi
 TEST_CASE("LoopProbe, LoopStabilitySettings, verdicts, and Bode/Nyquist exports work end-to-end in GUI",
           "[loop_stability][schematic_file]") {
     const TestSupport::NodalysInUse nodalys;
-    const ScopedImPlotContext plot_ctx;
+    const TestSupport::ScopedImPlotContext plot_ctx;
 
     // Schematic file round-trip of UILoopProbe and LoopStabilitySettings
     GUI::Schematic schematic;

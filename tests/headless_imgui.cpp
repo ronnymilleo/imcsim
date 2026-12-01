@@ -6,7 +6,7 @@
 
 #include "headless_imgui.h"
 
-#include "base/theme.h"
+#include "base/imgui_setup.h"
 
 namespace TestSupport {
 
@@ -30,14 +30,11 @@ HeadlessImGui::HeadlessImGui() : m_Gui(ImGui::CreateContext()), m_Plot(ImPlot::C
     io.IniFilename = nullptr;
     io.DisplaySize = DISPLAY_SIZE;
     io.DeltaTime = FRAME_SECONDS;
-    io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
-    io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
     // FinishFrame() handles the textures as a renderer would, so the fonts are baked at each size they are drawn at
     io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
     // As the GPU renderer does, so a plot of many points may pass the 64k vertices that 16-bit indices reach
     io.BackendFlags |= ImGuiBackendFlags_RendererHasVtxOffset;
-    GUI::ApplyTheme();
-    GUI::LoadThemeFonts();
+    GUI::ConfigureImGui();
 }
 
 /**

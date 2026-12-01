@@ -6,6 +6,7 @@
 #include "application.h"
 
 #include "backends/ngspice/ngspice_library.h"
+#include "base/imgui_setup.h"
 #include "base/theme.h"
 #include "imgui.h"
 #include "imgui_impl_sdl3.h"
@@ -204,14 +205,7 @@ int Application::InitImGui() {
         SDL_free(pref_path);
         io.IniFilename = m_SettingsPath.c_str();
     }
-    io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
-    io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
-    // Windows float and dock inside the main window only: multi-viewports (windows dragged out as OS windows)
-    // stall the main swap chain on Windows while a window moves across the edge of the screen
-    io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
-
-    ApplyTheme();
-    LoadThemeFonts();
+    ConfigureImGui();
     m_Frame.LoadPreferencesFile(std::move(preferences_path));
 
     ImGuiStyle &style = ImGui::GetStyle();

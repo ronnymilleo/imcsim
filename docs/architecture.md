@@ -82,7 +82,7 @@ flowchart TD
     app_gui_results -->|16| app_gui_schematic
     app_gui_results -->|5| app_gui_ui_elements
     app_gui_root -->|3| app_gui_analysis
-    app_gui_root -->|2| app_gui_base
+    app_gui_root -->|3| app_gui_base
     app_gui_root -->|2| app_gui_overlays
     app_gui_root -->|2| app_gui_results
     app_gui_root -->|6| app_gui_schematic
