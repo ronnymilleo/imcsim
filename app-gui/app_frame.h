@@ -62,6 +62,7 @@ public:
     void RequestQuit();
 
     // State
+    AnalysisControls &GetAnalysisControls();
     const AnalysisControls &GetAnalysisControls() const;
     const OutputWindow &GetOutputWindow() const;
     const ResultStore &GetResults() const;
