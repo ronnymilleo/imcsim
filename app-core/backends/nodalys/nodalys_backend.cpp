@@ -9,11 +9,7 @@
 #include "backends/nodalys/nodalys_configs.h"
 #include "backends/nodalys/nodalys_results.h"
 #include "backends/nodalys/nodalys_unsupported_parts.h"
-#include "circuit/components/behavioral_source.h"
 #include "circuit/components/source.h"
-#include "circuit/components/subcircuit.h"
-#include "circuit/components/touchstone_block.h"
-#include "circuit/components/transmission_line.h"
 #include "simulation/sensitivity.h"
 #include <format>
 #include <nodalys/nodalys.h>
@@ -38,57 +34,6 @@ constexpr auto NODALYS_ANALYSES = {AnalysisKind::OPERATING_POINT,
 
 /// The temperature a run simulates at unless it is stepped, which the models are given at unless tnom says otherwise.
 constexpr double SIMULATION_TEMPERATURE_CELSIUS = 27.0;
-
-/**
- * @brief   Tells why Nodalys cannot run the expression of a behavioral source: a function or a variable it has not, or
- *          a time-dependent expression in the harmonic balance, which evaluates the circuit at samples without the
- *          instant.
- * @details The engine reads the same text as ngspice, so this is only what ngspice reads and Nodalys does not.
- */
-std::optional<std::string> FindBehavioralProblem(const Component &part, const AnalysisKind kind) {
-    if (!IsBehavioralSource(part.GetType())) {
-        return std::nullopt;
-    }
-    const auto expression = Nodalys::Expression::Parse(static_cast<const BehavioralSource &>(part).GetExpression());
-    if (!expression) {
-        return std::format("Nodalys cannot read the expression of {}: {}", part.GetName(), expression.error());
-    }
-    if (kind == AnalysisKind::HARMONIC_BALANCE && expression->IsTimeDependent()) {
-        return std::format("Nodalys harmonic balance cannot run {}: its expression reads time", part.GetName());
-    }
-    return std::nullopt;
-}
-
-/**
- * @brief   Tells why a Touchstone block cannot run: it has not been given a file yet.
- */
-std::optional<std::string> FindTouchstoneProblem(const Component &part) {
-    if (!IsTouchstoneBlock(part.GetType()) || static_cast<const TouchstoneBlock &>(part).HasData()) {
-        return std::nullopt;
-    }
-    const int ports = static_cast<const TouchstoneBlock &>(part).GetPortCount();
-    return std::format("{} has no S-parameters yet: load a .s{}p file in its properties", part.GetName(), ports);
-}
-
-/**
- * @brief   Tells why Nodalys cannot run a part whose limit depends on what it holds: the expression of a behavioral
- *          source, the text of a block kept as SPICE text, or the file of a Touchstone block.
- */
-std::optional<std::string> FindPartProblem(const Circuit &circuit, const Component &part, const AnalysisKind kind) {
-    if (part.GetType() == ComponentType::SUBCIRCUIT) {
-        return FindSpiceBlockProblem(circuit, static_cast<const SubcircuitInstance &>(part));
-    }
-    if (part.GetType() == ComponentType::TRANSMISSION_LINE && kind == AnalysisKind::TRANSIENT
-        && static_cast<const TransmissionLine &>(part).GetParameters().IsLossy()) {
-        return std::format("Nodalys transient analysis supports lossless transmission lines only; {} has conductor or "
-                           "dielectric loss, which is simulated in frequency-domain and Harmonic Balance analyses",
-                           part.GetName());
-    }
-    if (const std::optional<std::string> problem = FindTouchstoneProblem(part)) {
-        return problem;
-    }
-    return FindBehavioralProblem(part, kind);
-}
 
 /**
  * @brief   The tolerances of the circuit as Nodalys reads them.
@@ -170,7 +115,6 @@ Run RunOnNodalys(const Circuit &circuit,
 NodalysBackend::NodalysBackend() {
     m_Capabilities.Analyses = NODALYS_ANALYSES;
     m_Capabilities.SupportsConcurrentRuns = true;
-    m_Capabilities.FindPartProblem = FindPartProblem;
     AddNodalysUnsupportedParts(m_Capabilities);
 }
 
