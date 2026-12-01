@@ -61,6 +61,7 @@ New to imcsim? The [tutorial](docs/tutorial.md) builds, simulates and exports a 
 - S-parameters of one port (Nodalys) or two or more, set on Block pin markers: a Smith chart with the impedance, VSWR and return loss
   under the pointer, magnitude and phase plots, the impedance and admittance matrices (Nodalys), the whole matrix saved as
   a Touchstone `.sNp` file, and for a two-port its stability (K, mu, MAG and MSG, source and load stability circles)
+  and, with Nodalys, its noise figure (NF, Fmin, Rn and the optimum source, with noise circles on the Smith chart)
 - A truth table of a digital circuit: every combination of the chosen logic inputs and the 0, 1 or X it gives at the
   measured outputs
 - Two simulation engines, picked in Edit > Preferences > Simulation: Nodalys, the default, and ngspice. Nodalys is a
@@ -166,8 +167,7 @@ roughly in the order they are likely to come.
 - **Digital**: Verilog modules placed as parts and simulated together with the analog circuit
 - **Sources, parts and models**: power semiconductors (IGBT, GTO and thyristor rating warnings), a calculator
   from the geometry of a line to its electrical figures, and higher-level MOSFET models
-- **Analyses**: loop gain and stability margins (`.stb`) on Nodalys, measurements (`.meas`) on result traces, and the
-  noise figure of a two-port
+- **Analyses**: loop gain and stability margins (`.stb`) on Nodalys and measurements (`.meas`) on result traces
 
 ## Install
 

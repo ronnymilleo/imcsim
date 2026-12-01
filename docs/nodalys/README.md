@@ -23,7 +23,7 @@
    - Algorithms: Transposed complex adjoint solver $\mathbf{Y}(j\omega)^T \lambda = \mathbf{e}_{\text{out}}$, thermal ($4k_BTR, \frac{8}{3}k_BTg_m$) and shot ($2qI$) noise spectral densities, SPICE3f5 log-log power-law integration (`Nintegrate`), and hierarchical component noise grouping.
    - Benchmark tables: **Analytical Golden vs. `ngspice` vs. `Nodalys`**.
 7. **[Small-Signal S-Parameter Analysis (`.sp`)](./s_parameters.md)**
-   - Algorithms: Multiport power wave formulation, Norton port excitation ($I_{s,j} = 2\sqrt{G_j}$), single-LU multi-RHS factorization, and derived RF figures of merit (Return Loss, Insertion Loss, VSWR, Input Impedance, Touchstone export).
+   - Algorithms: Multiport power wave formulation, Norton port excitation ($I_{s,j} = 2\sqrt{G_j}$), single-LU multi-RHS factorization, derived RF figures of merit (Return Loss, Insertion Loss, VSWR, Input Impedance, Touchstone export), and the noise parameters of a two-port ($NF$, $F_{\min}$, $R_n$, $\Gamma_{\text{opt}}$ at $T_0 = 290$ K) from the Hillbrand-Russer correlation matrices of the port noise.
    - Benchmark tables: **Analytical Golden vs. `ngspice` vs. `Nodalys`**.
 8. **[Small-Signal Pole-Zero Analysis (`.pz`)](./pz_analysis.md)**
    - Algorithms: Generalized eigenvalue problem $(\mathbf{G}, -\mathbf{C})$ and Rosenbrock system pencil $(\mathbf{A}_z, -\mathbf{B}_z)$ via the Moler-Stewart QZ algorithm, finite root filtering, natural frequency $\omega_0$, quality factor $Q$, and damping ratio $\zeta$.
@@ -262,7 +262,6 @@ Measured on one development machine with `./out/release/bin/imcsim-tests "[.benc
 | :--- | :--- |
 | **Loop Gain / Stability** (`.stb`, Tian) | Phase and gain margin of a feedback loop without breaking it, over the existing AC solver; it fits the op-amp and regulator circuits `imcsim` is used for. |
 | **Worst-Case (EVA) and RSS Tolerance** | The DC sensitivities times the tolerances `imcsim` already keeps: instant bounds beside Monte Carlo. |
-| **2-Port RF Noise Figure** (`NF`, `Fmin`, `Rn`, `Sopt`) | Extends the existing S-parameter and two-port stability views with small-signal RF noise figures (`donoise`). |
 
 #### Phase 3 — Extending Harmonic Balance and Sensitivity
 

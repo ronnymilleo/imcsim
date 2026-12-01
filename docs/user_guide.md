@@ -1053,13 +1053,47 @@ of the circles, and a click on either plot (not a drag, which pans it) moves it 
 nearest to the pointer, so you can pick a frequency by looking at where K or mu dips and then read the circles there on
 the Smith chart.
 
-**Readings** in the Stability view: hover for K, |Delta|, mu, mu' and the gain bound at the nearest frequency.
+**Noise of a two-port.** With the Nodalys engine, the Stability view adds a third plot: the **noise figure** NF of the
+two-port with a source of the reference impedance of port 1 (port 1 is the input, port 2 the output), and **Fmin**, the
+lowest noise figure any source can give, both in decibels against frequency. The noise figure is how much the two-port
+worsens the signal-to-noise ratio of what it receives, 10 log F, where F is the noise at the output over the part of it
+that the source makes. It is referred to a source at the standard temperature of 290 K, as the IEEE defines it; the
+parts of the circuit make their noise at the temperature of the run (27 C unless the circuit sets another), so a
+resistive attenuator of loss L reads exactly L in decibels only when the run is at 290 K (16.85 C), and a little more at
+27 C. The noise comes from the same sources as in the noise analysis: the thermal noise of resistors, of the
+resistances inside transistors and diodes and of the channel of MOSFETs, and the shot noise of the junctions. The load is not counted, as a noise
+figure measurement leaves it out.
 
-**Exports**: Export... saves the plot shown as an SVG image (the Smith chart, with the stability circles when shown, the
-magnitude and phase panels or the stability panels, redrawn from the data, in the light or dark theme) or as a CSV table
-with the frequency and the real and imaginary parts of each checked entry of S, Z or Y (empty cells where Z or Y is
-absent; the Stability view lists K, mu, mu', |Delta| and the gain instead, and a Smith chart with circles adds a table of
-them below). **Save Touchstone...** opens a small popup for the frequency unit and format, then writes the whole
+Four numbers describe the noise of a two-port at a frequency, as a transistor datasheet gives them: **Fmin**, the
+optimum source reflection **Gamma opt** (and its impedance Zopt) that gives it, and the noise resistance **Rn**, which
+says how fast the noise figure grows as the source moves away from the optimum. With them, the noise figure with any
+source reflection Gamma s is
+
+F = Fmin + (4 Rn / Z0) |Gamma s - Gamma opt|^2 / ((1 - |Gamma s|^2) |1 + Gamma opt|^2)
+
+where Z0 is the reference impedance of port 1. A lossless network, such as an LC filter, adds no noise: NF is 0 dB with
+any source, and Rn is 0. Hover any of the three plots for NF, Fmin, Rn and Gamma opt at the nearest frequency, with the
+stability figures. Where nothing reaches port 2 from port 1 there is no noise figure, and the curves have a gap.
+
+On the Smith chart, the **Noise circles** checkbox draws the circles of constant noise figure at the frequency of the
+circles (the same **Circles at** as the stability circles): one for each of 0.5, 1 and 2 dB above Fmin, with a dot at
+the optimum source. Every source on a circle gives the same noise figure, the circles shrink toward the dot as the
+figure falls to Fmin, and the corner of the chart reads NF and Fmin there. Together with the stability circles they
+show where to put the source of a low-noise amplifier: close to the dot, and away from the hatching.
+
+ngspice does not give the noise of a two-port: its noise analysis reads one output for one input source, while the
+noise parameters need how the noise at the two ports is correlated. With ngspice the noise plot is left out, a line
+under the summary says why, and the **Noise circles** checkbox is grayed out with the same reason as its tooltip.
+
+**Readings** in the Stability view: hover for K, |Delta|, mu, mu' and the gain bound at the nearest frequency, and with
+Nodalys also NF, Fmin, Rn and Gamma opt.
+
+**Exports**: Export... saves the plot shown as an SVG image (the Smith chart, with the stability and noise circles when
+shown, the magnitude and phase panels or the stability panels with the noise panel, redrawn from the data, in the light
+or dark theme) or as a CSV table with the frequency and the real and imaginary parts of each checked entry of S, Z or Y
+(empty cells where Z or Y is absent; the Stability view lists K, mu, mu', |Delta| and the gain instead, then NF, Fmin,
+Rn and the magnitude and angle of Gamma opt with Nodalys, and a Smith chart with circles adds a table of them below,
+the noise circles in a table of their own with the optimum source as a point of radius 0). **Save Touchstone...** opens a small popup for the frequency unit and format, then writes the whole
 matrix as a Touchstone version 1 file, `.sNp` for N ports, in the frequency unit (Hz, kHz, MHz or GHz) and format you
 pick there: RI (real and imaginary parts), MA (magnitude and angle in
 degrees) or DB (decibels and angle in degrees). The default, the one most tools write, is `# GHz S MA R 50`. A two-port
@@ -1122,8 +1156,9 @@ What an engine cannot run is said, not guessed at:
   models, `digital.cm`, are missing).
 - The S-parameters analysis asks for different things of the ports and the sweep: ngspice needs at least two ports and
   three points of a linear sweep, and Nodalys takes one port and two points. The refusal says which, and that the other
-  engine takes it. Only Nodalys gives the impedance (Z) and admittance (Y) matrices in the S-parameters tab; with ngspice
-  those choices are grayed out, and the stability factors and circles, worked out from S, work on both.
+  engine takes it. Only Nodalys gives the impedance (Z) and admittance (Y) matrices and the noise of a two-port (NF,
+  Fmin, Rn, Gamma opt and the noise circles) in the S-parameters tab; with ngspice those choices are grayed out, and
+  the stability factors and circles, worked out from S, work on both.
 - Other limits depend on what a part holds, so they show when you run, as an error with the reason: on Nodalys, a
   behavioral source whose expression uses something it does not read (`limit()`, the random functions, `hertz`, or
   `time` in the harmonic balance), a MOSFET model that is not level 1, and a block imported from a library, which is
