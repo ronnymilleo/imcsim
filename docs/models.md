@@ -794,11 +794,13 @@ Ready models: 2N7000, BS170 and IRF540N (N-channel), BS250 and IRF9540N (P-chann
   nothing else), which the ready models keep: it conducts in reverse, but drops about 0.9 V at 30 A where an IRF540N
   drops about 1.3 V at 16 A, and has no reverse recovery. RB adds its drop at high current, and TT stores the charge
   TT x IF while it conducts IF, which a hard turn-off sweeps out as the reverse recovery charge.
-- **The body diode figures of a part are Nodalys-only**: ngspice runs the level 1 model with its own junction at the
-  defaults, and the Netlist window and the export do not write them. A library `.model` card may give them under
-  these names, or under the level 1 names of the drain junction (CBD for CJO, PB for VJ, MJ for M), and when a card
-  has both, these win; ngspice reads such a card itself, and its level 1 model takes IS, CBD, PB and MJ but not N, RB
-  or TT.
+- **On ngspice, N, RB and TT are left out**: the level 1 model has a drain junction, which the netlist (and so the
+  Netlist window and the export) gives IS, CJO, VJ and M of the part as its IS, CBD, PB and MJ, the same figures in the
+  same units, but it has no emission coefficient, series resistance or transit time. When a part sets N, RB or TT away
+  from its default, a run on ngspice warns that it leaves them at the default; Nodalys simulates the whole body diode.
+  A library `.model` card may give the figures under these names, or under the level 1 names of the drain junction
+  (CBD for CJO, PB for VJ, MJ for M), and when a card has both, these win; ngspice reads such a card itself, and its
+  level 1 model takes IS, CBD, PB and MJ but not N, RB or TT.
 - When a stepped analysis steps the temperature, Nodalys moves the body diode by the temperature law of a diode
   (EG 1.11 eV, XTI 3), whose forward drop stays within 2 mV of the level 1 junction of ngspice from -40 to 150 °C.
   Like the level 1 junction of ngspice, it adds no noise. See [`nodalys/mosfet_device.md`](nodalys/mosfet_device.md).
