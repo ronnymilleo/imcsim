@@ -1,8 +1,8 @@
 /**
  * @file    s_parameter_ports_tests.cpp
  * @brief   Tests of what each backend asks of the ports and the sweep of an S-parameter analysis, the one-port run on
- *          Nodalys, the impedance and admittance matrices it gives, and the wording of the causes shared with the
- *          engine.
+ *          Nodalys, the impedance and admittance matrices and the noise parameters it gives, and the wording of the
+ *          causes shared with the engine.
  */
 
 #include "backends/nodalys/nodalys_backend.h"
@@ -15,6 +15,7 @@
 #include "simulation/simulator.h"
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
+#include <cmath>
 #include <complex>
 #include <memory>
 #include <numbers>
@@ -327,7 +328,7 @@ TEST_CASE("A result without matrices reads as having no impedance or admittance"
     CHECK_FALSE(result.GetAdmittance(5, 1, 1).has_value());
 }
 
-TEST_CASE("ngspice gives no impedance or admittance matrices", "[s_parameters][ports]") {
+TEST_CASE("ngspice gives no impedance or admittance matrices and no noise parameters", "[s_parameters][ports]") {
     Core::SetBackend(nullptr);
     Resistive series = MakeSeries(100.0);
     series.Circuit.AddPort({.Number = 1, .Node = 1, .ReferenceOhms = 50.0});
@@ -337,4 +338,25 @@ TEST_CASE("ngspice gives no impedance or admittance matrices", "[s_parameters][p
     CHECK_FALSE(run.Result->HasPortMatrices());
     CHECK(run.Result->ImpedanceMatrices.empty());
     CHECK(run.Result->AdmittanceMatrices.empty());
+    CHECK_FALSE(run.Result->HasNoiseParameters());
+}
+
+TEST_CASE("Two ports on Nodalys give the noise parameters of the two-port", "[s_parameters][ports]") {
+    Resistive series = MakeSeries(100.0);
+    series.Circuit.AddPort({.Number = 1, .Node = 1, .ReferenceOhms = 50.0});
+    series.Circuit.AddPort({.Number = 2, .Node = 2, .ReferenceOhms = 50.0});
+    const Core::SParametersRun run =
+        RunOnNodalys(series.Circuit, {.StartFrequency = 1e6, .StopFrequency = 1e7, .PointsPerDecade = 2});
+    REQUIRE(run.Result.has_value());
+    REQUIRE(run.Result->HasNoiseParameters());
+    for (const std::optional<Core::TwoPortNoise> &noise : run.Result->NoiseParameters) {
+        REQUIRE(noise.has_value());
+        // The resistor makes its noise at the temperature of the run, a little above the 290 K of the noise figure
+        CHECK(noise->NoiseResistanceOhms > 100.0);
+        CHECK(noise->NoiseResistanceOhms < 104.0);
+        // An open source hears none of a series noise voltage: Fmin is 0 dB there, and F = 1 + Rn / Rs at 50 ohm
+        RequireClose(noise->OptimumReflection, 1.0);
+        CHECK_THAT(std::pow(10.0, noise->NoiseFigureDecibels / 10.0),
+                   WithinAbs(1.0 + noise->NoiseResistanceOhms / 50.0, 1e-9));
+    }
 }
