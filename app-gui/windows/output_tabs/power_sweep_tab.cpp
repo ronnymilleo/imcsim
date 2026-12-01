@@ -1,0 +1,222 @@
+/**
+ * @file    power_sweep_tab.cpp
+ * @brief   The power sweep view of the Harmonic balance tab: output power and gain with the 1 dB compression point,
+ *          power-added efficiency and AM/PM against the input power.
+ */
+
+#include "windows/output_tabs/power_sweep_tab.h"
+
+#include "base/theme.h"
+#include "imgui.h"
+#include "implot.h"
+#include "spice/spice_value.h"
+#include "windows/output_tabs/plot_widgets.h"
+#include <algorithm>
+#include <format>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace GUI {
+
+namespace {
+
+constexpr float COMPRESSION_MARKER_SIZE = 6.0f;
+constexpr float CURVE_MARKER_SIZE = 2.5f;
+constexpr int GAIN_DECIMALS = 2;
+constexpr int EFFICIENCY_DECIMALS = 1;
+constexpr float COLOR_CHANNEL_MAX = 255.0f;
+
+ImVec4 ToPlotColor(const ExportColor color) {
+    return {static_cast<float>(color.Red) / COLOR_CHANNEL_MAX,
+            static_cast<float>(color.Green) / COLOR_CHANNEL_MAX,
+            static_cast<float>(color.Blue) / COLOR_CHANNEL_MAX,
+            1.0f};
+}
+
+void PlotCurve(const char *label,
+               const PowerSweepCurves &curves,
+               const std::vector<double> &ys,
+               const ExportColor color) {
+    ImPlotSpec spec;
+    spec.LineColor = ToPlotColor(color);
+    spec.LineWeight = MATH_LINE_WEIGHT;
+    spec.Marker = ImPlotMarker_Circle;
+    spec.MarkerSize = CURVE_MARKER_SIZE;
+    spec.MarkerFillColor = spec.LineColor;
+    spec.MarkerLineColor = spec.LineColor;
+    ImPlot::PlotLine(label,
+                     curves.InputPowerDbm.data(),
+                     ys.data(),
+                     static_cast<int>(curves.InputPowerDbm.size()),
+                     spec);
+}
+
+void PlotCompressionMarker(const Core::CompressionPoint &compression) {
+    const ImVec4 accent = GetPalette().Accent;
+    ImPlotSpec spec;
+    spec.Marker = ImPlotMarker_Diamond;
+    spec.MarkerSize = COMPRESSION_MARKER_SIZE;
+    spec.MarkerFillColor = accent;
+    spec.MarkerLineColor = accent;
+    ImPlot::PlotScatter("P1dB", &compression.InputPowerDbm, &compression.OutputPowerDbm, 1, spec);
+}
+
+void DrawPointTooltip(const Core::PowerSweep &result) {
+    if (!ImPlot::IsPlotHovered()) {
+        return;
+    }
+    const std::size_t nearest = FindNearestPowerPoint(result, ImPlot::GetPlotMousePos().x);
+    ImGui::SetTooltip("%s", DescribePowerSweepPoint(result, nearest).c_str());
+}
+
+std::optional<double> FindPeakEfficiency(const Core::PowerSweep &result) {
+    std::optional<double> peak;
+    for (const Core::PowerSweepPoint &point : result.Points) {
+        if (point.PowerAddedEfficiencyPercent) {
+            peak = std::max(peak.value_or(*point.PowerAddedEfficiencyPercent), *point.PowerAddedEfficiencyPercent);
+        }
+    }
+    return peak;
+}
+
+} // namespace
+
+/**
+ * @brief   Creates the view bound to the results.
+ * @param[in] results  Result store holding the latest power sweep; must outlive the view.
+ */
+PowerSweepTab::PowerSweepTab(const ResultStore &results) : m_Results(results) {
+}
+
+/**
+ * @brief   Draws the summary and the plots against the input power: output power and gain, the efficiency when the
+ *          circuit has a supply, and the phase of S21.
+ */
+void PowerSweepTab::Draw() {
+    const std::optional<Core::PowerSweep> &result = m_Results.GetPowerSweep();
+    if (!result) {
+        return;
+    }
+    if (const std::size_t version = m_Results.GetPowerSweepVersion(); version != m_FittedVersion) {
+        m_FittedVersion = version;
+        m_IsFitting = true;
+    }
+    DrawHeader(*result);
+    if (result->Points.empty()) {
+        ImGui::TextDisabled("Solving the first power...");
+        return;
+    }
+    const PowerSweepCurves curves = BuildPowerSweepCurves(*result);
+    const bool has_efficiency = !curves.PowerAddedEfficiencyPercent.empty();
+    const float height = PlotHeight(has_efficiency ? 3 : 2);
+    DrawPowerPlot(*result, curves, height);
+    if (has_efficiency) {
+        DrawEfficiencyPlot(*result, curves, height);
+    }
+    DrawPhasePlot(*result, curves, height);
+    m_IsFitting = false;
+}
+
+/**
+ * @brief   Tells whether the Export button has a figure to save.
+ * @return  True when a power sweep with at least one point is stored.
+ */
+bool PowerSweepTab::CanExport() const {
+    const std::optional<Core::PowerSweep> &result = m_Results.GetPowerSweep();
+    return result.has_value() && !result->Points.empty();
+}
+
+/**
+ * @brief   Builds the figure the Export button saves as an SVG image or a CSV table.
+ * @return  The figure of every curve against the input power, or an empty one without a sweep.
+ */
+ExportFigure PowerSweepTab::BuildFigure() const {
+    const std::optional<Core::PowerSweep> &result = m_Results.GetPowerSweep();
+    if (!result) {
+        return {};
+    }
+    return BuildPowerSweepFigure(*result);
+}
+
+void PowerSweepTab::DrawHeader(const Core::PowerSweep &result) const {
+    std::string title = std::format("Power sweep, {} points", result.Points.size());
+    if (result.FundamentalFrequency > 0.0) {
+        title += std::format(" at {}Hz, port 1 ({} ohm) to port 2 ({} ohm)",
+                             Core::FormatValue(result.FundamentalFrequency),
+                             Core::FormatValue(result.InputReferenceOhms),
+                             Core::FormatValue(result.OutputReferenceOhms));
+    }
+    if (!result.IsComplete) {
+        title += ", not complete";
+    }
+    ImGui::TextUnformatted(title.c_str());
+    if (!result.Points.empty()) {
+        std::string summary = std::format("Small-signal gain {} dB; {}",
+                                          Core::FormatFixed(result.Points.front().GainDecibels, GAIN_DECIMALS),
+                                          DescribeCompression(result));
+        if (const std::optional<double> peak = FindPeakEfficiency(result)) {
+            summary += std::format("; peak PAE {} %", Core::FormatFixed(*peak, EFFICIENCY_DECIMALS));
+        }
+        ImGui::TextColored(GetPalette().Accent, "%s", summary.c_str());
+    }
+    ImGui::PushTextWrapPos(0.0f);
+    for (const std::string &warning : result.Warnings) {
+        ImGui::TextColored(GetWarningTextColor(), "%s", warning.c_str());
+    }
+    ImGui::PopTextWrapPos();
+}
+
+void PowerSweepTab::DrawPowerPlot(const Core::PowerSweep &result,
+                                  const PowerSweepCurves &curves,
+                                  const float height) const {
+    if (m_IsFitting) {
+        ImPlot::SetNextAxesToFit();
+    }
+    if (!BeginTracePlot("Output power and gain##power_sweep", ImVec2(-1.0f, height), true)) {
+        return;
+    }
+    ImPlot::SetupAxes("Input power (dBm)", "Output power (dBm)");
+    ImPlot::SetupAxis(ImAxis_Y2, "Gain (dB)", ImPlotAxisFlags_AuxDefault);
+    PlotCurve("Pout", curves, curves.OutputPowerDbm, OUTPUT_POWER_COLOR);
+    if (result.OneDecibelCompression) {
+        PlotCompressionMarker(*result.OneDecibelCompression);
+    }
+    ImPlot::SetAxes(ImAxis_X1, ImAxis_Y2);
+    PlotCurve("Gain", curves, curves.GainDecibels, GAIN_COLOR);
+    ImPlot::SetAxes(ImAxis_X1, ImAxis_Y1);
+    DrawPointTooltip(result);
+    ImPlot::EndPlot();
+}
+
+void PowerSweepTab::DrawEfficiencyPlot(const Core::PowerSweep &result,
+                                       const PowerSweepCurves &curves,
+                                       const float height) const {
+    if (m_IsFitting) {
+        ImPlot::SetNextAxesToFit();
+    }
+    if (!BeginTracePlot("Power-added efficiency##power_sweep", ImVec2(-1.0f, height))) {
+        return;
+    }
+    ImPlot::SetupAxes("Input power (dBm)", "PAE (%)");
+    PlotCurve("PAE", curves, curves.PowerAddedEfficiencyPercent, EFFICIENCY_COLOR);
+    DrawPointTooltip(result);
+    ImPlot::EndPlot();
+}
+
+void PowerSweepTab::DrawPhasePlot(const Core::PowerSweep &result,
+                                  const PowerSweepCurves &curves,
+                                  const float height) const {
+    if (m_IsFitting) {
+        ImPlot::SetNextAxesToFit();
+    }
+    if (!BeginTracePlot("AM/PM##power_sweep", ImVec2(-1.0f, height))) {
+        return;
+    }
+    ImPlot::SetupAxes("Input power (dBm)", "Phase of S21 (deg)");
+    PlotCurve("Phase(S21)", curves, curves.PhaseDegrees, PHASE_COLOR);
+    DrawPointTooltip(result);
+    ImPlot::EndPlot();
+}
+
+} // namespace GUI

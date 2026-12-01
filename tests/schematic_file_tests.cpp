@@ -1435,6 +1435,31 @@ TEST_CASE("The harmonic balance settings load back unchanged", "[schematic_file]
     CHECK(loaded.Settings.Selected == GUI::Analysis::HARMONIC_BALANCE);
 }
 
+TEST_CASE("The power sweep of a harmonic balance loads back unchanged", "[schematic_file][power_sweep]") {
+    GUI::SimulationSettings settings;
+    settings.HarmonicBalance = {
+        .FundamentalFrequency = 1e6,
+        .Harmonics = 7,
+        .Samples = 0,
+        .PowerSweep = {.IsEnabled = true, .StartPowerDbm = -25.5, .StopPowerDbm = 12.0, .StepPowerDbm = 0.5}};
+    settings.Selected = GUI::Analysis::HARMONIC_BALANCE;
+    const GUI::LoadedSchematic loaded = LoadOrFail(GUI::SaveSchematic({}, {}, settings, {}));
+    CHECK(loaded.Warnings.empty());
+    CHECK(loaded.Settings.HarmonicBalance.PowerSweep == settings.HarmonicBalance.PowerSweep);
+    CHECK(loaded.Settings == settings);
+}
+
+TEST_CASE("A power sweep with a step that is not positive falls back to the defaults with a warning",
+          "[schematic_file][power_sweep]") {
+    const std::string text = R"({"format": "imcsim-schematic", "version": 1, "simulation": {)"
+                             R"("analysis": "harmonic_balance", "harmonic_balance": {"harmonics": 8, )"
+                             R"("power_sweep": {"enabled": true, "start_dbm": 0, "stop_dbm": 10, "step_dbm": 0}}}})";
+    const GUI::LoadedSchematic loaded = LoadOrFail(text);
+    REQUIRE(loaded.Warnings.size() == 1);
+    CHECK(loaded.Warnings.front().starts_with("The harmonic balance settings"));
+    CHECK(loaded.Settings.HarmonicBalance == Core::HarmonicBalanceSettings{});
+}
+
 TEST_CASE("Invalid harmonic balance settings fall back to their defaults with a warning", "[schematic_file]") {
     for (const char *hb : {R"({"fundamental": 0})",
                            R"({"fundamental": "1k"})",
