@@ -71,6 +71,10 @@ New to imcsim? The [tutorial](docs/tutorial.md) builds, simulates and exports a 
   reads SPICE netlists
 - A harmonic balance, on Nodalys: the periodic steady state of a circuit driven at one frequency, with the amplitude
   of each harmonic, the waveform over one period and the THD
+- A link budget calculator (Tools > Link Budget) that answers while you type: the cascade of a chain of RF stages
+  (gain, Friis noise figure, IIP3 and OIP3, P1dB, and the share of each stage in the noise and the IP3), then a link
+  received through it, from the transmitted power and a free-space or given path loss to the noise floor, SNR and
+  margin
 - Math channels on transient, DC sweep and AC sweep plots, as on an oscilloscope: an operation between two traces picked
   with buttons, or a typed expression such as `V(OUT, IN)`, `V(3)*I(R1)` or `ddt(V(2))`, with units followed (W, Ohm,
   V/s) and a third axis for any unit other than volts and amperes; on an AC sweep they work on complex values, so

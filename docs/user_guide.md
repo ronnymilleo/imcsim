@@ -1188,6 +1188,57 @@ waveforms together.
 
 The Harmonic balance example (Examples > Diodes) is a half-wave rectifier on a 1 kHz sine, with the analysis saved.
 
+## Link budget
+
+Tools > Link Budget opens a calculator that answers while you type, with no simulation and no schematic: the cascade
+of a chain of RF stages, then the budget of a radio link received through it. Everything is worked out in closed
+form, so it is a first estimate to plan a receiver with, before it is drawn and simulated.
+
+**RF chain**: one row per stage, in signal order from the antenna. Each stage has a name, a kind, a gain and a noise
+figure, and an IP3 and a P1dB, each given at the input (In: IIP3, IP1dB) or at the output (Out: OIP3, OP1dB), as the
+datasheet gives it, or not given (-) for a stage linear enough not to count. A **Passive loss** stage, such as a cable,
+a filter or an attenuator, takes its loss as a negative gain (-2 dB for 2 dB of loss); its noise figure is its loss,
+as for any passive part at 290 K, and it never compresses. The arrows move a stage towards the input or the output,
+x removes it, and Add Stage appends one. The chain lives in the window for the session: it is not saved with the
+schematic, since it belongs to none.
+
+The table under it shows the chain from its input up to each stage, and the whole chain in the last row:
+
+- **Gain**: the sum of the gains in dB.
+- **NF**: by Friis, F = F1 + (F2 - 1)/G1 + (F3 - 1)/(G1 G2) + ..., with F and G as power ratios. A loss ahead of the
+  first amplifier adds its whole loss to the noise figure, which is why the LNA sits at the antenna.
+- **IIP3 and OIP3**: 1/IIP3 = 1/IIP3_1 + G1/IIP3_2 + G1 G2/IIP3_3 + ..., in milliwatts, the worst case where the
+  intermodulation of every stage adds in phase; OIP3 is IIP3 plus the gain.
+- **IP1dB and OP1dB**: the same sum over the compression points, the usual estimate; OP1dB is IP1dB plus the gain
+  less 1 dB, the gain lost at that point.
+- **Noise share** and **IP3 share**: how much of the noise (F - 1) and of 1/IIP3 of the whole chain each stage sets,
+  referred to the input; the shares add up to 100 %, and the stage with the largest is highlighted. They tell which
+  stage to improve: a better LNA when it holds the noise, a stronger last stage when it holds the IP3.
+
+A figure no stage limits reads none. A stage that no chain could have, such as a noise figure below 0 dB or a passive
+loss with gain, is named in red in place of the table. The gains are small-signal ones and every stage is taken as
+matched to the next.
+
+**Link**: the transmitter's power and antenna gain, the path, and the receiver.
+
+- **Path**: Free space works out the loss from the distance and the frequency, L = 20 log10(4 pi d f / c), about
+  100 dB over 1 km at 2.4 GHz (it holds many wavelengths away); Given loss takes a loss you have from a measurement or
+  a propagation model.
+- **Receiver**: the antenna gain, the noise figure (the chain's, unless you clear **Noise figure of the RF chain** and
+  type one), the noise bandwidth, the temperature of the antenna's noise (290 K for an antenna that sees the ground,
+  less for one that looks at the sky) and the SNR the demodulator needs.
+
+The budget reads:
+
+- **EIRP**: the power plus the transmitting antenna's gain.
+- **Received power**: EIRP - path loss + the receiving antenna's gain, at the receiver input.
+- **Thermal noise (kTB)**: the antenna's noise in the bandwidth, -174 dBm/Hz at 290 K.
+- **Noise floor**: k B (T + (F - 1) 290 K), the antenna's noise and the receiver's own. At 290 K it is kTB + NF; a
+  colder antenna lowers it by less than kTB alone suggests, as the receiver's own noise stays.
+- **SNR**: received power - noise floor. **Sensitivity**: the noise floor + the required SNR, the weakest signal that
+  still works.
+- **Margin**: the SNR above the required one, in red with "the link fails" when it is negative.
+
 ## Exports
 
 **Plots**: Export... on the right of the Output window tabs saves the plot of the current tab.
