@@ -159,9 +159,12 @@ TEST_CASE("Every example either runs on Nodalys or is flagged unsupported", "[ex
         }
 
         const GUI::SimulationSettings &settings = schematic.GetSimulationSettings();
-        const Core::TransientRun transient = nodalys.RunTransient(circuit, settings.Transient, std::nullopt, {});
-        INFO((transient.Result ? std::string{} : transient.Result.error()));
-        CHECK(transient.Result.has_value());
+        // A part with no time response, such as a Touchstone block, is refused before a transient starts
+        if (!Core::FindUnsupported(nodalys, circuit, Core::AnalysisKind::TRANSIENT)) {
+            const Core::TransientRun transient = nodalys.RunTransient(circuit, settings.Transient, std::nullopt, {});
+            INFO((transient.Result ? std::string{} : transient.Result.error()));
+            CHECK(transient.Result.has_value());
+        }
 
         if (settings.Selected == GUI::Analysis::DC_SWEEP) {
             const Core::DCSweepRun dc_sweep = nodalys.RunDCSweep(
@@ -1916,4 +1919,27 @@ TEST_CASE("The quarter-wave transformer example matches the 200 Ohm load to 50 O
 
     REQUIRE_THAT(spar.Frequencies[74], Catch::Matchers::WithinRel(750e6, 1e-6));
     CHECK(std::abs(spar.Get(74, 1, 1)) < 1e-6);
+}
+
+TEST_CASE("The measured filter example reads its Touchstone block back at the points of the file",
+          "[examples][s_parameters][touchstone_block]") {
+    const TestSupport::NodalysInUse nodalys;
+    GUI::Schematic schematic;
+    OpenExample("touchstone_measured_low_pass.imcsim", schematic);
+    const GUI::SimulationSettings &settings = schematic.GetSimulationSettings();
+    REQUIRE(settings.Selected == GUI::Analysis::S_PARAMETERS);
+
+    const Core::SParametersRun run = Core::RunSParameters(schematic.GetCircuit(), settings.SParameters);
+    if (!run.Result) {
+        FAIL(run.Result.error());
+    }
+    const Core::SParameters &spar = *run.Result;
+    REQUIRE(spar.GetPortCount() == 2);
+    REQUIRE(spar.Frequencies.size() == 201);
+
+    // 1 MHz is a point of the file, and the ports match its 50 Ohm, so the sweep gives the file back
+    REQUIRE_THAT(spar.Frequencies[100], Catch::Matchers::WithinRel(1e6, 1e-9));
+    CHECK_THAT(spar.Get(100, 2, 1).real(), Catch::Matchers::WithinAbs(-0.004273522, 1e-9));
+    CHECK_THAT(spar.Get(100, 2, 1).imag(), Catch::Matchers::WithinAbs(-0.989057504, 1e-9));
+    CHECK(std::abs(spar.Get(200, 2, 1)) < 0.003);
 }

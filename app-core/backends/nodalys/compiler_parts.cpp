@@ -26,6 +26,7 @@
 #include "circuit/components/source.h"
 #include "circuit/components/switch.h"
 #include "circuit/components/thyristor.h"
+#include "circuit/components/touchstone_block.h"
 #include "circuit/components/transformer.h"
 #include "circuit/components/transmission_line.h"
 #include "circuit/components/voltage_controlled_switch.h"
@@ -33,6 +34,8 @@
 #include <optional>
 #include <string_view>
 #include <type_traits>
+#include <utility>
+#include <vector>
 
 namespace Core {
 
@@ -455,6 +458,17 @@ void AddTransmissionLine(Nodalys::CircuitBuilder &builder, const EntryContext &e
                                 entry.Nodes[2],
                                 entry.Nodes[3],
                                 ToNodalys(line.GetValue(), line.GetParameters()));
+}
+
+/**
+ * @brief   Adds a Touchstone block as an S-parameter block whose ports share its last terminal.
+ * @param[in,out] builder  Nodalys circuit builder receiving the block.
+ * @param[in]     entry    Resolved block entry: one terminal per port, then the reference terminal.
+ */
+void AddTouchstoneBlock(Nodalys::CircuitBuilder &builder, const EntryContext &entry) {
+    const auto &block = static_cast<const TouchstoneBlock &>(entry.Part);
+    std::vector<int> port_nodes(entry.Nodes.begin(), entry.Nodes.end() - 1);
+    builder.AddSParameterBlock(entry.Name, std::move(port_nodes), entry.Nodes.back(), ToNodalys(block.GetData()));
 }
 
 /**

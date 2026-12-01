@@ -11,6 +11,7 @@
 #include "compiler/macromodels/opamp_macromodels.h"
 #include "devices/passive/fuse_device.h"
 #include "devices/passive/passive_devices.h"
+#include "devices/passive/s_parameter_block_device.h"
 #include "devices/passive/smooth_logic.h"
 #include "devices/passive/switch_device.h"
 #include "devices/passive/transmission_line_device.h"
@@ -19,7 +20,10 @@
 #include "devices/semiconductors/mosfet_device.h"
 #include "devices/semiconductors/thyristor_device.h"
 #include "devices/sources/controlled_sources.h"
+#include <algorithm>
 #include <cmath>
+#include <complex>
+#include <cstddef>
 #include <format>
 #include <memory>
 #include <optional>
@@ -80,6 +84,46 @@ std::optional<std::string> CheckTransmissionLine(const TransmissionLineParameter
     }
     if (!IsFinitePositive(p.ReferenceFrequencyHz)) {
         return "reference frequency must be positive";
+    }
+    return std::nullopt;
+}
+
+/**
+ * @brief   Tells whether every entry of a matrix is a finite number.
+ */
+bool IsFiniteMatrix(const std::vector<std::complex<double>> &matrix) {
+    return std::ranges::all_of(matrix, [](const std::complex<double> value) {
+        return std::isfinite(value.real()) && std::isfinite(value.imag());
+    });
+}
+
+/**
+ * @brief   Checks a table of scattering matrices against the ports of its block.
+ * @return  What is wrong, or nothing when the block can be simulated.
+ */
+std::optional<std::string> CheckSParameterBlock(const SParameterBlockSpec &spec) {
+    const std::size_t ports = spec.PortNodes.size();
+    if (ports == 0) {
+        return "an S-parameter block needs at least one port";
+    }
+    if (!IsFinitePositive(spec.Params.ReferenceOhms)) {
+        return "the reference impedance must be positive";
+    }
+    if (spec.Params.Points.empty()) {
+        return "the S-parameter table has no frequency point";
+    }
+    std::optional<double> previous_hz;
+    for (const SParameterPoint &point : spec.Params.Points) {
+        if (!IsFiniteNonNegative(point.FrequencyHz) || (previous_hz && point.FrequencyHz <= *previous_hz)) {
+            return "the frequencies of the S-parameter table must be finite, non-negative and increasing";
+        }
+        if (point.Matrix.size() != ports * ports) {
+            return std::format("each S-parameter matrix must hold {} entries for {} ports", ports * ports, ports);
+        }
+        if (!IsFiniteMatrix(point.Matrix)) {
+            return "the S-parameter table holds a value that is not a finite number";
+        }
+        previous_hz = point.FrequencyHz;
     }
     return std::nullopt;
 }
@@ -303,6 +347,26 @@ void CircuitCompiler::Lower(const ResistorSpec &spec) {
     Device *dev = AddDevice(std::make_unique<ResistorDevice>(MapNode(spec.N1), MapNode(spec.N2), spec.Resistance));
     RegisterElement(spec.Name, dev);
     m_Compiled.NoiseGroups.push_back({spec.Name, {dev}});
+}
+
+void CircuitCompiler::Lower(const SParameterBlockSpec &spec) {
+    if (const std::optional<std::string> problem = CheckSParameterBlock(spec)) {
+        m_Errors.push_back(std::format("{}: {}", spec.Name, *problem));
+        return;
+    }
+    std::vector<int> port_nodes;
+    std::vector<int> branches;
+    for (const NodeId node : spec.PortNodes) {
+        port_nodes.push_back(MapNode(node));
+        branches.push_back(AllocateBranch());
+    }
+    Device *dev = AddDevice(
+        std::make_unique<SParameterBlockDevice>(std::move(port_nodes), MapNode(spec.Reference), branches, spec.Params));
+    RegisterElementAlias(spec.Name, dev);
+    for (std::size_t port = 0; port < branches.size(); ++port) {
+        AddCurrentReadout(std::format("{}.P{}", spec.Name, port + 1), {{dev, static_cast<int>(port)}});
+    }
+    AddNoiseGroup(spec.Name, {dev});
 }
 
 void CircuitCompiler::Lower(const SwitchSpec &spec) {

@@ -34,6 +34,11 @@ namespace Core {
 
 namespace {
 
+/// ngspice has no element that reads a table of S-parameters, so a Touchstone block runs on Nodalys only.
+constexpr const char *TOUCHSTONE_REFUSAL =
+    "Touchstone blocks are simulated natively by Nodalys, since ngspice has no element for measured S-parameters; "
+    "switch the simulator backend to Nodalys";
+
 bool HasErrorLine(const std::vector<SimulatorMessage> &messages) {
     for (const SimulatorMessage &message : messages) {
         if (message.FromErrorStream && message.Text.starts_with("Error")) {
@@ -403,7 +408,9 @@ const BackendCapabilities &NgspiceBackend::GetCapabilities() const {
                                  {ComponentType::GTO,
                                   "GTOs are simulated natively by Nodalys; switch the simulator backend to Nodalys"},
                                  {ComponentType::IGBT,
-                                  "IGBTs are simulated natively by Nodalys; switch the simulator backend to Nodalys"}},
+                                  "IGBTs are simulated natively by Nodalys; switch the simulator backend to Nodalys"},
+                                 {ComponentType::TOUCHSTONE_ONE_PORT, TOUCHSTONE_REFUSAL},
+                                 {ComponentType::TOUCHSTONE_TWO_PORT, TOUCHSTONE_REFUSAL}},
             .UnsupportedPartsByAnalysis = {},
             .UnsupportedWithNodesets = {{AnalysisKind::TRANSFER_FUNCTION,
                                          "ngspice crashes in a transfer function when the circuit has a nodeset, and "

@@ -98,6 +98,8 @@ New to imcsim? The [tutorial](docs/tutorial.md) builds, simulates and exports a 
   I2t and cool between overloads, thyristors (SCRs), TRIACs and GTOs (which a negative gate current also turns off) that fire on gate current, latch on and release below
   their holding current, DIACs that break over and trigger them, transformers of two coupled inductors with a turns ratio, and transmission lines, lossless or
   lossy, on the Nodalys engine
+- Touchstone blocks: a one-port or two-port loaded from a measured `.s1p` or `.s2p` file, interpolated between its points,
+  in the AC sweep, S-parameters, noise and harmonic balance on the Nodalys engine
 - Piecewise linear sources whose points are typed in or imported from a CSV table or a WAV recording
 - Logic gates (AND, OR, NAND, NOR, XOR and XNOR with 2 to 8 inputs, NOT and a buffer) and D, JK, T and SR
   flip-flops, driven by a Clock source (frequency, duty cycle, logic level and start delay, written as a pulse so there
@@ -134,7 +136,7 @@ New to imcsim? The [tutorial](docs/tutorial.md) builds, simulates and exports a 
   characteristics, a current mirror, common-emitter and class AB amplifiers, the stability of a common-emitter stage,
   the Monte Carlo spread of a bias point, an astable multivibrator started by an initial voltage, a bistable whose state
   a nodeset picks, op-amp amplifiers and their input offsets, an integrator, a Schmitt trigger and a Sallen-Key filter
-  with the part that sets its corner, an ideal transformer made of controlled sources, switching circuits, thyristor ones (a half-wave controlled rectifier, one with an inductive load and a freewheeling diode, a controlled bridge, a TRIAC light dimmer and one triggered by a DIAC, a GTO chopper), an IGBT chopper with an inductive load, transmission lines (reflections on a mismatched line and a quarter-wave transformer), digital ones
+  with the part that sets its corner, an ideal transformer made of controlled sources, switching circuits, thyristor ones (a half-wave controlled rectifier, one with an inductive load and a freewheeling diode, a controlled bridge, a TRIAC light dimmer and one triggered by a DIAC, a GTO chopper), an IGBT chopper with an inductive load, transmission lines (reflections on a mismatched line and a quarter-wave transformer), a measured filter from a Touchstone file, digital ones
   (gates, a truth table of the basic gates, half and full adders, an SR latch, a ripple counter, a decoder with logic
   outputs and a decade counter on a 7-segment display), and blocks: one RC filter used twice, an 8-bit counter of two
   4-bit blocks, and a precision rectifier from a vendor's op-amp and diode models

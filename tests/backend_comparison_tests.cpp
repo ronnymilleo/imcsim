@@ -29,9 +29,9 @@
 #include "circuit/components/voltage_controlled_switch.h"
 #include "circuit/components/voltage_source.h"
 #include "circuit/subcircuit.h"
-#include "plots/touchstone.h"
 #include "simulation/pole_zero.h"
 #include "simulation/s_parameters.h"
+#include "simulation/touchstone_export.h"
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -1391,8 +1391,8 @@ TEST_CASE("Both backends agree on S-parameters", "[s_parameters][backend_compari
         const Core::SParametersRun actual = nodalys.RunSParameters(circuit, settings);
         REQUIRE(expected.Result.has_value());
         REQUIRE(actual.Result.has_value());
-        const auto exp_ts = GUI::FormatTouchstone(*expected.Result, {});
-        const auto act_ts = GUI::FormatTouchstone(*actual.Result, {});
+        const auto exp_ts = Core::FormatTouchstone(*expected.Result, {});
+        const auto act_ts = Core::FormatTouchstone(*actual.Result, {});
         REQUIRE(exp_ts.has_value());
         REQUIRE(act_ts.has_value());
         CHECK(act_ts->starts_with("! S-parameters from imcsim"));
@@ -1455,8 +1455,8 @@ TEST_CASE("Both backends agree on S-parameters", "[s_parameters][backend_compari
         const Core::SParametersRun actual = nodalys.RunSParameters(circuit, settings);
         REQUIRE(expected.Result.has_value());
         REQUIRE(actual.Result.has_value());
-        const auto exp_ts = GUI::FormatTouchstone(*expected.Result, {});
-        const auto act_ts = GUI::FormatTouchstone(*actual.Result, {});
+        const auto exp_ts = Core::FormatTouchstone(*expected.Result, {});
+        const auto act_ts = Core::FormatTouchstone(*actual.Result, {});
         REQUIRE(exp_ts.has_value());
         REQUIRE(act_ts.has_value());
         CHECK(act_ts->starts_with("! S-parameters from imcsim"));

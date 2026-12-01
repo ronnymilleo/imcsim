@@ -110,6 +110,7 @@ in these points:
   A MOSFET model of a level other than 1 is refused with the reason, and the harmonic balance also refuses
   voltage-controlled switches and relays.
 - A transmission line (`TL`) is simulated natively on Nodalys only; see Transmission lines below.
+- A Touchstone block (`SNP`) is simulated natively on Nodalys only; see Touchstone blocks below.
 - The transient lands a time point on every corner of a source waveform (each edge of a pulse or clock, each point of
   a piecewise linear source, the delays of the exponential and AM sources) and keeps it in the results, so a pulse
   narrower than the time step still shows; ngspice does the same with its breakpoints.
@@ -451,6 +452,48 @@ port as `TL1.P1` and `TL1.P2` (with the return pins `1-` and `2-` carrying the o
 - Inside a block kept as SPICE text (or a netlist fed to the `nodalys` CLI), `T` lines are read with `Z0=` (or `ZO=`)
   and either `TD=` or `F=` with `NL=` (`TD = NL / F`, `NL` defaulting to `0.25`), plus optional `RDC=`, `RSKIN=`,
   `GDC=`, `TAND=` and `FREF=` (see [`nodalys/transmission_line.md`](nodalys/transmission_line.md)).
+
+## Touchstone blocks
+
+A Touchstone block (`SNP1`, `SNP2`...) is a linear one-port or two-port given by measured S-parameters, such as a filter,
+an antenna or an amplifier measured on a network analyzer. **Touchstone one-port (.s1p)** has port 1 on the left and
+the reference below; **Touchstone two-port (.s2p)** adds port 2 on the right. Both ports are referred to the reference
+terminal, as a Touchstone file is to ground. **Load .s1p file...** (or **.s2p**) in its properties reads a Touchstone
+version 1 file; the S-parameters are kept in the schematic, so the file is not needed afterwards, and its name is only
+shown under the symbol.
+
+What the file may hold:
+
+- The option line `# <unit> S <MA|DB|RI> R <Z0>`: the frequency unit (Hz, kHz, MHz or GHz), the number format
+  (magnitude and angle, decibels and angle, or real and imaginary parts) and the reference impedance, with the defaults
+  of the format (`# GHz S MA R 50`) for what it leaves out. Only the first option line counts. Files of Y-, Z-, H- or
+  G-parameters and Touchstone 2.0 keywords (`[Version]` and the like) are refused with the reason.
+- Comments after `!`, anywhere.
+- One frequency per point, increasing; a two-port lists S11 S21 S12 S22, as the format says. The noise parameters some
+  two-port files add after the S-parameters are skipped.
+- At most 100 000 frequencies.
+
+How the block is simulated (Nodalys only; ngspice has no element for measured data and refuses the part):
+
+- **Between the points of the file** each S-parameter is interpolated linearly in magnitude and in unwrapped phase
+  over frequency, so a delay keeps its magnitude between points, where interpolating the real and imaginary parts
+  would shrink it.
+- **Below the first point and above the last one** the edge values hold. This keeps the harmonic balance usable when
+  harmonics pass the end of the file, but the values out there are a guess: sweep within the file to read it.
+- **Operating point, DC sweep, transfer function and DC sensitivity** take the real part of the S-parameters of the
+  first point, which is the measured DC when the file starts at 0 Hz and otherwise the nearest real network: an entry
+  that has turned little keeps its magnitude, one near 90 degrees (the transmission of a DC block) falls toward zero.
+- **AC sweep, S-parameters, noise, AC sensitivity and harmonic balance** read the interpolated matrix at each frequency,
+  each harmonic in the harmonic balance. The block is stamped as `(I - S) v - Z0 (I + S) i = 0`, which holds for any
+  matrix, so an ideal through, a short or an open need no special case (the admittance or impedance matrix would not
+  exist for them).
+- **Noise**: the block adds the thermal noise of a passive network at the run temperature, with the noise waves of
+  correlation `k T (I - S S^H)` (Bosma); where measured data is slightly active, the block adds none.
+- **Transient and pole-zero refuse the block** before the run: a table of measured S-parameters has no time response
+  and no poles and zeros to place.
+
+A block with no file loaded yet is refused by every analysis, naming it. Currents are reported into each port as
+`SNP1.P1` and `SNP1.P2`; the reference carries their sum back.
 
 ## Logic gates and flip-flops
 

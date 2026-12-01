@@ -21,6 +21,7 @@ TEST_CASE("GetPartName names parts as the user reads them", "[element_factory]")
     CHECK(std::string(GUI::GetPartName(Core::ComponentType::RELAY)) == "Relay");
     CHECK(std::string(GUI::GetPartName(Core::ComponentType::FUSE)) == "Fuse");
     CHECK(std::string(GUI::GetPartName(Core::ComponentType::TRANSMISSION_LINE)) == "Transmission line");
+    CHECK(std::string(GUI::GetPartName(Core::ComponentType::TOUCHSTONE_TWO_PORT)) == "Touchstone two-port (.s2p)");
     CHECK(std::string(GUI::GetPartName(Core::ComponentType::NAND)) == "NAND gate");
     CHECK(std::string(GUI::GetPartName(Core::ComponentType::JK_FLIP_FLOP)) == "JK flip-flop");
     CHECK(std::string(GUI::GetPartName(Core::ComponentType::CLOCK)) == "Clock");
@@ -41,6 +42,9 @@ TEST_CASE("FindParts ignores case, spaces and punctuation", "[element_factory]")
     CHECK(GUI::FindParts("igbt") == std::vector{ComponentType::IGBT});
     CHECK(GUI::FindParts("diac") == std::vector{ComponentType::DIAC});
     CHECK(GUI::FindParts("transmission line") == std::vector{ComponentType::TRANSMISSION_LINE});
+    CHECK(GUI::FindParts("touchstone")
+          == std::vector{ComponentType::TOUCHSTONE_ONE_PORT, ComponentType::TOUCHSTONE_TWO_PORT});
+    CHECK(GUI::FindParts("s2p") == std::vector{ComponentType::TOUCHSTONE_TWO_PORT});
     CHECK(GUI::FindParts("controlled switch") == std::vector{ComponentType::V_SWITCH});
     CHECK(GUI::FindParts("and") == std::vector{ComponentType::AND, ComponentType::NAND});
     CHECK(GUI::FindParts("inverter") == std::vector{ComponentType::NOT});
@@ -62,9 +66,11 @@ TEST_CASE("FindParts ignores case, spaces and punctuation", "[element_factory]")
     }
     SECTION("an empty query lists every part") {
         const std::vector<ComponentType> all = GUI::FindParts("");
-        CHECK(all.size() == 55);
+        CHECK(all.size() == 57);
         CHECK(std::ranges::contains(all, ComponentType::RESISTOR));
         CHECK(std::ranges::contains(all, ComponentType::TRANSMISSION_LINE));
+        CHECK(std::ranges::contains(all, ComponentType::TOUCHSTONE_ONE_PORT));
+        CHECK(std::ranges::contains(all, ComponentType::TOUCHSTONE_TWO_PORT));
         CHECK(std::ranges::contains(all, ComponentType::THYRISTOR));
         CHECK(std::ranges::contains(all, ComponentType::TRIAC));
         CHECK(std::ranges::contains(all, ComponentType::GTO));

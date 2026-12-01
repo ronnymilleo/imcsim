@@ -339,4 +339,18 @@ Nodalys::TransmissionLineParameters ToNodalys(const double impedance_ohms,
             .ReferenceFrequencyHz = parameters.ReferenceFrequency};
 }
 
+/**
+ * @brief   The S-parameters of a Touchstone block as the table of a Nodalys S-parameter block.
+ * @param[in] data  Reference impedance and matrices of the block.
+ * @return  The same table for Nodalys, whose matrices are row by row too.
+ */
+Nodalys::SParameterBlockParameters ToNodalys(const TouchstoneData &data) {
+    Nodalys::SParameterBlockParameters table{.ReferenceOhms = data.ReferenceOhms, .Points = {}};
+    table.Points.reserve(data.Points.size());
+    for (const SParameterPoint &point : data.Points) {
+        table.Points.push_back({.FrequencyHz = point.FrequencyHz, .Matrix = point.Matrix});
+    }
+    return table;
+}
+
 } // namespace Core

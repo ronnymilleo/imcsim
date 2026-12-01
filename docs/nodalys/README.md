@@ -53,15 +53,18 @@
 14. **[Transmission Lines (`TL` / `T` element)](./transmission_line.md)**
     - Algorithms: voltage-scaled even/odd telegrapher MNA equations free of half-wave singularities, $\sqrt{f}$ skin-effect and $\omega C \tan\delta$ dielectric dispersion across `.ac`, `.sp`, `.noise`, `.sens ... ac`, and `.hb`, Bosma passive two-port thermal noise, and Bergeron characteristic wave propagation with corner breakpoints in `.tran`.
 
-15. **[Thyristor Device (SCR)](./thyristor_device.md)**
+15. **[S-Parameter Blocks (Touchstone data)](./s_parameter_block.md)**
+    - Algorithms: the wave form $(I - S) v - Z_0 (I + S) i = 0$ that holds for a through, a short and an open, magnitude and unwrapped-phase interpolation with held edges, the real part of the first point at DC, Bosma noise $kT(I - SS^H)$, and the refusal of transient and pole-zero.
+
+16. **[Thyristor Device (SCR)](./thyristor_device.md)**
     - Algorithms: a latching switch fired by gate current or forward breakover and held on by its anode current, the on-state datasheet line $V_0 + R_T I$ stamped as a conductance with a threshold source, and the natural commutation predicted as a transient breakpoint.
     - Benchmarks: the half-wave controlled rectifier average against $V_m(1+\cos\alpha)/(2\pi)$ and the turn-off against the holding-current crossing.
 
-16. **[IGBT Device](./igbt_device.md)**
+17. **[IGBT Device](./igbt_device.md)**
     - Algorithms: the smooth minimum of the saturated channel $K/2\,v_{ov}^2$ and the on-state line $V_0 + R_{CE} I_C$, the constant capacitances of the datasheet around it, a tail current as a first-order lag on the conduction, and Newton limiting of the collector at the knee (`DEVlimvds` and `pnjlim` style).
     - Verification: the on-state line, the Miller plateau, the tail charge $\alpha I \tau$ and the convergence of the operating point across supplies, loads and gate drives.
 
-17. **[MOSFET Device (level 1, body diode)](./mosfet_device.md)**
+18. **[MOSFET Device (level 1, body diode)](./mosfet_device.md)**
     - Algorithms: the Shichman-Hodges square law with the source and drain swapped for a reversed channel, and a body diode that is a diode device of its own inside the MOSFET, with its saturation current, emission coefficient, series resistance, junction capacitance and transit time.
     - Verification: the default level 1 junction, the drop of the series resistance, the reverse recovery charge $T_T I_F$ of a hard turn-off and the temperature law of the diode.
 

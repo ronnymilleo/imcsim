@@ -14,6 +14,7 @@
 #include "devices/thermal.h"
 #include <memory>
 #include <utility>
+#include <vector>
 
 namespace Nodalys {
 
@@ -186,6 +187,33 @@ CircuitBuilder &CircuitBuilder::AddTransmissionLine(std::string name,
         .Port2Pos = p2_pos,
         .Port2Neg = p2_neg,
         .Params = params,
+    });
+    return *this;
+}
+
+/**
+ * @brief   Adds a linear N-port given by a table of scattering matrices, such as a filter measured on a network
+ *          analyzer.
+ * @param[in] name        Element designator.
+ * @param[in] port_nodes  Positive terminal of each port, in the order of the rows of the matrices.
+ * @param[in] reference   Negative terminal every port shares, ground for a Touchstone file.
+ * @param[in] params      Reference impedance and the matrices at increasing frequencies; Build() refuses a table whose
+ *                        matrices do not have one row per port.
+ * @return  Reference to this builder for chaining.
+ */
+CircuitBuilder &CircuitBuilder::AddSParameterBlock(std::string name,
+                                                   std::vector<NodeId> port_nodes,
+                                                   const NodeId reference,
+                                                   SParameterBlockParameters params) {
+    m_Impl->Description.TrackNode(reference);
+    for (const NodeId node : port_nodes) {
+        m_Impl->Description.TrackNode(node);
+    }
+    m_Impl->Description.Elements.push_back(SParameterBlockSpec{
+        .Name = std::move(name),
+        .PortNodes = std::move(port_nodes),
+        .Reference = reference,
+        .Params = std::move(params),
     });
     return *this;
 }

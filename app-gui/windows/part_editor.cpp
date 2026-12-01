@@ -125,6 +125,7 @@ void PartEditor::LoadFields(const Core::Component &component) {
     LoadModelFields(m_Models, component, m_Value);
     LoadLogicFields(m_Logic, component);
     LoadElectromechanicalFields(m_Electromechanical, component);
+    LoadTouchstoneFields(m_Touchstone);
     m_LoadedSelection = m_Schematic->GetSelectionVersion();
 }
 
@@ -245,8 +246,8 @@ bool PartEditor::DrawModeledPart(Core::Component &component) {
 }
 
 /**
- * @brief   Switches, relays and the digital parts, which have a state or parameters instead of a value; false for the
- *          others.
+ * @brief   Switches, relays, Touchstone blocks and the digital parts, which have a state, parameters or a file instead
+ * of a value; false for the others.
  */
 bool PartEditor::DrawSettingPart(Core::Component &component) {
     const Core::ComponentType type = component.GetType();
@@ -274,6 +275,8 @@ bool PartEditor::DrawSettingPart(Core::Component &component) {
         DrawLogicOutput(static_cast<Core::LogicOutput &>(component), m_Logic, *m_Schematic);
     } else if (type == Core::ComponentType::SEVEN_SEGMENT) {
         DrawSevenSegment(static_cast<Core::SevenSegmentDisplay &>(component), m_Logic, *m_Schematic);
+    } else if (Core::IsTouchstoneBlock(type)) {
+        DrawTouchstoneBlock(static_cast<Core::TouchstoneBlock &>(component), m_Touchstone, *m_Schematic);
     } else if (type == Core::ComponentType::LOOP_PROBE) {
         ImGui::PushTextWrapPos(0.0f);
         ImGui::TextDisabled("0 V series probe for Loop stability (.stb); keeps DC bias and loading unchanged in all "

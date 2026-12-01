@@ -111,6 +111,15 @@ How to read what imcsim measures, plots and exports. The [README](../README.md) 
   one, with the reason. A line
   with all losses at 0 runs in every analysis but pole-zero, a lossy one in all but the transient and pole-zero. The
   Transmission lines examples show reflections on a mismatched line and a quarter-wave transformer (see docs/models.md).
+- **Touchstone blocks**: the Touchstone blocks group of the part rail places a one-port (.s1p) or a two-port (.s2p)
+  block, a box with port 1 on the left, port 2 on the right on a two-port, and the reference that both ports share
+  below. **Load .s2p file...** (or .s1p) in its properties reads the S-parameters of a measured part from a Touchstone
+  version 1 file and keeps them in the schematic, so the file is not needed afterwards; the properties show the file,
+  its points, its frequency range and Z0, and the file name shows under the symbol. Only Nodalys simulates it: ngspice
+  refuses a circuit with one, with the reason. It runs in every analysis but the transient and pole-zero; between the
+  points of the file it is interpolated in magnitude and phase, outside them the edge values hold, and the operating
+  point takes the real part of the first point (see docs/models.md). The example "Measured filter from a Touchstone
+  file" (Examples > Basics) shows it between two ports.
 - **PWL sources**: a source with the PWL waveform takes its points as text, or from a file: **Import CSV...** reads a
   table of time and value columns and **Import WAV...** a recording, scaled so its full scale is the **WAV peak**
   field. The points are saved in the schematic, so the file is not needed afterwards; a table of more than 64 points
@@ -459,6 +468,8 @@ Every part with more than one terminal numbers them in the order the SPICE netli
 | GTO | anode | cathode | gate |
 | DIAC | MT2 | MT1 | |
 | Transmission line (TL) | port 1 center, upper left | port 1 shield, lower left | port 2 center, upper right (4: port 2 shield) |
+| Touchstone one-port (SNP) | port 1, left | reference, below | |
+| Touchstone two-port (SNP) | port 1, left | port 2, right | reference, below |
 | Voltage source | positive (+) | negative (-) | |
 | Current source | tail of its arrow | head of its arrow | |
 | NPN or PNP transistor | collector | base | emitter |
@@ -506,6 +517,8 @@ imcsim reports currents as ngspice computes them:
 - **DIACs** report one current like a two-terminal part, `I(DIAC1)`, positive from MT2 to MT1.
 - **Transmission lines** report `I(TL1.P1)` into the center of port 1 and `I(TL1.P2)` into the center of port 2,
   each positive into its terminal; the shield of each port carries the same current back.
+- **Touchstone blocks** report `I(SNP1.P1)` into port 1 and, on a two-port, `I(SNP1.P2)` into port 2, each positive
+  into its terminal; the reference carries their sum back.
 - **Transformers** report `I(T1.P)` into the primary + and `I(T1.S)` into the secondary +, each positive into its
   terminal. With a load on the secondary the two have opposite signs, in the ratio of the turns.
 - **Controlled and behavioral sources** report the current of their output like a two-terminal part; the control pins
@@ -1106,6 +1119,10 @@ The S-parameters example (Examples > Basics) is a T low-pass of two 8 uH inducto
 signal, while S21 stays near 0 dB up to about 1 MHz. A filter like it is unconditionally stable; the example with an
 active two-port is "Stability of a common-emitter amplifier" (Examples > Transistors): a 2N3904 stage that can oscillate
 below about 290 MHz, for the Stability view and the circles.
+
+A measured part enters the analysis as a Touchstone block, loaded from its `.s1p` or `.s2p` file (see Touchstone blocks
+under Editing). "Measured filter from a Touchstone file" (Examples > Basics) is the same low-pass as .s2p data between
+two ports: run it on Nodalys and the sweep gives the file back at its points and interpolates between them.
 
 ## Truth table
 

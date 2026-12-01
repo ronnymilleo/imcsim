@@ -43,6 +43,8 @@ constexpr auto FIXED_PROBES = std::to_array<FixedProbes>({
     {.Type = ComponentType::RELAY, .Probes = {{{0, "S"}, {2, "C"}}}, .Count = 2},
     {.Type = ComponentType::TRANSFORMER, .Probes = {{{0, "P"}, {2, "S"}}}, .Count = 2},
     {.Type = ComponentType::TRANSMISSION_LINE, .Probes = {{{0, "P1"}, {2, "P2"}}}, .Count = 2},
+    {.Type = ComponentType::TOUCHSTONE_ONE_PORT, .Probes = {{{0, "P1"}}}, .Count = 1},
+    {.Type = ComponentType::TOUCHSTONE_TWO_PORT, .Probes = {{{0, "P1"}, {1, "P2"}}}, .Count = 2},
     {.Type = ComponentType::NPN, .Probes = {{{0, "C"}, {1, "B"}, {2, "E"}}}, .Count = 3},
     {.Type = ComponentType::PNP, .Probes = {{{0, "C"}, {1, "B"}, {2, "E"}}}, .Count = 3},
     {.Type = ComponentType::NMOS, .Probes = {{{0, "D"}, {1, "G"}, {2, "S"}}}, .Count = 3},
@@ -71,8 +73,8 @@ bool HasBranchCurrent(const ComponentType type) {
  * @param[in] component  Any component.
  * @return  The anode of a diode part, the first terminal of a switch, a fuse or a DIAC, every terminal of a transistor,
  *          an IGBT, a thyristor, a GTO or a potentiometer, the contact and the coil of a relay, the two windings of a
- *          transformer, and the first output terminal of a controlled source or the output of an op-amp; nothing for
- *          the others, whose currents ngspice reports directly.
+ *          transformer, the ports of a transmission line or a Touchstone block, and the first output terminal of a
+ * controlled source or the output of an op-amp; nothing for the others, whose currents ngspice reports directly.
  */
 std::vector<CurrentProbe> GetCurrentProbes(const Component &component) {
     const ComponentType type = component.GetType();

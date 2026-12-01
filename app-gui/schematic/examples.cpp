@@ -127,6 +127,18 @@ constexpr auto EXAMPLES = std::to_array<Example>({
         .FileName = "s_parameters_lc_low_pass.imcsim",
     },
     {
+        .Title = "Measured filter from a Touchstone file",
+        .Group = "Basics",
+        .Description =
+            "The LC low-pass of the example above as a network analyzer would give it: SNP1 is a Touchstone two-port "
+            "block holding the .s2p data of the filter with a little loss in its parts, 31 points from 100 kHz to "
+            "10 MHz, between the 50 Ohm ports IN and OUT. Switch the backend to Nodalys and run S-parameters: the "
+            "sweep of 100 points per decade reads the file between its points, interpolated in magnitude and phase, "
+            "and S21 falls from about -0.1 dB at 1 MHz to -54 dB at 10 MHz. Select SNP1 and load your own .s2p file "
+            "to put a measured part in a circuit.",
+        .FileName = "touchstone_measured_low_pass.imcsim",
+    },
+    {
         .Title = "Amplitude modulator from a behavioral source",
         .Group = "Basics",
         .Description =
