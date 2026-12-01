@@ -54,7 +54,14 @@ struct CircuitRun {
     /// What ngspice says when it refuses the run, which Nodalys makes; empty when both engines run it.
     std::string_view NgspiceRefusal = {};
     bool HasLogicParts = false; ///< Whether ngspice needs its digital code models, which a build may lack.
+    /// A shorter transient than the circuit was saved with, for a circuit whose whole run is too slow under the
+    /// sanitizers; no value runs it as saved.
+    std::optional<double> ShorterStopTime = {};
 };
+
+/// A stretch of the decade counter that still takes the first two edges of its 1 kHz clock, which starts at 0.5 ms;
+/// the 12 ms it was saved with take over two minutes on Nodalys under ThreadSanitizer.
+constexpr double DECADE_COUNTER_STOP_TIME = 3e-3;
 
 /// The analyses section of tools/gui_check: every analysis on a circuit made for it.
 constexpr std::array ANALYSIS_RUNS = {
@@ -76,7 +83,7 @@ constexpr std::array ANALYSIS_RUNS = {
                GUI::PlotTab::HARMONIC_BALANCE,
                "does not run"},
     // Logic parts, a random source and a node started at a voltage, which the engines treat differently
-    CircuitRun{"decade_counter", GUI::Analysis::TRANSIENT, GUI::PlotTab::TRANSIENT, {}, true},
+    CircuitRun{"decade_counter", GUI::Analysis::TRANSIENT, GUI::PlotTab::TRANSIENT, {}, true, DECADE_COUNTER_STOP_TIME},
     CircuitRun{"noise_through_rc_low_pass", GUI::Analysis::TRANSIENT, GUI::PlotTab::TRANSIENT},
     CircuitRun{"astable_multivibrator", GUI::Analysis::TRANSIENT, GUI::PlotTab::TRANSIENT},
 };
@@ -196,6 +203,16 @@ void Select(GUI::Schematic &schematic, const GUI::Analysis analysis) {
     schematic.SetSimulationSettings(settings);
 }
 
+/**
+ * @brief   Ends the transient sooner, as an edit of the stop time in the analysis settings does.
+ */
+void ShortenTransient(GUI::Schematic &schematic, const double stop_time) {
+    GUI::SimulationSettings settings = schematic.GetSimulationSettings();
+    REQUIRE(stop_time < settings.Transient.StopTime);
+    settings.Transient.StopTime = stop_time;
+    schematic.SetSimulationSettings(settings);
+}
+
 } // namespace
 
 TEST_CASE("A frame runs with no window, names the untitled schematic and quits at once when nothing would be lost",
@@ -223,6 +240,9 @@ TEST_CASE("Every analysis runs from its circuit to a clean result shown in front
     app.Open(run.Circuit);
     GUI::AppFrame &frame = app.GetFrame();
     REQUIRE(frame.GetSchematic().GetSimulationSettings().Selected == run.Analysis);
+    if (run.ShorterStopTime) {
+        ShortenTransient(frame.GetSchematic(), *run.ShorterStopTime);
+    }
 
     app.RunAndWait();
     const GUI::AnalysisControls &controls = frame.GetAnalysisControls();
