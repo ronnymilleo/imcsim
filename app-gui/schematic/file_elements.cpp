@@ -13,6 +13,7 @@
 #include "schematic/file_model_fields.h"
 #include "schematic/file_part_state_fields.h"
 #include "schematic/file_source_fields.h"
+#include "schematic/file_touchstone_fields.h"
 #include "schematic/subcircuit_pins.h"
 #include <algorithm>
 #include <array>
@@ -269,6 +270,7 @@ constexpr auto COMPONENT_FIELDS = std::to_array<ComponentFieldCodec>({
     {&WriteModelFields, &ReadModelFields},
     {&WriteStateFields, &ReadStateFields},
     {&WriteFigureFields, &ReadFigureFields},
+    {&WriteTouchstoneFields, &ReadTouchstoneFields},
     {&WriteName, &ReadName},
 });
 

@@ -16,6 +16,7 @@
 #include "windows/part_editor_models.h"
 #include "windows/part_editor_passives.h"
 #include "windows/part_editor_sources.h"
+#include "windows/part_editor_touchstone.h"
 #include <array>
 #include <cstddef>
 #include <optional>
@@ -67,6 +68,7 @@ private:
     ElectromechanicalFields m_Electromechanical;
     LogicFields m_Logic;
     BlockFields m_Blocks;
+    TouchstoneFields m_Touchstone;
     std::string m_ExpressionText; ///< The expression of a behavioral source being typed, kept while it does not parse.
     /// Parameters of the block being edited, which a resistor, capacitor or inductor can take its value from.
     std::vector<std::string> m_BlockParameters;

@@ -35,6 +35,7 @@
 #include "ui_elements/ui_subcircuit_pin.h"
 #include "ui_elements/ui_switch.h"
 #include "ui_elements/ui_thyristor.h"
+#include "ui_elements/ui_touchstone_block.h"
 #include "ui_elements/ui_transformer.h"
 #include "ui_elements/ui_transmission_line.h"
 #include "ui_elements/ui_vcc.h"
@@ -110,6 +111,8 @@ constexpr auto PARTS = std::to_array<PartInfo>({
     {Core::ComponentType::DIAC, "DIAC"},
     {Core::ComponentType::TRANSFORMER, "Transformer"},
     {Core::ComponentType::TRANSMISSION_LINE, "Transmission line"},
+    {Core::ComponentType::TOUCHSTONE_ONE_PORT, "Touchstone one-port (.s1p)"},
+    {Core::ComponentType::TOUCHSTONE_TWO_PORT, "Touchstone two-port (.s2p)"},
     {Core::ComponentType::AND, "AND gate"},
     {Core::ComponentType::OR, "OR gate"},
     {Core::ComponentType::NOT, "NOT gate (inverter)"},
@@ -182,6 +185,8 @@ constexpr auto ELEMENT_FACTORIES = std::to_array<ElementFactory>({
     {.Type = Core::ComponentType::DIAC, .Create = &MakeElement<UIDiac>},
     {.Type = Core::ComponentType::TRANSFORMER, .Create = &MakeElement<UITransformer>},
     {.Type = Core::ComponentType::TRANSMISSION_LINE, .Create = &MakeElement<UITransmissionLine>},
+    {.Type = Core::ComponentType::TOUCHSTONE_ONE_PORT, .Create = &MakeElement<UITouchstoneBlock>},
+    {.Type = Core::ComponentType::TOUCHSTONE_TWO_PORT, .Create = &MakeElement<UITouchstoneBlock>},
     {.Type = Core::ComponentType::AND, .Create = &MakeElement<UIGate>},
     {.Type = Core::ComponentType::OR, .Create = &MakeElement<UIGate>},
     {.Type = Core::ComponentType::NOT, .Create = &MakeElement<UIGate>},

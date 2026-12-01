@@ -39,6 +39,8 @@ constexpr auto CONTROLLED = std::to_array({ComponentType::VCVS,
                                            ComponentType::CCVS,
                                            ComponentType::BEHAVIORAL_VOLTAGE,
                                            ComponentType::BEHAVIORAL_CURRENT});
+constexpr auto TOUCHSTONE_BLOCKS =
+    std::to_array({ComponentType::TOUCHSTONE_TWO_PORT, ComponentType::TOUCHSTONE_ONE_PORT});
 constexpr auto ADJUSTABLE = std::to_array({ComponentType::POTENTIOMETER, ComponentType::TRANSFORMER});
 constexpr auto SWITCHES = std::to_array({ComponentType::SWITCH,
                                          ComponentType::PUSH_BUTTON,
@@ -83,6 +85,7 @@ const auto ACTIVE_SECTION = std::to_array<RailEntry>({
 const auto CONTROL_SECTION = std::to_array<RailEntry>({
     {.Name = "Adjustable parts", .Parts = ADJUSTABLE},
     {.Name = "Switches and fuses", .Parts = SWITCHES},
+    {.Name = "Touchstone blocks", .Parts = TOUCHSTONE_BLOCKS},
 });
 const auto LOGIC_SECTION = std::to_array<RailEntry>({
     {.Name = "Logic inputs and outputs", .Parts = LOGIC_IO},
@@ -105,7 +108,7 @@ bool RailEntry::IsGroup() const {
 
 /**
  * @brief   The buttons of the part rail, top to bottom, in sections a separator divides: passive parts, ground and
- *          sources, semiconductors and amplifiers, parts set by hand, and logic.
+ *          sources, semiconductors and amplifiers, parts set by hand or by a file, and logic.
  * @return  Every section, each a list of buttons; together they hold every part the part search finds.
  */
 std::span<const std::span<const RailEntry>> GetRailSections() {
