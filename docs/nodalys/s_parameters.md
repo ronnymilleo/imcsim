@@ -3,11 +3,14 @@
 **Implementation files:**
 - [`nodalys/src/analyses/sp/sp_analysis.cpp`](../../nodalys/src/analyses/sp/sp_analysis.cpp) (`ComputeSParameters`)
 - [`nodalys/src/analyses/sp/port_matrices.cpp`](../../nodalys/src/analyses/sp/port_matrices.cpp) (`ComputeImpedanceMatrix`, `ComputeAdmittanceMatrix`)
+- [`nodalys/src/analyses/sp/port_noise.cpp`](../../nodalys/src/analyses/sp/port_noise.cpp) (`ComputePortNoiseCorrelation`)
+- [`nodalys/src/analyses/sp/two_port_noise.cpp`](../../nodalys/src/analyses/sp/two_port_noise.cpp) (`ComputeTwoPortNoise`)
 - [`nodalys/src/mna/mna_system.cpp`](../../nodalys/src/mna/mna_system.cpp) (`MnaSystem::SolveAcMultiple`)
 - [`app-core/backends/nodalys/nodalys_backend.cpp`](../../app-core/backends/nodalys/nodalys_backend.cpp) (`NodalysBackend::RunSParameters`)
 - [`nodalys/include/nodalys/results.h`](../../nodalys/include/nodalys/results.h) (`SParameterResult`)
 - [`nodalys/src/export/exporters.cpp`](../../nodalys/src/export/exporters.cpp) (`ExportTouchstone`)
 - [`nodalys/tests/analyses/sp_analysis_tests.cpp`](../../nodalys/tests/analyses/sp_analysis_tests.cpp) (one port, Z and Y, sweeps, errors, exports)
+- [`nodalys/tests/analyses/sp_noise_tests.cpp`](../../nodalys/tests/analyses/sp_noise_tests.cpp) (noise parameters against closed forms and the noise analysis)
 - [`tests/backend_comparison_tests.cpp`](../../tests/backend_comparison_tests.cpp) (`Both backends agree on S-parameters`)
 
 ---
@@ -111,7 +114,40 @@ in `SParameterResult::ImpedanceMatrices` and `AdmittanceMatrices`, one `std::opt
 
 A matrix is taken as singular when a pivot of its Gauss-Jordan inversion is below $10^{-9}$ of the larger of 1 and its biggest entry (`SINGULAR_PIVOT_RATIO` in `port_matrices.cpp`). That is an impedance above about $10^{9} Z_0$, an open circuit for practical purposes; the engine's own $10^{-12}$ S leak from every node to ground keeps a true open from being an exact infinity, and shows in $\mathbf{Y}$ at the picosiemens. `GetImpedance()` and `GetAdmittance()` of the imcsim result, and `Impedance()` and `Admittance()` of the engine's, read one entry and give no value for an absent matrix, or for a result built without them.
 
-### 1.6 Ports and Sweeps
+### 1.6 Noise Parameters of a Two-Port
+
+With exactly two ports, port 1 the input and port 2 the output, `SParameterResult::NoiseParameters` holds one `std::optional<TwoPortNoise>` per frequency: the noise figure $NF$ with a source of the reference impedance $Z_{01}$ of port 1 ($\Gamma_s = 0$), the minimum noise figure $F_{\min}$, the noise resistance $R_n$ and the optimum source reflection $\Gamma_{\text{opt}}$, normalized to $Z_{01}$. The vector is empty for any other number of ports.
+
+**Reference temperature.** The noise factor is referred to a source at the standard noise temperature $T_0 = 290$ K (IEEE), so every correlation below is divided by $4 k T_0$; the devices make their noise at the temperature of the run (`.temp`, 27 °C by default). A matched attenuator of loss $L$ therefore reads $F = L$ at 16.85 °C and $F = 1 + (L - 1)\,T / T_0$ at any other temperature $T$.
+
+**Correlation of the port noise voltages.** The ports are terminated by their reference resistors, as for the S matrix, but the terminations are left out of the noise sum: the noise of the two-port alone is wanted. For each port $i$ the transposed system $\mathbf{Y}^T \lambda_i = \mathbf{e}_{n_i^+} - \mathbf{e}_{n_i^-}$ is solved, as the noise analysis does for its output. Every device gives its output noise variance as a Hermitian form of the adjoint, $Q(\lambda) = \sum_k S_k |\mathbf{c}_k^T \lambda|^2$ (`Device::OutputNoiseVariance`), so the cross densities follow from the polarization identity without a new device interface:
+
+$$C_{V,ij} = \langle V_i V_j^* \rangle = \tfrac{1}{4}\left[Q(\lambda_j + \lambda_i) - Q(\lambda_j - \lambda_i) + j\,\big(Q(\lambda_j - j\lambda_i) - Q(\lambda_j + j\lambda_i)\big)\right], \qquad C_{V,ii} = Q(\lambda_i)$$
+
+**Correlation matrices** (Hillbrand and Russer, "An Efficient Method for Computer Aided Noise Analysis of Linear Amplifier Networks", IEEE Trans. Circuits and Systems, 1976). With the ports terminated, $I = -G_0 V$ and $I = \mathbf{Y} V + i$ give the short-circuit noise currents $i = -(\mathbf{Y} + G_0) V$, so
+
+$$C_Y = (\mathbf{Y} + G_0)\, C_V\, (\mathbf{Y} + G_0)^H, \qquad C_A = T\, C_Y\, T^H, \quad T = \begin{bmatrix} 0 & -1/Y_{21} \\ 1 & -Y_{11}/Y_{21} \end{bmatrix}$$
+
+where $C_A$ is the chain form: a noise voltage $v_n$ in series and a noise current $i_n$ across the input of a noiseless copy of the two-port. Dividing by $4 k T_0$ gives $R_n = \langle |v_n|^2 \rangle / 4kT_0$, $G_n = \langle |i_n|^2 \rangle / 4kT_0$ and $\rho = \langle v_n i_n^* \rangle / 4kT_0$.
+
+**Noise parameters.** A source of admittance $Y_s = G_s + jB_s$ makes a noise current of $4 k T_0 G_s$ and the two-port adds $i_n + Y_s v_n$, so
+
+$$F(Y_s) = 1 + \frac{R_n |Y_s|^2 + 2\,\mathrm{Re}(Y_s \rho) + G_n}{G_s}$$
+
+which gives $NF$ at $Y_s = 1/Z_{01}$ directly, and holds when $R_n = 0$ too. Minimizing it gives $B_{\text{opt}} = \mathrm{Im}\,\rho / R_n$, $G_{\text{opt}} = \sqrt{G_n / R_n - B_{\text{opt}}^2}$, $F_{\min} = 1 + 2 (R_n G_{\text{opt}} + \mathrm{Re}\,\rho)$ and $\Gamma_{\text{opt}} = (1 - Y_{\text{opt}} Z_{01}) / (1 + Y_{\text{opt}} Z_{01})$, so that
+
+$$F = F_{\min} + \frac{4 R_n}{Z_{01}} \frac{|\Gamma_s - \Gamma_{\text{opt}}|^2}{(1 - |\Gamma_s|^2)\,|1 + \Gamma_{\text{opt}}|^2}$$
+
+The limits: a two-port with no noise source has $F = 1$ for every source, $R_n = 0$ and $\Gamma_{\text{opt}} = 0$ by convention; current noise alone ($R_n = 0$, $G_n > 0$) has $\Gamma_{\text{opt}} = -1$. A frequency has no noise parameters (`std::nullopt`) where the admittance matrix is absent or $Y_{21} = 0$, as nothing reaches port 2 from port 1. imcsim draws the circles of constant noise figure from these parameters (Gonzalez, "Microwave Transistor Amplifiers", section 4.3). ngspice gives no noise parameters: its `.noise` reads one output for one input source, not the correlation of the two ports.
+
+| Two-port (50 $\Omega$ ports) | Closed form | Test |
+| :--- | :--- | :--- |
+| Matched 6 dB T pad at 290 K | $NF = F_{\min} = 6$ dB, $\Gamma_{\text{opt}} = 0$ | `sp_noise_tests.cpp` |
+| Series resistor $R$ at 290 K | $R_n = R$, $\Gamma_{\text{opt}} = +1$, $F_{\min} = 0$ dB, $F = 1 + R/50$ | `sp_noise_tests.cpp` |
+| Lossless LC filter | $NF = F_{\min} = 0$ dB, $R_n = 0$ | `sp_noise_tests.cpp` |
+| Common-emitter BJT stage | $NF$ equals the noise analysis with a 50 $\Omega$ source and load: $(\overline{v_{\text{out}}^2} - \overline{v_{RL}^2}) / \overline{v_{RS}^2}$ | `sp_noise_tests.cpp` |
+
+### 1.7 Ports and Sweeps
 
 - **Ground-referenced and differential ports:** `CircuitPort` carries both `Node` ($n_k^+$) and `NegativeNode` ($n_k^-$, defaulting to ground `0`), exposed through `CircuitBuilder::AddPort(number, node, reference_ohms, negative_node)` and netlist `P<name> n+ n- z0=50` (or `V`/`I` sources with `portnum`). The Norton termination $G_k$ and unit-wave source $I_{s,j} = 2\sqrt{G_j}$ are stamped differentially between $n_k^+$ and $n_k^-$, and $S_{ij} = (V_{n_i^+} - V_{n_i^-})\sqrt{G_i} - \delta_{ij}$. Schematic pin markers in `imcsim` remain ground-referenced (`NegativeNode = 0`).
 - **One port** gives $S_{11}$ directly, and its $Z$ and $Y$ are the impedance and admittance of the load against the port's return node. A circuit with no port is refused.

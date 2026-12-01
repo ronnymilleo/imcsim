@@ -6,6 +6,7 @@
 
 #include "plots/stability_view.h"
 
+#include "plots/noise_figure_view.h"
 #include "results/stability_summary.h"
 #include "spice/spice_value.h"
 #include <algorithm>
@@ -163,8 +164,9 @@ StabilityCurves BuildStabilityCurves(const TwoPortSweep &sweep) {
  * @brief   Builds the figure of the Stability view: K and mu over a line at 1, and the gain below.
  * @param[in] sweep  Metrics of a sweep.
  * @param[in] view   Frequencies the plots show, or none for the whole sweep.
- * @return  A panel of the factors, with a dashed line at 1 above which the two-port is unconditionally stable, and a
- *          panel of the gain in decibels, MAG solid and MSG dashed.
+ * @return  A panel of the factors, with a dashed line at 1 above which the two-port is unconditionally stable, a
+ *          panel of the gain in decibels, MAG solid and MSG dashed, and a panel of NF and Fmin when the sweep has the
+ *          noise parameters.
  */
 ExportFigure BuildStabilityFigure(const TwoPortSweep &sweep, const std::optional<ExportRange> &view) {
     const StabilityCurves curves = BuildStabilityCurves(sweep);
@@ -199,14 +201,15 @@ ExportFigure BuildStabilityFigure(const TwoPortSweep &sweep, const std::optional
     }
     figure.Panels.push_back(std::move(factors));
     figure.Panels.push_back(std::move(gain));
+    AddNoisePanel(figure, sweep);
     return figure;
 }
 
 /**
  * @brief   Builds the figure whose table lists the metrics at every frequency.
  * @param[in] sweep  Metrics of a sweep.
- * @return  One panel with K, mu, mu', |Delta| and the gain, MAG where it is that and MSG where it is that; the cells of
- *          a value that is infinite or missing stay empty.
+ * @return  One panel with K, mu, mu', |Delta| and the gain, MAG where it is that and MSG where it is that, then the
+ *          noise parameters when the sweep has them; the cells of a value that is infinite or missing stay empty.
  */
 ExportFigure BuildStabilityTableFigure(const TwoPortSweep &sweep) {
     ExportFigure figure;
@@ -233,6 +236,7 @@ ExportFigure BuildStabilityTableFigure(const TwoPortSweep &sweep) {
     for (ExportSeries *series : {&k, &mu, &mu_prime, &delta, &available, &stable}) {
         panel.Series.push_back(std::move(*series));
     }
+    AddNoiseColumns(panel, sweep);
     figure.Panels.push_back(std::move(panel));
     return figure;
 }

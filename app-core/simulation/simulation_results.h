@@ -195,6 +195,22 @@ struct PoleZero {
 };
 
 /**
+ * @struct  TwoPortNoise
+ * @brief   The noise parameters of a two-port at one frequency, port 1 being the input and port 2 the output.
+ * @details The noise figure is referred to the standard noise temperature T0 = 290 K of the source, as IEEE defines it;
+ *          the parts of the circuit make their noise at the temperature of the run. The reflections are normalized to
+ *          the reference impedance of port 1. A two-port with no noise source has a noise figure of 0 dB with any
+ *          source, a noise resistance of 0 and, by convention, an optimum reflection of 0.
+ */
+struct TwoPortNoise {
+    /// Noise figure with a source of the reference impedance of port 1, which reflects nothing, in decibels.
+    double NoiseFigureDecibels = 0.0;
+    double MinimumNoiseFigureDecibels = 0.0; ///< Fmin, the noise figure with the optimum source, in decibels.
+    double NoiseResistanceOhms = 0.0;        ///< Rn, how fast the noise figure grows away from the optimum source.
+    std::complex<double> OptimumReflection;  ///< Gamma opt, the source reflection that gives Fmin.
+};
+
+/**
  * @struct  SParameters
  * @brief   The scattering matrix of the ports of a circuit at every frequency of a sweep.
  * @details The matrix is square, one row and one column per port, numbered from 1 as the ports are. Values holds the
@@ -206,6 +222,10 @@ struct PoleZero {
  *          frequency in the same row by row layout; a frequency whose circuit has no finite matrix, such as the
  *          impedance of two ports joined by a series element and nothing else, has none there. They are empty when the
  *          backend does not give them, as ngspice, whose Z matrix is unusable when the circuit has no finite one.
+ *
+ *          A backend that works out the noise of a two-port gives its noise parameters too, one entry per frequency.
+ *          ngspice does not: its noise analysis reads one output for one input source, not the correlation of the
+ *          noise of the two ports.
  */
 struct SParameters {
     std::vector<double> Frequencies;
@@ -217,11 +237,15 @@ struct SParameters {
     /// Admittance matrix Y in siemens at each frequency, or none where the circuit has no finite one; empty for a
     /// backend that does not give it.
     std::vector<std::optional<std::vector<std::complex<double>>>> AdmittanceMatrices;
+    /// Noise parameters of a two-port at each frequency, or none where they do not exist; empty for a backend that
+    /// does not give them, and for any other number of ports.
+    std::vector<std::optional<TwoPortNoise>> NoiseParameters;
     std::vector<std::string> Warnings;
 
     int GetPortCount() const;
     std::complex<double> Get(std::size_t frequency, int row, int column) const;
     bool HasPortMatrices() const;
+    bool HasNoiseParameters() const;
     std::optional<std::complex<double>> GetImpedance(std::size_t frequency, int row, int column) const;
     std::optional<std::complex<double>> GetAdmittance(std::size_t frequency, int row, int column) const;
 };

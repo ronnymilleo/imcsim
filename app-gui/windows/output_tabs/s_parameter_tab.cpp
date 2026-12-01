@@ -9,6 +9,7 @@
 #include "base/theme.h"
 #include "imgui.h"
 #include "implot.h"
+#include "plots/noise_figure_view.h"
 #include "plots/stability_view.h"
 #include "results/two_port_metrics.h"
 #include "spice/spice_value.h"
@@ -109,8 +110,8 @@ bool SParameterTab::CanExport() const {
  * @brief   The figure of what the tab shows, for the export.
  * @param[in] is_table  True for the table, which lists the real and imaginary parts of S, Z or Y, or the factors and
  * the gain of the stability, whatever the plot shown; false for the image of the plot shown.
- * @return  The Smith chart, with the stability circles when they are shown, the magnitude and phase panels or the
- *          stability panels; or an empty figure without a result.
+ * @return  The Smith chart, with the stability and noise circles when they are shown, the magnitude and phase panels or
+ *          the stability panels, with the noise figure when the result has it; or an empty figure without a result.
  */
 ExportFigure SParameterTab::BuildFigure(const bool is_table) const {
     const std::optional<Core::SParameters> &result = m_Results.GetSParameters();
@@ -134,10 +135,16 @@ ExportFigure SParameterTab::BuildFigure(const bool is_table) const {
                                                           ExportRange{.From = m_View.From, .To = m_View.To},
                                                           m_Quantity);
     }
-    if (view == SParameterView::SMITH && m_Smith.AreCirclesShown() && IsTwoPort(*result)) {
-        return BuildSmithFigureWithCircles(*result, entries, m_Stability.GetCircleFrequency());
+    if (view == SParameterView::SMITH) {
+        ExportFigure figure = m_Smith.AreCirclesShown() && IsTwoPort(*result)
+                                ? BuildSmithFigureWithCircles(*result, entries, m_Stability.GetCircleFrequency())
+                                : BuildSmithFigure(*result, entries);
+        if (m_Smith.AreNoiseCirclesShown(*result)) {
+            AddNoiseCircles(figure, *result, m_Stability.GetCircleFrequency());
+        }
+        return figure;
     }
-    if (is_table || view == SParameterView::SMITH) {
+    if (is_table) {
         return BuildSmithFigure(*result, entries);
     }
     return BuildMagnitudePhaseFigure(*result, entries, ExportRange{.From = m_View.From, .To = m_View.To});
@@ -202,6 +209,11 @@ void SParameterTab::DrawControls(const Core::SParameters &result, PlotExporter &
     }
     if (view == SParameterView::STABILITY) {
         ShowWrapped(m_Stability.GetSummary());
+        if (!result.HasNoiseParameters()) {
+            ImGui::PushTextWrapPos(0.0f);
+            ImGui::TextDisabled("No noise figure: %s", DescribeUnavailableNoise().c_str());
+            ImGui::PopTextWrapPos();
+        }
     } else {
         DrawSelection(result, view);
     }

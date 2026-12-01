@@ -99,6 +99,25 @@ struct NoiseContribution {
     double OutputTotal = 0.0;
 };
 
+/**
+ * @struct  TwoPortNoise
+ * @brief   The noise parameters of a two-port at one frequency, port 1 being the input and port 2 the output.
+ * @details The noise factor is referred to the standard noise temperature \f$T_0 = 290\f$ K of the source, as IEEE
+ *          defines it; the devices of the circuit make their noise at the temperature of the run. The noise figure at
+ *          any source reflection \f$\Gamma_s\f$, normalized to the reference impedance \f$Z_0\f$ of port 1, is
+ *          \f$F = F_{\min} + \frac{4 R_n}{Z_0} \frac{|\Gamma_s - \Gamma_{\text{opt}}|^2}{(1 - |\Gamma_s|^2)
+ *          |1 + \Gamma_{\text{opt}}|^2}\f$. A two-port with no noise source has \f$F = 1\f$ for every source, so its
+ *          \f$R_n\f$ is 0 and its \f$\Gamma_{\text{opt}}\f$ is 0 by convention.
+ */
+struct TwoPortNoise {
+    /// Noise figure with a source of the reference impedance of port 1, which reflects nothing, in decibels.
+    double NoiseFigureDecibels = 0.0;
+    double MinimumNoiseFigureDecibels = 0.0; ///< \f$F_{\min}\f$ in decibels, with the optimum source.
+    double NoiseResistanceOhms = 0.0;        ///< \f$R_n\f$, how fast the noise figure grows away from the optimum.
+    /// Source reflection that gives \f$F_{\min}\f$, normalized to the reference impedance of port 1.
+    std::complex<double> OptimumReflection;
+};
+
 // Analysis results
 
 /**
@@ -241,6 +260,9 @@ struct SParameterResult {
     std::vector<std::optional<PortMatrix>> ImpedanceMatrices;
     /// Admittance matrix Y in siemens of each frequency, or none where no finite one exists.
     std::vector<std::optional<PortMatrix>> AdmittanceMatrices;
+    /// Noise parameters of a two-port at each frequency, or none where they do not exist (no admittance matrix, or
+    /// nothing reaches port 2 from port 1); empty for any other number of ports.
+    std::vector<std::optional<TwoPortNoise>> NoiseParameters;
     std::vector<std::string> Warnings; ///< Diagnostic warnings.
 
     /**

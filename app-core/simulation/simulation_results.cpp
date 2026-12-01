@@ -64,6 +64,14 @@ bool SParameters::HasPortMatrices() const {
 }
 
 /**
+ * @brief   Tells whether the backend gave the noise parameters of a two-port.
+ * @return  True when there is one entry per frequency, absent or not; false for a result without them.
+ */
+bool SParameters::HasNoiseParameters() const {
+    return !Frequencies.empty() && NoiseParameters.size() == Frequencies.size();
+}
+
+/**
  * @brief   Reads one entry of the impedance matrix.
  * @param[in] frequency  Index of the frequency in Frequencies.
  * @param[in] row        Port the voltage is read at, from 1.

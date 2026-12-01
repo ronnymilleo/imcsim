@@ -123,21 +123,25 @@ struct ExportSmithStroke {
 
 /**
  * @struct  ExportSmithCircle
- * @brief   A stability circle of a two-port on a Smith chart, with the hatching of the side that is unstable.
+ * @brief   A stability circle of a two-port on a Smith chart, with the hatching of the side that is unstable, or a
+ *          circle of constant noise figure.
  * @details One that does not cross the chart has no boundary and no hatching and is not drawn, but its row stays in the
- *          CSV table, saying that the whole chart is stable or unstable.
+ *          CSV table, saying that the whole chart is stable or unstable. The noise circles are listed in a table of
+ *          their own, with the optimum source as a point of radius 0.
  */
 struct ExportSmithCircle {
     std::string Name; ///< Names it in the legend and in the CSV table, such as "Source stability circle".
     ExportColor Color;
     double FrequencyHertz = 0.0;
-    std::string Shape;           ///< "circle", "line" or "none".
+    std::string Shape;           ///< "circle", "line", "point" or "none".
     std::complex<double> Center; ///< The center of a circle, or the point of a line nearest to the origin.
     double Radius = 0.0;         ///< Not a number for a line and for none.
     std::string StableRegion;    ///< Which terminations are stable, in words, for the CSV table.
     /// The part of the boundary inside the chart and a margin: a run of points per piece.
     std::vector<std::vector<std::complex<double>>> Boundary;
     std::vector<ExportSmithStroke> Hatch;
+    /// The noise figure every source on the circle gives, for a noise circle; none for a stability circle.
+    std::optional<double> NoiseFigureDecibels;
 };
 
 /**

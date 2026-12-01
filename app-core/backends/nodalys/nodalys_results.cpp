@@ -12,8 +12,10 @@
 #include "simulation/pole_zero.h"
 #include "simulation/ratings.h"
 #include <format>
+#include <optional>
 #include <set>
 #include <utility>
+#include <vector>
 
 namespace Core {
 
@@ -72,6 +74,23 @@ std::string DescribeConstantTransfer(const PoleZeroSettings &settings, const int
                             cancelled_pairs == 1 ? "pair" : "pairs");
     }
     return text;
+}
+
+std::vector<std::optional<TwoPortNoise>>
+ToTwoPortNoise(const std::vector<std::optional<Nodalys::TwoPortNoise>> &parameters) {
+    std::vector<std::optional<TwoPortNoise>> converted;
+    converted.reserve(parameters.size());
+    for (const std::optional<Nodalys::TwoPortNoise> &point : parameters) {
+        if (!point) {
+            converted.emplace_back();
+            continue;
+        }
+        converted.push_back(TwoPortNoise{.NoiseFigureDecibels = point->NoiseFigureDecibels,
+                                         .MinimumNoiseFigureDecibels = point->MinimumNoiseFigureDecibels,
+                                         .NoiseResistanceOhms = point->NoiseResistanceOhms,
+                                         .OptimumReflection = point->OptimumReflection});
+    }
+    return converted;
 }
 
 } // namespace
@@ -301,6 +320,7 @@ SParameters ToSParameters(Nodalys::SParameterResult result) {
                        .Values = std::move(result.Values),
                        .ImpedanceMatrices = std::move(result.ImpedanceMatrices),
                        .AdmittanceMatrices = std::move(result.AdmittanceMatrices),
+                       .NoiseParameters = ToTwoPortNoise(result.NoiseParameters),
                        .Warnings = std::move(result.Warnings)};
 }
 
