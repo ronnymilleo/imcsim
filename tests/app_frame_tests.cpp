@@ -8,11 +8,10 @@
 
 #include "digital_models.h"
 #include "headless_imgui.h"
+#include "imgui_internal.h"
 #include "overlays/glow_renderer.h"
 #include "schematic/examples.h"
-#include "schematic/schematic_file.h"
 #include "schematic/simulation_settings.h"
-#include "schematic_loading.h"
 #include "simulation/simulation_backend.h"
 #include "test_printers.h"
 #include <algorithm>
@@ -22,13 +21,13 @@
 #include <catch2/generators/catch_generators_range.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 #include <chrono>
+#include <cstddef>
 #include <filesystem>
 #include <format>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <thread>
-#include <utility>
 
 namespace {
 
@@ -89,6 +88,15 @@ constexpr std::array ANALYSIS_RUNS = {
 };
 
 /**
+ * @brief   Finds a circuit of tools/gui_check/fixtures.
+ * @param[in] circuit  The name of the file, without its extension.
+ * @return  The path of the file, which may not exist.
+ */
+std::filesystem::path GetFixturePath(const std::string_view circuit) {
+    return std::filesystem::path(IMCSIM_GUI_CHECK_FIXTURES) / std::format("{}.imcsim", circuit);
+}
+
+/**
  * @class   BackendRestorer
  * @brief   Puts the default backend of the tests back when it goes, since the frame switches the backend to the one
  *          its preferences name.
@@ -138,7 +146,7 @@ public:
 
     /**
      * @brief   Opens an example as File > Examples does, or else a circuit of tools/gui_check/fixtures as File > Open
-     *          reads it, then runs a frame so the preferences are applied.
+     *          does once its dialog answers, then runs a frame so the request is handled and the preferences applied.
      * @param[in] circuit  The name of the file, without its extension.
      */
     void Open(const std::string_view circuit) {
@@ -147,7 +155,7 @@ public:
         if (example != GUI::GetExamples().end()) {
             m_Frame.RequestExample(*example);
         } else {
-            OpenFixture(std::filesystem::path(IMCSIM_GUI_CHECK_FIXTURES) / file_name);
+            m_Frame.RequestOpenFile(GetFixturePath(circuit));
         }
         Step();
         REQUIRE_FALSE(m_Frame.GetSchematic().GetElements().empty());
@@ -175,24 +183,16 @@ private:
     TestSupport::HeadlessImGui m_Gui;
     GUI::GlowRenderer m_Glow; ///< Never initialized, so it draws no glow, as on a machine without a GPU.
     GUI::AppFrame m_Frame{m_Glow};
-
-    /**
-     * @brief   Reads a schematic file into the schematic, as File > Open does once its dialog answers.
-     */
-    void OpenFixture(const std::filesystem::path &path) {
-        const auto text = GUI::ReadTextFile(path);
-        REQUIRE(text.has_value());
-        GUI::LoadedSchematic loaded = LoadOrFail(*text);
-        GUI::Schematic &schematic = m_Frame.GetSchematic();
-        schematic.Replace(std::move(loaded.Elements),
-                          std::move(loaded.Wires),
-                          std::move(loaded.Settings),
-                          std::move(loaded.Subcircuits),
-                          std::move(loaded.Models));
-        schematic.RestoreMeasurements(loaded.Measurements);
-        schematic.MarkSaved(path);
-    }
 };
+
+/**
+ * @brief   Names the modal popup in front, such as the one that asks to discard changes.
+ * @return  The name of the popup, or an empty text when none is open.
+ */
+std::string GetOpenModalName() {
+    const ImGuiWindow *modal = ImGui::GetTopMostPopupModal();
+    return modal != nullptr ? std::string(modal->Name) : std::string();
+}
 
 /**
  * @brief   Selects an analysis, as a pick in the analysis list does.
@@ -226,6 +226,62 @@ TEST_CASE("A frame runs with no window, names the untitled schematic and quits a
     frame.RequestQuit();
     app.Step();
     CHECK(frame.IsQuitConfirmed());
+}
+
+TEST_CASE("A schematic opened by path takes the place of the one shown, names the window and drops the old results",
+          "[app_frame]") {
+    HeadlessApp app(GUI::SimulationEngine::NODALYS);
+    GUI::AppFrame &frame = app.GetFrame();
+    app.Open("voltage_divider");
+    app.RunAndWait();
+    REQUIRE(frame.GetResults().HasResult(GUI::Analysis::OPERATING_POINT));
+
+    const std::filesystem::path path = GetFixturePath("parameter_step_rc_low_pass");
+    frame.RequestOpenFile(path);
+    app.Step();
+    const GUI::Schematic &schematic = frame.GetSchematic();
+    CHECK_FALSE(schematic.GetElements().empty());
+    REQUIRE(schematic.GetFilePath().has_value());
+    CHECK(*schematic.GetFilePath() == path);
+    CHECK_FALSE(schematic.IsModified());
+    CHECK(frame.GetWindowTitle() == "parameter_step_rc_low_pass.imcsim - imcsim");
+    // The fixture was saved to step an AC sweep, unlike the operating point of the example it replaced
+    CHECK(schematic.GetSimulationSettings().Selected == GUI::Analysis::AC_SWEEP);
+    CHECK_FALSE(frame.GetResults().HasResult(GUI::Analysis::OPERATING_POINT));
+    CHECK(GetOpenModalName().empty());
+}
+
+TEST_CASE("A path that is missing or holds no schematic leaves the schematic as it was and says why", "[app_frame]") {
+    // A CSV of the fixtures can be read, but it is not a schematic
+    const std::filesystem::path path =
+        GENERATE(GetFixturePath("no_such_circuit"),
+                 std::filesystem::path(IMCSIM_GUI_CHECK_FIXTURES) / "pwl_sine_100_points.csv");
+    INFO(path.string());
+    HeadlessApp app(GUI::SimulationEngine::NODALYS);
+    GUI::AppFrame &frame = app.GetFrame();
+    app.Open("voltage_divider");
+    const std::size_t element_count = frame.GetSchematic().GetElements().size();
+
+    frame.RequestOpenFile(path);
+    app.Step();
+    CHECK(frame.GetSchematic().GetElements().size() == element_count);
+    CHECK_FALSE(frame.GetSchematic().GetFilePath().has_value());
+    CHECK(frame.GetWindowTitle() == "Untitled - imcsim");
+    CHECK(GetOpenModalName() == "File messages");
+}
+
+TEST_CASE("Opening a schematic by path over unsaved changes asks to discard them first", "[app_frame]") {
+    HeadlessApp app(GUI::SimulationEngine::NODALYS);
+    GUI::AppFrame &frame = app.GetFrame();
+    app.Open("voltage_divider");
+    frame.GetSchematic().MarkModified();
+    const std::size_t element_count = frame.GetSchematic().GetElements().size();
+
+    frame.RequestOpenFile(GetFixturePath("parameter_step_rc_low_pass"));
+    app.Step();
+    CHECK(GetOpenModalName() == "Discard changes?");
+    CHECK(frame.GetSchematic().GetElements().size() == element_count);
+    CHECK_FALSE(frame.GetSchematic().GetFilePath().has_value());
 }
 
 TEST_CASE("Every analysis runs from its circuit to a clean result shown in front, or is refused with the reason",

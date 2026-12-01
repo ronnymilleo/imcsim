@@ -162,6 +162,17 @@ void AppFrame::RequestImport(std::filesystem::path path) {
 }
 
 /**
+ * @brief   Asks to open a schematic file in place of the schematic, as File > Open does once its dialog answers.
+ * @param[in] path  A schematic file.
+ * @note    The next frame opens it, after asking the user to discard unsaved changes if there are any; the file names
+ *          the schematic and the results of the one it replaces are dropped. A file that cannot be read or loaded
+ *          leaves the schematic as it was and says why in a popup.
+ */
+void AppFrame::RequestOpenFile(std::filesystem::path path) {
+    m_EditorWindow.RequestOpenFile(std::move(path));
+}
+
+/**
  * @brief   Asks to quit, as when the user closes the main window.
  * @note    The next frame confirms it, after asking the user to discard unsaved changes if there are any; check
  *          IsQuitConfirmed() after it.

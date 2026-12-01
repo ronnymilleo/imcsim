@@ -40,14 +40,15 @@ SchematicFileActions::SchematicFileActions(Schematic &schematic, const Preferenc
 }
 
 /**
- * @brief   Runs the requests waiting for a frame: the result of a file dialog, quitting, and examples or files to open
- *          or insert.
+ * @brief   Runs the requests waiting for a frame: the result of a file dialog, quitting, and examples or files to open,
+ *          insert or import.
  * @note    Call it every frame, outside any window, before DrawPopups().
  */
 void SchematicFileActions::Update() {
     ProcessDialogResult();
     HandleQuitRequest();
     HandleExampleRequest();
+    HandleOpenFileRequest();
 }
 
 /**
@@ -74,6 +75,8 @@ void SchematicFileActions::DrawPopups() {
                 m_QuitConfirmed = true;
             } else if (m_ActionToConfirm == FileAction::EXAMPLE && m_ExampleToOpen) {
                 OpenExample(*m_ExampleToOpen);
+            } else if (m_ActionToConfirm == FileAction::OPEN_FILE && m_FileToOpen) {
+                OpenFile(*m_FileToOpen);
             }
             m_ActionToConfirm.reset();
             ImGui::CloseCurrentPopup();
@@ -143,6 +146,16 @@ void SchematicFileActions::RequestInsertExample(const Example &example) {
  */
 void SchematicFileActions::RequestImport(std::filesystem::path path) {
     m_RequestedImport = std::move(path);
+}
+
+/**
+ * @brief   Asks to open a schematic file in place of the schematic, as File > Open does once its dialog answers.
+ * @param[in] path  A schematic file.
+ * @note    Like an example, the next frame opens it, after asking the user to discard unsaved changes if there are
+ *          any. A file that cannot be read or loaded leaves the schematic as it was and says why in a popup.
+ */
+void SchematicFileActions::RequestOpenFile(std::filesystem::path path) {
+    m_RequestedOpenFile = std::move(path);
 }
 
 /**
@@ -250,6 +263,20 @@ void SchematicFileActions::HandleExampleRequest() {
         ImGui::OpenPopup(DISCARD_POPUP);
     } else {
         OpenExample(*example);
+    }
+}
+
+void SchematicFileActions::HandleOpenFileRequest() {
+    std::optional<std::filesystem::path> path = std::exchange(m_RequestedOpenFile, std::nullopt);
+    if (!path) {
+        return;
+    }
+    if (m_Schematic.IsModified()) {
+        m_FileToOpen = std::move(path);
+        m_ActionToConfirm = FileAction::OPEN_FILE;
+        ImGui::OpenPopup(DISCARD_POPUP);
+    } else {
+        OpenFile(*path);
     }
 }
 

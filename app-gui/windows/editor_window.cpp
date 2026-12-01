@@ -163,6 +163,19 @@ void EditorWindow::RequestImport(std::filesystem::path path) {
 }
 
 /**
+ * @brief   Asks to open a schematic file in place of the schematic, as File > Open does once its dialog answers.
+ * @param[in] path  A schematic file.
+ * @note    Like an example, the next frame opens it, after asking the user to discard unsaved changes if there are
+ *          any; a block being edited is applied first. A file that cannot be read or loaded leaves the schematic as it
+ *          was and says why in a popup.
+ */
+void EditorWindow::RequestOpenFile(std::filesystem::path path) {
+    if (m_Navigator.ReturnToDocument()) {
+        m_Files.RequestOpenFile(std::move(path));
+    }
+}
+
+/**
  * @brief   Draws the File menu items that act on the schematic, with their shortcuts.
  * @note    Call between BeginMenu() and EndMenu(); the command runs on the next frame of the editor.
  */
