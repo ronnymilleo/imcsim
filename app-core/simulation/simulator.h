@@ -37,6 +37,9 @@ SParametersRun RunSParameters(const Circuit &circuit, const SParameterSettings &
 TruthTableRun RunTruthTable(const Circuit &circuit, const TruthTableSettings &settings, RunControl *control = nullptr);
 HarmonicBalanceRun
 RunHarmonicBalance(const Circuit &circuit, const HarmonicBalanceSettings &settings, RunControl *control = nullptr);
+PowerSweepRun RunHarmonicBalancePowerSweep(const Circuit &circuit,
+                                           const HarmonicBalanceSettings &settings,
+                                           const PowerSweepMonitor &monitor = {});
 LoopStabilityRun RunLoopStability(const Circuit &circuit, const LoopStabilitySettings &settings);
 
 } // namespace Core

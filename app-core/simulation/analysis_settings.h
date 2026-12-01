@@ -223,13 +223,35 @@ struct TruthTableSettings {
 };
 
 /**
+ * @struct  PowerSweepRange
+ * @brief   Whether a harmonic balance sweeps the input power of a two-port, and the powers it steps through.
+ * @details Port 1 of the circuit is the input, driven at the fundamental by a source behind its reference impedance;
+ *          port 2 is the output, loaded by its own. The powers are those the source makes available, from
+ *          StartPowerDbm up to StopPowerDbm in steps of StepPowerDbm.
+ */
+struct PowerSweepRange {
+    bool IsEnabled = false;
+    double StartPowerDbm = -30.0;
+    double StopPowerDbm = 10.0;
+    double StepPowerDbm = 1.0;
+
+    /**
+     * @brief   Compares two PowerSweepRange values for equality.
+     * @return  True when all fields match.
+     */
+    bool operator==(const PowerSweepRange &) const = default;
+};
+
+/**
  * @struct  HarmonicBalanceSettings
- * @brief   Fundamental frequency, harmonic count, and time-grid sampling of a harmonic balance run.
+ * @brief   Fundamental frequency, harmonic count, and time-grid sampling of a harmonic balance run, and its power
+ * sweep.
  */
 struct HarmonicBalanceSettings {
     double FundamentalFrequency = 1e3;
     int Harmonics = 8;
     int Samples = 0; ///< Samples per fundamental period for AFT; 0 chooses an automatic power of two from Harmonics.
+    PowerSweepRange PowerSweep; ///< When on, the run sweeps the power into port 1 instead of solving the circuit once.
 
     /**
      * @brief   Compares two HarmonicBalanceSettings values for equality.
@@ -261,6 +283,8 @@ inline constexpr std::size_t MAX_TRUTH_TABLE_INPUTS = 10;
 inline constexpr int MAX_HARMONIC_BALANCE_HARMONICS = 64;
 /// Most time samples per fundamental period a harmonic balance may ask for.
 inline constexpr int MAX_HARMONIC_BALANCE_SAMPLES = 65'536;
+/// Most input powers a harmonic balance power sweep may step through; each one is a whole harmonic balance.
+inline constexpr int MAX_POWER_SWEEP_POINTS = 1001;
 /// Relative distance from a multiple of the fundamental within which a source frequency still counts as a harmonic.
 inline constexpr double HARMONIC_RATIO_TOLERANCE = 1e-6;
 

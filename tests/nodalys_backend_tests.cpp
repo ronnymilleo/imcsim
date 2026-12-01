@@ -33,6 +33,7 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <cmath>
 #include <complex>
+#include <cstddef>
 #include <memory>
 #include <numbers>
 #include <set>
@@ -761,6 +762,62 @@ TEST_CASE("NodalysBackend supports harmonic balance and blocks hysteretic switch
     CHECK(Core::FindUnsupported(backend, {Core::ComponentType::RELAY}, Core::AnalysisKind::HARMONIC_BALANCE)
               .value_or("")
               .contains("relay"));
+}
+
+TEST_CASE("Core::RunHarmonicBalancePowerSweep runs on Nodalys and is refused on ngspice",
+          "[nodalys][hb][power_sweep]") {
+    struct BackendRestorer {
+        ~BackendRestorer() { Core::SetBackend(nullptr); }
+    } restorer;
+
+    // A 50 Ohm series resistor between two 50 Ohm ports: V2 = Vs / 3, so S21 = 2/3 at every power
+    Core::Resistor series;
+    series.SetName("R1");
+    series.SetValue(50.0);
+    Core::Resistor bleed;
+    bleed.SetName("R2");
+    bleed.SetValue(1e9);
+    Core::Ground ground;
+    Core::Circuit circuit;
+    circuit.Add(series, {1, 2});
+    circuit.Add(bleed, {2, 0});
+    circuit.Add(ground, {0});
+    circuit.AddPort({.Number = 1, .Node = 1, .ReferenceOhms = 50.0});
+    circuit.AddPort({.Number = 2, .Node = 2, .ReferenceOhms = 50.0});
+    const Core::HarmonicBalanceSettings settings{
+        .FundamentalFrequency = 1e6,
+        .Harmonics = 3,
+        .Samples = 0,
+        .PowerSweep = {.IsEnabled = true, .StartPowerDbm = -10.0, .StopPowerDbm = 0.0, .StepPowerDbm = 2.0}};
+
+    // The default ngspice backend has no harmonic balance, so the capability check refuses the sweep before it runs
+    const Core::PowerSweepRun refused = Core::RunHarmonicBalancePowerSweep(circuit, settings);
+    REQUIRE_FALSE(refused.Result.has_value());
+    CHECK(refused.Result.error().contains("does not run the harmonic balance"));
+
+    Core::SetBackend(std::make_unique<Core::NodalysBackend>());
+    std::size_t streamed = 0;
+    const Core::PowerSweepRun run = Core::RunHarmonicBalancePowerSweep(
+        circuit,
+        settings,
+        {.Control = nullptr, .OnPoint = [&streamed](const Core::PowerSweepPoint &) { ++streamed; }});
+    if (!run.Result) {
+        FAIL(run.Result.error());
+    }
+    const Core::PowerSweep &sweep = *run.Result;
+    REQUIRE(sweep.Points.size() == 6);
+    CHECK(streamed == 6);
+    CHECK(sweep.IsComplete);
+    CHECK(sweep.InputReferenceOhms == 50.0);
+    CHECK_THAT(sweep.FundamentalFrequency, WithinRel(1e6, 1e-12));
+    for (const Core::PowerSweepPoint &point : sweep.Points) {
+        CHECK_THAT(point.GainDecibels, WithinAbs(20.0 * std::log10(2.0 / 3.0), 1e-6));
+        // No supply, so no efficiency
+        CHECK_FALSE(point.PowerAddedEfficiencyPercent.has_value());
+    }
+    // A linear circuit never compresses
+    CHECK_FALSE(sweep.OneDecibelCompression.has_value());
+    CHECK_FALSE(sweep.Warnings.empty());
 }
 
 TEST_CASE("Core::RunHarmonicBalance solves linear RC filter and nonlinear rectifier on Nodalys", "[nodalys][hb]") {
