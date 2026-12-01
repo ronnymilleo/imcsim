@@ -3,12 +3,12 @@
  * @brief   Tests for Polar and Nyquist complex-plane geometry, AC/S-parameter loci, and SVG/CSV export.
  */
 
-#include "implot.h"
 #include "plots/ac_complex_view.h"
 #include "plots/complex_plane.h"
 #include "plots/plot_export.h"
 #include "plots/port_matrix_view.h"
 #include "schematic/element_factory.h"
+#include "scoped_implot_context.h"
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <cmath>
@@ -22,25 +22,6 @@
 namespace {
 
 using Catch::Matchers::WithinAbs;
-
-/**
- * @struct  ScopedImPlotContext
- * @brief   Owns temporary ImGui and ImPlot contexts so `GetNodeColor` and `GetCurrentColor` can read theme and
- *          colormap tables in headless tests.
- */
-struct ScopedImPlotContext {
-    ImGuiContext *Gui = ImGui::CreateContext();
-    ImPlotContext *Plot = ImPlot::CreateContext();
-
-    ScopedImPlotContext() = default;
-    ScopedImPlotContext(const ScopedImPlotContext &) = delete;
-    ScopedImPlotContext &operator=(const ScopedImPlotContext &) = delete;
-
-    ~ScopedImPlotContext() noexcept {
-        ImPlot::DestroyContext(Plot);
-        ImGui::DestroyContext(Gui);
-    }
-};
 
 /**
  * @brief   Builds a 3-point RC low-pass AC sweep at DC, corner (-3.0103 dB, -45 deg), and high frequency.
@@ -118,7 +99,7 @@ TEST_CASE("Direction arrows point along increasing frequency and conjugate mirro
 }
 
 TEST_CASE("AC sweep Nyquist and Polar figures rebuild phasors, steps and export to SVG and CSV", "[complex_plane]") {
-    const ScopedImPlotContext context;
+    const TestSupport::ScopedImPlotContext context;
     GUI::Schematic schematic;
     PopulateSchematicWithResistor(schematic);
     schematic.GetMeasurements().SetVoltageMeasured(2, true, schematic.GetConnectivity());
