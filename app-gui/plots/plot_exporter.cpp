@@ -7,8 +7,8 @@
 
 #include "base/theme.h"
 #include "imgui.h"
-#include "plots/touchstone.h"
 #include "schematic/schematic_file.h"
+#include "simulation/touchstone_format.h"
 #include <algorithm>
 #include <array>
 #include <expected>
@@ -176,7 +176,7 @@ void PlotExporter::StartTouchstone(std::string text,
     }
     m_PendingText = std::move(text);
     m_PendingFigure.reset();
-    m_PendingExtension = GetTouchstoneExtension(port_count);
+    m_PendingExtension = Core::GetTouchstoneExtension(port_count);
     const std::string stem = schematic_path ? schematic_path->stem().string() : "circuit";
     const std::string file_name = std::format("{}-{}{}", stem, file_suffix, m_PendingExtension);
     const std::filesystem::path location =

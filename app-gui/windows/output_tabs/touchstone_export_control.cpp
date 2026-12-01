@@ -54,18 +54,18 @@ void TouchstoneExportControl::Draw(const Core::SParameters &result,
 void TouchstoneExportControl::DrawOptions() {
     ImGui::TextUnformatted("Touchstone file of the whole matrix");
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * COMBO_WIDTH);
-    if (ImGui::BeginCombo("Frequency unit", GetTouchstoneUnitName(m_Options.Unit))) {
-        for (const TouchstoneFrequencyUnit unit : TOUCHSTONE_UNITS) {
-            if (ImGui::Selectable(GetTouchstoneUnitName(unit), unit == m_Options.Unit)) {
+    if (ImGui::BeginCombo("Frequency unit", Core::GetTouchstoneUnitName(m_Options.Unit))) {
+        for (const Core::TouchstoneFrequencyUnit unit : Core::TOUCHSTONE_UNITS) {
+            if (ImGui::Selectable(Core::GetTouchstoneUnitName(unit), unit == m_Options.Unit)) {
                 m_Options.Unit = unit;
             }
         }
         ImGui::EndCombo();
     }
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * COMBO_WIDTH);
-    if (ImGui::BeginCombo("Format", GetTouchstoneFormatName(m_Options.Format))) {
-        for (const TouchstoneFormat format : TOUCHSTONE_FORMATS) {
-            if (ImGui::Selectable(GetTouchstoneFormatName(format), format == m_Options.Format)) {
+    if (ImGui::BeginCombo("Format", Core::GetTouchstoneFormatName(m_Options.Format))) {
+        for (const Core::TouchstoneFormat format : Core::TOUCHSTONE_FORMATS) {
+            if (ImGui::Selectable(Core::GetTouchstoneFormatName(format), format == m_Options.Format)) {
                 m_Options.Format = format;
             }
         }
@@ -82,7 +82,7 @@ void TouchstoneExportControl::DrawOptions() {
 void TouchstoneExportControl::Save(const Core::SParameters &result,
                                    PlotExporter &exporter,
                                    const std::optional<std::filesystem::path> &schematic_path) {
-    const std::expected<std::string, std::string> text = FormatTouchstone(result, m_Options);
+    const std::expected<std::string, std::string> text = Core::FormatTouchstone(result, m_Options);
     if (text) {
         m_ExportError.clear();
         exporter.StartTouchstone(*text, result.GetPortCount(), schematic_path, "s-parameters");

@@ -1,19 +1,19 @@
 /**
- * @file    touchstone.h
- * @brief   Writes an S-parameter result as a Touchstone version 1 file, the .sNp text that network analyzers and RF
- *          tools read.
- * @details Pure text, with no ImGui. The file holds one reference impedance, so a result whose ports differ is refused.
+ * @file    touchstone_format.h
+ * @brief   What the Touchstone version 1 format says, shared by its reader and its writer: the frequency units, the
+ *          number formats, the order of a two-port line and the ".sNp" extension.
  */
 
-#ifndef IMCSIM_TOUCHSTONE_H
-#define IMCSIM_TOUCHSTONE_H
+#ifndef IMCSIM_TOUCHSTONE_FORMAT_H
+#define IMCSIM_TOUCHSTONE_FORMAT_H
 
-#include "simulation/simulation_results.h"
 #include <array>
-#include <expected>
+#include <complex>
+#include <optional>
 #include <string>
+#include <string_view>
 
-namespace GUI {
+namespace Core {
 
 /**
  * @enum    TouchstoneFormat
@@ -37,18 +37,18 @@ enum class TouchstoneFrequencyUnit {
 };
 
 /**
- * @struct  TouchstoneOptions
- * @brief   The format and frequency unit of the file; the defaults are the ones most tools write.
+ * @struct  TouchstoneEntry
+ * @brief   Row and column of an entry of the matrix, counted from 1.
  */
-struct TouchstoneOptions {
-    TouchstoneFrequencyUnit Unit = TouchstoneFrequencyUnit::GHZ;
-    TouchstoneFormat Format = TouchstoneFormat::MAGNITUDE_ANGLE;
+struct TouchstoneEntry {
+    int Row = 1;
+    int Column = 1;
 
     /**
-     * @brief   Checks whether two TouchstoneOptions instances hold equal values.
+     * @brief   Checks whether two TouchstoneEntry instances hold equal values.
      * @return  True when every field is equal.
      */
-    bool operator==(const TouchstoneOptions &) const = default;
+    bool operator==(const TouchstoneEntry &) const = default;
 };
 
 /// Every unit and format, in the order the export popup lists them.
@@ -60,15 +60,24 @@ inline constexpr std::array<TouchstoneFormat, 3> TOUCHSTONE_FORMATS = {Touchston
                                                                        TouchstoneFormat::MAGNITUDE_ANGLE,
                                                                        TouchstoneFormat::DECIBEL_ANGLE};
 
-// Names
+// Frequency units
 const char *GetTouchstoneUnitName(TouchstoneFrequencyUnit unit);
+double GetTouchstoneHertzPerUnit(TouchstoneFrequencyUnit unit);
+[[nodiscard]] std::optional<TouchstoneFrequencyUnit> ParseTouchstoneUnit(std::string_view name);
+
+// Number formats
 const char *GetTouchstoneFormatName(TouchstoneFormat format);
+[[nodiscard]] std::optional<TouchstoneFormat> ParseTouchstoneFormat(std::string_view name);
+std::array<double, 2> ToTouchstonePair(std::complex<double> value, TouchstoneFormat format);
+std::complex<double> FromTouchstonePair(double first, double second, TouchstoneFormat format);
+
+// Matrix order
+TouchstoneEntry GetTouchstoneEntry(int port_count, int position);
+
+// File names
 std::string GetTouchstoneExtension(int port_count);
+[[nodiscard]] std::optional<int> GetTouchstoneFilePortCount(std::string_view file_name);
 
-// File
-std::expected<std::string, std::string> FormatTouchstone(const Core::SParameters &result,
-                                                         const TouchstoneOptions &options);
+} // namespace Core
 
-} // namespace GUI
-
-#endif // IMCSIM_TOUCHSTONE_H
+#endif // IMCSIM_TOUCHSTONE_FORMAT_H
