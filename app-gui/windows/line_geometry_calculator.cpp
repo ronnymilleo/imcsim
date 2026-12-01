@@ -63,10 +63,6 @@ void LoadFields(LineGeometryCalculator &calculator) {
     calculator.ReferenceFrequency.Load(calculator.Geometry.ReferenceFrequency);
 }
 
-bool IsPositive(const double value) {
-    return value > 0.0;
-}
-
 /**
  * @brief   One choice of cross-section; picking another starts it from its own defaults, and picking the one on show
  *          keeps what was typed.

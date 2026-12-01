@@ -26,10 +26,6 @@ namespace GUI {
 
 namespace {
 
-bool IsPositive(const double value) {
-    return value > 0.0;
-}
-
 /// What the input picker of an analysis driven through an AC source says when the circuit has none.
 constexpr const char *AC_INPUT_HINT = "Set a voltage or current source to AC";
 

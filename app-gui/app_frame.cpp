@@ -101,6 +101,7 @@ void AppFrame::Update() {
     m_SimulationWindow.Render();
     m_OutputWindow.Render();
     m_PreferencesWindow.Render();
+    m_LinkBudgetWindow.Render();
     ApplyPreferences();
     RerunAfterEdits();
     // A held mouse button or a focused text field is an interaction in progress, which becomes one undo step
@@ -445,8 +446,27 @@ void AppFrame::DrawMainMenuBar() {
     DrawFileMenu();
     DrawEditMenu();
     DrawViewMenu();
+    DrawToolsMenu();
     DrawVersion();
     ImGui::EndMainMenuBar();
+}
+
+/**
+ * @brief   The calculators that answer in closed form, apart from the schematic and its runs; each item shows or hides
+ *          its window, as the windows of the View menu do.
+ */
+void AppFrame::DrawToolsMenu() {
+    if (!ImGui::BeginMenu("Tools")) {
+        return;
+    }
+    bool is_open = m_LinkBudgetWindow.IsOpen();
+    if (ImGui::MenuItem(m_LinkBudgetWindow.GetWindowTitle().c_str(), nullptr, &is_open)) {
+        m_LinkBudgetWindow.SetOpen(is_open);
+        if (is_open) {
+            m_LinkBudgetWindow.Focus();
+        }
+    }
+    ImGui::EndMenu();
 }
 
 /**
