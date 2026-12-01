@@ -322,6 +322,22 @@ constexpr auto COMPONENT_TRAITS = std::to_array<ComponentTraits>({
         .Family = ComponentFamily::TRANSMISSION_LINE,
     },
     {
+        .Type = ComponentType::TOUCHSTONE_ONE_PORT,
+        .TypeName = "TouchstoneOnePort",
+        .NamePrefix = "SNP",
+        .Unit = "",
+        .AcceptedValues = ValueRule::NONE,
+        .Family = ComponentFamily::NETWORK_DATA,
+    },
+    {
+        .Type = ComponentType::TOUCHSTONE_TWO_PORT,
+        .TypeName = "TouchstoneTwoPort",
+        .NamePrefix = "SNP",
+        .Unit = "",
+        .AcceptedValues = ValueRule::NONE,
+        .Family = ComponentFamily::NETWORK_DATA,
+    },
+    {
         .Type = ComponentType::AND,
         .TypeName = "And",
         .NamePrefix = "U",

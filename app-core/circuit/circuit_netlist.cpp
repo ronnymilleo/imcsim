@@ -27,6 +27,7 @@
 #include "circuit/components/subcircuit.h"
 #include "circuit/components/switch.h"
 #include "circuit/components/thyristor.h"
+#include "circuit/components/touchstone_block.h"
 #include "circuit/components/transformer.h"
 #include "circuit/components/transmission_line.h"
 #include "circuit/components/voltage_controlled_switch.h"
@@ -562,6 +563,21 @@ std::string FormatTransmissionLine(const TransmissionLine &line, const std::vect
 }
 
 /**
+ * @brief   A comment in place of a Touchstone block, which no SPICE element reads: the netlist names its nodes and its
+ *          file, and Nodalys takes the S-parameters from the schematic.
+ */
+std::string FormatTouchstoneBlock(const TouchstoneBlock &block, const std::vector<int> &nodes) {
+    std::string text = std::format("* {}", block.GetName());
+    for (const int node : nodes) {
+        text += std::format(" {}", node);
+    }
+    const std::string &file = block.GetFileName();
+    return text
+         + std::format(" Touchstone block {}: S-parameters simulated by Nodalys only\n",
+                       file.empty() ? std::string("without a file") : std::format("\"{}\"", file));
+}
+
+/**
  * @brief   Resistors, reactive parts, potentiometers and switches, which write a plain value or a fixed resistance.
  */
 std::string FormatPassivePart(const Component &component, const std::vector<int> &nodes) {
@@ -674,6 +690,8 @@ FormatPart(const Circuit &circuit, const Component &component, const std::vector
         return FormatTransformer(static_cast<const Transformer &>(component), nodes, extras);
     case ComponentFamily::TRANSMISSION_LINE:
         return FormatTransmissionLine(static_cast<const TransmissionLine &>(component), nodes);
+    case ComponentFamily::NETWORK_DATA:
+        return FormatTouchstoneBlock(static_cast<const TouchstoneBlock &>(component), nodes);
     case ComponentFamily::AMPLIFIER:
         return FormatOpAmpPart(static_cast<const OpAmp &>(component), nodes, extras);
     case ComponentFamily::BLOCK:

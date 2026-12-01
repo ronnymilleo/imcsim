@@ -17,6 +17,7 @@
 #include "circuit/components/mosfet.h"
 #include "circuit/components/source.h"
 #include "circuit/components/thyristor.h"
+#include "circuit/components/touchstone_block.h"
 #include "circuit/components/transmission_line.h"
 #include "circuit/components/voltage_controlled_switch.h"
 #include <nodalys/types.h>
@@ -52,6 +53,9 @@ Nodalys::DiacParameters ToNodalys(const DiacParameters &parameters);
 
 // Transmission lines
 Nodalys::TransmissionLineParameters ToNodalys(double impedance_ohms, const TransmissionLineParameters &parameters);
+
+// Touchstone blocks
+Nodalys::SParameterBlockParameters ToNodalys(const TouchstoneData &data);
 
 } // namespace Core
 

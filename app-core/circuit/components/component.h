@@ -53,6 +53,8 @@ enum class ComponentType {
     FUSE,
     TRANSFORMER,
     TRANSMISSION_LINE,
+    TOUCHSTONE_ONE_PORT,
+    TOUCHSTONE_TWO_PORT,
     AND,
     OR,
     NOT,
@@ -98,6 +100,7 @@ enum class ComponentFamily {
     SWITCHING,         ///< Voltage-controlled switches, relays and fuses: parts that open and close by themselves.
     TRANSFORMER,       ///< The transformer, which couples two windings.
     TRANSMISSION_LINE, ///< The two-port TEM transmission line.
+    NETWORK_DATA,      ///< Touchstone blocks: linear one-ports and two-ports given by measured S-parameters.
     AMPLIFIER,         ///< The op-amp.
     BLOCK,             ///< Subcircuit instances: a block with a circuit of its own inside.
     LOGIC_GATE,        ///< Logic gates and the buffer.
@@ -120,6 +123,7 @@ constexpr double MAX_TOLERANCE_PERCENT = 50.0;
  *          resistance between its ends; a switch is SW1 and a push button PB1, with no value;
  *          a voltage-controlled switch is S1, a relay K1 and a fuse FU1, with no value either;
  *          a transformer is T1, its value the inductance of its primary;
+ *          a Touchstone block is SNP1, with no value, since its S-parameters come from a file;
  *          logic gates and flip-flops are U1, U2... like op-amps, with no value;
  *          a clock and a logic input are voltage sources named V1, V2... to ground, with no value either;
  *          an initial voltage has no name, its value is the voltage its node starts a transient at.

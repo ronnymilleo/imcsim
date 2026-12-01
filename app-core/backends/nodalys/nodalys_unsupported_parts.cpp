@@ -14,6 +14,13 @@ namespace Core {
 
 namespace {
 
+constexpr std::string_view TOUCHSTONE_TRANSIENT_REASON =
+    "A transient cannot run Touchstone blocks: their S-parameters are measured at a list of frequencies and have no "
+    "time response; run an AC sweep, S-parameters, noise or harmonic balance instead";
+constexpr std::string_view TOUCHSTONE_POLE_ZERO_REASON =
+    "Pole-zero analysis does not support Touchstone blocks: a table of measured S-parameters has no poles and zeros "
+    "to place";
+
 /**
  * @struct  UnsupportedPart
  * @brief   A part one analysis of Nodalys cannot simulate, with the reason shown to the user.
@@ -51,6 +58,19 @@ constexpr auto OTHER_UNSUPPORTED_PARTS = std::to_array<UnsupportedPart>({
     {.Analysis = AnalysisKind::POLE_ZERO,
      .Type = ComponentType::TRANSMISSION_LINE,
      .Reason = "Pole-zero analysis does not support transmission lines, which have infinitely many poles and zeros"},
+    // What the S-parameters of a file cannot give: a time response, or poles and zeros
+    {.Analysis = AnalysisKind::TRANSIENT,
+     .Type = ComponentType::TOUCHSTONE_ONE_PORT,
+     .Reason = TOUCHSTONE_TRANSIENT_REASON},
+    {.Analysis = AnalysisKind::TRANSIENT,
+     .Type = ComponentType::TOUCHSTONE_TWO_PORT,
+     .Reason = TOUCHSTONE_TRANSIENT_REASON},
+    {.Analysis = AnalysisKind::POLE_ZERO,
+     .Type = ComponentType::TOUCHSTONE_ONE_PORT,
+     .Reason = TOUCHSTONE_POLE_ZERO_REASON},
+    {.Analysis = AnalysisKind::POLE_ZERO,
+     .Type = ComponentType::TOUCHSTONE_TWO_PORT,
+     .Reason = TOUCHSTONE_POLE_ZERO_REASON},
 });
 
 /**
@@ -96,7 +116,8 @@ void RefuseLatchingParts(BackendCapabilities &capabilities) {
 /**
  * @brief   Adds to the capabilities of Nodalys the parts that some of its analyses cannot simulate, each with the
  *          reason shown to the user: logic parts in the small-signal and sensitivity analyses, latching parts in the
- *          harmonic balance and the pole-zero analysis, and a few others.
+ *          harmonic balance and the pole-zero analysis, Touchstone blocks in the transient and the pole-zero analysis,
+ *          and a few others.
  * @param[in,out] capabilities  Capabilities the refusals are added to.
  */
 void AddNodalysUnsupportedParts(BackendCapabilities &capabilities) {

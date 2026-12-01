@@ -12,6 +12,7 @@
 #include "circuit/components/behavioral_source.h"
 #include "circuit/components/source.h"
 #include "circuit/components/subcircuit.h"
+#include "circuit/components/touchstone_block.h"
 #include "circuit/components/transmission_line.h"
 #include "simulation/sensitivity.h"
 #include <format>
@@ -59,8 +60,19 @@ std::optional<std::string> FindBehavioralProblem(const Component &part, const An
 }
 
 /**
+ * @brief   Tells why a Touchstone block cannot run: it has not been given a file yet.
+ */
+std::optional<std::string> FindTouchstoneProblem(const Component &part) {
+    if (!IsTouchstoneBlock(part.GetType()) || static_cast<const TouchstoneBlock &>(part).HasData()) {
+        return std::nullopt;
+    }
+    const int ports = static_cast<const TouchstoneBlock &>(part).GetPortCount();
+    return std::format("{} has no S-parameters yet: load a .s{}p file in its properties", part.GetName(), ports);
+}
+
+/**
  * @brief   Tells why Nodalys cannot run a part whose limit depends on what it holds: the expression of a behavioral
- *          source, or the text of a block kept as SPICE text.
+ *          source, the text of a block kept as SPICE text, or the file of a Touchstone block.
  */
 std::optional<std::string> FindPartProblem(const Circuit &circuit, const Component &part, const AnalysisKind kind) {
     if (part.GetType() == ComponentType::SUBCIRCUIT) {
@@ -71,6 +83,9 @@ std::optional<std::string> FindPartProblem(const Circuit &circuit, const Compone
         return std::format("Nodalys transient analysis supports lossless transmission lines only; {} has conductor or "
                            "dielectric loss, which is simulated in frequency-domain and Harmonic Balance analyses",
                            part.GetName());
+    }
+    if (const std::optional<std::string> problem = FindTouchstoneProblem(part)) {
+        return problem;
     }
     return FindBehavioralProblem(part, kind);
 }
