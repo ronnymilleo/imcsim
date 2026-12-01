@@ -2,7 +2,8 @@
  * @file    stability_view.h
  * @brief   What the Output window shows of the stability of a two-port: the curves of K, mu and the gain bound, and the
  *          figures of the plots for the export, with the stability circles on the Smith chart.
- * @details Pure functions with no ImGui, so the tests run them; the drawing is in the S-parameters tab.
+ * @details The figures add the noise of the two-port when the backend gives it (see noise_figure_view.h). Pure
+ *          functions with no ImGui, so the tests run them; the drawing is in the S-parameters tab.
  */
 
 #ifndef IMCSIM_STABILITY_VIEW_H

@@ -31,12 +31,12 @@ namespace GUI {
  *          phase on a logarithmic frequency axis, or the stability of a two-port, with the readings of the point under
  *          the pointer.
  * @details The Smith chart draws each entry as a curve over the circles of constant resistance and the arcs of
- *          constant reactance, on equal axes, and can add the source and load stability circles at one frequency. The
- *          readings of a reflection add the impedance, the standing wave ratio and the return loss. Z and Y, which only
- *          some backends give, have the magnitude and phase plots alone, and the view the user had for S comes back
- *          with S. The Stability view is for a two-port: K and mu against frequency, and the gain bound, under a
- *          sentence that says where the two-port can oscillate. The Touchstone button saves the whole S matrix,
- *          whatever is checked.
+ *          constant reactance, on equal axes, and can add the source and load stability circles and the noise
+ *          circles at one frequency. The readings of a reflection add the impedance, the standing wave ratio and the
+ *          return loss. Z and Y, which only some backends give, have the magnitude and phase plots alone, and the
+ *          view the user had for S comes back with S. The Stability view is for a two-port: K and mu against
+ *          frequency, the gain bound and, when the engine gives it, the noise figure, under a sentence that says where
+ *          the two-port can oscillate. The Touchstone button saves the whole S matrix, whatever is checked.
  */
 class SParameterTab {
 public:

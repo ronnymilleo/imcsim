@@ -87,11 +87,14 @@ struct TwoPortMetrics {
 
 /**
  * @struct  TwoPortSweep
- * @brief   The metrics of a two-port at every frequency of a sweep.
+ * @brief   The metrics of a two-port at every frequency of a sweep, with its noise parameters when the backend gives
+ *          them.
  */
 struct TwoPortSweep {
     std::vector<double> Frequencies;
     std::vector<TwoPortMetrics> Metrics;
+    /// Noise parameters at each frequency, or none where they do not exist; empty when the backend gives none.
+    std::vector<std::optional<Core::TwoPortNoise>> Noise;
 };
 
 // Matrix

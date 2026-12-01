@@ -1,7 +1,7 @@
 /**
  * @file    s_parameter_stability.cpp
- * @brief   The stability view of the S-parameters tab: K and mu, the gain bound, and the frequency of the stability
- *          circles of a two-port.
+ * @brief   The stability view of the S-parameters tab: K and mu, the gain bound, the noise figure, and the frequency of
+ *          the stability and noise circles of a two-port.
  */
 
 #include "windows/output_tabs/s_parameter_stability.h"
@@ -16,6 +16,7 @@
 #include "windows/output_tabs/s_parameter_widgets.h"
 #include <algorithm>
 #include <cmath>
+#include <format>
 #include <vector>
 
 namespace GUI {
@@ -26,8 +27,6 @@ namespace {
 constexpr float CIRCLE_SLIDER_WIDTH = 14.0f;
 /// The line at 1 and the line at the frequency of the circles are lighter than the curves.
 constexpr float MARKER_LINE_WEIGHT = 1.5f;
-/// Distance, in pixels, of the label of the circle frequency from the corner of the Smith chart.
-constexpr float LABEL_OFFSET = 10.0f;
 
 } // namespace
 
@@ -39,19 +38,26 @@ constexpr float LABEL_OFFSET = 10.0f;
 void SParameterStability::StartResult(const Core::SParameters &result) {
     m_Sweep = ComputeTwoPortSweep(result);
     m_Curves = BuildStabilityCurves(m_Sweep);
+    m_NoiseCurves = BuildNoiseCurves(m_Sweep);
     m_Summary = DescribeStability(m_Sweep);
+    m_InputReferenceOhms = result.ReferenceOhms.empty() ? 0.0 : result.ReferenceOhms.front();
     m_CircleFrequency = FindLowestMu(m_Sweep).value_or(0);
 }
 
 /**
- * @brief   The factors K and mu over the gain bound, sharing the frequency axis.
+ * @brief   The factors K and mu over the gain bound, and the noise figure below when the backend gives it, sharing the
+ *          frequency axis.
  * @param[in,out] view        The frequency range the plots of the tab share.
  * @param[in]     is_fitting  Whether the axes fit to the curves this frame.
  */
 void SParameterStability::Draw(PlotSpan &view, const bool is_fitting) {
-    const float height = PlotHeight(2);
+    const bool has_noise = HasNoise(m_Sweep);
+    const float height = PlotHeight(has_noise ? 3 : 2);
     DrawFactorPlot(view, is_fitting, height);
     DrawGainPlot(view, is_fitting, height);
+    if (has_noise) {
+        DrawNoisePlot(view, is_fitting, height);
+    }
 }
 
 /**
@@ -71,8 +77,7 @@ std::size_t SParameterStability::GetCircleFrequency() const {
 }
 
 /**
- * @brief   The frequency the circles are drawn at, the button that takes them to the worst case, and the note that says
- *          when a circle leaves the whole chart stable or unstable.
+ * @brief   The frequency the circles are drawn at, and the button that takes them to the worst case of the stability.
  * @param[in] result  The result shown, a two-port.
  */
 void SParameterStability::DrawCirclePicker(const Core::SParameters &result) {
@@ -99,24 +104,26 @@ void SParameterStability::DrawCirclePicker(const Core::SParameters &result) {
         m_CircleFrequency = FindLowestMu(m_Sweep).value_or(0);
     }
     ImGui::SetItemTooltip("Goes to the frequency where mu is lowest, which is where the two-port is the least stable");
-    const std::string note = DescribeCircles(ComputeStabilityCircles(ReadTwoPortMatrix(result, m_CircleFrequency)),
-                                             result.Frequencies[m_CircleFrequency]);
-    if (!note.empty()) {
-        ShowWrapped(note);
-    }
 }
 
 /**
- * @brief   Writes in the corner of the Smith chart the frequency the stability circles are drawn at and mu there.
- * @note    Call it inside the plot of the Smith chart.
+ * @brief   Labels the Smith chart with the frequency the circles are drawn at and mu there.
+ * @return  Text such as "Circles at 1.2GHz, mu = 0.83".
  */
-void SParameterStability::DrawCircleFrequencyLabel() const {
+std::string SParameterStability::GetCircleFrequencyLabel() const {
     const std::size_t frequency = std::min(m_CircleFrequency, m_Sweep.Frequencies.size() - 1);
-    const std::string text = DescribeCircleFrequency(m_Sweep.Metrics[frequency], m_Sweep.Frequencies[frequency]);
-    const ImVec2 corner = ImPlot::GetPlotPos();
-    ImPlot::GetPlotDrawList()->AddText(ImVec2(corner.x + LABEL_OFFSET, corner.y + LABEL_OFFSET),
-                                       ImGui::GetColorU32(ImGuiCol_Text),
-                                       text.c_str());
+    return DescribeCircleFrequency(m_Sweep.Metrics[frequency], m_Sweep.Frequencies[frequency]);
+}
+
+/**
+ * @brief   Words what the stability circles show at their frequency when one of them does not cross the chart.
+ * @param[in] result  The result shown, a two-port.
+ * @return  The note; empty when both circles cross the chart.
+ */
+std::string SParameterStability::DescribeStabilityCircles(const Core::SParameters &result) const {
+    const std::size_t frequency = std::min(m_CircleFrequency, result.Frequencies.size() - 1);
+    return DescribeCircles(ComputeStabilityCircles(ReadTwoPortMatrix(result, frequency)),
+                           result.Frequencies[frequency]);
 }
 
 /**
@@ -205,6 +212,45 @@ void SParameterStability::DrawGainPlot(PlotSpan &view, const bool is_fitting, co
 }
 
 /**
+ * @brief   NF with the source of port 1 and Fmin in decibels, with the frequency of the circles marked as on the
+ *          other plots.
+ */
+void SParameterStability::DrawNoisePlot(PlotSpan &view, const bool is_fitting, const float height) {
+    if (is_fitting) {
+        ImPlot::SetNextAxesToFit();
+    }
+    if (!BeginTracePlot("Noise##s", ImVec2(-1.0f, height), true)) {
+        return;
+    }
+    ImPlot::SetupAxes("Frequency", "Noise figure (dB)");
+    SetupLogFrequencyAxis(&view);
+    const auto count = static_cast<int>(m_NoiseCurves.Frequencies.size());
+    ImPlotSpec figure_spec;
+    figure_spec.LineColor = ToImVec4(NOISE_FIGURE_COLOR);
+    figure_spec.LineWeight = CURVE_WEIGHT;
+    const std::string figure_label = std::format("NF with a {} ohm source", Core::FormatValue(m_InputReferenceOhms));
+    ImPlot::PlotLine(figure_label.c_str(),
+                     m_NoiseCurves.Frequencies.data(),
+                     m_NoiseCurves.NoiseFigureDecibels.data(),
+                     count,
+                     figure_spec);
+    ImPlotSpec minimum_spec;
+    minimum_spec.LineColor = ToImVec4(MINIMUM_NOISE_FIGURE_COLOR);
+    minimum_spec.LineWeight = CURVE_WEIGHT;
+    ImPlot::PlotLine("Fmin, with the optimum source",
+                     m_NoiseCurves.Frequencies.data(),
+                     m_NoiseCurves.MinimumNoiseFigureDecibels.data(),
+                     count,
+                     minimum_spec);
+    if (const std::optional<std::size_t> picked = PickCircleFrequencyByClick()) {
+        m_CircleFrequency = *picked;
+    }
+    PlotCircleFrequencyLine();
+    DrawMetricsTooltip();
+    ImPlot::EndPlot();
+}
+
+/**
  * @brief   Reads a click on the plot being built, which moves the stability circles to the swept frequency nearest to
  *          the pointer.
  * @details The factor and gain plots share this, so the Smith chart circles follow whichever one is clicked; only the
@@ -244,7 +290,7 @@ void SParameterStability::PlotCircleFrequencyLine() const {
 }
 
 /**
- * @brief   Reads the factors and the gain at the frequency nearest to the pointer, while it hovers the plot.
+ * @brief   Reads the factors, the gain and the noise at the frequency nearest to the pointer, while it hovers the plot.
  * @note    Call it between BeginPlot and EndPlot.
  */
 void SParameterStability::DrawMetricsTooltip() const {
@@ -252,8 +298,13 @@ void SParameterStability::DrawMetricsTooltip() const {
         return;
     }
     const std::size_t frequency = FindNearestFrequency(m_Curves.Frequencies, ImPlot::GetPlotMousePos().x);
+    std::vector<std::string> lines = DescribeMetrics(m_Sweep.Metrics[frequency], m_Sweep.Frequencies[frequency]);
+    if (HasNoise(m_Sweep)) {
+        const std::vector<std::string> noise = DescribeNoise(m_Sweep.Noise[frequency], m_InputReferenceOhms);
+        lines.insert(lines.end(), noise.begin(), noise.end());
+    }
     std::string text;
-    for (const std::string &line : DescribeMetrics(m_Sweep.Metrics[frequency], m_Sweep.Frequencies[frequency])) {
+    for (const std::string &line : lines) {
         text += (text.empty() ? "" : "\n") + line;
     }
     ImGui::SetTooltip("%s", text.c_str());
