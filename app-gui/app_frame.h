@@ -17,6 +17,7 @@
 #include "schematic/preferences.h"
 #include "schematic/schematic.h"
 #include "windows/editor_window.h"
+#include "windows/link_budget_window.h"
 #include "windows/netlist_window.h"
 #include "windows/output_window.h"
 #include "windows/part_editor.h"
@@ -107,6 +108,7 @@ private:
     SimulationWindow m_SimulationWindow{m_Schematic, m_AnalysisControls, m_AnalysisSettings};
     OutputWindow m_OutputWindow{m_Schematic, m_Results, m_AnalysisControls, m_Playback, m_Preferences};
     PreferencesWindow m_PreferencesWindow{m_Preferences};
+    LinkBudgetWindow m_LinkBudgetWindow;
 
     // Preferences
     void ApplyPreferences();
@@ -121,6 +123,7 @@ private:
     void DrawExampleMenu(bool is_inserting);
     void DrawFileMenu();
     void DrawMainMenuBar();
+    void DrawToolsMenu();
     void DrawVersion();
     void DrawViewMenu();
     void OpenPreferences();
