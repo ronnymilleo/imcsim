@@ -38,9 +38,9 @@ struct FileActionHooks {
  * @class   SchematicFileActions
  * @brief   Reads and writes the schematic through the native file dialogs of SDL, asks before discarding unsaved
  *          changes, and reports what went wrong in a popup.
- * @details Requests that come from outside a frame (quitting, examples, dropped files) wait for the next Update().
- *          The dialogs answer asynchronously, so their result is also picked up by a later Update(). The popups are
- *          drawn by DrawPopups(), outside any window, so they show whichever window is in front.
+ * @details Requests that come from outside a frame (quitting, examples, files to open or import) wait for the next
+ *          Update(). The dialogs answer asynchronously, so their result is also picked up by a later Update(). The
+ *          popups are drawn by DrawPopups(), outside any window, so they show whichever window is in front.
  */
 class SchematicFileActions {
 public:
@@ -58,6 +58,7 @@ public:
     void RequestExample(const Example &example);
     void RequestInsertExample(const Example &example);
     void RequestImport(std::filesystem::path path);
+    void RequestOpenFile(std::filesystem::path path);
 
     // Commands
     void RequestNew();
@@ -79,6 +80,7 @@ private:
     enum class FileAction {
         NEW,
         OPEN,
+        OPEN_FILE,
         SAVE,
         QUIT,
         EXAMPLE,
@@ -101,6 +103,9 @@ private:
     std::optional<Example> m_RequestedInsertExample;
     std::optional<std::filesystem::path> m_RequestedImport;
     std::optional<Example> m_ExampleToOpen;
+    /// A file to open by path in place of the schematic, requested between frames and handled by the next Update().
+    std::optional<std::filesystem::path> m_RequestedOpenFile;
+    std::optional<std::filesystem::path> m_FileToOpen; ///< The file requested, kept while discarding is confirmed.
 
     // Dialogs
     std::optional<FileAction> m_ActionToConfirm; ///< Touched only by the main thread.
@@ -114,6 +119,7 @@ private:
 
     void HandleQuitRequest();
     void HandleExampleRequest();
+    void HandleOpenFileRequest();
     void NewSchematic();
     void OpenFile(const std::filesystem::path &path);
     void OpenExample(const Example &example);

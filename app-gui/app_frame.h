@@ -58,6 +58,7 @@ public:
     // Requests that wait for the next frame
     void RequestExample(const Example &example);
     void RequestImport(std::filesystem::path path);
+    void RequestOpenFile(std::filesystem::path path);
     void RequestQuit();
 
     // State

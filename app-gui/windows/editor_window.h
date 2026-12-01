@@ -87,10 +87,11 @@ public:
     void RequestQuit();
     bool IsQuitConfirmed() const;
 
-    // Examples
+    // Examples and files
     void RequestExample(const Example &example);
     void RequestInsertExample(const Example &example);
     void RequestImport(std::filesystem::path path);
+    void RequestOpenFile(std::filesystem::path path);
 
     // Menus, drawn inside the main menu bar; their commands run on the next Update()
     void DrawFileMenuItems();
