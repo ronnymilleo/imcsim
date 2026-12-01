@@ -397,6 +397,18 @@ void CheckSensitivityParity(const Core::Circuit &circuit,
     }
 }
 
+/**
+ * @brief   A body diode whose figures all reach the drain junction of level 1, away from the defaults ngspice would
+ *          otherwise use, with a channel that stays off while the drain sits below the source.
+ */
+Core::MOSFETParameters MakeLevel1BodyDiode() {
+    return {.ThresholdVoltage = 2.0,
+            .BodySaturationCurrent = 1e-12,
+            .BodyJunctionCapacitance = 1e-9,
+            .BodyJunctionPotential = 0.7,
+            .BodyGradingCoefficient = 0.4};
+}
+
 } // namespace
 
 TEST_CASE("Both backends agree on the operating point of a divider") {
@@ -547,6 +559,92 @@ TEST_CASE("Both backends agree on the operating point of a common-source MOSFET 
     circuit.Add(ground, {0});
     CheckOperatingPointParity(circuit);
     CheckDCSweepParity(circuit, {.Swept = {.Source = "V1", .Start = 0.0, .Stop = 12.0, .Step = 2.0}});
+}
+
+TEST_CASE("Both backends agree on a MOSFET body diode that conducts, with its saturation current") {
+    Core::MOSFET transistor(Core::ComponentType::NMOS);
+    transistor.SetName("M1");
+    transistor.SetCustomParameters(MakeLevel1BodyDiode());
+    Core::VCC supply;
+    supply.SetName("V1");
+    supply.SetValue(-5.0);
+    Core::Resistor load;
+    load.SetName("R1");
+    load.SetValue(1e3);
+    Core::Ground ground;
+    Core::Circuit circuit;
+    // Gate and source on ground, so the drain pulled below it forward-biases the body diode, which the 100 times
+    // larger IS drops about 120 mV less than the default junction would
+    circuit.Add(supply, {1});
+    circuit.Add(load, {1, 2});
+    circuit.Add(transistor, {2, 0, 0});
+    circuit.Add(ground, {0});
+    CheckOperatingPointParity(circuit);
+    CheckDCSweepParity(circuit, {.Swept = {.Source = "V1", .Start = -5.0, .Stop = 0.0, .Step = 0.5}});
+}
+
+TEST_CASE("Both backends agree on the AC sweep of a reverse-biased MOSFET body diode, with its capacitance") {
+    Core::MOSFET transistor(Core::ComponentType::NMOS);
+    transistor.SetName("M1");
+    transistor.SetCustomParameters(MakeLevel1BodyDiode());
+    Core::VoltageSource input;
+    input.SetName("V1");
+    input.SetSourceType(Core::Source::SourceType::AC);
+    input.SetAC({.Amplitude = 0.1, .Frequency = 1e3, .Offset = 5.0, .Magnitude = 1.0});
+    Core::Resistor series;
+    series.SetName("R1");
+    series.SetValue(10e3);
+    Core::Ground ground;
+    Core::Circuit circuit;
+    // The junction reverse-biased at 5 V holds CBD / (1 + 5 / PB)^MJ, about 430 pF, so the RC corner sits near 37 kHz
+    // and depends on CBD, PB and MJ alike
+    circuit.Add(input, {1, 0});
+    circuit.Add(series, {1, 2});
+    circuit.Add(transistor, {2, 0, 0});
+    circuit.Add(ground, {0});
+    CheckACSweepParity(circuit, {.StartFrequency = 100.0, .StopFrequency = 10e6, .PointsPerDecade = 10});
+}
+
+TEST_CASE("A run on ngspice warns about the body diode figures level 1 leaves out, and a run on Nodalys does not") {
+    Core::MOSFET transistor(Core::ComponentType::NMOS);
+    transistor.SetName("M1");
+    Core::VCC supply;
+    supply.SetName("V1");
+    supply.SetValue(-5.0);
+    Core::Resistor load;
+    load.SetName("R1");
+    load.SetValue(1e3);
+    Core::Ground ground;
+    Core::Circuit circuit;
+    circuit.Add(supply, {1});
+    circuit.Add(load, {1, 2});
+    circuit.Add(transistor, {2, 0, 0});
+    circuit.Add(ground, {0});
+    const auto is_body_diode_warning = [](const Core::SimulatorMessage &message) {
+        return message.Text.contains("body diode of M1");
+    };
+
+    // A ready model keeps the level 1 junction, so nothing is left out
+    const Core::OperatingPointRun ready = Ngspice().RunOperatingPoint(circuit, std::nullopt);
+    REQUIRE(ready.Result.has_value());
+    CHECK_FALSE(std::ranges::any_of(ready.Messages, is_body_diode_warning));
+
+    Core::MOSFETParameters parameters = MakeLevel1BodyDiode();
+    parameters.BodyEmissionCoefficient = 1.3;
+    parameters.BodyTransitTime = 50e-9;
+    transistor.SetCustomParameters(parameters);
+    const Core::OperatingPointRun on_ngspice = Ngspice().RunOperatingPoint(circuit, std::nullopt);
+    REQUIRE(on_ngspice.Result.has_value());
+    const auto warning = std::ranges::find_if(on_ngspice.Messages, is_body_diode_warning);
+    REQUIRE(warning != on_ngspice.Messages.end());
+    CHECK(warning->FromErrorStream);
+    CHECK(warning->Text.contains("N, TT"));
+    CHECK_FALSE(warning->Text.contains("RB"));
+
+    Core::NodalysBackend nodalys;
+    const Core::OperatingPointRun on_nodalys = nodalys.RunOperatingPoint(circuit, std::nullopt);
+    REQUIRE(on_nodalys.Result.has_value());
+    CHECK_FALSE(std::ranges::any_of(on_nodalys.Messages, is_body_diode_warning));
 }
 
 TEST_CASE("Both backends agree on the operating point and transient of an ideal op-amp amplifier") {

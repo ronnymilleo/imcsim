@@ -92,6 +92,23 @@ constexpr auto MOSFET_MODELS = std::to_array<MOSFETModel>({
 });
 
 /**
+ * @struct  BodyDiodeFigure
+ * @brief   A figure of the body diode, by the name of its card parameter.
+ */
+struct BodyDiodeFigure {
+    const char *Name;
+    double MOSFETParameters::*Field;
+};
+
+/// The body diode figures the level 1 MOSFET of ngspice has no parameter for: its drain junction has an emission
+/// coefficient of 1, no series resistance and no transit time.
+constexpr auto BODY_DIODE_FIGURES_WITHOUT_LEVEL1 = std::to_array<BodyDiodeFigure>({
+    {"N", &MOSFETParameters::BodyEmissionCoefficient},
+    {"RB", &MOSFETParameters::BodySeriesResistance},
+    {"TT", &MOSFETParameters::BodyTransitTime},
+});
+
+/**
  * @brief   Whether the body diode can be simulated: IS, N and VJ positive, RB, CJO and TT not negative, and M above
  *          zero and at most the largest grading coefficient ngspice accepts.
  */
@@ -167,11 +184,15 @@ const MOSFETModel *FindMOSFETModel(const ComponentType type, const std::string_v
  * @param[in] spice_name  Name the MOSFET lines refer to.
  * @param[in] parameters  Model parameters; W and L go on the MOSFET line instead, since SPICE sets them per part.
  * @return  The line, newline included, with values in exponent notation and six significant digits.
+ * @details The body diode is the drain junction of level 1, with the body on the source: IS is its saturation
+ *          current, CBD its zero-bias capacitance, PB its potential and MJ its grading coefficient, each the same
+ *          figure, in the same unit, as IS, CJO, VJ and M of the part. N, RB and TT have no level 1 parameter (see
+ *          ListBodyDiodeFiguresWithoutLevel1()).
  */
 std::string
 FormatMOSFETModel(const ComponentType type, const std::string_view spice_name, const MOSFETParameters &parameters) {
     return std::format(".model {} {}(LEVEL=1 VTO={:.6g} KP={:.6g} LAMBDA={:.6g} RD={:.6g} RS={:.6g} CGSO={:.6g} "
-                       "CGDO={:.6g})\n",
+                       "CGDO={:.6g} IS={:.6g} CBD={:.6g} PB={:.6g} MJ={:.6g})\n",
                        spice_name,
                        type == ComponentType::PMOS ? "PMOS" : "NMOS",
                        parameters.ThresholdVoltage,
@@ -180,7 +201,29 @@ FormatMOSFETModel(const ComponentType type, const std::string_view spice_name, c
                        parameters.DrainResistance,
                        parameters.SourceResistance,
                        parameters.GateSourceOverlap,
-                       parameters.GateDrainOverlap);
+                       parameters.GateDrainOverlap,
+                       parameters.BodySaturationCurrent,
+                       parameters.BodyJunctionCapacitance,
+                       parameters.BodyJunctionPotential,
+                       parameters.BodyGradingCoefficient);
+}
+
+/**
+ * @brief   Lists the body diode figures of a part that the level 1 model cannot carry, so a run on ngspice can say it
+ *          leaves them out.
+ * @param[in] parameters  Model parameters.
+ * @return  The card names, such as "N" or "TT", of the figures set away from their default, in a fixed order; empty
+ *          when the level 1 junction carries the whole body diode.
+ */
+std::vector<std::string_view> ListBodyDiodeFiguresWithoutLevel1(const MOSFETParameters &parameters) {
+    const MOSFETParameters defaults;
+    std::vector<std::string_view> names;
+    for (const BodyDiodeFigure &figure : BODY_DIODE_FIGURES_WITHOUT_LEVEL1) {
+        if (parameters.*figure.Field != defaults.*figure.Field) {
+            names.emplace_back(figure.Name);
+        }
+    }
+    return names;
 }
 
 } // namespace Core

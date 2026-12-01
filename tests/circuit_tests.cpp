@@ -491,8 +491,27 @@ TEST_CASE("ToSpiceNetlist writes transistors in SPICE terminal order with the MO
              "M1 3 2 0 0 M2N7000 W=0.0001 L=0.0001\n"
              ".model Q2N3904 NPN(IS=6.734e-15 BF=416.4 BR=0.7371 VAF=74.03 IKF=0.06678 ISE=6.734e-15 NE=1.259 RB=10 "
              "RC=1 RE=0 CJE=4.493e-12 CJC=3.638e-12 TF=3.012e-10)\n"
-             ".model M2N7000 NMOS(LEVEL=1 VTO=2.1 KP=0.0703 LAMBDA=0.01 RD=0 RS=0 CGSO=2e-07 CGDO=5e-08)\n"
+             ".model M2N7000 NMOS(LEVEL=1 VTO=2.1 KP=0.0703 LAMBDA=0.01 RD=0 RS=0 CGSO=2e-07 CGDO=5e-08 IS=1e-14 "
+             "CBD=0 PB=0.8 MJ=0.5)\n"
              ".end\n");
+}
+
+TEST_CASE("ToSpiceNetlist gives the body diode of a custom MOSFET to the drain junction of level 1", "[circuit]") {
+    Core::MOSFET nmos(Core::ComponentType::NMOS);
+    nmos.SetName("M1");
+    // N, RB and TT have no level 1 parameter, so they stay out of the card whatever their value
+    nmos.SetCustomParameters({.BodySaturationCurrent = 2.5e-12,
+                              .BodyEmissionCoefficient = 1.3,
+                              .BodySeriesResistance = 0.01,
+                              .BodyJunctionCapacitance = 1.2e-9,
+                              .BodyJunctionPotential = 0.7,
+                              .BodyGradingCoefficient = 0.4,
+                              .BodyTransitTime = 50e-9});
+    Core::Circuit circuit;
+    circuit.Add(nmos, {1, 2, 0});
+    const std::string netlist = circuit.ToSpiceNetlist();
+    CHECK(netlist.contains(".model MCUSTOM_M1 NMOS(LEVEL=1 VTO=0 KP=2e-05 LAMBDA=0 RD=0 RS=0 CGSO=0 CGDO=0 "
+                           "IS=2.5e-12 CBD=1.2e-09 PB=0.7 MJ=0.4)\n"));
 }
 
 TEST_CASE("ToSpiceNetlist probes every transistor terminal, with the current flowing into it", "[circuit]") {

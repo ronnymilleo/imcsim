@@ -12,6 +12,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace Core {
 
@@ -22,9 +23,10 @@ namespace Core {
  * @details Defaults follow ngspice. The drain current in saturation is KP/2 * W/L * (VGS - VTO)^2, so only the
  *          ratio W/L matters for it; W also scales the gate overlap capacitances, given per meter of width. With
  *          the body tied to the source, the body-drain junction acts as the body diode; its defaults are those of the
- *          level 1 junction, with no series resistance, junction capacitance or reverse recovery. Only Nodalys reads
- *          the body diode figures: the ngspice level 1 model keeps its default junction. The ratings are not part of
- *          the SPICE model: the simulator checks the results against them.
+ *          level 1 junction, with no series resistance, junction capacitance or reverse recovery. The ngspice level 1
+ *          model reads IS, CJO, VJ and M as the IS, CBD, PB and MJ of its drain junction, but has no N, RB or TT, which
+ *          only Nodalys simulates. The ratings are not part of the SPICE model: the simulator checks the results
+ *          against them.
  */
 struct MOSFETParameters {
     double ThresholdVoltage = 0.0;
@@ -90,6 +92,7 @@ bool IsMOSFET(ComponentType type);
 std::span<const MOSFETModel> GetMOSFETModels(ComponentType type);
 const MOSFETModel *FindMOSFETModel(ComponentType type, std::string_view name);
 std::string FormatMOSFETModel(ComponentType type, std::string_view spice_name, const MOSFETParameters &parameters);
+std::vector<std::string_view> ListBodyDiodeFiguresWithoutLevel1(const MOSFETParameters &parameters);
 
 } // namespace Core
 

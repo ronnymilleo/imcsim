@@ -17,6 +17,7 @@
 #include "backends/ngspice/ngspice_read_transfer_function.h"
 #include "backends/ngspice/ngspice_read_transient.h"
 #include "circuit/components/logic_part.h"
+#include "circuit/components/mosfet.h"
 #include "simulation/live_change.h"
 #include "simulation/live_pace.h"
 #include "simulation/pole_zero.h"
@@ -45,6 +46,38 @@ bool HasErrorLine(const std::vector<SimulatorMessage> &messages) {
 bool HasLogicPart(const Circuit &circuit) {
     return std::ranges::any_of(CollectParts(circuit),
                                [](const Component *part) { return IsLogicPart(part->GetType()); });
+}
+
+/**
+ * @brief   The warnings for the MOSFETs whose body diode has figures the level 1 model of ngspice has no parameter for,
+ *          which it runs at their defaults; a part with a library model brings its own card and gets none.
+ */
+std::vector<SimulatorMessage> FindBodyDiodeWarnings(const Circuit &circuit) {
+    std::vector<SimulatorMessage> warnings;
+    for (const Component *part : CollectParts(circuit)) {
+        if (!IsMOSFET(part->GetType())) {
+            continue;
+        }
+        const auto &mosfet = static_cast<const MOSFET &>(*part);
+        if (mosfet.HasLibraryModel()) {
+            continue;
+        }
+        const std::vector<std::string_view> names = ListBodyDiodeFiguresWithoutLevel1(mosfet.GetParameters());
+        if (names.empty()) {
+            continue;
+        }
+        std::string list;
+        for (const std::string_view name : names) {
+            list += list.empty() ? std::string(name) : std::format(", {}", name);
+        }
+        warnings.push_back({.Text = std::format("Warning: ngspice leaves {} of the body diode of {} at the default, "
+                                                "since its level 1 MOSFET has no parameter for it; switch the "
+                                                "simulator backend to Nodalys to simulate the whole body diode",
+                                                list,
+                                                mosfet.GetName()),
+                            .FromErrorStream = true});
+    }
+    return warnings;
 }
 
 /**
@@ -309,6 +342,8 @@ SimulationRun<Data> Simulate(const Circuit &circuit,
         return run;
     }
 
+    // Said before the run, so the warning comes first and stays even when ngspice rejects the circuit
+    run.Messages = FindBodyDiodeWarnings(circuit);
     SetMessageTarget(&run.Messages);
     // savecurrents makes ngspice keep the current through every component, not only through voltage sources;
     // diodes get probes instead, since ngspice saves no usable diode current in .ac
