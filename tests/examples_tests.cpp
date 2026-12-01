@@ -1706,6 +1706,47 @@ TEST_CASE("The harmonic balance example finds a rectified DC level with harmonic
     CHECK(balance.Warnings.empty());
 }
 
+TEST_CASE("The power sweep example compresses by 1 dB and reports its efficiency", "[examples][power_sweep]") {
+    GUI::Schematic schematic;
+    OpenExample("hb_power_sweep_amplifier.imcsim", schematic);
+    const GUI::SimulationSettings &settings = schematic.GetSimulationSettings();
+    REQUIRE(settings.Selected == GUI::Analysis::HARMONIC_BALANCE);
+    REQUIRE(settings.HarmonicBalance.PowerSweep.IsEnabled);
+
+    const TestSupport::NodalysInUse nodalys;
+    const Core::PowerSweepRun run =
+        Core::RunHarmonicBalancePowerSweep(schematic.GetCircuit(), settings.HarmonicBalance);
+    if (!run.Result) {
+        FAIL(run.Result.error());
+    }
+    const Core::PowerSweep &sweep = *run.Result;
+    CHECK(sweep.IsComplete);
+    CHECK(sweep.Warnings.empty());
+    REQUIRE(sweep.Points.size() == 41);
+    // Small signal, the 12 Ohm emitter resistor sets the gain: 50 Ohm / (12 + 0.7) Ohm of the collector load over the
+    // emitter, about 4, times 2 x 0.75 from the 158 Ohm input against the 50 Ohm source, is S21 = 5.9, 15.4 dB; the
+    // finite beta takes a little off. The stage inverts
+    const Core::PowerSweepPoint &small_signal = sweep.Points.front();
+    CHECK_THAT(small_signal.GainDecibels, Catch::Matchers::WithinAbs(15.28, 0.05));
+    CHECK(std::abs(small_signal.PhaseDegrees) > 170.0);
+    // The 3 V supply feeds about 40 mA through the choke and 4 mA through the divider
+    CHECK(small_signal.SupplyPowerWatts > 0.12);
+    CHECK(small_signal.SupplyPowerWatts < 0.16);
+    // The 40 mA swing into 50 Ohm is a peak of 2 V, 40 mW or 16 dBm, where the output saturates
+    REQUIRE(sweep.OneDecibelCompression.has_value());
+    CHECK_THAT(sweep.OneDecibelCompression->InputPowerDbm, Catch::Matchers::WithinAbs(2.1, 0.3));
+    CHECK_THAT(sweep.OneDecibelCompression->OutputPowerDbm, Catch::Matchers::WithinAbs(16.4, 0.3));
+    double peak_efficiency = 0.0;
+    for (const Core::PowerSweepPoint &point : sweep.Points) {
+        REQUIRE(point.PowerAddedEfficiencyPercent.has_value());
+        peak_efficiency = std::max(peak_efficiency, *point.PowerAddedEfficiencyPercent);
+    }
+    // A class-A stage fed through a choke converts at most half of its DC power
+    INFO(peak_efficiency);
+    CHECK(peak_efficiency > 25.0);
+    CHECK(peak_efficiency < 50.0);
+}
+
 TEST_CASE("The stability example is potentially unstable up to about 290 MHz, with K and MSG as worked by hand",
           "[examples][s_parameters]") {
     GUI::Schematic schematic;

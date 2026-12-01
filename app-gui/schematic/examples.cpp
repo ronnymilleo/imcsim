@@ -245,6 +245,21 @@ constexpr auto EXAMPLES = std::to_array<Example>({
         .FileName = "stability_common_emitter.imcsim",
     },
     {
+        .Title = "Power sweep of a class-A amplifier",
+        .Group = "Transistors",
+        .Description =
+            "A 2N3904 class-A stage between two 50 Ohm ports: a 100u choke feeds the collector from 3 V, a 390 and "
+            "330 Ohm divider biases it at about 40 mA, and a 12 Ohm emitter resistor sets a gain of 15.3 dB. The "
+            "Harmonic balance analysis has Sweep the input power on, from -30 to 10 dBm at 1 MHz: port 1 (IN) is "
+            "driven and port 2 (OUT) is the load. It runs on the Nodalys engine only (Edit > Preferences > "
+            "Simulation). Run it and read the Harmonic balance tab: the output power rises dB for dB, then flattens "
+            "near 16.8 dBm, where the 40 mA swing into 50 Ohm runs out; the gain falls by 1 dB at 2.1 dBm in, 16.4 "
+            "dBm out, the diamond on the plot. The power-added efficiency peaks at 37 %, below the 50 % a class-A "
+            "stage fed through a choke can reach, and the phase of S21 stays near -176 degrees, moving by less than a "
+            "degree into compression. The two 10 MOhm resistors at the ports only give those nodes a DC path.",
+        .FileName = "hb_power_sweep_amplifier.imcsim",
+    },
+    {
         .Title = "Bias sensitivity of a common-emitter stage",
         .Group = "Transistors",
         .Description =
