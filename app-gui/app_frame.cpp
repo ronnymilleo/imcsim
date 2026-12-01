@@ -182,6 +182,16 @@ void AppFrame::RequestQuit() {
 }
 
 /**
+ * @brief   Gives the runs of the analyses, to press what the command bar offers, such as the Live toggle or the Run
+ *          button that stops a run, which no key reaches.
+ * @return  The controls the command bar and the analysis settings use; a change made between frames is seen by the
+ *          next one, like a press of the command bar.
+ */
+AnalysisControls &AppFrame::GetAnalysisControls() {
+    return m_AnalysisControls;
+}
+
+/**
  * @brief   Gives the runs of the analyses, to read how they went.
  * @return  The controls the command bar and the analysis settings use.
  */

@@ -1,16 +1,20 @@
 /**
  * @file    app_frame_tests.cpp
  * @brief   Tests for the frame of the application run with no window: circuits opened, analyses run with the run key
- *          and their results read back, as tools/gui_check does on the real program.
+ *          and their results read back, edits that drop them, and live runs with parts set by hand, as tools/gui_check
+ *          does on the real program.
  */
 
 #include "app_frame.h"
 
+#include "circuit/components/potentiometer.h"
+#include "circuit/components/switch.h"
 #include "digital_models.h"
 #include "headless_imgui.h"
 #include "imgui_internal.h"
 #include "overlays/glow_renderer.h"
 #include "schematic/examples.h"
+#include "schematic/live_input.h"
 #include "schematic/simulation_settings.h"
 #include "simulation/simulation_backend.h"
 #include "test_printers.h"
@@ -41,6 +45,10 @@ constexpr auto FRAME_PAUSE = 2ms;
 /// Frames drawn after a run ends: the one that asks the Output window for the tab of the result, and the one that
 /// brings it in front.
 constexpr int SETTLING_FRAMES = 3;
+/// The title of the editor window, which takes the keys of the selection while it has the focus.
+constexpr const char *EDITOR_WINDOW_TITLE = "Schematic";
+/// Notches of the mouse wheel that turn the potentiometer of the live run, as tools/gui_check turns it.
+constexpr float WIPER_NOTCHES = 3.0f;
 
 /**
  * @struct  CircuitRun
@@ -145,6 +153,31 @@ public:
     }
 
     /**
+     * @brief   Presses a key with the modifier of the shortcuts and lets both go, as the platform backend reports them.
+     * @param[in] key  The key, such as Z for Undo.
+     * @details The shortcuts are read with Ctrl, which on macOS ImGui takes from the Cmd key, so the modifier sent is
+     * the one a user presses on this system.
+     */
+    void PressShortcut(const ImGuiKey key) {
+        ImGuiIO &io = ImGui::GetIO();
+        const ImGuiKey modifier = io.ConfigMacOSXBehaviors ? ImGuiMod_Super : ImGuiMod_Ctrl;
+        io.AddKeyEvent(modifier, true);
+        io.AddKeyEvent(key, true);
+        Step();
+        io.AddKeyEvent(key, false);
+        io.AddKeyEvent(modifier, false);
+        Step();
+    }
+
+    /**
+     * @brief   Gives the editor window the focus, as a click on the canvas does, so it takes the keys of the selection.
+     */
+    void FocusEditor() {
+        ImGui::SetWindowFocus(EDITOR_WINDOW_TITLE);
+        Step();
+    }
+
+    /**
      * @brief   Opens an example as File > Examples does, or else a circuit of tools/gui_check/fixtures as File > Open
      *          does once its dialog answers, then runs a frame so the request is handled and the preferences applied.
      * @param[in] circuit  The name of the file, without its extension.
@@ -167,13 +200,23 @@ public:
      */
     void RunAndWait() {
         PressKey(ImGuiKey_F5);
-        const auto deadline = std::chrono::steady_clock::now() + WAIT_LIMIT;
-        while (m_Frame.GetAnalysisControls().GetRunningAnalysis()) {
-            REQUIRE(std::chrono::steady_clock::now() < deadline);
-            std::this_thread::sleep_for(FRAME_PAUSE);
+        StepUntil([this] { return !m_Frame.GetAnalysisControls().GetRunningAnalysis(); });
+        for (int frame = 0; frame < SETTLING_FRAMES; ++frame) {
             Step();
         }
-        for (int frame = 0; frame < SETTLING_FRAMES; ++frame) {
+    }
+
+    /**
+     * @brief   Draws frames until a condition holds, pausing between them as vsync does, so a run on the worker gets
+     *          on; fails the test once WAIT_LIMIT goes by.
+     * @param[in] is_done  Tells whether to stop, read before each frame.
+     */
+    template <typename Condition>
+    void StepUntil(const Condition &is_done) {
+        const auto deadline = std::chrono::steady_clock::now() + WAIT_LIMIT;
+        while (!is_done()) {
+            REQUIRE(std::chrono::steady_clock::now() < deadline);
+            std::this_thread::sleep_for(FRAME_PAUSE);
             Step();
         }
     }
@@ -195,6 +238,21 @@ std::string GetOpenModalName() {
 }
 
 /**
+ * @brief   Finds a part of the schematic by its name.
+ * @return  Its index among the elements, or no value when no part has the name.
+ */
+std::optional<std::size_t> FindElement(const GUI::Schematic &schematic, const std::string_view name) {
+    const auto &elements = schematic.GetElements();
+    const auto found = std::ranges::find_if(elements, [name](const auto &element) {
+        return element->GetComponent().GetName() == name;
+    });
+    if (found == elements.end()) {
+        return std::nullopt;
+    }
+    return static_cast<std::size_t>(std::distance(elements.begin(), found));
+}
+
+/**
  * @brief   Selects an analysis, as a pick in the analysis list does.
  */
 void Select(GUI::Schematic &schematic, const GUI::Analysis analysis) {
@@ -211,6 +269,31 @@ void ShortenTransient(GUI::Schematic &schematic, const double stop_time) {
     REQUIRE(stop_time < settings.Transient.StopTime);
     settings.Transient.StopTime = stop_time;
     schematic.SetSimulationSettings(settings);
+}
+
+/**
+ * @brief   Arms Live mode on the transient of the circuit open, as the Live toggle of the command bar does, and starts
+ *          the run with the run key, then draws frames until its first points are in, as the user waits for the
+ *          schematic to light up.
+ */
+void StartLiveRun(HeadlessApp &app) {
+    GUI::AppFrame &frame = app.GetFrame();
+    GUI::AnalysisControls &controls = frame.GetAnalysisControls();
+    Select(frame.GetSchematic(), GUI::Analysis::TRANSIENT);
+    REQUIRE_FALSE(controls.FindLiveObstacle().has_value());
+    controls.SetLiveMode(true);
+    app.PressKey(ImGuiKey_F5);
+    REQUIRE(controls.IsLive());
+    app.StepUntil([&frame] { return frame.GetResults().HasResult(GUI::Analysis::TRANSIENT); });
+}
+
+/**
+ * @brief   Counts the points of the transient shown.
+ * @return  The number of time points, or 0 without a transient.
+ */
+std::size_t CountTransientPoints(const GUI::AppFrame &frame) {
+    const std::optional<Core::Transient> &transient = frame.GetResults().GetTransient();
+    return transient ? transient->Times.size() : 0;
 }
 
 } // namespace
@@ -399,4 +482,134 @@ TEST_CASE("What an engine cannot run is disabled with the reason, and refused wi
     CHECK(controls.GetOutcome(refusal.Analysis) == GUI::RunOutcome::FAILED);
     REQUIRE(controls.GetError(refusal.Analysis).has_value());
     CHECK_THAT(*controls.GetError(refusal.Analysis), has_reason);
+}
+
+TEST_CASE("An edit drops the results at once, undo and redo are edits too, and a new run brings the results back",
+          "[app_frame]") {
+    const GUI::SimulationEngine engine = GENERATE(GUI::SimulationEngine::NGSPICE, GUI::SimulationEngine::NODALYS);
+    INFO(GUI::GetSimulationEngineName(engine));
+    HeadlessApp app(engine);
+    GUI::AppFrame &frame = app.GetFrame();
+    GUI::Schematic &schematic = frame.GetSchematic();
+    const GUI::AnalysisControls &controls = frame.GetAnalysisControls();
+    app.Open("rc_low_pass_filter");
+    app.RunAndWait();
+    REQUIRE(frame.GetResults().HasResult(GUI::Analysis::AC_SWEEP));
+    const std::size_t part_count = schematic.GetElements().size();
+
+    // The capacitor is picked on the canvas, which gives the editor the keys, and the Delete key removes it
+    const std::optional<std::size_t> capacitor = FindElement(schematic, "C1");
+    REQUIRE(capacitor.has_value());
+    app.FocusEditor();
+    schematic.SelectElement(*capacitor);
+    app.PressKey(ImGuiKey_Delete);
+    CHECK(schematic.GetElements().size() == part_count - 1);
+    CHECK_FALSE(FindElement(schematic, "C1").has_value());
+    CHECK_FALSE(frame.GetResults().HasResult(GUI::Analysis::AC_SWEEP));
+    CHECK(controls.GetOutcome(GUI::Analysis::AC_SWEEP) == GUI::RunOutcome::NONE);
+    CHECK_THAT(frame.GetWindowTitle(), ContainsSubstring(" *"));
+
+    app.PressShortcut(ImGuiKey_Z);
+    CHECK(FindElement(schematic, "C1").has_value());
+    CHECK_FALSE(frame.GetResults().HasResult(GUI::Analysis::AC_SWEEP));
+
+    app.RunAndWait();
+    CHECK(controls.GetOutcome(GUI::Analysis::AC_SWEEP) == GUI::RunOutcome::SUCCEEDED);
+    CHECK(frame.GetResults().HasResult(GUI::Analysis::AC_SWEEP));
+
+    app.PressShortcut(ImGuiKey_Y);
+    CHECK_FALSE(FindElement(schematic, "C1").has_value());
+    CHECK_FALSE(frame.GetResults().HasResult(GUI::Analysis::AC_SWEEP));
+}
+
+TEST_CASE("A file opened over a result leaves none of it behind", "[app_frame]") {
+    HeadlessApp app(GUI::SimulationEngine::NODALYS);
+    GUI::AppFrame &frame = app.GetFrame();
+    app.Open("rc_low_pass_filter");
+    app.RunAndWait();
+    REQUIRE(frame.GetResults().HasResult(GUI::Analysis::AC_SWEEP));
+
+    app.Open("voltage_divider");
+    CHECK_FALSE(frame.GetResults().HasResult(GUI::Analysis::AC_SWEEP));
+    CHECK(frame.GetAnalysisControls().GetOutcome(GUI::Analysis::AC_SWEEP) == GUI::RunOutcome::NONE);
+}
+
+TEST_CASE("A live transient goes on while a switch is flipped, pauses on Stop and goes on with the run key",
+          "[app_frame]") {
+    const GUI::SimulationEngine engine = GENERATE(GUI::SimulationEngine::NGSPICE, GUI::SimulationEngine::NODALYS);
+    INFO(GUI::GetSimulationEngineName(engine));
+    HeadlessApp app(engine);
+    GUI::AppFrame &frame = app.GetFrame();
+    GUI::Schematic &schematic = frame.GetSchematic();
+    GUI::AnalysisControls &controls = frame.GetAnalysisControls();
+    app.Open("switches_and_or");
+    StartLiveRun(app);
+    CHECK(schematic.IsLiveRun());
+    CHECK(controls.GetRunAction() == GUI::RunAction::STOP);
+
+    // A click on the switch flips it and hands the change to the run, which keeps its points and goes on
+    const std::optional<std::size_t> switch_index = FindElement(schematic, "SW2");
+    REQUIRE(switch_index.has_value());
+    REQUIRE(schematic.GetElement(*switch_index).GetComponent().GetType() == Core::ComponentType::SWITCH);
+    auto &contact = static_cast<Core::Switch &>(schematic.GetElement(*switch_index).GetComponent());
+    const bool was_closed = contact.IsClosed();
+    const std::size_t circuit_version = schematic.GetCircuitVersion();
+    GUI::Flip(contact);
+    schematic.MarkLiveChanged(contact);
+    app.Step();
+    CHECK(contact.IsClosed() != was_closed);
+    CHECK(schematic.GetCircuitVersion() == circuit_version);
+    CHECK(controls.IsLive());
+    CHECK_FALSE(controls.IsLivePaused());
+    CHECK(frame.GetResults().HasResult(GUI::Analysis::TRANSIENT));
+
+    // The run key never stops a run, so the Run button, which reads Stop meanwhile, pauses it
+    controls.PressRun();
+    app.Step();
+    CHECK(controls.IsLive());
+    CHECK(controls.IsLivePaused());
+    CHECK(controls.GetRunAction() == GUI::RunAction::CONTINUE);
+    CHECK(frame.GetResults().HasResult(GUI::Analysis::TRANSIENT));
+
+    app.PressKey(ImGuiKey_F5);
+    CHECK(controls.IsLive());
+    CHECK_FALSE(controls.IsLivePaused());
+    CHECK(controls.GetRunAction() == GUI::RunAction::STOP);
+
+    // Discard ends the run and drops what it made
+    controls.DiscardLive();
+    app.Step();
+    CHECK_FALSE(controls.IsLive());
+    CHECK_FALSE(schematic.IsLiveRun());
+    CHECK_FALSE(frame.GetResults().HasResult(GUI::Analysis::TRANSIENT));
+}
+
+TEST_CASE("A live transient takes the potentiometer turned by the wheel and goes on with the new value",
+          "[app_frame]") {
+    const GUI::SimulationEngine engine = GENERATE(GUI::SimulationEngine::NGSPICE, GUI::SimulationEngine::NODALYS);
+    INFO(GUI::GetSimulationEngineName(engine));
+    HeadlessApp app(engine);
+    GUI::AppFrame &frame = app.GetFrame();
+    GUI::Schematic &schematic = frame.GetSchematic();
+    const GUI::AnalysisControls &controls = frame.GetAnalysisControls();
+    app.Open("potentiometer_live");
+    StartLiveRun(app);
+
+    // The wheel over the potentiometer moves its wiper, which its label shows, and hands the change to the run
+    const std::optional<std::size_t> potentiometer_index = FindElement(schematic, "RV1");
+    REQUIRE(potentiometer_index.has_value());
+    REQUIRE(schematic.GetElement(*potentiometer_index).GetComponent().GetType() == Core::ComponentType::POTENTIOMETER);
+    auto &potentiometer = static_cast<Core::Potentiometer &>(schematic.GetElement(*potentiometer_index).GetComponent());
+    const double wiper_before = potentiometer.GetWiper();
+    REQUIRE(GUI::Turn(potentiometer, WIPER_NOTCHES));
+    schematic.MarkLiveChanged(potentiometer);
+    const std::size_t points_at_turn = CountTransientPoints(frame);
+    app.Step();
+    CHECK(potentiometer.GetWiper() > wiper_before);
+    CHECK(controls.IsLive());
+    CHECK_FALSE(controls.IsLivePaused());
+
+    // The run goes on past the turn, with the points made before it kept
+    app.StepUntil([&frame, points_at_turn] { return CountTransientPoints(frame) > points_at_turn; });
+    CHECK(controls.IsLive());
 }
