@@ -8,6 +8,8 @@
 #include "analyses/common/analysis_preamble.h"
 #include "analyses/common/frequency_sweep.h"
 #include "analyses/sp/port_matrices.h"
+#include "analyses/sp/port_noise.h"
+#include "analyses/sp/two_port_noise.h"
 #include "devices/passive/passive_devices.h"
 #include <algorithm>
 #include <cmath>
@@ -22,6 +24,9 @@
 namespace Nodalys {
 
 namespace {
+
+/// The noise parameters are those of a two-port: an input and an output.
+constexpr std::size_t TWO_PORT_COUNT = 2;
 
 struct DeviceRestoreGuard {
     std::vector<std::unique_ptr<Device>> &Devices;
@@ -261,17 +266,72 @@ std::optional<std::string> AddFrequencyPoints(SParameterResult &result,
     return std::nullopt;
 }
 
+/**
+ * @brief   Adds the noise parameters of a two-port at every frequency, from the noise its devices put on its terminated
+ *          ports and from its admittance matrix.
+ * @details A frequency with no admittance matrix, or where nothing reaches port 2 from port 1, has none. Any other
+ *          number of ports adds nothing.
+ * @param[in,out] result              The matrices of the sweep, which get the noise parameters.
+ * @param[in]     circuit             The circuit linearized with the terminations of the ports in it.
+ * @param[in]     drives              The ports.
+ * @param[in]     noisy_device_count  Devices of the circuit itself, ahead of the noiseless terminations.
+ * @return  None, or the error of a singular matrix.
+ */
+std::optional<std::string> AddNoiseParameters(SParameterResult &result,
+                                              const LinearizedCircuit &circuit,
+                                              const PortDrives &drives,
+                                              const std::size_t noisy_device_count) {
+    if (drives.PosUnknowns.size() != TWO_PORT_COUNT) {
+        return std::nullopt;
+    }
+    const PortNoiseProbe probe{.Circuit = circuit,
+                               .Readouts =
+                                   MakePortReadouts(drives.PosUnknowns,
+                                                    drives.NegUnknowns,
+                                                    static_cast<std::size_t>(circuit.Compiled.System->GetSize())),
+                               .NoisyDeviceCount = noisy_device_count};
+    result.NoiseParameters.reserve(result.Frequencies.size());
+    for (std::size_t index = 0; index < result.Frequencies.size(); ++index) {
+        const double frequency = result.Frequencies[index];
+        const std::optional<PortMatrix> &admittance = result.AdmittanceMatrices[index];
+        if (!admittance) {
+            result.NoiseParameters.emplace_back();
+            continue;
+        }
+        const std::optional<PortMatrix> correlation = ComputePortNoiseCorrelation(probe, frequency);
+        if (!correlation) {
+            return std::format("The native S-parameter solver encountered a singular matrix at f = {} Hz", frequency);
+        }
+        result.NoiseParameters.push_back(ComputeTwoPortNoise(*correlation, *admittance, result.ReferenceOhms));
+    }
+    return std::nullopt;
+}
+
+/**
+ * @brief   Tells in the diagnostic messages, when there are any, what the analysis computed.
+ */
+void AddSweepMessage(std::vector<DiagnosticMessage> *messages,
+                     const std::size_t port_count,
+                     const std::size_t frequency_count) {
+    if (messages != nullptr) {
+        messages->push_back({std::format("nodalys: computed S-parameters for {} ports across {} frequency points",
+                                         port_count,
+                                         frequency_count),
+                             false});
+    }
+}
+
 } // namespace
 
 /**
  * @brief   Computes the scattering, impedance and admittance matrices of the ports of the circuit over a range of
- *          frequencies.
+ *          frequencies, and the noise parameters of a two-port.
  * @param[in,out] compiled  Compiled circuit with its matrix and devices; the terminations of the ports are added for
  *                          the analysis and taken out again.
  * @param[in]     settings  Ports, when they are not those of the circuit, and frequency range.
  * @param[in]     options   Numerical limits of the operating point.
  * @param[out]    messages  Diagnostic messages collected during the analysis; may be null.
- * @return  The matrices at each frequency, or an error description.
+ * @return  The matrices at each frequency, with the noise parameters when there are two ports, or an error description.
  */
 std::expected<SParameterResult, std::string> ComputeSParameters(CompiledCircuit &compiled,
                                                                 const SParameterConfig &settings,
@@ -297,20 +357,17 @@ std::expected<SParameterResult, std::string> ComputeSParameters(CompiledCircuit 
     if (!x_dc) {
         return std::unexpected(x_dc.error());
     }
-
     const MnaSystem reactive = BuildReactiveSystem(compiled, *x_dc);
     const PortDrives drives = MakePortDrives(compiled, *validated_ports);
     SParameterResult result = MakeSweepResult(*freq_points, *validated_ports);
     if (const std::optional<std::string> failure = AddFrequencyPoints(result, compiled, reactive, drives)) {
         return std::unexpected(*failure);
     }
-
-    if (messages != nullptr) {
-        messages->push_back({std::format("nodalys: computed S-parameters for {} ports across {} frequency points",
-                                         validated_ports->size(),
-                                         freq_points->size()),
-                             false});
+    const LinearizedCircuit linearized{.Compiled = compiled, .Reactive = reactive, .DcSolution = *x_dc};
+    if (const auto failure = AddNoiseParameters(result, linearized, drives, restore_guard.OriginalCount)) {
+        return std::unexpected(*failure);
     }
+    AddSweepMessage(messages, validated_ports->size(), freq_points->size());
     return result;
 }
 
