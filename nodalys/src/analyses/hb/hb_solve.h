@@ -7,9 +7,11 @@
 #ifndef NODALYS_HB_SOLVE_H
 #define NODALYS_HB_SOLVE_H
 
+#include "analyses/hb/hb_setup.h"
 #include "analyses/hb/hb_workspace.h"
 #include "newton/newton.h"
 #include "nodalys/analyses.h"
+#include <expected>
 #include <string>
 #include <vector>
 
@@ -33,6 +35,14 @@ HbSolveOutcome SolveHarmonicBalanceNonlinear(HbWorkspace &ws,
                                              const HarmonicBalanceConfig &config,
                                              const ConvergenceOptions &options,
                                              std::vector<double> &x_hb);
+HbSolveOutcome ContinueHarmonicBalance(HbWorkspace &ws, const ConvergenceOptions &options, std::vector<double> &x_hb);
+
+// Any circuit
+[[nodiscard]] std::expected<HbSolveOutcome, std::string> SolveHarmonicBalance(HbWorkspace &ws,
+                                                                              const PartitionedCircuit &partitioned,
+                                                                              const HarmonicBalanceConfig &config,
+                                                                              const ConvergenceOptions &options,
+                                                                              std::vector<double> &x_hb);
 
 } // namespace Nodalys
 

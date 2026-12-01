@@ -91,6 +91,7 @@ private:
     void DrawACSensitivityInputs(SimulationSettings &settings, const Core::Circuit &circuit);
     void DrawTruthTableSettings(SimulationSettings &settings);
     void DrawHarmonicBalanceSettings(SimulationSettings &settings);
+    void DrawPowerSweepSettings(Core::HarmonicBalanceSettings &settings);
     void DrawLoopStabilitySettings(SimulationSettings &settings);
     void DrawSolverSettings(Core::SolverOptions &options);
     void LoadSolverFields(const Core::SolverOptions &options);

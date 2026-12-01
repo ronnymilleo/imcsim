@@ -1223,6 +1223,31 @@ waveforms together.
 
 The Harmonic balance example (Examples > Diodes) is a half-wave rectifier on a 1 kHz sine, with the analysis saved.
 
+### Power sweep
+
+**Sweep the input power** turns the harmonic balance into a power sweep of a two-port, for gain compression and
+efficiency. The ports are the Block pin markers set as S-parameter ports, as for the S-parameters analysis: port 1 is
+the input and port 2 the output, and every port is terminated by its reference impedance. Port 1 is driven at the
+fundamental by a sine source behind its reference impedance, whose available power steps from **Start** to **Stop**
+in steps of **Step**, in dBm (at most 1001 points). Each power is solved from the solution of the one before, so the
+points far past compression converge too.
+
+- **Input power** is the power available from the source, |a1|²/2 with peak power waves, which a matched
+  input would take.
+- **Output power** is the power of the fundamental delivered into the reference impedance of port 2,
+  |b2|²/2; the **gain** is their ratio, the transducer gain, and |S21|².
+- **S21** is the large-signal b2/a1 at the fundamental; its phase against the input power is the AM/PM.
+- **Supply power** is the DC power the independent sources of the circuit deliver, and the **power-added
+  efficiency** is (Pout - Pin) / Pdc, shown only when the circuit has a supply.
+- The **1 dB compression point** (P1dB) is where the gain has fallen by 1 dB from the gain at the lowest power,
+  interpolated between the two points around it; start the sweep low enough for that point to be small signal, or a
+  warning says so.
+
+The Harmonic balance tab then plots the output power and the gain against the input power, with P1dB marked, the
+power-added efficiency, and the phase of S21. The points show as they converge; Stop keeps the points made. Export
+saves the three plots as SVG or as a CSV table, one column per curve. The power sweep example (Examples >
+Transistors) is a 2N3904 class-A stage with its sweep saved.
+
 ## Link budget
 
 Tools > Link Budget opens a calculator that answers while you type, with no simulation and no schematic: the cascade

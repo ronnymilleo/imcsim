@@ -380,6 +380,49 @@ struct HarmonicBalance {
 };
 
 /**
+ * @struct  PowerSweepPoint
+ * @brief   The large-signal response of a two-port at one input power of a harmonic balance power sweep.
+ * @details Powers are those of the fundamental. The input power is what the source of port 1 makes available,
+ *          \f$|a_1|^2 / 2\f$ with peak power waves; the output power is what the fundamental delivers into the
+ *          reference impedance of port 2, \f$|b_2|^2 / 2\f$; the gain is their ratio, \f$|S_{21}|^2\f$. The input
+ *          power, the output power and the phase are the columns of an AM/AM-AM/PM table, the phase shift being the
+ *          phase less the one of the first point.
+ */
+struct PowerSweepPoint {
+    double InputPowerDbm = 0.0;
+    double OutputPowerDbm = 0.0;
+    double GainDecibels = 0.0;
+    std::complex<double> TransmissionS21; ///< Large-signal \f$b_2 / a_1\f$ at the fundamental.
+    double PhaseDegrees = 0.0;            ///< Phase of TransmissionS21, unwrapped along the sweep.
+    double SupplyPowerWatts = 0.0;        ///< DC power the independent sources deliver.
+    /// Power-added efficiency (Pout - Pin) / Pdc in percent, or none when the sources deliver no DC power.
+    std::optional<double> PowerAddedEfficiencyPercent;
+};
+
+/**
+ * @struct  CompressionPoint
+ * @brief   Where the gain of a power sweep has fallen by 1 dB from the gain at its lowest power.
+ */
+struct CompressionPoint {
+    double InputPowerDbm = 0.0;
+    double OutputPowerDbm = 0.0;
+};
+
+/**
+ * @struct  PowerSweep
+ * @brief   Harmonic balance power sweep of a two-port: the response at each input power and the 1 dB compression.
+ */
+struct PowerSweep {
+    double FundamentalFrequency = 0.0;
+    double InputReferenceOhms = 0.0;  ///< Reference impedance of port 1, which the input powers are taken in.
+    double OutputReferenceOhms = 0.0; ///< Reference impedance of port 2, the load.
+    std::vector<PowerSweepPoint> Points;
+    std::optional<CompressionPoint> OneDecibelCompression; ///< None when the gain never fell by 1 dB.
+    std::vector<std::string> Warnings;
+    bool IsComplete = true; ///< False when the sweep ended before its stop power.
+};
+
+/**
  * @struct  LoopStability
  * @brief   Bilateral small-signal loop gain \f$T(j\omega)\f$, unwrapped phase, and stability margins across frequency.
  */
@@ -432,6 +475,8 @@ using TransferFunctionRun = SimulationRun<TransferFunction>;
 using TruthTableRun = SimulationRun<TruthTable>;
 /// Outcome of a periodic steady-state Harmonic Balance run.
 using HarmonicBalanceRun = SimulationRun<HarmonicBalance>;
+/// Outcome of a harmonic balance power sweep.
+using PowerSweepRun = SimulationRun<PowerSweep>;
 /// Outcome of a bilateral small-signal loop stability run.
 using LoopStabilityRun = SimulationRun<LoopStability>;
 

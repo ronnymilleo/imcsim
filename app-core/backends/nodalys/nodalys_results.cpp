@@ -354,6 +354,45 @@ HarmonicBalance ToHarmonicBalance(const HarmonicBalanceSettings &settings,
 }
 
 /**
+ * @brief   Converts one point of a Nodalys power sweep to an imcsim one.
+ * @param[in] point  The point as Nodalys measured it.
+ * @return  The same figures; the iterations it took are left behind.
+ */
+PowerSweepPoint ToPowerSweepPoint(const Nodalys::PowerSweepPoint &point) {
+    return {.InputPowerDbm = point.InputPowerDbm,
+            .OutputPowerDbm = point.OutputPowerDbm,
+            .GainDecibels = point.GainDecibels,
+            .TransmissionS21 = point.TransmissionS21,
+            .PhaseDegrees = point.PhaseDegrees,
+            .SupplyPowerWatts = point.SupplyPowerWatts,
+            .PowerAddedEfficiencyPercent = point.PowerAddedEfficiencyPercent};
+}
+
+/**
+ * @brief   Converts a Nodalys harmonic balance power sweep to an imcsim one.
+ * @param[in] result  The sweep as Nodalys made it.
+ * @return  The points, the 1 dB compression point, the warnings and whether the sweep reached its stop power.
+ */
+PowerSweep ToPowerSweep(const Nodalys::PowerSweepResult &result) {
+    PowerSweep sweep{.FundamentalFrequency = result.FundamentalFrequency,
+                     .InputReferenceOhms = result.InputReferenceOhms,
+                     .OutputReferenceOhms = result.OutputReferenceOhms,
+                     .Points = {},
+                     .OneDecibelCompression = std::nullopt,
+                     .Warnings = result.Warnings,
+                     .IsComplete = result.IsComplete};
+    sweep.Points.reserve(result.Points.size());
+    for (const Nodalys::PowerSweepPoint &point : result.Points) {
+        sweep.Points.push_back(ToPowerSweepPoint(point));
+    }
+    if (const std::optional<Nodalys::CompressionPoint> &compression = result.OneDecibelCompression) {
+        sweep.OneDecibelCompression = CompressionPoint{.InputPowerDbm = compression->InputPowerDbm,
+                                                       .OutputPowerDbm = compression->OutputPowerDbm};
+    }
+    return sweep;
+}
+
+/**
  * @brief   Converts a Nodalys loop stability result to an imcsim LoopStability result.
  * @param[in] result  Raw Nodalys loop stability output.
  * @return  Converted LoopStability result.

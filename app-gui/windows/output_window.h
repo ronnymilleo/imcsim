@@ -30,6 +30,7 @@
 #include "windows/output_tabs/operating_point_tab.h"
 #include "windows/output_tabs/plot_tab.h"
 #include "windows/output_tabs/pole_zero_tab.h"
+#include "windows/output_tabs/power_sweep_tab.h"
 #include "windows/output_tabs/s_parameter_tab.h"
 #include "windows/output_tabs/spectrum_tab.h"
 #include "windows/output_tabs/transient_tab.h"
@@ -103,6 +104,7 @@ private:
     PoleZeroTab m_PoleZeroTab;
     SParameterTab m_SParameterTab;
     HarmonicBalanceTab m_HarmonicBalanceTab;
+    PowerSweepTab m_PowerSweepTab; ///< Shown in the Harmonic balance tab in place of it when the last run swept power.
     LoopStabilityTab m_LoopStabilityTab;
     MeasurementsTab m_MeasurementsTab;
     MonteCarloTab m_MonteCarloTab;

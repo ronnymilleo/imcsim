@@ -6,6 +6,7 @@
 #include "backends/nodalys/nodalys_backend.h"
 
 #include "backends/nodalys/compiler.h"
+#include "backends/nodalys/nodalys_configs.h"
 #include "backends/nodalys/nodalys_results.h"
 #include "backends/nodalys/nodalys_unsupported_parts.h"
 #include "circuit/components/behavioral_source.h"
@@ -398,15 +399,12 @@ PoleZeroRun NodalysBackend::RunPoleZero(const Circuit &circuit, const PoleZeroSe
  * @return  The S-parameter matrix at each frequency, or an error.
  */
 SParametersRun NodalysBackend::RunSParameters(const Circuit &circuit, const SParameterSettings &settings) {
-    Nodalys::SParameterConfig config{
+    const Nodalys::SParameterConfig config{
         .SweepType = settings.IsLogarithmic ? Nodalys::FrequencySweepType::DECADE : Nodalys::FrequencySweepType::LINEAR,
         .StartFrequency = settings.StartFrequency,
         .StopFrequency = settings.StopFrequency,
         .Points = settings.IsLogarithmic ? settings.PointsPerDecade : settings.LinearPoints,
-        .Ports = {}};
-    for (const CircuitPort &port : circuit.GetPorts()) {
-        config.Ports.push_back({.Number = port.Number, .Node = port.Node, .ReferenceOhms = port.ReferenceOhms});
-    }
+        .Ports = ToNodalysPorts(circuit)};
     return RunOnNodalys<SParametersRun>(
         circuit,
         [&config, options = ToConvergenceOptions(circuit)](const Nodalys::Circuit &compiled,
@@ -441,6 +439,27 @@ HarmonicBalanceRun NodalysBackend::RunHarmonicBalance(const Circuit &circuit,
         [&settings, node_count = circuit.GetNodeCount()](Nodalys::HarmonicBalanceResult result) {
             return ToHarmonicBalance(settings, std::move(result), node_count);
         });
+}
+
+/**
+ * @brief   Sweeps the available power into port 1 of a two-port and solves a harmonic balance at each power.
+ * @param[in] circuit   Circuit to simulate, already checked: port 1 is its input and port 2 its output.
+ * @param[in] settings  Fundamental frequency, harmonic count, sample count and the range of powers.
+ * @param[in] monitor   Where the sweep looks for a stop request, between its iterations and its powers, and who
+ *                      receives each point as it converges.
+ * @return  The response at each power and the 1 dB compression point or an error, plus the messages of Nodalys.
+ */
+PowerSweepRun NodalysBackend::RunHarmonicBalancePowerSweep(const Circuit &circuit,
+                                                           const HarmonicBalanceSettings &settings,
+                                                           const PowerSweepMonitor &monitor) {
+    const Nodalys::PowerSweepConfig config = ToPowerSweepConfig(circuit, settings, monitor);
+    return RunOnNodalys<PowerSweepRun>(
+        circuit,
+        [&config, options = ToConvergenceOptions(circuit)](const Nodalys::Circuit &compiled,
+                                                           std::vector<Nodalys::DiagnosticMessage> *messages) {
+            return Nodalys::ComputeHarmonicBalancePowerSweep(compiled, config, options, messages);
+        },
+        [](const Nodalys::PowerSweepResult &result) { return ToPowerSweep(result); });
 }
 
 /**

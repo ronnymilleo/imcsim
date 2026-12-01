@@ -80,7 +80,7 @@ OutputWindow::OutputWindow(Schematic &schematic,
       m_SpectrumTab(schematic, results), m_ACSweepTab(schematic, results), m_DCSweepTab(schematic, results),
       m_NoiseTab(schematic, results), m_ACSensitivityTab(schematic, results, preferences),
       m_PoleZeroTab(schematic, results), m_SParameterTab(schematic, results),
-      m_HarmonicBalanceTab(schematic, results, preferences), m_LoopStabilityTab(results),
+      m_HarmonicBalanceTab(schematic, results, preferences), m_PowerSweepTab(results), m_LoopStabilityTab(results),
       m_MeasurementsTab(schematic, results), m_MonteCarloTab(schematic, results) {
     SetInitialSize(INITIAL_SIZE);
 }
@@ -424,7 +424,7 @@ TabResults OutputWindow::FindTabResults() const {
     set(PlotTab::POLE_ZERO, m_Results.GetPoleZero().has_value());
     set(PlotTab::S_PARAMETERS, m_Results.GetSParameters().has_value());
     set(PlotTab::TRUTH_TABLE, m_Results.GetTruthTable().has_value());
-    set(PlotTab::HARMONIC_BALANCE, m_Results.GetHarmonicBalance().has_value());
+    set(PlotTab::HARMONIC_BALANCE, m_Results.HasResult(Analysis::HARMONIC_BALANCE));
     set(PlotTab::LOOP_STABILITY, m_Results.GetLoopStability().has_value());
     set(PlotTab::MEASUREMENTS, m_MeasurementsTab.HasResult());
     set(PlotTab::MONTE_CARLO, m_Results.GetMonteCarlo().has_value());
@@ -502,7 +502,11 @@ void OutputWindow::DrawPlotTab(const PlotTab tab, const FrameResults &frame) {
         m_SParameterTab.Draw(m_Exporter);
         break;
     case PlotTab::HARMONIC_BALANCE:
-        m_HarmonicBalanceTab.Draw(m_Exporter);
+        if (m_Results.GetPowerSweep()) {
+            m_PowerSweepTab.Draw();
+        } else {
+            m_HarmonicBalanceTab.Draw(m_Exporter);
+        }
         break;
     case PlotTab::LOOP_STABILITY:
         m_LoopStabilityTab.Draw();
@@ -642,7 +646,7 @@ bool OutputWindow::CanExport(const FrameResults &frame) const {
     case PlotTab::S_PARAMETERS:
         return m_SParameterTab.CanExport();
     case PlotTab::HARMONIC_BALANCE:
-        return m_HarmonicBalanceTab.CanExport();
+        return m_Results.GetPowerSweep() ? m_PowerSweepTab.CanExport() : m_HarmonicBalanceTab.CanExport();
     case PlotTab::LOOP_STABILITY:
         return m_LoopStabilityTab.CanExport();
     default:
@@ -684,7 +688,7 @@ OutputWindow::BuildShownFigure(const FrameResults &frame, const bool is_whole_ru
     case PlotTab::S_PARAMETERS:
         return m_SParameterTab.BuildFigure(is_table);
     case PlotTab::HARMONIC_BALANCE:
-        return m_HarmonicBalanceTab.BuildFigure();
+        return m_Results.GetPowerSweep() ? m_PowerSweepTab.BuildFigure() : m_HarmonicBalanceTab.BuildFigure();
     case PlotTab::LOOP_STABILITY:
         return m_LoopStabilityTab.BuildFigure(is_table);
     default:

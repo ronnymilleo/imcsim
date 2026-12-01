@@ -8,6 +8,7 @@
 #include "nlohmann/json.hpp"
 #include "schematic/file_json.h"
 #include "simulation/check_harmonic_balance.h"
+#include "simulation/check_power_sweep.h"
 #include "simulation/check_solver_options.h"
 #include <algorithm>
 #include <array>
@@ -69,6 +70,13 @@ constexpr auto S_PARAMETER_KEYS = std::to_array<ParameterKey<Core::SParameterSet
 /// The harmonic count and oversampling samples are integers, so they are written and read apart.
 constexpr auto HARMONIC_BALANCE_KEYS = std::to_array<ParameterKey<Core::HarmonicBalanceSettings>>({
     {"fundamental", &Core::HarmonicBalanceSettings::FundamentalFrequency},
+});
+
+/// Whether the sweep is on is a flag, so it is written and read apart.
+constexpr auto POWER_SWEEP_KEYS = std::to_array<ParameterKey<Core::PowerSweepRange>>({
+    {"start_dbm", &Core::PowerSweepRange::StartPowerDbm},
+    {"stop_dbm", &Core::PowerSweepRange::StopPowerDbm},
+    {"step_dbm", &Core::PowerSweepRange::StepPowerDbm},
 });
 
 constexpr auto LOOP_STABILITY_KEYS = std::to_array<ParameterKey<Core::LoopStabilitySettings>>({
@@ -433,7 +441,36 @@ nlohmann::json WriteHarmonicBalanceSettings(const SimulationSettings &settings) 
     WriteParameters(HARMONIC_BALANCE_KEYS, settings.HarmonicBalance, object);
     object["harmonics"] = settings.HarmonicBalance.Harmonics;
     object["samples"] = settings.HarmonicBalance.Samples;
+    const Core::PowerSweepRange &power_sweep = settings.HarmonicBalance.PowerSweep;
+    nlohmann::json sweep = {{"enabled", power_sweep.IsEnabled}};
+    WriteParameters(POWER_SWEEP_KEYS, power_sweep, sweep);
+    object["power_sweep"] = std::move(sweep);
     return object;
+}
+
+/**
+ * @brief   Reads the power sweep of a harmonic balance, which a file written before it existed does not have.
+ */
+std::expected<void, std::string> ReadPowerSweepSettings(const nlohmann::json &object, Core::PowerSweepRange &range) {
+    const auto sweep = object.find("power_sweep");
+    if (sweep == object.end()) {
+        return {};
+    }
+    if (!sweep->is_object()) {
+        return std::unexpected("has no valid power sweep");
+    }
+    if (const auto read = ReadParameters(POWER_SWEEP_KEYS, *sweep, range); !read) {
+        return read;
+    }
+    if (const auto read =
+            ReadOptionalBool(*sweep, "enabled", range.IsEnabled, "has a power sweep flag that is not true or false");
+        !read) {
+        return std::unexpected(read.error());
+    }
+    if (std::optional<std::string> error = Core::CheckPowerSweepRange(range)) {
+        return std::unexpected(DescribeOutOfRange(std::move(*error)));
+    }
+    return {};
 }
 
 std::expected<void, std::string> ReadHarmonicBalanceSettings(const nlohmann::json &object,
@@ -449,6 +486,9 @@ std::expected<void, std::string> ReadHarmonicBalanceSettings(const nlohmann::jso
     }
     if (std::optional<std::string> error = Core::CheckHarmonicBalanceGrid(range)) {
         return std::unexpected(DescribeOutOfRange(std::move(*error)));
+    }
+    if (const auto read = ReadPowerSweepSettings(object, range.PowerSweep); !read) {
+        return read;
     }
     settings.HarmonicBalance = range;
     return {};

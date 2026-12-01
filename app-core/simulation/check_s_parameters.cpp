@@ -107,6 +107,19 @@ std::optional<std::string> CheckSParameterPortCount(const std::size_t port_count
 }
 
 /**
+ * @brief   Checks that the ports are numbered 1 to N with no gap and no repeat, and that each one has a positive
+ *          reference impedance and a node of its own.
+ * @param[in] ports  The ports of a circuit, in the order they sit in on the schematic.
+ * @return  The first reason the ports are refused, or no value when they are fine.
+ */
+std::optional<std::string> CheckSParameterPorts(const std::vector<CircuitPort> &ports) {
+    if (std::optional<std::string> error = CheckSParameterPortNumbers(ports)) {
+        return error;
+    }
+    return CheckSParameterPortNodes(ports);
+}
+
+/**
  * @brief   Checks the frequency range of an S-parameter analysis and its ports.
  * @param[in] circuit   Circuit to analyze; its ports are the pin markers set as ports.
  * @param[in] settings  Frequency range and points.
@@ -124,10 +137,7 @@ CheckSParameterSettings(const Circuit &circuit, const SParameterSettings &settin
     if (std::optional<std::string> error = CheckSParameterPortCount(ports.size(), limits)) {
         return error;
     }
-    if (std::optional<std::string> error = CheckSParameterPortNumbers(ports)) {
-        return error;
-    }
-    return CheckSParameterPortNodes(ports);
+    return CheckSParameterPorts(ports);
 }
 
 } // namespace Core

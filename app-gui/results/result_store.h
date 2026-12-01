@@ -108,6 +108,10 @@ public:
     void SetHarmonicBalance(std::optional<Core::HarmonicBalance> harmonic_balance);
     const std::optional<Core::HarmonicBalance> &GetHarmonicBalance() const;
     std::size_t GetHarmonicBalanceVersion() const;
+    void SetPowerSweep(std::optional<Core::PowerSweep> power_sweep);
+    void AppendPowerSweepPoint(const Core::PowerSweepPoint &point);
+    const std::optional<Core::PowerSweep> &GetPowerSweep() const;
+    std::size_t GetPowerSweepVersion() const;
 
     // Loop stability
     void SetLoopStability(std::optional<Core::LoopStability> loop_stability);
@@ -142,6 +146,8 @@ private:
     std::optional<Core::SParameters> m_SParameters;
     std::optional<Core::TruthTable> m_TruthTable;
     std::optional<Core::HarmonicBalance> m_HarmonicBalance;
+    /// The power sweep a harmonic balance made instead of a single balance; at most one of the two is stored.
+    std::optional<Core::PowerSweep> m_PowerSweep;
     std::optional<Core::LoopStability> m_LoopStability;
 
     // Result versions, which change with every new result, so windows can tell a rerun from one they showed
@@ -158,6 +164,7 @@ private:
     std::size_t m_SParametersVersion = 0;
     std::size_t m_TruthTableVersion = 0;
     std::size_t m_HarmonicBalanceVersion = 0;
+    std::size_t m_PowerSweepVersion = 0; ///< Also counts the points added to a sweep that is still being made.
     std::size_t m_LoopStabilityVersion = 0;
 
     void ClearMonteCarlo();

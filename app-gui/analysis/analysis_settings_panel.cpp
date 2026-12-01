@@ -13,6 +13,7 @@
 #include "schematic/probing.h"
 #include "simulation/analysis_sources.h"
 #include "simulation/analysis_suggestions.h"
+#include "simulation/check_power_sweep.h"
 #include "simulation/check_s_parameters.h"
 #include "simulation/check_solver_options.h"
 #include "simulation/simulation_backend.h"
@@ -30,6 +31,26 @@ namespace {
 constexpr const char *AC_INPUT_HINT = "Set a voltage or current source to AC";
 
 constexpr std::array<const char *, 3> INTEGRATION_METHOD_NAMES = {"Default", "Trapezoidal", "Gear"};
+
+/// Change of an input power for a click on the - and + buttons of its field, and with Ctrl held.
+constexpr double POWER_INPUT_STEP_DBM = 1.0;
+constexpr double POWER_INPUT_FAST_STEP_DBM = 10.0;
+
+/**
+ * @struct  PowerField
+ * @brief   One field of the range of a power sweep: its label, its hidden id and the value it edits.
+ */
+struct PowerField {
+    const char *Label;
+    const char *Id;
+    double Core::PowerSweepRange::*Value;
+};
+
+constexpr auto POWER_FIELDS = std::to_array<PowerField>({
+    {.Label = "Start", .Id = "##hb_power_start", .Value = &Core::PowerSweepRange::StartPowerDbm},
+    {.Label = "Stop", .Id = "##hb_power_stop", .Value = &Core::PowerSweepRange::StopPowerDbm},
+    {.Label = "Step", .Id = "##hb_power_step", .Value = &Core::PowerSweepRange::StepPowerDbm},
+});
 
 std::set<Core::ComponentType> ListPartTypes(const Schematic &schematic) {
     std::set<Core::ComponentType> types;
@@ -627,6 +648,37 @@ void AnalysisSettingsPanel::DrawHarmonicBalanceSettings(SimulationSettings &sett
         harmonic_balance.Samples = suggested->Samples;
         m_HBFundamental.Load(suggested->FundamentalFrequency);
     }
+    DrawPowerSweepSettings(harmonic_balance);
+}
+
+/**
+ * @brief   The switch of the power sweep and, when it is on, its range of input powers and the ports it uses, or why it
+ *          cannot run.
+ */
+void AnalysisSettingsPanel::DrawPowerSweepSettings(Core::HarmonicBalanceSettings &settings) {
+    Core::PowerSweepRange &range = settings.PowerSweep;
+    ImGui::Checkbox("Sweep the input power##hb_power_sweep", &range.IsEnabled);
+    ImGui::SetItemTooltip("Drive port 1 with a sine at the fundamental, load port 2, and step the available input "
+                          "power: the Output shows the output power, the gain with its 1 dB compression point, the "
+                          "power-added efficiency and the phase of S21 against the input power");
+    if (!range.IsEnabled) {
+        return;
+    }
+    for (const PowerField &field : POWER_FIELDS) {
+        DrawFieldLabel(field.Label);
+        ImGui::InputDouble(field.Id,
+                           &(range.*field.Value),
+                           POWER_INPUT_STEP_DBM,
+                           POWER_INPUT_FAST_STEP_DBM,
+                           "%.1f dBm");
+    }
+    if (const std::optional<std::string> problem = Core::CheckPowerSweepSettings(m_Schematic.GetCircuit(), settings)) {
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetFontSize() * 20.0f);
+        ImGui::TextColored(GetErrorTextColor(), "%s", problem->c_str());
+        ImGui::PopTextWrapPos();
+        return;
+    }
+    DrawPortSummary();
 }
 
 /**

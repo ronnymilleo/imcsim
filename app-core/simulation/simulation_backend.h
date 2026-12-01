@@ -105,6 +105,18 @@ struct RunMonitor {
 };
 
 /**
+ * @struct  PowerSweepMonitor
+ * @brief   What the caller of a harmonic balance power sweep watches while it goes on, and how it can stop it.
+ * @details The sweep looks for a stop request between its Newton iterations and its powers, and hands over each point
+ *          as soon as it converges, from the worker thread.
+ */
+struct PowerSweepMonitor {
+    RunControl *Control = nullptr; ///< Where to look for a stop request, or null.
+    /// Receives each point of the sweep as it converges, from the worker thread, or empty.
+    std::function<void(PowerSweepPoint)> OnPoint;
+};
+
+/**
  * @class   SimulationBackend
  * @brief   A program that solves circuits, such as ngspice.
  * @details Every Run method takes a circuit and settings the simulator has checked, and a circuit whose parts the
@@ -215,6 +227,10 @@ public:
 
     virtual HarmonicBalanceRun
     RunHarmonicBalance(const Circuit &circuit, const HarmonicBalanceSettings &settings, RunControl *control);
+
+    virtual PowerSweepRun RunHarmonicBalancePowerSweep(const Circuit &circuit,
+                                                       const HarmonicBalanceSettings &settings,
+                                                       const PowerSweepMonitor &monitor);
 
     virtual LoopStabilityRun RunLoopStability(const Circuit &circuit, const LoopStabilitySettings &settings);
 };

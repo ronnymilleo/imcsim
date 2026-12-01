@@ -44,6 +44,9 @@ public:
     SParametersRun RunSParameters(const Circuit &circuit, const SParameterSettings &settings) override;
     HarmonicBalanceRun
     RunHarmonicBalance(const Circuit &circuit, const HarmonicBalanceSettings &settings, RunControl *control) override;
+    PowerSweepRun RunHarmonicBalancePowerSweep(const Circuit &circuit,
+                                               const HarmonicBalanceSettings &settings,
+                                               const PowerSweepMonitor &monitor) override;
     LoopStabilityRun RunLoopStability(const Circuit &circuit, const LoopStabilitySettings &settings) override;
 
 private:

@@ -14,6 +14,7 @@
 #include "simulation/check_loop_stability.h"
 #include "simulation/check_noise.h"
 #include "simulation/check_pole_zero.h"
+#include "simulation/check_power_sweep.h"
 #include "simulation/check_s_parameters.h"
 #include "simulation/check_sensitivity.h"
 #include "simulation/check_transfer_function.h"
@@ -469,6 +470,26 @@ RunHarmonicBalance(const Circuit &circuit, const HarmonicBalanceSettings &settin
         return {std::unexpected(*error), {}};
     }
     return GetBackend().RunHarmonicBalance(circuit, settings, control);
+}
+
+/**
+ * @brief   Sweeps the available power into port 1 of a two-port and solves a harmonic balance at each power.
+ * @param[in] circuit   Circuit to sweep; it needs a ground component and two S-parameter ports, port 1 at the input
+ *                      and port 2 at the output.
+ * @param[in] settings  Fundamental frequency, harmonic count, sample count and the range of input powers.
+ * @param[in] monitor   Where the sweep looks for a stop request and who receives each point as it converges.
+ * @return  The response at each power and the 1 dB compression point, or an error, plus any messages from the backend.
+ *          Invalid settings, too few ports and backends that do not run harmonic balance are rejected before calling
+ *          the backend.
+ */
+PowerSweepRun RunHarmonicBalancePowerSweep(const Circuit &circuit,
+                                           const HarmonicBalanceSettings &settings,
+                                           const PowerSweepMonitor &monitor) {
+    if (const std::optional<std::string> error =
+            FindProblem(circuit, CheckPowerSweepSettings(circuit, settings), AnalysisKind::HARMONIC_BALANCE)) {
+        return {std::unexpected(*error), {}};
+    }
+    return GetBackend().RunHarmonicBalancePowerSweep(circuit, settings, monitor);
 }
 
 /**

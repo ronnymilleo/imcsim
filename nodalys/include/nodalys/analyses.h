@@ -164,6 +164,23 @@ struct PoleZeroConfig {
 };
 
 /**
+ * @struct  PowerSweepConfig
+ * @brief   Configuration for a harmonic balance power sweep: the balance, the ports and the range of input powers.
+ * @details Port 1 is the input: a one-tone source at the fundamental frequency behind the reference impedance of the
+ *          port drives it, its available power stepping from StartPowerDbm to StopPowerDbm. Port 2 is the output, its
+ *          reference impedance the load. Every port is terminated by its reference impedance.
+ */
+struct PowerSweepConfig {
+    HarmonicBalanceConfig Balance; ///< Fundamental, harmonics, samples and the stop callback, asked between points too.
+    double StartPowerDbm = -30.0;
+    double StopPowerDbm = 10.0;
+    double StepPowerDbm = 1.0;
+    std::vector<CircuitPort> Ports; ///< The ports, or empty for those of the circuit.
+    /// Receives each point as soon as it converges, on the thread of the sweep, or empty.
+    std::function<void(const PowerSweepPoint &point)> OnPoint = nullptr;
+};
+
+/**
  * @struct  SParameterConfig
  * @brief   Configuration for multiport small-signal scattering parameter analysis (.sp).
  */
@@ -231,6 +248,12 @@ ComputeHarmonicBalance(const Circuit &circuit,
                        const HarmonicBalanceConfig &config,
                        const ConvergenceOptions &options = {},
                        std::vector<DiagnosticMessage> *messages = nullptr);
+
+[[nodiscard]] std::expected<PowerSweepResult, std::string>
+ComputeHarmonicBalancePowerSweep(const Circuit &circuit,
+                                 const PowerSweepConfig &config,
+                                 const ConvergenceOptions &options = {},
+                                 std::vector<DiagnosticMessage> *messages = nullptr);
 
 [[nodiscard]] std::expected<LoopStabilityResult, std::string>
 ComputeLoopStability(const Circuit &circuit,
