@@ -300,4 +300,13 @@ bool IsNonZero(const double value) {
     return value != 0.0;
 }
 
+/**
+ * @brief   The validity check of a value that must be above zero, such as a frequency or a length.
+ * @param[in] value  Candidate value to test.
+ * @return  True when value is above zero.
+ */
+bool IsPositive(const double value) {
+    return value > 0.0;
+}
+
 } // namespace GUI

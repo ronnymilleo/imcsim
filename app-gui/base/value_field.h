@@ -62,6 +62,7 @@ void DrawFieldLabel(const char *label);
 // Validity
 bool AnyValue(double value);
 bool IsNonZero(double value);
+bool IsPositive(double value);
 
 } // namespace GUI
 
