@@ -42,36 +42,6 @@ namespace Nodalys {
 namespace {
 
 /**
- * @brief   Solves the balance with the strategy that fits the circuit, and fills the harmonics of all unknowns.
- */
-std::expected<HbSolveOutcome, std::string> SolveBalance(HbWorkspace &ws,
-                                                        const PartitionedCircuit &partitioned,
-                                                        const HarmonicBalanceConfig &settings,
-                                                        const ConvergenceOptions &options,
-                                                        std::vector<double> &x_hb) {
-    if (partitioned.NonlinearDevices.empty()) {
-        if (!SolveLinearCircuit(ws, x_hb)) {
-            return std::unexpected("The Nodalys Harmonic Balance solver encountered a singular linear matrix");
-        }
-        return HbSolveOutcome{.Converged = true, .Iterations = 1, .Strategy = "linear"};
-    }
-
-    ws.NonlinearDevices = partitioned.NonlinearDevices;
-    HbSolveOutcome outcome = SolveHarmonicBalanceNonlinear(ws, settings, options, x_hb);
-    if (ws.IsStopped) {
-        return std::unexpected("The harmonic balance was stopped before it converged");
-    }
-    if (!outcome.Converged) {
-        std::string failure = "Harmonic Balance Newton-Raphson failed to converge for this circuit";
-        if (!ws.Fault.empty()) {
-            failure += std::format("; {}", ws.Fault);
-        }
-        return std::unexpected(std::move(failure));
-    }
-    return outcome;
-}
-
-/**
  * @brief   Reports the convergence and the warnings of a balance to the diagnostic log.
  */
 void ReportOutcome(const HarmonicBalanceConfig &settings,
@@ -150,7 +120,8 @@ std::expected<HarmonicBalanceResult, std::string> ComputeHarmonicBalance(Compile
     AssembleLinearAndExcitation(ws, partitioned, 1.0 / settings.FundamentalFrequency);
 
     std::vector<double> x_hb;
-    const std::expected<HbSolveOutcome, std::string> outcome = SolveBalance(ws, partitioned, settings, options, x_hb);
+    const std::expected<HbSolveOutcome, std::string> outcome =
+        SolveHarmonicBalance(ws, partitioned, settings, options, x_hb);
     if (!outcome) {
         return std::unexpected(outcome.error());
     }

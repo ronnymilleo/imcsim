@@ -229,6 +229,26 @@ std::expected<HarmonicBalanceResult, std::string> ComputeHarmonicBalance(const C
 }
 
 /**
+ * @brief   Sweeps the available input power of a two-port through a harmonic balance at each power (`.hb` power sweep).
+ * @param[in]  circuit   Immutable compiled circuit to simulate.
+ * @param[in]  config    The balance, the ports and the range of input powers.
+ * @param[in]  options   Newton-Raphson tolerances and convergence controls.
+ * @param[out] messages  Optional sink for diagnostic messages.
+ * @return  The large-signal response at each power and the 1 dB compression point on success, or an error message.
+ */
+std::expected<PowerSweepResult, std::string>
+ComputeHarmonicBalancePowerSweep(const Circuit &circuit,
+                                 const PowerSweepConfig &config,
+                                 const ConvergenceOptions &options,
+                                 std::vector<DiagnosticMessage> *messages) {
+    std::expected<CompiledCircuit, std::string> run = CircuitAccess::CloneForRun(circuit);
+    if (!run) {
+        return std::unexpected(run.error());
+    }
+    return ComputeHarmonicBalancePowerSweep(*run, config, options, messages);
+}
+
+/**
  * @brief   Computes bilateral small-signal loop gain and stability margins (`.stb`) across frequency.
  * @param[in]  circuit   Immutable compiled circuit to simulate.
  * @param[in]  config    Loop probe 0 V voltage source and frequency sweep settings.

@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cmath>
 #include <complex>
+#include <format>
 #include <utility>
 
 namespace Nodalys {
@@ -356,6 +357,60 @@ HbSolveOutcome SolveHarmonicBalanceNonlinear(HbWorkspace &ws,
     }
 
     return {};
+}
+
+/**
+ * @brief   Solves the balance from the state in `x_hb`, the solution of a nearby excitation, with Newton alone.
+ * @details A sweep steps the excitation a little at a time, so the solution of the last step is close to the next one
+ *          and Newton converges from it where it would not from the DC bias.
+ * @param[in,out] ws       Workspace with the excitation to solve for; its nonlinear devices must be set, as the first
+ *                         solve sets them, and its stop flag is set when the caller asked to stop.
+ * @param[in]     options  Convergence options.
+ * @param[in,out] x_hb     The state to start from; the last iterate on return, the solution when it converged.
+ * @return  Whether Newton converged, with the iterations it took.
+ */
+HbSolveOutcome ContinueHarmonicBalance(HbWorkspace &ws, const ConvergenceOptions &options, std::vector<double> &x_hb) {
+    const HbNewtonOutcome newton = RunHbNewton(ws, 1.0, options.Gmin, options, x_hb);
+    if (!newton.IsConverged) {
+        return {};
+    }
+    return MakeOutcome(newton.Iterations, "continuation");
+}
+
+/**
+ * @brief   Solves the balance with the strategy that fits the circuit, and fills the harmonics of all unknowns.
+ * @param[in,out] ws           Workspace with the excitation; it takes the nonlinear devices of the circuit.
+ * @param[in]     partitioned  The devices by role, which tell whether the circuit is linear.
+ * @param[in]     config       The source steps the ramp starts with.
+ * @param[in]     options      Convergence options.
+ * @param[out]    x_hb         The harmonics of all unknowns.
+ * @return  How the balance converged, or why it did not: a singular linear matrix, a stop or no convergence.
+ */
+std::expected<HbSolveOutcome, std::string> SolveHarmonicBalance(HbWorkspace &ws,
+                                                                const PartitionedCircuit &partitioned,
+                                                                const HarmonicBalanceConfig &config,
+                                                                const ConvergenceOptions &options,
+                                                                std::vector<double> &x_hb) {
+    if (partitioned.NonlinearDevices.empty()) {
+        if (!SolveLinearCircuit(ws, x_hb)) {
+            return std::unexpected("The Nodalys Harmonic Balance solver encountered a singular linear matrix");
+        }
+        return HbSolveOutcome{.Converged = true, .Iterations = 1, .Strategy = "linear"};
+    }
+
+    ws.NonlinearDevices = partitioned.NonlinearDevices;
+    HbSolveOutcome outcome = SolveHarmonicBalanceNonlinear(ws, config, options, x_hb);
+    if (ws.IsStopped) {
+        return std::unexpected("The harmonic balance was stopped before it converged");
+    }
+    if (!outcome.Converged) {
+        std::string failure = "Harmonic Balance Newton-Raphson failed to converge for this circuit";
+        if (!ws.Fault.empty()) {
+            failure += std::format("; {}", ws.Fault);
+        }
+        return std::unexpected(std::move(failure));
+    }
+    return outcome;
 }
 
 } // namespace Nodalys
