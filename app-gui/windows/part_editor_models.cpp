@@ -322,6 +322,8 @@ void DrawMOSFET(Core::MOSFET &mosfet, ModelFields &fields, Schematic &schematic)
     }
     if (mosfet.IsCustom()) {
         ImGui::TextDisabled("Level 1: ID = KP/2 W/L (VGS - VTO)^2; VTO is negative for PMOS");
+        ImGui::TextDisabled("The body diode runs on both engines, but N, RB and TT on Nodalys only; ngspice warns "
+                            "when they are set");
         ImGui::TextDisabled("The max ratings are checked after each simulation");
     }
 }

@@ -741,6 +741,20 @@ TEST_CASE("Custom transistor parameters must be in the range ngspice simulates",
     CHECK_FALSE(mosfet.IsValidParameters({.BodyTransitTime = -1e-9}));
 }
 
+TEST_CASE("Only the body diode figures set away from their default are listed as missing from level 1", "[component]") {
+    CHECK(Core::ListBodyDiodeFiguresWithoutLevel1({}).empty());
+    // IS, CJO, VJ and M reach the level 1 drain junction, so they never count
+    CHECK(Core::ListBodyDiodeFiguresWithoutLevel1({.BodySaturationCurrent = 1e-12,
+                                                   .BodyJunctionCapacitance = 1e-9,
+                                                   .BodyJunctionPotential = 0.7,
+                                                   .BodyGradingCoefficient = 0.4})
+              .empty());
+    CHECK(Core::ListBodyDiodeFiguresWithoutLevel1({.BodyTransitTime = 50e-9}) == std::vector<std::string_view>{"TT"});
+    CHECK(Core::ListBodyDiodeFiguresWithoutLevel1(
+              {.BodyEmissionCoefficient = 1.3, .BodySeriesResistance = 0.01, .BodyTransitTime = 50e-9})
+          == std::vector<std::string_view>{"N", "RB", "TT"});
+}
+
 TEST_CASE("Controlled sources have a gain in the unit of their output over their control", "[component]") {
     const auto [type, prefix, unit] = GENERATE(table<Core::ComponentType, std::string_view, std::string_view>({
         {Core::ComponentType::VCVS, "E", "V/V"},
