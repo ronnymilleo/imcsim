@@ -1,7 +1,7 @@
 /**
  * @file    power_sweep_tab.cpp
  * @brief   The power sweep view of the Harmonic balance tab: output power and gain with the 1 dB compression point,
- *          power-added efficiency and AM/PM against the input power.
+ *          power-added efficiency and AM/PM against the input power, with the export of the AM/AM-AM/PM table.
  */
 
 #include "windows/output_tabs/power_sweep_tab.h"
@@ -10,6 +10,7 @@
 #include "imgui.h"
 #include "implot.h"
 #include "spice/spice_value.h"
+#include "windows/output_tabs/am_pm_export_control.h"
 #include "windows/output_tabs/plot_widgets.h"
 #include <algorithm>
 #include <format>
@@ -52,6 +53,16 @@ void PlotCurve(const char *label,
                      spec);
 }
 
+/**
+ * @brief   Marks the input power of the compression point across the AM/PM plot, which has no output power to put a
+ *          point at.
+ */
+void PlotCompressionLine(const Core::CompressionPoint &compression) {
+    ImPlotSpec spec;
+    spec.LineColor = GetPalette().Accent;
+    ImPlot::PlotInfLines("P1dB", &compression.InputPowerDbm, 1, spec);
+}
+
 void PlotCompressionMarker(const Core::CompressionPoint &compression) {
     const ImVec4 accent = GetPalette().Accent;
     ImPlotSpec spec;
@@ -84,16 +95,19 @@ std::optional<double> FindPeakEfficiency(const Core::PowerSweep &result) {
 
 /**
  * @brief   Creates the view bound to the results.
- * @param[in] results  Result store holding the latest power sweep; must outlive the view.
+ * @param[in] schematic  Schematic whose file names the exported table; must outlive the view.
+ * @param[in] results    Result store holding the latest power sweep; must outlive the view.
  */
-PowerSweepTab::PowerSweepTab(const ResultStore &results) : m_Results(results) {
+PowerSweepTab::PowerSweepTab(const Schematic &schematic, const ResultStore &results)
+    : m_Schematic(schematic), m_Results(results) {
 }
 
 /**
- * @brief   Draws the summary and the plots against the input power: output power and gain, the efficiency when the
- *          circuit has a supply, and the phase of S21.
+ * @brief   Draws the summary with the export of the AM/AM-AM/PM table, and the plots against the input power: output
+ *          power and gain, the efficiency when the circuit has a supply, and the AM/PM.
+ * @param[in,out] exporter  Saves the AM/AM-AM/PM table when the user asks for it.
  */
-void PowerSweepTab::Draw() {
+void PowerSweepTab::Draw(PlotExporter &exporter) {
     const std::optional<Core::PowerSweep> &result = m_Results.GetPowerSweep();
     if (!result) {
         return;
@@ -102,7 +116,7 @@ void PowerSweepTab::Draw() {
         m_FittedVersion = version;
         m_IsFitting = true;
     }
-    DrawHeader(*result);
+    DrawHeader(*result, exporter);
     if (result->Points.empty()) {
         ImGui::TextDisabled("Solving the first power...");
         return;
@@ -139,7 +153,7 @@ ExportFigure PowerSweepTab::BuildFigure() const {
     return BuildPowerSweepFigure(*result);
 }
 
-void PowerSweepTab::DrawHeader(const Core::PowerSweep &result) const {
+void PowerSweepTab::DrawHeader(const Core::PowerSweep &result, PlotExporter &exporter) const {
     std::string title = std::format("Power sweep, {} points", result.Points.size());
     if (result.FundamentalFrequency > 0.0) {
         title += std::format(" at {}Hz, port 1 ({} ohm) to port 2 ({} ohm)",
@@ -151,6 +165,8 @@ void PowerSweepTab::DrawHeader(const Core::PowerSweep &result) const {
         title += ", not complete";
     }
     ImGui::TextUnformatted(title.c_str());
+    ImGui::SameLine();
+    DrawAmPmExportButton(result, exporter, m_Schematic.GetFilePath());
     if (!result.Points.empty()) {
         std::string summary = std::format("Small-signal gain {} dB; {}",
                                           Core::FormatFixed(result.Points.front().GainDecibels, GAIN_DECIMALS),
@@ -213,8 +229,11 @@ void PowerSweepTab::DrawPhasePlot(const Core::PowerSweep &result,
     if (!BeginTracePlot("AM/PM##power_sweep", ImVec2(-1.0f, height))) {
         return;
     }
-    ImPlot::SetupAxes("Input power (dBm)", "Phase of S21 (deg)");
-    PlotCurve("Phase(S21)", curves, curves.PhaseDegrees, PHASE_COLOR);
+    ImPlot::SetupAxes("Input power (dBm)", "Phase shift of S21 (deg)");
+    PlotCurve("AM/PM", curves, curves.PhaseShiftDegrees, PHASE_COLOR);
+    if (result.OneDecibelCompression) {
+        PlotCompressionLine(*result.OneDecibelCompression);
+    }
     DrawPointTooltip(result);
     ImPlot::EndPlot();
 }

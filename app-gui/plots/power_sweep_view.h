@@ -29,7 +29,8 @@ struct PowerSweepCurves {
     std::vector<double> InputPowerDbm;
     std::vector<double> OutputPowerDbm;
     std::vector<double> GainDecibels;
-    std::vector<double> PhaseDegrees;
+    /// AM/PM: the phase of S21 less the one at the first point, which is taken as small signal.
+    std::vector<double> PhaseShiftDegrees;
     /// Not a number at a point without a supply; empty when no point has one, so there is no efficiency to show.
     std::vector<double> PowerAddedEfficiencyPercent;
 };

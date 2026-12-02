@@ -5,6 +5,8 @@
 
 #include "plots/power_sweep_view.h"
 
+#include "results/trace_statistics.h"
+#include "simulation/am_pm_table.h"
 #include "spice/spice_value.h"
 #include <algorithm>
 #include <cmath>
@@ -78,15 +80,20 @@ ExportPanel BuildEfficiencyPanel(const Core::PowerSweep &result, const PowerSwee
     return panel;
 }
 
-ExportPanel BuildPhasePanel(const PowerSweepCurves &curves) {
+ExportPanel BuildPhasePanel(const Core::PowerSweep &result, const PowerSweepCurves &curves) {
     ExportPanel panel;
-    panel.Title = "AM/PM: phase of S21";
-    panel.YAxes.push_back({.Name = "Phase", .Unit = "deg", .UsesPrefixes = false});
-    panel.Series.push_back({.Name = "Phase of S21",
-                            .LegendLabel = "Phase(S21)",
-                            .Values = curves.PhaseDegrees,
+    panel.Title = "AM/PM: phase shift of S21 from the first point";
+    panel.YAxes.push_back({.Name = "Phase shift", .Unit = "deg", .UsesPrefixes = false});
+    panel.Series.push_back({.Name = "Phase shift of S21",
+                            .LegendLabel = "AM/PM",
+                            .Values = curves.PhaseShiftDegrees,
                             .Color = PHASE_COLOR,
                             .Heavy = true});
+    if (const std::optional<Core::CompressionPoint> &compression = result.OneDecibelCompression) {
+        const double shift =
+            InterpolateAt(curves.InputPowerDbm, curves.PhaseShiftDegrees, compression->InputPowerDbm, false);
+        panel.Notes.push_back({.X = compression->InputPowerDbm, .Y = shift, .Text = DescribeCompression(result)});
+    }
     return panel;
 }
 
@@ -100,12 +107,12 @@ ExportPanel BuildPhasePanel(const PowerSweepCurves &curves) {
  */
 PowerSweepCurves BuildPowerSweepCurves(const Core::PowerSweep &result) {
     PowerSweepCurves curves;
+    curves.PhaseShiftDegrees = Core::ListPhaseShiftsDegrees(result);
     const bool has_efficiency = HasEfficiency(result);
     for (const Core::PowerSweepPoint &point : result.Points) {
         curves.InputPowerDbm.push_back(point.InputPowerDbm);
         curves.OutputPowerDbm.push_back(point.OutputPowerDbm);
         curves.GainDecibels.push_back(point.GainDecibels);
-        curves.PhaseDegrees.push_back(point.PhaseDegrees);
         if (has_efficiency) {
             curves.PowerAddedEfficiencyPercent.push_back(
                 point.PowerAddedEfficiencyPercent.value_or(std::numeric_limits<double>::quiet_NaN()));
@@ -139,7 +146,7 @@ std::size_t FindNearestPowerPoint(const Core::PowerSweep &result, const double i
 }
 
 /**
- * @brief   Describes one point for the tooltip of the plots: its powers, gain, phase and efficiency.
+ * @brief   Describes one point for the tooltip of the plots: its powers, gain, AM/PM, phase and efficiency.
  * @param[in] result  The sweep.
  * @param[in] index   Index of the point.
  * @return  A few lines of text, or nothing for an index past the points.
@@ -149,10 +156,12 @@ std::string DescribePowerSweepPoint(const Core::PowerSweep &result, const std::s
         return {};
     }
     const Core::PowerSweepPoint &point = result.Points[index];
-    std::string text = std::format("Pin {} dBm\nPout {} dBm, gain {} dB\nPhase of S21 {} deg",
+    const double shift = Core::GetPhaseShiftDegrees(result, index);
+    std::string text = std::format("Pin {} dBm\nPout {} dBm, gain {} dB\nAM/PM {} deg (phase of S21 {} deg)",
                                    Core::FormatFixed(point.InputPowerDbm, POWER_DECIMALS),
                                    Core::FormatFixed(point.OutputPowerDbm, POWER_DECIMALS),
                                    Core::FormatFixed(point.GainDecibels, POWER_DECIMALS),
+                                   Core::FormatFixed(shift, PHASE_DECIMALS),
                                    Core::FormatFixed(point.PhaseDegrees, PHASE_DECIMALS));
     if (point.PowerAddedEfficiencyPercent) {
         text += std::format("\nPAE {} %, supply {}W",
@@ -178,8 +187,8 @@ std::string DescribeCompression(const Core::PowerSweep &result) {
 
 /**
  * @brief   Builds the figure of a power sweep: output power and gain with the 1 dB compression point marked, the
- *          power-added efficiency with the supply power when the circuit has a supply, and the phase of S21, all
- *          against the input power.
+ *          power-added efficiency with the supply power when the circuit has a supply, and the AM/PM (the phase shift
+ *          of S21 from the first point) with the compression point marked too, all against the input power.
  * @param[in] result  The sweep.
  * @return  The figure for an SVG image or a CSV table, one column per curve.
  */
@@ -191,7 +200,7 @@ ExportFigure BuildPowerSweepFigure(const Core::PowerSweep &result) {
     if (!curves.PowerAddedEfficiencyPercent.empty()) {
         figure.Panels.push_back(BuildEfficiencyPanel(result, curves));
     }
-    figure.Panels.push_back(BuildPhasePanel(curves));
+    figure.Panels.push_back(BuildPhasePanel(result, curves));
     figure.Xs = std::move(curves.InputPowerDbm);
     return figure;
 }
