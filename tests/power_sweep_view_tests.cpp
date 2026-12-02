@@ -21,7 +21,8 @@ Core::PowerSweepPoint MakePoint(const double input_dbm, const double gain_db, co
             .OutputPowerDbm = input_dbm + gain_db,
             .GainDecibels = gain_db,
             .TransmissionS21 = {},
-            .PhaseDegrees = -170.0,
+            // The phase lags 0.5 degree more for each dB of input power above -10 dBm
+            .PhaseDegrees = -170.0 - (input_dbm + 10.0) * 0.5,
             .SupplyPowerWatts = efficiency ? 0.1 : 0.0,
             .PowerAddedEfficiencyPercent = efficiency};
 }
@@ -56,7 +57,12 @@ TEST_CASE("A power sweep exports output power and gain, efficiency and AM/PM aga
     CHECK(figure.Panels[0].Notes[0].X == -3.0);
     CHECK(figure.Panels[0].Notes[0].Text.contains("P1dB"));
     CHECK(figure.Panels[1].Series[0].Values[2] == 20.0);
-    CHECK(figure.Panels[2].Series[0].Values[0] == -170.0);
+    // The AM/PM is the shift from the first point, with the compression point marked on it as well
+    CHECK(figure.Panels[2].Series[0].LegendLabel == "AM/PM");
+    CHECK(figure.Panels[2].Series[0].Values == std::vector<double>{0.0, -2.5, -5.0});
+    REQUIRE(figure.Panels[2].Notes.size() == 1);
+    CHECK(figure.Panels[2].Notes[0].X == -3.0);
+    CHECK_THAT(figure.Panels[2].Notes[0].Y, Catch::Matchers::WithinAbs(-3.5, 1e-12));
 
     // Without a supply there is no efficiency to plot
     const GUI::ExportFigure passive = GUI::BuildPowerSweepFigure(MakeSweep(false));
@@ -71,6 +77,7 @@ TEST_CASE("The readout of a power sweep picks the nearest point and describes it
     CHECK(GUI::FindNearestPowerPoint(sweep, 9.0) == 2);
     CHECK(GUI::DescribePowerSweepPoint(sweep, 1).contains("Pin -5.00 dBm"));
     CHECK(GUI::DescribePowerSweepPoint(sweep, 1).contains("PAE 3.0 %"));
+    CHECK(GUI::DescribePowerSweepPoint(sweep, 1).contains("AM/PM -2.5 deg (phase of S21 -172.5 deg)"));
     CHECK(GUI::DescribePowerSweepPoint(sweep, 7).empty());
     Core::PowerSweep flat = sweep;
     flat.OneDecibelCompression.reset();
