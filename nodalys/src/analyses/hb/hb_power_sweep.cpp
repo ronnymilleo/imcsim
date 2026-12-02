@@ -12,17 +12,16 @@
 #include "analyses/analyses.h"
 
 #include "analyses/common/circuit_ports.h"
+#include "analyses/hb/hb_continuation.h"
 #include "analyses/hb/hb_power_measures.h"
 #include "analyses/hb/hb_setup.h"
 #include "analyses/hb/hb_solve.h"
+#include "analyses/hb/hb_two_port.h"
 #include "analyses/hb/hb_workspace.h"
-#include <algorithm>
-#include <cmath>
 #include <complex>
 #include <cstddef>
 #include <expected>
 #include <format>
-#include <numbers>
 #include <optional>
 #include <string>
 #include <utility>
@@ -31,32 +30,6 @@
 namespace Nodalys {
 
 namespace {
-
-/// Halvings a step between two powers may take before the sweep gives up at the power it was going to.
-constexpr int MAX_STEP_HALVINGS = 8;
-/// Share of the step between two powers within which the incident wave counts as having reached the next power.
-constexpr double STEP_END_SHARE = 1e-12;
-
-/**
- * @struct  PortTap
- * @brief   Where the voltage of a port is read, and the square root of its reference conductance.
- */
-struct PortTap {
-    int PosUnknown = -1; ///< Unknown of the positive terminal, or -1 on ground.
-    int NegUnknown = -1; ///< Unknown of the negative terminal, or -1 on ground.
-    double SqrtConductance = 0.0;
-};
-
-/**
- * @struct  SweepDrive
- * @brief   The excitation the sweep scales and the ports it reads.
- */
-struct SweepDrive {
-    std::vector<double> CircuitRhs; ///< The excitation of the sources of the circuit, which stays.
-    std::vector<double> UnitRhs;    ///< The excitation of the source of port 1 for an incident wave of 1.
-    PortTap Input;
-    PortTap Output;
-};
 
 /**
  * @struct  SweepPlan
@@ -75,103 +48,10 @@ struct SweepPlan {
 struct SweepContext {
     HbWorkspace &Ws;
     const PartitionedCircuit &Partitioned;
-    const SweepDrive &Drive;
+    const PortDrive &Drive;
     const PowerSweepConfig &Config;
     const ConvergenceOptions &Options;
 };
-
-PortTap MakePortTap(const CompiledCircuit &compiled, const CircuitPort &port) {
-    return {.PosUnknown = compiled.System->NodeIndex(port.Node),
-            .NegUnknown = compiled.System->NodeIndex(port.NegativeNode),
-            .SqrtConductance = std::sqrt(1.0 / port.ReferenceOhms)};
-}
-
-/**
- * @brief   Splits the excitation into that of the circuit, which stays, and that of port 1, which the sweep scales.
- * @param[in] ws        Workspace whose excitation holds the sources of the circuit only.
- * @param[in] compiled  The circuit, for the unknowns of the ports.
- * @param[in] ports     The ports sorted by number; the first is the input and the second the output.
- */
-SweepDrive
-MakeSweepDrive(const HbWorkspace &ws, const CompiledCircuit &compiled, const std::vector<CircuitPort> &ports) {
-    SweepDrive drive{.CircuitRhs = ws.BaseRhsHarmonics,
-                     .UnitRhs = std::vector<double>(ws.BaseRhsHarmonics.size(), 0.0),
-                     .Input = MakePortTap(compiled, ports[0]),
-                     .Output = MakePortTap(compiled, ports[1])};
-    // The Norton current of a unit wave, on the cosine of the fundamental, so a1 is real and sets the zero of phase
-    const double norton_current = 2.0 * drive.Input.SqrtConductance;
-    constexpr int FUNDAMENTAL_COSINE_SLOT = 1;
-    if (drive.Input.PosUnknown >= 0) {
-        drive.UnitRhs[ws.Index(drive.Input.PosUnknown, FUNDAMENTAL_COSINE_SLOT)] += norton_current;
-    }
-    if (drive.Input.NegUnknown >= 0) {
-        drive.UnitRhs[ws.Index(drive.Input.NegUnknown, FUNDAMENTAL_COSINE_SLOT)] -= norton_current;
-    }
-    return drive;
-}
-
-/**
- * @brief   Sets the excitation of the balance to the sources of the circuit plus port 1 at an incident wave.
- */
-void SetIncidentWave(HbWorkspace &ws, const SweepDrive &drive, const double incident) {
-    for (std::size_t index = 0; index < ws.BaseRhsHarmonics.size(); ++index) {
-        ws.BaseRhsHarmonics[index] = drive.CircuitRhs[index] + incident * drive.UnitRhs[index];
-    }
-}
-
-/**
- * @brief   The peak phasor of a port voltage at the fundamental, \f$X_1 = a_1 - j b_1\f$.
- */
-std::complex<double> ReadFundamental(const HbWorkspace &ws, const std::vector<double> &x_hb, const PortTap &tap) {
-    const auto read = [&](const int unknown, const int slot) {
-        return unknown < 0 ? 0.0 : x_hb[ws.Index(unknown, slot)];
-    };
-    const double cosine = read(tap.PosUnknown, 1) - read(tap.NegUnknown, 1);
-    const double sine = read(tap.PosUnknown, 2) - read(tap.NegUnknown, 2);
-    return {cosine, -sine};
-}
-
-/**
- * @brief   The DC current that enters the first terminal of a source.
- * @details A voltage source reads its branch unknown; a current source is its own waveform, whose mean over the
- *          period is its DC part.
- */
-double FindDcCurrent(const HbWorkspace &ws, const IndependentSourceDevice &source, const std::vector<double> &x_dc) {
-    if (source.IsVoltageSource()) {
-        return source.TerminalCurrent(0, x_dc);
-    }
-    const auto &current_source = static_cast<const CurrentSourceDevice &>(source);
-    const double period = 2.0 * std::numbers::pi / ws.Omega0;
-    double sum = 0.0;
-    for (std::size_t m = 0; m < ws.SampleCount; ++m) {
-        sum +=
-            current_source.SamplePeriodicCurrent(0,
-                                                 static_cast<double>(m) * period / static_cast<double>(ws.SampleCount));
-    }
-    return sum / static_cast<double>(ws.SampleCount);
-}
-
-/**
- * @brief   The DC power the independent sources of the circuit deliver, \f$-\sum V_{\text{dc}} I_{\text{dc}}\f$.
- * @details Only the DC parts count, which is the whole power of a DC supply; the source of port 1 is not a device of
- *          the circuit, so it is not counted.
- */
-double MeasureSupplyPowerWatts(const SweepContext &context, const std::vector<double> &x_hb) {
-    const HbWorkspace &ws = context.Ws;
-    std::vector<double> x_dc(static_cast<std::size_t>(ws.UnknownCount));
-    for (int u = 0; u < ws.UnknownCount; ++u) {
-        x_dc[static_cast<std::size_t>(u)] = x_hb[ws.Index(u, 0)];
-    }
-    const auto node_dc = [&x_dc](const int unknown) {
-        return unknown < 0 ? 0.0 : x_dc[static_cast<std::size_t>(unknown)];
-    };
-    double delivered = 0.0;
-    for (const IndependentSourceDevice *source : context.Partitioned.Sources) {
-        const double voltage = node_dc(source->GetNodeA()) - node_dc(source->GetNodeB());
-        delivered -= voltage * FindDcCurrent(ws, *source, x_dc);
-    }
-    return delivered;
-}
 
 /**
  * @brief   Measures one point from the solved balance: the waves at the ports, the DC power and the figures from them.
@@ -185,7 +65,7 @@ PowerSweepPoint MeasurePoint(const SweepContext &context,
     const std::complex<double> transmitted = ReadFundamental(context.Ws, x_hb, output) * output.SqrtConductance;
     return MeasurePowerSweepPoint({.Incident = incident,
                                    .Transmitted = transmitted,
-                                   .SupplyPowerWatts = MeasureSupplyPowerWatts(context, x_hb),
+                                   .SupplyPowerWatts = MeasureSupplyPowerWatts(context.Ws, context.Partitioned, x_hb),
                                    .PreviousPhaseDegrees = previous_phase_degrees});
 }
 
@@ -199,60 +79,19 @@ SolveFirstPoint(const SweepContext &context, const double incident, std::vector<
 }
 
 /**
- * @brief   Solves the balance at the excitation set from the state in `x_hb`: directly for a linear circuit, by
- *          Newton from the state otherwise.
- */
-HbSolveOutcome SolveFromState(const SweepContext &context, std::vector<double> &x_hb) {
-    if (context.Partitioned.NonlinearDevices.empty()) {
-        return {.Converged = SolveLinearCircuit(context.Ws, x_hb), .Iterations = 1, .Strategy = "linear"};
-    }
-    return ContinueHarmonicBalance(context.Ws, context.Options, x_hb);
-}
-
-/**
- * @brief   Takes the incident wave from the power solved to the next one, from the solution in `x_hb`.
- * @details The whole step is tried first; when Newton does not converge, the step is halved and the state restored,
- *          and each step that converges is kept, until the next power is reached or the step is 2^-8 of the whole.
+ * @brief   Takes the incident wave from the power solved to the next one, from the solution in `x_hb`, in smaller steps
+ *          when Newton cannot take it at once.
  * @return  The iterations of all the steps, or why the next power was not reached.
  */
 std::expected<HbSolveOutcome, std::string>
 RampIncidentWave(const SweepContext &context, const double from, const double to, std::vector<double> &x_hb) {
-    const double min_step = (to - from) / static_cast<double>(1 << MAX_STEP_HALVINGS);
-    double reached = from;
-    double step = to - from;
-    int iterations = 0;
-    std::vector<double> backup;
-    while (to - reached > STEP_END_SHARE * (to - from)) {
-        const double next = std::min(to, reached + step);
-        SetIncidentWave(context.Ws, context.Drive, next);
-        backup = x_hb;
-        const HbSolveOutcome stage = SolveFromState(context, x_hb);
-        if (context.Ws.IsStopped) {
-            return std::unexpected("The harmonic balance was stopped before it converged");
-        }
-        if (stage.Converged) {
-            iterations += stage.Iterations;
-            reached = next;
-            continue;
-        }
-        x_hb = std::move(backup);
-        step /= 2.0;
-        if (step < min_step) {
-            return std::unexpected("Harmonic balance did not converge, even in smaller steps from the power before");
-        }
-    }
-    return HbSolveOutcome{.Converged = true, .Iterations = iterations, .Strategy = "continuation"};
-}
-
-/**
- * @brief   Asks the stop callback once, between two powers, so a sweep of a linear circuit, which never runs Newton,
- *          stops as well.
- */
-bool IsStopRequested(HbWorkspace &ws) {
-    if (!ws.IsStopped && ws.ShouldStop && ws.ShouldStop()) {
-        ws.IsStopped = true;
-    }
-    return ws.IsStopped;
+    const HbContinuation continuation{.Ws = context.Ws, .Partitioned = context.Partitioned, .Options = context.Options};
+    return RampExcitation(
+        continuation,
+        [&context, from, to](const double share) {
+            SetIncidentWave(context.Ws, context.Drive, from + share * (to - from));
+        },
+        x_hb);
 }
 
 /**
@@ -325,27 +164,6 @@ RunSweep(const SweepContext &context, const std::vector<double> &powers, PowerSw
 }
 
 /**
- * @brief   Checks the ports and the devices of the circuit for a sweep.
- * @return  The ports sorted by number, at least two, or why the circuit cannot be swept.
- */
-std::expected<std::vector<CircuitPort>, std::string> ValidateSweepCircuit(const CompiledCircuit &compiled,
-                                                                          const PowerSweepConfig &config) {
-    std::expected<std::vector<CircuitPort>, std::string> ports =
-        ValidatePorts(config.Ports.empty() ? compiled.Ports : config.Ports, compiled.CircuitNodeCount);
-    if (!ports) {
-        return ports;
-    }
-    if (ports->size() < 2) {
-        return std::unexpected("The power sweep needs two ports: port 1 at the input, which it drives, and port 2 at "
-                               "the output, which it loads");
-    }
-    if (const std::expected<void, std::string> devices = ValidateDevices(compiled, config.Balance); !devices) {
-        return std::unexpected(devices.error());
-    }
-    return ports;
-}
-
-/**
  * @brief   Checks the sample count, the range of powers and the circuit, and keeps what the sweep runs with.
  * @return  The plan of the sweep, or the first reason it cannot run.
  */
@@ -359,24 +177,12 @@ std::expected<SweepPlan, std::string> PlanSweep(const CompiledCircuit &compiled,
     if (!powers) {
         return std::unexpected(powers.error());
     }
-    std::expected<std::vector<CircuitPort>, std::string> ports = ValidateSweepCircuit(compiled, config);
+    std::expected<std::vector<CircuitPort>, std::string> ports =
+        ValidateTwoPortCircuit(compiled, config.Ports, config.Balance, "power sweep");
     if (!ports) {
         return std::unexpected(ports.error());
     }
     return SweepPlan{.SampleCount = *sample_count, .Powers = std::move(*powers), .Ports = std::move(*ports)};
-}
-
-/**
- * @brief   Refuses a balance too large for the dense Jacobian, and warns about sharp edges and a slow system.
- */
-std::expected<void, std::string> CheckBalance(const CompiledCircuit &compiled,
-                                              const PowerSweepConfig &config,
-                                              const std::size_t sample_count,
-                                              std::vector<std::string> &warnings) {
-    if (std::optional<std::string> warning = FindSharpEdgeWarning(compiled, config.Balance, sample_count)) {
-        warnings.push_back(std::move(*warning));
-    }
-    return ValidateSystemSize(compiled.System->GetSize(), config.Balance.Harmonics, warnings);
 }
 
 /**
@@ -453,14 +259,14 @@ ComputeHarmonicBalancePowerSweep(CompiledCircuit &compiled,
     const PartitionedCircuit partitioned = PartitionDevices(compiled);
     PowerSweepResult result = MakeSweepResult(config, plan->Ports);
     if (const std::expected<void, std::string> size =
-            CheckBalance(compiled, config, plan->SampleCount, result.Warnings);
+            CheckBalance(compiled, config.Balance, plan->SampleCount, result.Warnings);
         !size) {
         return std::unexpected(size.error());
     }
 
     HbWorkspace ws = MakeHbWorkspace(compiled, config.Balance, plan->SampleCount);
     AssembleLinearAndExcitation(ws, partitioned, 1.0 / config.Balance.FundamentalFrequency);
-    const SweepDrive drive = MakeSweepDrive(ws, compiled, plan->Ports);
+    const PortDrive drive = MakePortDrive(ws, compiled, plan->Ports);
     const SweepContext context{.Ws = ws,
                                .Partitioned = partitioned,
                                .Drive = drive,

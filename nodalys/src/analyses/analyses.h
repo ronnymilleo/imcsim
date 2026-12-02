@@ -83,6 +83,12 @@ ComputeHarmonicBalancePowerSweep(CompiledCircuit &compiled,
                                  const ConvergenceOptions &options,
                                  std::vector<DiagnosticMessage> *messages);
 
+[[nodiscard]] std::expected<LoadPullResult, std::string>
+ComputeHarmonicBalanceLoadPull(CompiledCircuit &compiled,
+                               const LoadPullConfig &config,
+                               const ConvergenceOptions &options,
+                               std::vector<DiagnosticMessage> *messages);
+
 [[nodiscard]] std::expected<LoopStabilityResult, std::string>
 ComputeLoopStability(CompiledCircuit &compiled,
                      const LoopStabilityConfig &settings,

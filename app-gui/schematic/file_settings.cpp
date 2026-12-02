@@ -8,6 +8,7 @@
 #include "nlohmann/json.hpp"
 #include "schematic/file_json.h"
 #include "simulation/check_harmonic_balance.h"
+#include "simulation/check_load_pull.h"
 #include "simulation/check_power_sweep.h"
 #include "simulation/check_solver_options.h"
 #include <algorithm>
@@ -77,6 +78,14 @@ constexpr auto POWER_SWEEP_KEYS = std::to_array<ParameterKey<Core::PowerSweepRan
     {"start_dbm", &Core::PowerSweepRange::StartPowerDbm},
     {"stop_dbm", &Core::PowerSweepRange::StopPowerDbm},
     {"step_dbm", &Core::PowerSweepRange::StepPowerDbm},
+});
+
+/// Whether the load-pull is on is a flag and its points per side a count, so they are written and read apart.
+constexpr auto LOAD_PULL_KEYS = std::to_array<ParameterKey<Core::LoadPullGrid>>({
+    {"input_dbm", &Core::LoadPullGrid::InputPowerDbm},
+    {"center_real", &Core::LoadPullGrid::CenterReal},
+    {"center_imaginary", &Core::LoadPullGrid::CenterImaginary},
+    {"radius", &Core::LoadPullGrid::GridRadius},
 });
 
 constexpr auto LOOP_STABILITY_KEYS = std::to_array<ParameterKey<Core::LoopStabilitySettings>>({
@@ -445,6 +454,10 @@ nlohmann::json WriteHarmonicBalanceSettings(const SimulationSettings &settings) 
     nlohmann::json sweep = {{"enabled", power_sweep.IsEnabled}};
     WriteParameters(POWER_SWEEP_KEYS, power_sweep, sweep);
     object["power_sweep"] = std::move(sweep);
+    const Core::LoadPullGrid &load_pull = settings.HarmonicBalance.LoadPull;
+    nlohmann::json grid = {{"enabled", load_pull.IsEnabled}, {"points_per_side", load_pull.PointsPerSide}};
+    WriteParameters(LOAD_PULL_KEYS, load_pull, grid);
+    object["load_pull"] = std::move(grid);
     return object;
 }
 
@@ -473,6 +486,32 @@ std::expected<void, std::string> ReadPowerSweepSettings(const nlohmann::json &ob
     return {};
 }
 
+/**
+ * @brief   Reads the load-pull of a harmonic balance, which a file written before it existed does not have.
+ */
+std::expected<void, std::string> ReadLoadPullSettings(const nlohmann::json &object, Core::LoadPullGrid &grid) {
+    const auto load_pull = object.find("load_pull");
+    if (load_pull == object.end()) {
+        return {};
+    }
+    if (!load_pull->is_object()) {
+        return std::unexpected("has no valid load-pull");
+    }
+    if (const auto read = ReadParameters(LOAD_PULL_KEYS, *load_pull, grid); !read) {
+        return read;
+    }
+    if (const auto read = FirstError(
+            {ReadOptionalBool(*load_pull, "enabled", grid.IsEnabled, "has a load-pull flag that is not true or false"),
+             ReadOptionalInt(*load_pull, "points_per_side", grid.PointsPerSide, "has no valid load-pull points")});
+        !read) {
+        return read;
+    }
+    if (std::optional<std::string> error = Core::CheckLoadPullGrid(grid)) {
+        return std::unexpected(DescribeOutOfRange(std::move(*error)));
+    }
+    return {};
+}
+
 std::expected<void, std::string> ReadHarmonicBalanceSettings(const nlohmann::json &object,
                                                              SimulationSettings &settings) {
     Core::HarmonicBalanceSettings range;
@@ -488,6 +527,9 @@ std::expected<void, std::string> ReadHarmonicBalanceSettings(const nlohmann::jso
         return std::unexpected(DescribeOutOfRange(std::move(*error)));
     }
     if (const auto read = ReadPowerSweepSettings(object, range.PowerSweep); !read) {
+        return read;
+    }
+    if (const auto read = ReadLoadPullSettings(object, range.LoadPull); !read) {
         return read;
     }
     settings.HarmonicBalance = range;

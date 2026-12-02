@@ -81,7 +81,8 @@ OutputWindow::OutputWindow(Schematic &schematic,
       m_NoiseTab(schematic, results), m_ACSensitivityTab(schematic, results, preferences),
       m_PoleZeroTab(schematic, results), m_SParameterTab(schematic, results),
       m_HarmonicBalanceTab(schematic, results, preferences), m_PowerSweepTab(schematic, results),
-      m_LoopStabilityTab(results), m_MeasurementsTab(schematic, results), m_MonteCarloTab(schematic, results) {
+      m_LoadPullTab(results), m_LoopStabilityTab(results), m_MeasurementsTab(schematic, results),
+      m_MonteCarloTab(schematic, results) {
     SetInitialSize(INITIAL_SIZE);
 }
 
@@ -502,7 +503,9 @@ void OutputWindow::DrawPlotTab(const PlotTab tab, const FrameResults &frame) {
         m_SParameterTab.Draw(m_Exporter);
         break;
     case PlotTab::HARMONIC_BALANCE:
-        if (m_Results.GetPowerSweep()) {
+        if (m_Results.GetLoadPull()) {
+            m_LoadPullTab.Draw();
+        } else if (m_Results.GetPowerSweep()) {
             m_PowerSweepTab.Draw(m_Exporter);
         } else {
             m_HarmonicBalanceTab.Draw(m_Exporter);
@@ -646,6 +649,9 @@ bool OutputWindow::CanExport(const FrameResults &frame) const {
     case PlotTab::S_PARAMETERS:
         return m_SParameterTab.CanExport();
     case PlotTab::HARMONIC_BALANCE:
+        if (m_Results.GetLoadPull()) {
+            return m_LoadPullTab.CanExport();
+        }
         return m_Results.GetPowerSweep() ? m_PowerSweepTab.CanExport() : m_HarmonicBalanceTab.CanExport();
     case PlotTab::LOOP_STABILITY:
         return m_LoopStabilityTab.CanExport();
@@ -688,6 +694,9 @@ OutputWindow::BuildShownFigure(const FrameResults &frame, const bool is_whole_ru
     case PlotTab::S_PARAMETERS:
         return m_SParameterTab.BuildFigure(is_table);
     case PlotTab::HARMONIC_BALANCE:
+        if (m_Results.GetLoadPull()) {
+            return m_LoadPullTab.BuildFigure();
+        }
         return m_Results.GetPowerSweep() ? m_PowerSweepTab.BuildFigure() : m_HarmonicBalanceTab.BuildFigure();
     case PlotTab::LOOP_STABILITY:
         return m_LoopStabilityTab.BuildFigure(is_table);

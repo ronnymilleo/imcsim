@@ -147,7 +147,10 @@ private:
     void RunTruthTableAnalysis(const Core::Circuit &circuit);
     void RunHarmonicBalanceAnalysis(const Core::Circuit &circuit);
     void StartPowerSweep(const Core::Circuit &circuit, const Core::HarmonicBalanceSettings &settings);
-    std::function<void(Core::PowerSweepPoint)> MakePointSink(Core::RunControl &control, std::size_t circuit_version);
+    void StartLoadPull(const Core::Circuit &circuit, const Core::HarmonicBalanceSettings &settings);
+    template <typename Point>
+    std::function<void(Point)>
+    MakePointSink(Core::RunControl &control, std::size_t circuit_version, void (ResultStore::*append)(const Point &));
     void RunLoopStabilityAnalysis(const Core::Circuit &circuit);
 
     // Outcomes

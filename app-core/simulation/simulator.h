@@ -40,6 +40,9 @@ RunHarmonicBalance(const Circuit &circuit, const HarmonicBalanceSettings &settin
 PowerSweepRun RunHarmonicBalancePowerSweep(const Circuit &circuit,
                                            const HarmonicBalanceSettings &settings,
                                            const PowerSweepMonitor &monitor = {});
+LoadPullRun RunHarmonicBalanceLoadPull(const Circuit &circuit,
+                                       const HarmonicBalanceSettings &settings,
+                                       const LoadPullMonitor &monitor = {});
 LoopStabilityRun RunLoopStability(const Circuit &circuit, const LoopStabilitySettings &settings);
 
 } // namespace Core

@@ -393,6 +393,46 @@ PowerSweep ToPowerSweep(const Nodalys::PowerSweepResult &result) {
 }
 
 /**
+ * @brief   Converts one point of a Nodalys load-pull to an imcsim one.
+ * @param[in] point  The point as Nodalys measured it.
+ * @return  The same load and figures; the iterations it took are left behind.
+ */
+LoadPullPoint ToLoadPullPoint(const Nodalys::LoadPullPoint &point) {
+    return {.Row = point.Row,
+            .Column = point.Column,
+            .LoadReflection = point.LoadReflection,
+            .LoadImpedance = point.LoadImpedance,
+            .OutputPowerDbm = point.OutputPowerDbm,
+            .GainDecibels = point.GainDecibels,
+            .SupplyPowerWatts = point.SupplyPowerWatts,
+            .PowerAddedEfficiencyPercent = point.PowerAddedEfficiencyPercent};
+}
+
+/**
+ * @brief   Converts a Nodalys harmonic balance load-pull to an imcsim one.
+ * @param[in] result  The load-pull as Nodalys made it.
+ * @return  The grid, the points, the warnings and whether every load of the grid converged.
+ */
+LoadPull ToLoadPull(const Nodalys::LoadPullResult &result) {
+    LoadPull load_pull{.FundamentalFrequency = result.FundamentalFrequency,
+                       .InputPowerDbm = result.InputPowerDbm,
+                       .InputReferenceOhms = result.InputReferenceOhms,
+                       .OutputReferenceOhms = result.OutputReferenceOhms,
+                       .GridCenter = result.GridCenter,
+                       .GridRadius = result.GridRadius,
+                       .PointsPerSide = result.PointsPerSide,
+                       .LoadCount = result.LoadCount,
+                       .Points = {},
+                       .Warnings = result.Warnings,
+                       .IsComplete = result.IsComplete};
+    load_pull.Points.reserve(result.Points.size());
+    for (const Nodalys::LoadPullPoint &point : result.Points) {
+        load_pull.Points.push_back(ToLoadPullPoint(point));
+    }
+    return load_pull;
+}
+
+/**
  * @brief   Converts a Nodalys loop stability result to an imcsim LoopStability result.
  * @param[in] result  Raw Nodalys loop stability output.
  * @return  Converted LoopStability result.

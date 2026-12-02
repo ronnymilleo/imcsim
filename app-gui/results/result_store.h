@@ -112,6 +112,10 @@ public:
     void AppendPowerSweepPoint(const Core::PowerSweepPoint &point);
     const std::optional<Core::PowerSweep> &GetPowerSweep() const;
     std::size_t GetPowerSweepVersion() const;
+    void SetLoadPull(std::optional<Core::LoadPull> load_pull);
+    void AppendLoadPullPoint(const Core::LoadPullPoint &point);
+    const std::optional<Core::LoadPull> &GetLoadPull() const;
+    std::size_t GetLoadPullVersion() const;
 
     // Loop stability
     void SetLoopStability(std::optional<Core::LoopStability> loop_stability);
@@ -148,6 +152,8 @@ private:
     std::optional<Core::HarmonicBalance> m_HarmonicBalance;
     /// The power sweep a harmonic balance made instead of a single balance; at most one of the two is stored.
     std::optional<Core::PowerSweep> m_PowerSweep;
+    /// The load-pull a harmonic balance made instead of a single balance; at most one of the three is stored.
+    std::optional<Core::LoadPull> m_LoadPull;
     std::optional<Core::LoopStability> m_LoopStability;
 
     // Result versions, which change with every new result, so windows can tell a rerun from one they showed
@@ -165,6 +171,7 @@ private:
     std::size_t m_TruthTableVersion = 0;
     std::size_t m_HarmonicBalanceVersion = 0;
     std::size_t m_PowerSweepVersion = 0; ///< Also counts the points added to a sweep that is still being made.
+    std::size_t m_LoadPullVersion = 0;   ///< Also counts the loads added to a load-pull that is still being made.
     std::size_t m_LoopStabilityVersion = 0;
 
     void ClearMonteCarlo();

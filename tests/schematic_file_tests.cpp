@@ -1460,6 +1460,36 @@ TEST_CASE("A power sweep with a step that is not positive falls back to the defa
     CHECK(loaded.Settings.HarmonicBalance == Core::HarmonicBalanceSettings{});
 }
 
+TEST_CASE("The load-pull of a harmonic balance loads back unchanged", "[schematic_file][load_pull]") {
+    GUI::SimulationSettings settings;
+    settings.HarmonicBalance = {.FundamentalFrequency = 2e9,
+                                .Harmonics = 5,
+                                .Samples = 0,
+                                .PowerSweep = {},
+                                .LoadPull = {.IsEnabled = true,
+                                             .InputPowerDbm = -2.5,
+                                             .CenterReal = 0.3,
+                                             .CenterImaginary = -0.25,
+                                             .GridRadius = 0.5,
+                                             .PointsPerSide = 21}};
+    settings.Selected = GUI::Analysis::HARMONIC_BALANCE;
+    const GUI::LoadedSchematic loaded = LoadOrFail(GUI::SaveSchematic({}, {}, settings, {}));
+    CHECK(loaded.Warnings.empty());
+    CHECK(loaded.Settings.HarmonicBalance.LoadPull == settings.HarmonicBalance.LoadPull);
+    CHECK(loaded.Settings == settings);
+}
+
+TEST_CASE("A load-pull grid that leaves the Smith chart falls back to the defaults with a warning",
+          "[schematic_file][load_pull]") {
+    const std::string text = R"({"format": "imcsim-schematic", "version": 1, "simulation": {)"
+                             R"("analysis": "harmonic_balance", "harmonic_balance": {"harmonics": 8, )"
+                             R"("load_pull": {"enabled": true, "center_real": 0.5, "radius": 0.8}}}})";
+    const GUI::LoadedSchematic loaded = LoadOrFail(text);
+    REQUIRE(loaded.Warnings.size() == 1);
+    CHECK(loaded.Warnings.front().starts_with("The harmonic balance settings"));
+    CHECK(loaded.Settings.HarmonicBalance == Core::HarmonicBalanceSettings{});
+}
+
 TEST_CASE("Invalid harmonic balance settings fall back to their defaults with a warning", "[schematic_file]") {
     for (const char *hb : {R"({"fundamental": 0})",
                            R"({"fundamental": "1k"})",

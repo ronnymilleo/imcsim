@@ -41,6 +41,24 @@ std::string RenderSmithCsv(const ExportSmith &smith) {
 }
 
 /**
+ * @brief   A table of numbers, one row per line, with an empty field for a value that is not a number.
+ */
+std::string RenderTableCsv(const ExportTable &table) {
+    std::string text;
+    for (std::size_t column = 0; column < table.Columns.size(); ++column) {
+        text += (column == 0 ? "" : ",") + QuoteCsvField(table.Columns[column]);
+    }
+    text += "\n";
+    for (const std::vector<double> &row : table.Rows) {
+        for (std::size_t column = 0; column < row.size(); ++column) {
+            text += (column == 0 ? "" : ",") + FormatCsvNumber(row[column]);
+        }
+        text += "\n";
+    }
+    return text;
+}
+
+/**
  * @brief   The stability circles under the table of a Smith chart: a row for each, with its place and its stable side.
  */
 std::string RenderStabilityCirclesCsv(const ExportSmith &smith) {
@@ -121,12 +139,16 @@ std::string RenderComplexPlaneCsv(const ExportComplexPlane &plane) {
  * @brief   Writes the samples of a figure as a CSV table.
  * @param[in] figure    Figure whose X samples and series become the columns; its X range is ignored. A Smith chart
  *                      lists the frequency, then the real and imaginary parts of each trace, and below a blank
- *                      line the stability circles and the noise circles when it has them.
+ *                      line the stability circles and the noise circles when it has them; one with a table of its
+ *                      own, as a load-pull has, lists that table instead.
  * @return  A header row, then one row per X sample: the X value, then each series of each panel in order.
  * @note    Headers carry the unit of their axis, and the panel title when the figure has more than one panel,
  *          since the panels of a Bode plot list the same traces. Missing samples are left empty.
  */
 std::string RenderCsv(const ExportFigure &figure) {
+    if (figure.Smith && figure.Smith->Table) {
+        return RenderTableCsv(*figure.Smith->Table);
+    }
     if (figure.Smith) {
         return RenderSmithCsv(*figure.Smith) + RenderStabilityCirclesCsv(*figure.Smith)
              + RenderNoiseCirclesCsv(*figure.Smith);

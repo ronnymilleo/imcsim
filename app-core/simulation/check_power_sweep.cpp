@@ -9,7 +9,6 @@
 #include "simulation/check_s_parameters.h"
 #include <cmath>
 #include <format>
-#include <vector>
 
 namespace Core {
 
@@ -61,12 +60,7 @@ std::optional<std::string> CheckPowerSweepSettings(const Circuit &circuit, const
     if (std::optional<std::string> error = CheckPowerSweepRange(settings.PowerSweep)) {
         return error;
     }
-    const std::vector<CircuitPort> &ports = circuit.GetPorts();
-    if (ports.size() < 2) {
-        return std::string("The power sweep needs two S-parameter ports, port 1 at the input and port 2 at the output; "
-                           "turn on S-parameter port in the properties of two Block pin markers");
-    }
-    return CheckSParameterPorts(ports);
+    return CheckTwoPortPorts(circuit.GetPorts(), "power sweep");
 }
 
 } // namespace Core

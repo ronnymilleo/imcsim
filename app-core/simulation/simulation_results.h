@@ -423,6 +423,43 @@ struct PowerSweep {
 };
 
 /**
+ * @struct  LoadPullPoint
+ * @brief   The large-signal response of a two-port at one load of a harmonic balance load-pull.
+ * @details Powers are those of the fundamental. The input power is what the source of port 1 makes available; the
+ *          output power is what the fundamental delivers into the load; the gain is their ratio, the transducer gain.
+ */
+struct LoadPullPoint {
+    int Row = 0;    ///< Row of the grid, along the imaginary part of the reflection coefficient, from the bottom.
+    int Column = 0; ///< Column of the grid, along the real part of the reflection coefficient, from the left.
+    std::complex<double> LoadReflection; ///< Of the load, against the reference impedance of port 2.
+    std::complex<double> LoadImpedance;  ///< Of the load, in ohms.
+    double OutputPowerDbm = 0.0;
+    double GainDecibels = 0.0;
+    double SupplyPowerWatts = 0.0; ///< DC power the independent sources deliver.
+    /// Power-added efficiency (Pout - Pin) / Pdc in percent, or none when the sources deliver no DC power.
+    std::optional<double> PowerAddedEfficiencyPercent;
+};
+
+/**
+ * @struct  LoadPull
+ * @brief   Harmonic balance load-pull of a two-port: the response at each load of a grid over the Smith chart, at one
+ *          input power.
+ */
+struct LoadPull {
+    double FundamentalFrequency = 0.0;
+    double InputPowerDbm = 0.0;       ///< Power the source of port 1 makes available.
+    double InputReferenceOhms = 0.0;  ///< Reference impedance of port 1.
+    double OutputReferenceOhms = 0.0; ///< Reference impedance of port 2, which the reflection coefficients are against.
+    std::complex<double> GridCenter;  ///< Reflection coefficient at the center of the grid.
+    double GridRadius = 0.0;          ///< Largest distance of a load from the center.
+    int PointsPerSide = 0;            ///< Rows and columns of the grid.
+    int LoadCount = 0;                ///< Loads of the grid inside its disc, solved or not.
+    std::vector<LoadPullPoint> Points; ///< The loads that converged, in the order they were solved.
+    std::vector<std::string> Warnings;
+    bool IsComplete = true; ///< False when the load-pull was stopped or some loads did not converge.
+};
+
+/**
  * @struct  LoopStability
  * @brief   Bilateral small-signal loop gain \f$T(j\omega)\f$, unwrapped phase, and stability margins across frequency.
  */
@@ -477,6 +514,8 @@ using TruthTableRun = SimulationRun<TruthTable>;
 using HarmonicBalanceRun = SimulationRun<HarmonicBalance>;
 /// Outcome of a harmonic balance power sweep.
 using PowerSweepRun = SimulationRun<PowerSweep>;
+/// Outcome of a harmonic balance load-pull.
+using LoadPullRun = SimulationRun<LoadPull>;
 /// Outcome of a bilateral small-signal loop stability run.
 using LoopStabilityRun = SimulationRun<LoopStability>;
 

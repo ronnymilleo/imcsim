@@ -92,6 +92,7 @@ private:
     void DrawTruthTableSettings(SimulationSettings &settings);
     void DrawHarmonicBalanceSettings(SimulationSettings &settings);
     void DrawPowerSweepSettings(Core::HarmonicBalanceSettings &settings);
+    void DrawLoadPullSettings(Core::HarmonicBalanceSettings &settings);
     void DrawLoopStabilitySettings(SimulationSettings &settings);
     void DrawSolverSettings(Core::SolverOptions &options);
     void LoadSolverFields(const Core::SolverOptions &options);

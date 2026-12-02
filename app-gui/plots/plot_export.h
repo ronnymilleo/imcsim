@@ -145,14 +145,51 @@ struct ExportSmithCircle {
 };
 
 /**
+ * @struct  ExportSmithContour
+ * @brief   A contour of constant value over the Smith chart, such as the output power of a load-pull, in runs of
+ * points.
+ */
+struct ExportSmithContour {
+    std::string Name; ///< Names it in the legend, such as "Pout 27.5 dBm".
+    ExportColor Color;
+    bool Dashed = false;
+    std::vector<std::vector<std::complex<double>>> Pieces; ///< One run of points of the plane per piece.
+};
+
+/**
+ * @struct  ExportSmithMarker
+ * @brief   A point of the Smith chart marked with a dot, such as the optimum load of a load-pull.
+ */
+struct ExportSmithMarker {
+    std::string Name; ///< Names it in the legend.
+    ExportColor Color;
+    std::complex<double> Point;
+};
+
+/**
+ * @struct  ExportTable
+ * @brief   A table of numbers for the CSV of a chart whose rows are not the samples of a sweep, such as the loads of a
+ *          load-pull.
+ */
+struct ExportTable {
+    std::vector<std::string> Columns; ///< The header of each column, with its unit.
+    /// The rows, each with one value per column; a value that is not a number leaves its field empty.
+    std::vector<std::vector<double>> Rows;
+};
+
+/**
  * @struct  ExportSmith
  * @brief   A Smith chart: its curves on the plane of the reflection coefficient, with the grid of normalized
- *          resistance and reactance, and the stability circles of a two-port when it has them.
+ *          resistance and reactance, and the stability circles of a two-port when it has them, or the contours, the
+ *          marked points and the table of a load-pull.
  */
 struct ExportSmith {
     std::string Title;
     std::vector<ExportSmithTrace> Traces;
     std::vector<ExportSmithCircle> Circles;
+    std::vector<ExportSmithContour> Contours;
+    std::vector<ExportSmithMarker> Markers;
+    std::optional<ExportTable> Table; ///< The CSV lists it in place of the traces when it is set.
 };
 
 /**
