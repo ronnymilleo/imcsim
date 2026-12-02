@@ -1253,17 +1253,32 @@ points far past compression converge too.
   input would take.
 - **Output power** is the power of the fundamental delivered into the reference impedance of port 2,
   |b2|²/2; the **gain** is their ratio, the transducer gain, and |S21|².
-- **S21** is the large-signal b2/a1 at the fundamental; its phase against the input power is the AM/PM.
+- **S21** is the large-signal b2/a1 at the fundamental. The **AM/PM** is its phase shift from the first point,
+  taken as small signal: how much more the output lags (negative) or leads (positive) as the drive grows.
 - **Supply power** is the DC power the independent sources of the circuit deliver, and the **power-added
   efficiency** is (Pout - Pin) / Pdc, shown only when the circuit has a supply.
 - The **1 dB compression point** (P1dB) is where the gain has fallen by 1 dB from the gain at the lowest power,
   interpolated between the two points around it; start the sweep low enough for that point to be small signal, or a
   warning says so.
 
-The Harmonic balance tab then plots the output power and the gain against the input power, with P1dB marked, the
-power-added efficiency, and the phase of S21. The points show as they converge; Stop keeps the points made. Export
-saves the three plots as SVG or as a CSV table, one column per curve. The power sweep example (Examples >
-Transistors) is a 2N3904 class-A stage with its sweep saved.
+The Harmonic balance tab then plots the output power and the gain against the input power (the AM/AM), the
+power-added efficiency, and the AM/PM, with P1dB marked on the power plot and across the AM/PM plot. The points show
+as they converge; Stop keeps the points made. Export saves the plots as SVG or as a CSV table, one column per curve.
+
+**Export AM/AM-AM/PM table...**, beside the title, saves the table a behavioral model of the amplifier reads, once
+the sweep is complete (its tooltip says why it is disabled otherwise). The file is a CSV with two comment lines,
+the version and the reference impedance of port 1, then the column names and one row per input power, rising:
+
+```
+# imcsim AM/AM-AM/PM table v1
+# reference_impedance_ohm=50
+input_power_dbm,output_power_dbm,phase_shift_deg
+-20,-5.02,0
+-10,4.91,-0.35
+```
+
+The numbers are unrounded, with "." as the decimal separator. The power sweep example (Examples > Transistors) is a
+2N3904 class-A stage with its sweep saved.
 
 ## Link budget
 
