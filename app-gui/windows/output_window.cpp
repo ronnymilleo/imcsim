@@ -80,8 +80,9 @@ OutputWindow::OutputWindow(Schematic &schematic,
       m_SpectrumTab(schematic, results), m_ACSweepTab(schematic, results), m_DCSweepTab(schematic, results),
       m_NoiseTab(schematic, results), m_ACSensitivityTab(schematic, results, preferences),
       m_PoleZeroTab(schematic, results), m_SParameterTab(schematic, results),
-      m_HarmonicBalanceTab(schematic, results, preferences), m_PowerSweepTab(results), m_LoadPullTab(results),
-      m_LoopStabilityTab(results), m_MeasurementsTab(schematic, results), m_MonteCarloTab(schematic, results) {
+      m_HarmonicBalanceTab(schematic, results, preferences), m_PowerSweepTab(schematic, results),
+      m_LoadPullTab(results), m_LoopStabilityTab(results), m_MeasurementsTab(schematic, results),
+      m_MonteCarloTab(schematic, results) {
     SetInitialSize(INITIAL_SIZE);
 }
 
@@ -505,7 +506,7 @@ void OutputWindow::DrawPlotTab(const PlotTab tab, const FrameResults &frame) {
         if (m_Results.GetLoadPull()) {
             m_LoadPullTab.Draw();
         } else if (m_Results.GetPowerSweep()) {
-            m_PowerSweepTab.Draw();
+            m_PowerSweepTab.Draw(m_Exporter);
         } else {
             m_HarmonicBalanceTab.Draw(m_Exporter);
         }
