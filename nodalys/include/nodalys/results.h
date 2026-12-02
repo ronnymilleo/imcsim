@@ -6,6 +6,7 @@
 #ifndef NODALYS_RESULTS_H
 #define NODALYS_RESULTS_H
 
+#include "nodalys/large_signal_results.h"
 #include <algorithm>
 #include <cmath>
 #include <complex>
@@ -80,16 +81,6 @@ struct ComponentTrace {
 };
 
 /**
- * @struct  CompressionPoint
- * @brief   Where the gain of a power sweep has fallen by 1 dB from its small-signal value.
- * @details The output power is the input power plus the compressed gain, so the two read the same point.
- */
-struct CompressionPoint {
-    double InputPowerDbm = 0.0;
-    double OutputPowerDbm = 0.0;
-};
-
-/**
  * @struct  DcSweepCurve
  * @brief   A single curve of a DC sweep for one value of the stepped source.
  */
@@ -107,28 +98,6 @@ struct NoiseContribution {
     std::string Name;
     std::vector<double> OutputDensities;
     double OutputTotal = 0.0;
-};
-
-/**
- * @struct  PowerSweepPoint
- * @brief   The large-signal response of a two-port at one input power of a harmonic balance power sweep.
- * @details Powers are those of the fundamental, with peak power waves \f$a = (V + Z_0 I) / (2\sqrt{Z_0})\f$ and
- *          \f$b = (V - Z_0 I) / (2\sqrt{Z_0})\f$. The input power is the power the source of port 1 makes available,
- *          \f$|a_1|^2 / 2\f$, which a matched input would take; the output power is the one the fundamental delivers
- *          into the reference impedance of port 2, \f$|b_2|^2 / 2\f$. Their ratio is the transducer gain,
- *          \f$|S_{21}|^2\f$.
- */
-struct PowerSweepPoint {
-    double InputPowerDbm = 0.0;
-    double OutputPowerDbm = 0.0;
-    double GainDecibels = 0.0;
-    std::complex<double> TransmissionS21; ///< Large-signal \f$b_2 / a_1\f$ at the fundamental.
-    double PhaseDegrees = 0.0;            ///< Phase of TransmissionS21, unwrapped along the sweep.
-    /// DC power the independent sources of the circuit deliver, \f$-\sum V_{\text{dc}} I_{\text{dc}}\f$, in watts.
-    double SupplyPowerWatts = 0.0;
-    /// Power-added efficiency \f$(P_{\text{out}} - P_{\text{in}}) / P_{\text{dc}}\f$ in percent; none without DC power.
-    std::optional<double> PowerAddedEfficiencyPercent;
-    int Iterations = 0; ///< Newton iterations the point took from the one before it.
 };
 
 /**
@@ -273,22 +242,6 @@ struct PoleZeroResult {
     std::vector<std::complex<double>> Zeros;
     /// What makes the roots doubtful, such as roots that do not rebuild the AC response of the circuit.
     std::vector<std::string> Warnings;
-};
-
-/**
- * @struct  PowerSweepResult
- * @brief   Harmonic balance power sweep: the large-signal response at each input power and the 1 dB compression point.
- * @details The small-signal gain the compression is measured from is the gain at the lowest power of the sweep.
- */
-struct PowerSweepResult {
-    double FundamentalFrequency = 0.0;
-    double InputReferenceOhms = 0.0;  ///< Reference impedance of port 1, the input.
-    double OutputReferenceOhms = 0.0; ///< Reference impedance of port 2, the output.
-    std::vector<PowerSweepPoint> Points;
-    /// Interpolated between the two points around it, or none when the gain never falls by 1 dB.
-    std::optional<CompressionPoint> OneDecibelCompression;
-    std::vector<std::string> Warnings;
-    bool IsComplete = true; ///< False when the sweep ended before its last power, stopped or without convergence.
 };
 
 /**

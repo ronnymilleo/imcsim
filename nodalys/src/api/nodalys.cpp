@@ -249,6 +249,26 @@ ComputeHarmonicBalancePowerSweep(const Circuit &circuit,
 }
 
 /**
+ * @brief   Steps the load of port 2 of a two-port over a grid of the Smith chart and solves a harmonic balance at each
+ *          load, with port 1 driven at a fixed available power (`.hb` load-pull).
+ * @param[in]  circuit   Immutable compiled circuit to simulate.
+ * @param[in]  config    The balance, the ports, the input power and the grid of loads.
+ * @param[in]  options   Newton-Raphson tolerances and convergence controls.
+ * @param[out] messages  Optional sink for diagnostic messages.
+ * @return  The output power, gain and efficiency at each load that converged on success, or an error message.
+ */
+std::expected<LoadPullResult, std::string> ComputeHarmonicBalanceLoadPull(const Circuit &circuit,
+                                                                          const LoadPullConfig &config,
+                                                                          const ConvergenceOptions &options,
+                                                                          std::vector<DiagnosticMessage> *messages) {
+    std::expected<CompiledCircuit, std::string> run = CircuitAccess::CloneForRun(circuit);
+    if (!run) {
+        return std::unexpected(run.error());
+    }
+    return ComputeHarmonicBalanceLoadPull(*run, config, options, messages);
+}
+
+/**
  * @brief   Computes bilateral small-signal loop gain and stability margins (`.stb`) across frequency.
  * @param[in]  circuit   Immutable compiled circuit to simulate.
  * @param[in]  config    Loop probe 0 V voltage source and frequency sweep settings.

@@ -8,6 +8,7 @@
 
 #include "nodalys/results.h"
 #include "nodalys/types.h"
+#include <complex>
 #include <expected>
 #include <functional>
 #include <optional>
@@ -122,6 +123,27 @@ struct HarmonicBalanceConfig {
     int SourceSteps = 0;               ///< Amplitude homotopy steps on failure; 0 uses ConvergenceOptions.SourceSteps.
     /// Asked before each Newton iteration, since one run can take long; returning true stops it with an error.
     std::function<bool()> ShouldStop = nullptr;
+};
+
+/**
+ * @struct  LoadPullConfig
+ * @brief   Configuration for a harmonic balance load-pull: the balance, the ports, the input power and the grid of
+ * loads.
+ * @details Port 1 is driven as in the power sweep, at a fixed available power. At the fundamental, port 2 is terminated
+ *          by the load whose reflection coefficient, against the reference impedance of the port, steps over a square
+ *          grid of PointsPerSide by PointsPerSide points across the disc of radius GridRadius around GridCenter; the
+ *          points outside the disc are left out. At DC and at the harmonics, port 2 is terminated by its reference
+ *          impedance, as every other port is at every frequency.
+ */
+struct LoadPullConfig {
+    HarmonicBalanceConfig Balance; ///< Fundamental, harmonics, samples and the stop callback, asked between loads too.
+    double InputPowerDbm = 0.0;    ///< Power the source of port 1 makes available.
+    std::complex<double> GridCenter; ///< Reflection coefficient at the center of the grid.
+    double GridRadius = 0.9;         ///< Largest distance of a load from the center, in reflection coefficient.
+    int PointsPerSide = 15;          ///< Points across the diameter of the disc, along each axis.
+    std::vector<CircuitPort> Ports;  ///< The ports, or empty for those of the circuit.
+    /// Receives each load as soon as it converges, on the thread of the load-pull, or empty.
+    std::function<void(const LoadPullPoint &point)> OnPoint = nullptr;
 };
 
 /**
@@ -254,6 +276,12 @@ ComputeHarmonicBalancePowerSweep(const Circuit &circuit,
                                  const PowerSweepConfig &config,
                                  const ConvergenceOptions &options = {},
                                  std::vector<DiagnosticMessage> *messages = nullptr);
+
+[[nodiscard]] std::expected<LoadPullResult, std::string>
+ComputeHarmonicBalanceLoadPull(const Circuit &circuit,
+                               const LoadPullConfig &config,
+                               const ConvergenceOptions &options = {},
+                               std::vector<DiagnosticMessage> *messages = nullptr);
 
 [[nodiscard]] std::expected<LoopStabilityResult, std::string>
 ComputeLoopStability(const Circuit &circuit,
