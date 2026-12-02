@@ -11,6 +11,7 @@
 #include "plots/s_parameter_view.h"
 #include "simulation/simulation_results.h"
 #include "windows/output_tabs/s_parameter_stability.h"
+#include "windows/output_tabs/smith_plot.h"
 #include <vector>
 
 namespace GUI {
@@ -32,13 +33,10 @@ public:
     bool AreNoiseCirclesShown(const Core::SParameters &result) const;
 
 private:
-    /// Size of the room for the chart when its axes were last fitted, so a resized window fits them again.
-    float m_FittedWidth = 0.0f;
-    float m_FittedHeight = 0.0f;
+    SmithFit m_Fit;                      ///< Fits the axes again when the window is resized.
     bool m_AreCirclesShown = false;      ///< Whether the chart shows the stability circles of a two-port.
     bool m_AreNoiseCirclesShown = false; ///< Whether the chart shows the noise circles of a two-port.
 
-    bool TakeResized(ImVec2 room);
     void DrawCircleNotes(const Core::SParameters &result, const SParameterStability &stability) const;
     void PlotItems(const Core::SParameters &result,
                    const std::vector<SParameterEntry> &entries,
