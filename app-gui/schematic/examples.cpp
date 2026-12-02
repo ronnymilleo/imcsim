@@ -272,6 +272,20 @@ constexpr auto EXAMPLES = std::to_array<Example>({
         .FileName = "hb_power_sweep_amplifier.imcsim",
     },
     {
+        .Title = "Load-pull of a class-A amplifier",
+        .Group = "Transistors",
+        .Description =
+            "The class-A stage of the power sweep example, driven at a fixed 5 dBm, a little past its 1 dB compression "
+            "point, while the load of port 2 steps over a grid of 15 by 15 points across the Smith chart, out to "
+            "|Gamma| = 0.9. The Harmonic balance analysis has Pull the load on; it runs on the Nodalys engine only "
+            "(Edit > Preferences > Simulation). Run it and read the Harmonic balance tab: the blue rings are the loads "
+            "1, 2 and 3 dB below the most output power, about 16.8 dBm into 50 Ohm, and the green rings those 5, 10 "
+            "and 20 points below the best power-added efficiency, about 41 % into near 106 - j33 Ohm: a higher load "
+            "lets the collector swing further for the same 40 mA, so less of the supply is lost in the transistor. "
+            "Hover over a load to read its impedance, output power, gain and efficiency.",
+        .FileName = "hb_load_pull_amplifier.imcsim",
+    },
+    {
         .Title = "Bias sensitivity of a common-emitter stage",
         .Group = "Transistors",
         .Description =

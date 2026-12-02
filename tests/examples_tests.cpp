@@ -1750,6 +1750,39 @@ TEST_CASE("The power sweep example compresses by 1 dB and reports its efficiency
     CHECK(peak_efficiency < 50.0);
 }
 
+TEST_CASE("The load-pull example finds the loads of the most output power and of the best efficiency",
+          "[examples][load_pull]") {
+    GUI::Schematic schematic;
+    OpenExample("hb_load_pull_amplifier.imcsim", schematic);
+    const GUI::SimulationSettings &settings = schematic.GetSimulationSettings();
+    REQUIRE(settings.Selected == GUI::Analysis::HARMONIC_BALANCE);
+    REQUIRE(settings.HarmonicBalance.LoadPull.IsEnabled);
+    REQUIRE_FALSE(settings.HarmonicBalance.PowerSweep.IsEnabled);
+
+    const TestSupport::NodalysInUse nodalys;
+    const Core::LoadPullRun run = Core::RunHarmonicBalanceLoadPull(schematic.GetCircuit(), settings.HarmonicBalance);
+    if (!run.Result) {
+        FAIL(run.Result.error());
+    }
+    const Core::LoadPull &load_pull = *run.Result;
+    CHECK(load_pull.IsComplete);
+    CHECK(load_pull.Warnings.empty());
+    // 15 loads across the diameter keep the 149 inside the disc, and every one converges from a neighbour
+    REQUIRE(load_pull.Points.size() == 149);
+    const auto best_power = std::ranges::max_element(load_pull.Points, {}, &Core::LoadPullPoint::OutputPowerDbm);
+    const auto best_efficiency = std::ranges::max_element(load_pull.Points, {}, [](const Core::LoadPullPoint &point) {
+        return point.PowerAddedEfficiencyPercent.value_or(0.0);
+    });
+    // The 40 mA swing into 50 Ohm gives about 16.8 dBm, as in the power sweep; a higher load lets the collector swing
+    // further for the same current, so the efficiency peaks there, above what the 50 Ohm load gives
+    CHECK_THAT(best_power->OutputPowerDbm, Catch::Matchers::WithinAbs(16.8, 0.3));
+    CHECK_THAT(best_power->LoadImpedance.real(), Catch::Matchers::WithinAbs(50.0, 15.0));
+    REQUIRE(best_efficiency->PowerAddedEfficiencyPercent.has_value());
+    CHECK(*best_efficiency->PowerAddedEfficiencyPercent > 38.0);
+    CHECK(*best_efficiency->PowerAddedEfficiencyPercent < 50.0);
+    CHECK(best_efficiency->LoadImpedance.real() > 80.0);
+}
+
 TEST_CASE("The stability example is potentially unstable up to about 290 MHz, with K and MSG as worked by hand",
           "[examples][s_parameters]") {
     GUI::Schematic schematic;
