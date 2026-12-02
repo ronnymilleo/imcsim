@@ -1265,6 +1265,31 @@ power-added efficiency, and the phase of S21. The points show as they converge; 
 saves the three plots as SVG or as a CSV table, one column per curve. The power sweep example (Examples >
 Transistors) is a 2N3904 class-A stage with its sweep saved.
 
+### Load-pull
+
+**Pull the load** turns the harmonic balance into a load-pull of a two-port: the output power and efficiency it
+gives into each load of a grid over the Smith chart, to find the load that a matching network should present. The
+ports are set as for the power sweep, and only one of the two can be on. Port 1 is driven at the fundamental at a
+fixed available power, **Input**, in dBm. At the fundamental, port 2 sees loads whose reflection coefficient, against
+its reference impedance, steps over a square grid of **Points** by **Points** (3 to 41) across the disc of radius
+**Radius** around **Center re** + j **Center im**; the loads outside the disc are left out, and the disc must stay
+inside |Gamma| = 0.99. At DC and at the harmonics, port 2 sees its reference impedance. Each load is solved from the
+solution of a neighbour of the grid, starting at the center, so a fine grid converges load by load; a load that
+does not converge is left out with a warning.
+
+- **Output power** is the power of the fundamental delivered into the load, and the **gain** its ratio to the
+  power available at the input, the transducer gain.
+- **Power-added efficiency** is (Pout - Pin) / Pdc, as in the power sweep, when the circuit has a supply.
+
+The Harmonic balance tab then draws, on a Smith chart, the contours of output power 1, 2 and 3 dB below the most
+output power (blue) and of efficiency 5, 10 and 20 points below the best efficiency (green), with a dot at each load
+solved and a marker at the load of the most output power and at the load of the best efficiency. The summary names
+both, with their impedance; the optimum is a load of the grid, so a finer grid around it finds it more closely. Hover
+over a load to read its reflection coefficient, impedance, output power, gain and efficiency. The contours grow as
+the loads converge; Stop keeps the loads made, and a contour has a gap where a load is missing. Export saves the
+chart as SVG, or a CSV table with a row per load. The load-pull example (Examples > Transistors) is the class-A stage
+of the power sweep example with its load-pull saved.
+
 ## Link budget
 
 Tools > Link Budget opens a calculator that answers while you type, with no simulation and no schematic: the cascade
