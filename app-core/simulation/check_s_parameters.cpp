@@ -13,6 +13,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace Core {
@@ -117,6 +118,22 @@ std::optional<std::string> CheckSParameterPorts(const std::vector<CircuitPort> &
         return error;
     }
     return CheckSParameterPortNodes(ports);
+}
+
+/**
+ * @brief   Checks the ports of a harmonic balance run that drives port 1 and loads port 2, such as a power sweep.
+ * @param[in] ports          The ports of a circuit, in the order they sit in on the schematic.
+ * @param[in] analysis_name  Names the run in the message about too few ports, such as "power sweep".
+ * @return  The first reason the ports are refused, such as fewer than two, or no value when they are fine.
+ */
+std::optional<std::string> CheckTwoPortPorts(const std::vector<CircuitPort> &ports,
+                                             const std::string_view analysis_name) {
+    if (ports.size() < 2) {
+        return std::format("The {} needs two S-parameter ports, port 1 at the input and port 2 at the output; turn on "
+                           "S-parameter port in the properties of two Block pin markers",
+                           analysis_name);
+    }
+    return CheckSParameterPorts(ports);
 }
 
 /**

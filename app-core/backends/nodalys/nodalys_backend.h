@@ -47,6 +47,9 @@ public:
     PowerSweepRun RunHarmonicBalancePowerSweep(const Circuit &circuit,
                                                const HarmonicBalanceSettings &settings,
                                                const PowerSweepMonitor &monitor) override;
+    LoadPullRun RunHarmonicBalanceLoadPull(const Circuit &circuit,
+                                           const HarmonicBalanceSettings &settings,
+                                           const LoadPullMonitor &monitor) override;
     LoopStabilityRun RunLoopStability(const Circuit &circuit, const LoopStabilitySettings &settings) override;
 
 private:

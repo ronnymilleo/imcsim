@@ -105,16 +105,23 @@ struct RunMonitor {
 };
 
 /**
- * @struct  PowerSweepMonitor
- * @brief   What the caller of a harmonic balance power sweep watches while it goes on, and how it can stop it.
- * @details The sweep looks for a stop request between its Newton iterations and its powers, and hands over each point
- *          as soon as it converges, from the worker thread.
+ * @struct  PointMonitor
+ * @brief   What the caller of a harmonic balance power sweep or load-pull watches while it goes on, and how it can stop
+ *          it.
+ * @details The run looks for a stop request between its Newton iterations and its points, and hands over each point as
+ *          soon as it converges, from the worker thread.
  */
-struct PowerSweepMonitor {
+template <typename Point>
+struct PointMonitor {
     RunControl *Control = nullptr; ///< Where to look for a stop request, or null.
-    /// Receives each point of the sweep as it converges, from the worker thread, or empty.
-    std::function<void(PowerSweepPoint)> OnPoint;
+    /// Receives each point of the run as it converges, from the worker thread, or empty.
+    std::function<void(Point)> OnPoint;
 };
+
+/// Watches a power sweep, which hands over a point per input power.
+using PowerSweepMonitor = PointMonitor<PowerSweepPoint>;
+/// Watches a load-pull, which hands over a point per load.
+using LoadPullMonitor = PointMonitor<LoadPullPoint>;
 
 /**
  * @class   SimulationBackend
@@ -231,6 +238,10 @@ public:
     virtual PowerSweepRun RunHarmonicBalancePowerSweep(const Circuit &circuit,
                                                        const HarmonicBalanceSettings &settings,
                                                        const PowerSweepMonitor &monitor);
+
+    virtual LoadPullRun RunHarmonicBalanceLoadPull(const Circuit &circuit,
+                                                   const HarmonicBalanceSettings &settings,
+                                                   const LoadPullMonitor &monitor);
 
     virtual LoopStabilityRun RunLoopStability(const Circuit &circuit, const LoopStabilitySettings &settings);
 };

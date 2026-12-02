@@ -215,6 +215,22 @@ PowerSweepRun SimulationBackend::RunHarmonicBalancePowerSweep(const Circuit & /*
 }
 
 /**
+ * @brief   Pulls the load of a two-port over the Smith chart through a harmonic balance at each load.
+ * @param[in] circuit   Circuit to simulate, already checked: it has ports 1 and 2.
+ * @param[in] settings  Fundamental frequency, harmonic count, sample count, input power and grid, already checked.
+ * @param[in] monitor   Where to look for a stop request and who receives each point.
+ * @return  An error that says the backend does not run it, plus no messages.
+ * @note    A backend that runs the load-pull overrides this.
+ */
+LoadPullRun SimulationBackend::RunHarmonicBalanceLoadPull(const Circuit & /*circuit*/,
+                                                          const HarmonicBalanceSettings & /*settings*/,
+                                                          const LoadPullMonitor & /*monitor*/) {
+    LoadPullRun run;
+    run.Result = std::unexpected(std::format("{} does not run the harmonic balance load-pull", GetName()));
+    return run;
+}
+
+/**
  * @brief   Measures the bilateral small-signal loop gain and stability margins across a 0 V loop probe.
  * @param[in] circuit   Circuit to simulate, already checked.
  * @param[in] settings  Loop probe and frequency range, already checked.

@@ -243,15 +243,42 @@ struct PowerSweepRange {
 };
 
 /**
+ * @struct  LoadPullGrid
+ * @brief   Whether a harmonic balance pulls the load of a two-port over the Smith chart, the input power it drives with
+ *          and the grid of loads it steps through.
+ * @details Port 1 of the circuit is the input, driven at the fundamental by a source behind its reference impedance at
+ *          InputPowerDbm; port 2 is the output. At the fundamental, port 2 sees loads whose reflection coefficient,
+ *          against its reference impedance, steps over a square grid of PointsPerSide by PointsPerSide points across
+ *          the disc of radius GridRadius around the center; at DC and at the harmonics it sees its reference impedance.
+ */
+struct LoadPullGrid {
+    bool IsEnabled = false;
+    double InputPowerDbm = 0.0;
+    double CenterReal = 0.0;      ///< Real part of the reflection coefficient at the center of the grid.
+    double CenterImaginary = 0.0; ///< Imaginary part of the reflection coefficient at the center of the grid.
+    double GridRadius = 0.9;      ///< Largest distance of a load from the center, in reflection coefficient.
+    int PointsPerSide = 15;       ///< Points across the diameter of the disc, along each axis.
+
+    /**
+     * @brief   Compares two LoadPullGrid values for equality.
+     * @return  True when all fields match.
+     */
+    bool operator==(const LoadPullGrid &) const = default;
+};
+
+/**
  * @struct  HarmonicBalanceSettings
  * @brief   Fundamental frequency, harmonic count, and time-grid sampling of a harmonic balance run, and its power
- * sweep.
+ * sweep and load-pull.
+ * @details At most one of the power sweep and the load-pull is on at a time; with neither, the run solves the circuit
+ *          once.
  */
 struct HarmonicBalanceSettings {
     double FundamentalFrequency = 1e3;
     int Harmonics = 8;
     int Samples = 0; ///< Samples per fundamental period for AFT; 0 chooses an automatic power of two from Harmonics.
     PowerSweepRange PowerSweep; ///< When on, the run sweeps the power into port 1 instead of solving the circuit once.
+    LoadPullGrid LoadPull;      ///< When on, the run pulls the load of port 2 instead of solving the circuit once.
 
     /**
      * @brief   Compares two HarmonicBalanceSettings values for equality.
@@ -285,6 +312,13 @@ inline constexpr int MAX_HARMONIC_BALANCE_HARMONICS = 64;
 inline constexpr int MAX_HARMONIC_BALANCE_SAMPLES = 65'536;
 /// Most input powers a harmonic balance power sweep may step through; each one is a whole harmonic balance.
 inline constexpr int MAX_POWER_SWEEP_POINTS = 1001;
+/// Fewest and most points across the diameter of a load-pull grid; 41 by 41 is about 1300 loads, each a whole
+/// harmonic balance.
+inline constexpr int MIN_LOAD_PULL_POINTS_PER_SIDE = 3;
+inline constexpr int MAX_LOAD_PULL_POINTS_PER_SIDE = 41;
+/// Largest magnitude a load reflection coefficient of a load-pull may reach, off the edge of the Smith chart, where the
+/// impedance or the admittance of the load would grow without bound.
+inline constexpr double MAX_LOAD_PULL_REFLECTION = 0.99;
 /// Relative distance from a multiple of the fundamental within which a source frequency still counts as a harmonic.
 inline constexpr double HARMONIC_RATIO_TOLERANCE = 1e-6;
 

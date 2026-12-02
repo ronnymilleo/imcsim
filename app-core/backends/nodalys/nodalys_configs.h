@@ -20,6 +20,8 @@ namespace Core {
 // Analyses
 [[nodiscard]] Nodalys::PowerSweepConfig
 ToPowerSweepConfig(const Circuit &circuit, const HarmonicBalanceSettings &settings, const PowerSweepMonitor &monitor);
+[[nodiscard]] Nodalys::LoadPullConfig
+ToLoadPullConfig(const Circuit &circuit, const HarmonicBalanceSettings &settings, const LoadPullMonitor &monitor);
 
 } // namespace Core
 

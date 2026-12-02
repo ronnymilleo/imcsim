@@ -422,6 +422,27 @@ PowerSweepRun NodalysBackend::RunHarmonicBalancePowerSweep(const Circuit &circui
 }
 
 /**
+ * @brief   Pulls the load of port 2 of a two-port over the Smith chart and solves a harmonic balance at each load.
+ * @param[in] circuit   Circuit to simulate, already checked: port 1 is its input and port 2 its output.
+ * @param[in] settings  Fundamental frequency, harmonic count, sample count, input power and grid of loads.
+ * @param[in] monitor   Where the load-pull looks for a stop request, between its iterations and its loads, and who
+ *                      receives each point as it converges.
+ * @return  The response at each load that converged or an error, plus the messages of Nodalys.
+ */
+LoadPullRun NodalysBackend::RunHarmonicBalanceLoadPull(const Circuit &circuit,
+                                                       const HarmonicBalanceSettings &settings,
+                                                       const LoadPullMonitor &monitor) {
+    const Nodalys::LoadPullConfig config = ToLoadPullConfig(circuit, settings, monitor);
+    return RunOnNodalys<LoadPullRun>(
+        circuit,
+        [&config, options = ToConvergenceOptions(circuit)](const Nodalys::Circuit &compiled,
+                                                           std::vector<Nodalys::DiagnosticMessage> *messages) {
+            return Nodalys::ComputeHarmonicBalanceLoadPull(compiled, config, options, messages);
+        },
+        [](const Nodalys::LoadPullResult &result) { return ToLoadPull(result); });
+}
+
+/**
  * @brief   Measures bilateral small-signal loop gain and stability margins across a 0 V loop probe.
  * @param[in] circuit   Circuit to simulate, already checked.
  * @param[in] settings  Loop probe and frequency range.

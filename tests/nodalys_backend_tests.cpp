@@ -820,6 +820,64 @@ TEST_CASE("Core::RunHarmonicBalancePowerSweep runs on Nodalys and is refused on 
     CHECK_FALSE(sweep.Warnings.empty());
 }
 
+TEST_CASE("Core::RunHarmonicBalanceLoadPull runs on Nodalys and is refused on ngspice", "[nodalys][hb][load_pull]") {
+    struct BackendRestorer {
+        ~BackendRestorer() { Core::SetBackend(nullptr); }
+    } restorer;
+
+    // A 50 Ohm series resistor between two 50 Ohm ports: port 2 sees a 100 Ohm source, whose power peaks at a 100 Ohm
+    // load, Gamma = 1/3
+    Core::Resistor series;
+    series.SetName("R1");
+    series.SetValue(50.0);
+    Core::Resistor bleed;
+    bleed.SetName("R2");
+    bleed.SetValue(1e9);
+    Core::Ground ground;
+    Core::Circuit circuit;
+    circuit.Add(series, {1, 2});
+    circuit.Add(bleed, {2, 0});
+    circuit.Add(ground, {0});
+    circuit.AddPort({.Number = 1, .Node = 1, .ReferenceOhms = 50.0});
+    circuit.AddPort({.Number = 2, .Node = 2, .ReferenceOhms = 50.0});
+    const Core::HarmonicBalanceSettings settings{
+        .FundamentalFrequency = 1e6,
+        .Harmonics = 3,
+        .Samples = 0,
+        .PowerSweep = {},
+        .LoadPull = {.IsEnabled = true, .InputPowerDbm = 0.0, .GridRadius = 0.6, .PointsPerSide = 7}};
+
+    // The default ngspice backend has no harmonic balance, so the capability check refuses the load-pull before it runs
+    const Core::LoadPullRun refused = Core::RunHarmonicBalanceLoadPull(circuit, settings);
+    REQUIRE_FALSE(refused.Result.has_value());
+    CHECK(refused.Result.error().contains("does not run the harmonic balance"));
+
+    Core::SetBackend(std::make_unique<Core::NodalysBackend>());
+    std::size_t streamed = 0;
+    const Core::LoadPullRun run = Core::RunHarmonicBalanceLoadPull(
+        circuit,
+        settings,
+        {.Control = nullptr, .OnPoint = [&streamed](const Core::LoadPullPoint &) { ++streamed; }});
+    if (!run.Result) {
+        FAIL(run.Result.error());
+    }
+    const Core::LoadPull &load_pull = *run.Result;
+    REQUIRE_FALSE(load_pull.Points.empty());
+    CHECK(load_pull.Points.size() == static_cast<std::size_t>(load_pull.LoadCount));
+    CHECK(streamed == load_pull.Points.size());
+    CHECK(load_pull.IsComplete);
+    CHECK(load_pull.PointsPerSide == 7);
+    CHECK_THAT(load_pull.GridRadius, WithinRel(0.6, 1e-12));
+    CHECK_THAT(load_pull.FundamentalFrequency, WithinRel(1e6, 1e-12));
+    for (const Core::LoadPullPoint &point : load_pull.Points) {
+        const std::complex<double> load = point.LoadImpedance;
+        // Pout / Pin = 4 Z0 Re(ZL) / |Zs + ZL|^2 for the 100 Ohm source
+        CHECK_THAT(point.GainDecibels,
+                   WithinAbs(10.0 * std::log10(200.0 * load.real() / std::norm(100.0 + load)), 1e-6));
+        CHECK_FALSE(point.PowerAddedEfficiencyPercent.has_value());
+    }
+}
+
 TEST_CASE("Core::RunHarmonicBalance solves linear RC filter and nonlinear rectifier on Nodalys", "[nodalys][hb]") {
     struct BackendRestorer {
         ~BackendRestorer() { Core::SetBackend(nullptr); }

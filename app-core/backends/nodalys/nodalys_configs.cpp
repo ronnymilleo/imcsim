@@ -9,6 +9,24 @@
 
 namespace Core {
 
+namespace {
+
+/**
+ * @brief   The balance of a Nodalys power sweep or load-pull: fundamental, harmonics, samples and a stop callback that
+ *          asks the control of the run.
+ */
+Nodalys::HarmonicBalanceConfig ToBalanceConfig(const HarmonicBalanceSettings &settings, RunControl *control) {
+    Nodalys::HarmonicBalanceConfig balance{.FundamentalFrequency = settings.FundamentalFrequency,
+                                           .Harmonics = settings.Harmonics,
+                                           .Samples = settings.Samples};
+    if (control != nullptr) {
+        balance.ShouldStop = [control]() { return control->IsCancelled(); };
+    }
+    return balance;
+}
+
+} // namespace
+
 /**
  * @brief   The ports of a circuit as Nodalys reads them.
  * @param[in] circuit  Circuit whose ports are the pin markers set as ports.
@@ -31,20 +49,37 @@ std::vector<Nodalys::CircuitPort> ToNodalysPorts(const Circuit &circuit) {
  */
 Nodalys::PowerSweepConfig
 ToPowerSweepConfig(const Circuit &circuit, const HarmonicBalanceSettings &settings, const PowerSweepMonitor &monitor) {
-    Nodalys::PowerSweepConfig config{.Balance = {.FundamentalFrequency = settings.FundamentalFrequency,
-                                                 .Harmonics = settings.Harmonics,
-                                                 .Samples = settings.Samples},
+    Nodalys::PowerSweepConfig config{.Balance = ToBalanceConfig(settings, monitor.Control),
                                      .StartPowerDbm = settings.PowerSweep.StartPowerDbm,
                                      .StopPowerDbm = settings.PowerSweep.StopPowerDbm,
                                      .StepPowerDbm = settings.PowerSweep.StepPowerDbm,
                                      .Ports = ToNodalysPorts(circuit)};
-    if (monitor.Control != nullptr) {
-        config.Balance.ShouldStop = [control = monitor.Control]() { return control->IsCancelled(); };
-    }
     if (monitor.OnPoint) {
         config.OnPoint = [&monitor](const Nodalys::PowerSweepPoint &point) {
             monitor.OnPoint(ToPowerSweepPoint(point));
         };
+    }
+    return config;
+}
+
+/**
+ * @brief   The configuration of a Nodalys load-pull from the harmonic balance settings and the monitor of the run.
+ * @param[in] circuit   Circuit whose ports 1 and 2 are the input and the output.
+ * @param[in] settings  Fundamental, harmonics, samples, the input power and the grid of loads.
+ * @param[in] monitor   Where the load-pull looks for a stop request and who receives each point.
+ * @return  The configuration; its callbacks refer to the monitor, which must outlive the load-pull.
+ */
+Nodalys::LoadPullConfig
+ToLoadPullConfig(const Circuit &circuit, const HarmonicBalanceSettings &settings, const LoadPullMonitor &monitor) {
+    const LoadPullGrid &grid = settings.LoadPull;
+    Nodalys::LoadPullConfig config{.Balance = ToBalanceConfig(settings, monitor.Control),
+                                   .InputPowerDbm = grid.InputPowerDbm,
+                                   .GridCenter = {grid.CenterReal, grid.CenterImaginary},
+                                   .GridRadius = grid.GridRadius,
+                                   .PointsPerSide = grid.PointsPerSide,
+                                   .Ports = ToNodalysPorts(circuit)};
+    if (monitor.OnPoint) {
+        config.OnPoint = [&monitor](const Nodalys::LoadPullPoint &point) { monitor.OnPoint(ToLoadPullPoint(point)); };
     }
     return config;
 }

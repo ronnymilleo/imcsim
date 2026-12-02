@@ -40,6 +40,8 @@ ToPoleZero(const Circuit &circuit, const PoleZeroSettings &settings, const Nodal
 ToHarmonicBalance(const HarmonicBalanceSettings &settings, Nodalys::HarmonicBalanceResult result, int node_count);
 [[nodiscard]] PowerSweepPoint ToPowerSweepPoint(const Nodalys::PowerSweepPoint &point);
 [[nodiscard]] PowerSweep ToPowerSweep(const Nodalys::PowerSweepResult &result);
+[[nodiscard]] LoadPullPoint ToLoadPullPoint(const Nodalys::LoadPullPoint &point);
+[[nodiscard]] LoadPull ToLoadPull(const Nodalys::LoadPullResult &result);
 [[nodiscard]] LoopStability ToLoopStability(Nodalys::LoopStabilityResult result);
 
 } // namespace Core
