@@ -13,6 +13,7 @@
 #include "schematic/probing.h"
 #include "simulation/analysis_sources.h"
 #include "simulation/analysis_suggestions.h"
+#include "simulation/check_load_pull.h"
 #include "simulation/check_power_sweep.h"
 #include "simulation/check_s_parameters.h"
 #include "simulation/check_solver_options.h"
@@ -51,6 +52,48 @@ constexpr auto POWER_FIELDS = std::to_array<PowerField>({
     {.Label = "Stop", .Id = "##hb_power_stop", .Value = &Core::PowerSweepRange::StopPowerDbm},
     {.Label = "Step", .Id = "##hb_power_step", .Value = &Core::PowerSweepRange::StepPowerDbm},
 });
+
+/// Change of a reflection coefficient of the load-pull grid for a click on the - and + buttons of its field, and with
+/// Ctrl held.
+constexpr double REFLECTION_INPUT_STEP = 0.05;
+constexpr double REFLECTION_INPUT_FAST_STEP = 0.1;
+/// Width of the wrapped text of a problem with the settings, in font sizes.
+constexpr float PROBLEM_WRAP_FONT_SIZES = 20.0f;
+
+/**
+ * @struct  ReflectionField
+ * @brief   One field of the grid of a load-pull given as a reflection coefficient: its label, hidden id and value.
+ */
+struct ReflectionField {
+    const char *Label;
+    const char *Id;
+    const char *Tooltip;
+    double Core::LoadPullGrid::*Value;
+};
+
+constexpr auto REFLECTION_FIELDS = std::to_array<ReflectionField>({
+    {.Label = "Center re",
+     .Id = "##hb_load_pull_center_real",
+     .Tooltip = "Real part of the load reflection coefficient at the center of the grid",
+     .Value = &Core::LoadPullGrid::CenterReal},
+    {.Label = "Center im",
+     .Id = "##hb_load_pull_center_imaginary",
+     .Tooltip = "Imaginary part of the load reflection coefficient at the center of the grid",
+     .Value = &Core::LoadPullGrid::CenterImaginary},
+    {.Label = "Radius",
+     .Id = "##hb_load_pull_radius",
+     .Tooltip = "Largest distance of a load from the center; the grid must stay inside |Gamma| <= 0.99",
+     .Value = &Core::LoadPullGrid::GridRadius},
+});
+
+/**
+ * @brief   Shows why the settings cannot run, wrapped to the width of the fields.
+ */
+void ShowSettingsProblem(const std::string &problem) {
+    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetFontSize() * PROBLEM_WRAP_FONT_SIZES);
+    ImGui::TextColored(GetErrorTextColor(), "%s", problem.c_str());
+    ImGui::PopTextWrapPos();
+}
 
 std::set<Core::ComponentType> ListPartTypes(const Schematic &schematic) {
     std::set<Core::ComponentType> types;
@@ -443,9 +486,7 @@ void AnalysisSettingsPanel::DrawPortSummary() {
     std::ranges::sort(ports, {}, &Core::CircuitPort::Number);
     if (const std::optional<std::string> missing =
             Core::CheckSParameterPortCount(ports.size(), Core::GetBackend().GetCapabilities().SParameters)) {
-        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetFontSize() * 20.0f);
-        ImGui::TextColored(GetErrorTextColor(), "%s", missing->c_str());
-        ImGui::PopTextWrapPos();
+        ShowSettingsProblem(*missing);
         return;
     }
     for (const Core::CircuitPort &port : ports) {
@@ -649,6 +690,7 @@ void AnalysisSettingsPanel::DrawHarmonicBalanceSettings(SimulationSettings &sett
         m_HBFundamental.Load(suggested->FundamentalFrequency);
     }
     DrawPowerSweepSettings(harmonic_balance);
+    DrawLoadPullSettings(harmonic_balance);
 }
 
 /**
@@ -657,7 +699,10 @@ void AnalysisSettingsPanel::DrawHarmonicBalanceSettings(SimulationSettings &sett
  */
 void AnalysisSettingsPanel::DrawPowerSweepSettings(Core::HarmonicBalanceSettings &settings) {
     Core::PowerSweepRange &range = settings.PowerSweep;
-    ImGui::Checkbox("Sweep the input power##hb_power_sweep", &range.IsEnabled);
+    // A run either sweeps the power or pulls the load, so turning one on turns the other off
+    if (ImGui::Checkbox("Sweep the input power##hb_power_sweep", &range.IsEnabled) && range.IsEnabled) {
+        settings.LoadPull.IsEnabled = false;
+    }
     ImGui::SetItemTooltip("Drive port 1 with a sine at the fundamental, load port 2, and step the available input "
                           "power: the Output shows the output power, the gain with its 1 dB compression point, the "
                           "power-added efficiency and the phase of S21 against the input power");
@@ -673,9 +718,50 @@ void AnalysisSettingsPanel::DrawPowerSweepSettings(Core::HarmonicBalanceSettings
                            "%.1f dBm");
     }
     if (const std::optional<std::string> problem = Core::CheckPowerSweepSettings(m_Schematic.GetCircuit(), settings)) {
-        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetFontSize() * 20.0f);
-        ImGui::TextColored(GetErrorTextColor(), "%s", problem->c_str());
-        ImGui::PopTextWrapPos();
+        ShowSettingsProblem(*problem);
+        return;
+    }
+    DrawPortSummary();
+}
+
+/**
+ * @brief   The switch of the load-pull and, when it is on, its input power, its grid of loads and the ports it uses, or
+ *          why it cannot run.
+ */
+void AnalysisSettingsPanel::DrawLoadPullSettings(Core::HarmonicBalanceSettings &settings) {
+    Core::LoadPullGrid &grid = settings.LoadPull;
+    if (ImGui::Checkbox("Pull the load##hb_load_pull", &grid.IsEnabled) && grid.IsEnabled) {
+        settings.PowerSweep.IsEnabled = false;
+    }
+    ImGui::SetItemTooltip("Drive port 1 with a sine at a fixed input power and step the load of port 2 over a grid of "
+                          "the Smith chart: the Output shows the contours of output power and power-added efficiency "
+                          "and the optimum loads");
+    if (!grid.IsEnabled) {
+        return;
+    }
+    DrawFieldLabel("Input");
+    ImGui::InputDouble("##hb_load_pull_input",
+                       &grid.InputPowerDbm,
+                       POWER_INPUT_STEP_DBM,
+                       POWER_INPUT_FAST_STEP_DBM,
+                       "%.1f dBm");
+    for (const ReflectionField &field : REFLECTION_FIELDS) {
+        DrawFieldLabel(field.Label);
+        ImGui::InputDouble(field.Id, &(grid.*field.Value), REFLECTION_INPUT_STEP, REFLECTION_INPUT_FAST_STEP, "%.3f");
+        ImGui::SetItemTooltip("%s", field.Tooltip);
+    }
+    DrawFieldLabel("Points");
+    if (ImGui::InputInt("##hb_load_pull_points", &grid.PointsPerSide)) {
+        grid.PointsPerSide =
+            std::clamp(grid.PointsPerSide, Core::MIN_LOAD_PULL_POINTS_PER_SIDE, Core::MAX_LOAD_PULL_POINTS_PER_SIDE);
+    }
+    ImGui::SetItemTooltip(
+        "Loads across the diameter of the grid, along each axis (%d to %d); each load inside the disc "
+        "is a harmonic balance of its own",
+        Core::MIN_LOAD_PULL_POINTS_PER_SIDE,
+        Core::MAX_LOAD_PULL_POINTS_PER_SIDE);
+    if (const std::optional<std::string> problem = Core::CheckLoadPullSettings(m_Schematic.GetCircuit(), settings)) {
+        ShowSettingsProblem(*problem);
         return;
     }
     DrawPortSummary();

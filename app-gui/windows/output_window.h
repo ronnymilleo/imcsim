@@ -23,6 +23,7 @@
 #include "windows/output_tabs/dc_sweep_tab.h"
 #include "windows/output_tabs/frame_results.h"
 #include "windows/output_tabs/harmonic_balance_tab.h"
+#include "windows/output_tabs/load_pull_tab.h"
 #include "windows/output_tabs/loop_stability_tab.h"
 #include "windows/output_tabs/measurements_tab.h"
 #include "windows/output_tabs/monte_carlo_tab.h"
@@ -105,6 +106,7 @@ private:
     SParameterTab m_SParameterTab;
     HarmonicBalanceTab m_HarmonicBalanceTab;
     PowerSweepTab m_PowerSweepTab; ///< Shown in the Harmonic balance tab in place of it when the last run swept power.
+    LoadPullTab m_LoadPullTab; ///< Shown in the Harmonic balance tab in place of it when the last run pulled the load.
     LoopStabilityTab m_LoopStabilityTab;
     MeasurementsTab m_MeasurementsTab;
     MonteCarloTab m_MonteCarloTab;

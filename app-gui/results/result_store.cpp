@@ -55,6 +55,7 @@ void ResultStore::OnLiveChanged() {
     m_TruthTable.reset();
     m_HarmonicBalance.reset();
     m_PowerSweep.reset();
+    m_LoadPull.reset();
     m_LoopStability.reset();
 }
 
@@ -556,6 +557,7 @@ std::size_t ResultStore::GetTruthTableVersion() const {
 void ResultStore::SetHarmonicBalance(std::optional<Core::HarmonicBalance> harmonic_balance) {
     if (harmonic_balance) {
         SetPowerSweep(std::nullopt);
+        SetLoadPull(std::nullopt);
     }
     m_HarmonicBalance = std::move(harmonic_balance);
     ++m_HarmonicBalanceVersion;
@@ -581,11 +583,12 @@ std::size_t ResultStore::GetHarmonicBalanceVersion() const {
  * @brief   Stores the power sweep a harmonic balance made, in place of a single balance.
  * @param[in] power_sweep  The response at each input power and the 1 dB compression point, or no value to clear it.
  * @note    The result is dropped on the next change, since it no longer matches the circuit. Storing one drops the
- *          single balance, since the harmonic balance has one result at a time.
+ *          single balance and the load-pull, since the harmonic balance has one result at a time.
  */
 void ResultStore::SetPowerSweep(std::optional<Core::PowerSweep> power_sweep) {
     if (power_sweep) {
         SetHarmonicBalance(std::nullopt);
+        SetLoadPull(std::nullopt);
     }
     m_PowerSweep = std::move(power_sweep);
     ++m_PowerSweepVersion;
@@ -623,6 +626,53 @@ std::size_t ResultStore::GetPowerSweepVersion() const {
 }
 
 /**
+ * @brief   Stores the load-pull a harmonic balance made, in place of a single balance.
+ * @param[in] load_pull  The response at each load of the grid, or no value to clear it.
+ * @note    The result is dropped on the next change, since it no longer matches the circuit. Storing one drops the
+ *          single balance and the power sweep, since the harmonic balance has one result at a time.
+ */
+void ResultStore::SetLoadPull(std::optional<Core::LoadPull> load_pull) {
+    if (load_pull) {
+        SetHarmonicBalance(std::nullopt);
+        SetPowerSweep(std::nullopt);
+    }
+    m_LoadPull = std::move(load_pull);
+    ++m_LoadPullVersion;
+}
+
+/**
+ * @brief   Adds a load to the load-pull being made, which starts it when there is none, marked as not complete.
+ * @param[in] point  The load that has just converged; the finished load-pull replaces all of them with its own.
+ * @note    A load-pull started this way knows its points only, not its grid, until the finished one arrives.
+ */
+void ResultStore::AppendLoadPullPoint(const Core::LoadPullPoint &point) {
+    if (!m_LoadPull) {
+        SetLoadPull(Core::LoadPull{.IsComplete = false});
+    }
+    if (m_LoadPull) {
+        m_LoadPull->Points.push_back(point);
+        ++m_LoadPullVersion;
+    }
+}
+
+/**
+ * @brief   Returns the last load-pull run for the current schematic.
+ * @return  The load-pull, or no value when the last harmonic balance did something else or none ran since the last
+ *          change.
+ */
+const std::optional<Core::LoadPull> &ResultStore::GetLoadPull() const {
+    return m_LoadPull;
+}
+
+/**
+ * @brief   Returns a number that changes whenever a load-pull is stored or grows by a load.
+ * @return  The load-pull version; compare it with a stored one to know whether the result changed.
+ */
+std::size_t ResultStore::GetLoadPullVersion() const {
+    return m_LoadPullVersion;
+}
+
+/**
  * @brief   Stores the result of a loop stability (.stb) analysis of the current schematic.
  * @param[in] loop_stability  The bilateral loop gain and stability margins, or no value to clear it.
  * @note    The result is dropped on the next change, since it no longer matches the circuit.
@@ -652,7 +702,7 @@ std::size_t ResultStore::GetLoopStabilityVersion() const {
  * @brief   Tells whether an analysis has a result for the current schematic.
  * @param[in] analysis  Analysis to check.
  * @return  True when its result is stored; the sensitivity analysis has one when either its DC or its AC result is,
- *          the harmonic balance when either its single balance or its power sweep is.
+ *          the harmonic balance when its single balance, its power sweep or its load-pull is.
  */
 bool ResultStore::HasResult(const Analysis analysis) const {
     switch (analysis) {
@@ -677,7 +727,7 @@ bool ResultStore::HasResult(const Analysis analysis) const {
     case Analysis::TRUTH_TABLE:
         return m_TruthTable.has_value();
     case Analysis::HARMONIC_BALANCE:
-        return m_HarmonicBalance.has_value() || m_PowerSweep.has_value();
+        return m_HarmonicBalance.has_value() || m_PowerSweep.has_value() || m_LoadPull.has_value();
     case Analysis::LOOP_STABILITY:
         return m_LoopStability.has_value();
     default:
@@ -688,7 +738,7 @@ bool ResultStore::HasResult(const Analysis analysis) const {
 /**
  * @brief   Clears the result of an analysis, as storing no value would, so its version changes.
  * @param[in] analysis  Analysis whose result goes; for the sensitivity analysis, both the DC and the AC result, for
- *                      the harmonic balance, both the single balance and the power sweep.
+ *                      the harmonic balance, the single balance, the power sweep and the load-pull.
  */
 void ResultStore::Clear(const Analysis analysis) {
     switch (analysis) {
@@ -726,6 +776,7 @@ void ResultStore::Clear(const Analysis analysis) {
     case Analysis::HARMONIC_BALANCE:
         SetHarmonicBalance(std::nullopt);
         SetPowerSweep(std::nullopt);
+        SetLoadPull(std::nullopt);
         break;
     case Analysis::LOOP_STABILITY:
         SetLoopStability(std::nullopt);
@@ -757,6 +808,9 @@ std::vector<std::string> ResultStore::GetWarnings(const Analysis analysis) const
     case Analysis::TRUTH_TABLE:
         return ListWarnings(m_TruthTable);
     case Analysis::HARMONIC_BALANCE:
+        if (m_LoadPull) {
+            return m_LoadPull->Warnings;
+        }
         return m_PowerSweep ? m_PowerSweep->Warnings : ListWarnings(m_HarmonicBalance);
     case Analysis::LOOP_STABILITY:
         return ListWarnings(m_LoopStability);
