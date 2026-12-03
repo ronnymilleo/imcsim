@@ -9,25 +9,35 @@
 
 namespace Nodalys {
 
-/**
- * @brief   Turns the harmonics of every unknown into its time samples over one period.
- * @param[in,out] ws       Workspace whose FFT scratch buffers are used.
- * @param[in]     coeffs   Coefficients of all unknowns, `[unknown * CoeffsPerUnknown + coefficient]`.
- * @param[out]    samples  `[sample][unknown]`, already sized.
- */
-void UnpackCoefficientsToSamples(HbWorkspace &ws,
-                                 const std::vector<double> &coeffs,
-                                 std::vector<std::vector<double>> &samples) {
-    ws.CoeffsScratch.resize(static_cast<std::size_t>(ws.CoeffsPerUnknown));
-    for (int u = 0; u < ws.UnknownCount; ++u) {
-        const std::size_t base = static_cast<std::size_t>(u) * static_cast<std::size_t>(ws.CoeffsPerUnknown);
-        std::copy_n(coeffs.data() + base, static_cast<std::size_t>(ws.CoeffsPerUnknown), ws.CoeffsScratch.data());
-        (void)ws.Plan.HarmonicsToReal(ws.CoeffsScratch, ws.TimeSeriesScratch, ws.FftScratch);
-        for (std::size_t m = 0; m < ws.SampleCount; ++m) {
-            samples[m][static_cast<std::size_t>(u)] = ws.TimeSeriesScratch[m];
-        }
+namespace {
+
+void StampHarmonicConversionCell(DenseMatrix &jacobian,
+                                 const std::size_t cos_row,
+                                 const std::size_t sin_row,
+                                 const std::size_t cos_col,
+                                 const std::size_t sin_col,
+                                 const std::complex<double> &g_minus,
+                                 const std::complex<double> &g_plus,
+                                 const double kw,
+                                 const bool apply_omega) {
+    const double cc = g_minus.real() + g_plus.real();
+    const double cs = g_minus.imag() - g_plus.imag();
+    const double sc = -(g_minus.imag() + g_plus.imag());
+    const double ss = g_minus.real() - g_plus.real();
+    if (!apply_omega) {
+        jacobian.Add(cos_row, cos_col, cc);
+        jacobian.Add(cos_row, sin_col, cs);
+        jacobian.Add(sin_row, cos_col, sc);
+        jacobian.Add(sin_row, sin_col, ss);
+    } else {
+        jacobian.Add(cos_row, cos_col, kw * sc);
+        jacobian.Add(cos_row, sin_col, kw * ss);
+        jacobian.Add(sin_row, cos_col, -kw * cc);
+        jacobian.Add(sin_row, sin_col, -kw * cs);
     }
 }
+
+} // namespace
 
 /**
  * @brief   Turns the time samples of every unknown into its harmonics.
@@ -47,6 +57,26 @@ void PackSamplesToCoefficients(HbWorkspace &ws,
         (void)ws.Plan.RealToHarmonics(ws.TimeSeriesScratch, ws.Harmonics, ws.CoeffsScratch, ws.FftScratch);
         const std::size_t base = static_cast<std::size_t>(u) * static_cast<std::size_t>(ws.CoeffsPerUnknown);
         std::copy_n(ws.CoeffsScratch.data(), static_cast<std::size_t>(ws.CoeffsPerUnknown), coeffs.data() + base);
+    }
+}
+
+/**
+ * @brief   Turns the harmonics of every unknown into its time samples over one period.
+ * @param[in,out] ws       Workspace whose FFT scratch buffers are used.
+ * @param[in]     coeffs   Coefficients of all unknowns, `[unknown * CoeffsPerUnknown + coefficient]`.
+ * @param[out]    samples  `[sample][unknown]`, already sized.
+ */
+void UnpackCoefficientsToSamples(HbWorkspace &ws,
+                                 const std::vector<double> &coeffs,
+                                 std::vector<std::vector<double>> &samples) {
+    ws.CoeffsScratch.resize(static_cast<std::size_t>(ws.CoeffsPerUnknown));
+    for (int u = 0; u < ws.UnknownCount; ++u) {
+        const std::size_t base = static_cast<std::size_t>(u) * static_cast<std::size_t>(ws.CoeffsPerUnknown);
+        std::copy_n(coeffs.data() + base, static_cast<std::size_t>(ws.CoeffsPerUnknown), ws.CoeffsScratch.data());
+        (void)ws.Plan.HarmonicsToReal(ws.CoeffsScratch, ws.TimeSeriesScratch, ws.FftScratch);
+        for (std::size_t m = 0; m < ws.SampleCount; ++m) {
+            samples[m][static_cast<std::size_t>(u)] = ws.TimeSeriesScratch[m];
+        }
     }
 }
 
@@ -80,56 +110,25 @@ std::vector<double> PhasorsToCoefficients(const std::span<const std::complex<dou
     return coeffs;
 }
 
-namespace {
-
-void StampHarmonicConversionCell(DenseMatrix &jacobian,
-                                 const std::size_t cos_row,
-                                 const std::size_t sin_row,
-                                 const std::size_t cos_col,
-                                 const std::size_t sin_col,
-                                 const std::complex<double> &g_minus,
-                                 const std::complex<double> &g_plus,
-                                 const double kw,
-                                 const bool apply_omega) {
-    const double cc = g_minus.real() + g_plus.real();
-    const double cs = g_minus.imag() - g_plus.imag();
-    const double sc = -(g_minus.imag() + g_plus.imag());
-    const double ss = g_minus.real() - g_plus.real();
-    if (!apply_omega) {
-        jacobian.Add(cos_row, cos_col, cc);
-        jacobian.Add(cos_row, sin_col, cs);
-        jacobian.Add(sin_row, cos_col, sc);
-        jacobian.Add(sin_row, sin_col, ss);
-    } else {
-        jacobian.Add(cos_row, cos_col, kw * sc);
-        jacobian.Add(cos_row, sin_col, kw * ss);
-        jacobian.Add(sin_row, cos_col, -kw * cc);
-        jacobian.Add(sin_row, sin_col, -kw * cs);
-    }
-}
-
-} // namespace
-
 /**
  * @brief   Stamps a (2H+1) x (2H+1) harmonic conversion matrix block into the real Jacobian from a
  *          1/M-normalized time-domain entry spectrum \f$\hat{g}_n\f$.
  * @details When `apply_omega` is true, pre-multiplies by the time-derivative operator \f$\Omega\f$ for nonlinear
- *          charges.
- * @param[in,out] jacobian     Real Jacobian of the balance, which receives the block.
- * @param[in]     row_offset   First row of the block, the first coefficient of the unknown the entry belongs to.
- * @param[in]     col_offset   First column of the block, the first coefficient of the unknown it depends on.
- * @param[in]     harmonics    Number of harmonics H above DC.
- * @param[in]     omega0       Angular frequency of the fundamental in radians per second.
- * @param[in]     spectrum     Spectrum of the entry over the period, at least H + 1 values from DC up.
- * @param[in]     apply_omega  Whether the entry is a charge, whose block is multiplied by the derivative operator.
+ *          charges, reading each artificial harmonic's real angular frequency from `angular_frequencies`.
+ * @param[in,out] jacobian             Real Jacobian of the balance, which receives the block.
+ * @param[in]     row_offset           First row of the block, the first coefficient of the unknown it belongs to.
+ * @param[in]     col_offset           First column of the block, the first coefficient of the unknown it depends on.
+ * @param[in]     angular_frequencies  Signed real angular frequencies `[0, w1, ..., wH]` in radians per second.
+ * @param[in]     spectrum             Spectrum of the entry over the period, at least 2H + 1 values from DC up.
+ * @param[in]     apply_omega          Whether the entry is a charge, whose block is multiplied by the derivative.
  */
 void StampConversionBlock(DenseMatrix &jacobian,
                           const std::size_t row_offset,
                           const std::size_t col_offset,
-                          const int harmonics,
-                          const double omega0,
+                          const std::span<const double> angular_frequencies,
                           const std::vector<std::complex<double>> &spectrum,
                           const bool apply_omega) {
+    const int harmonics = static_cast<int>(angular_frequencies.size()) - 1;
     if (!apply_omega) {
         jacobian.Add(row_offset, col_offset, spectrum[0].real());
         for (int l = 1; l <= harmonics; ++l) {
@@ -142,7 +141,7 @@ void StampConversionBlock(DenseMatrix &jacobian,
     for (int k = 1; k <= harmonics; ++k) {
         const std::size_t cos_row = row_offset + static_cast<std::size_t>(2 * k - 1);
         const std::size_t sin_row = row_offset + static_cast<std::size_t>(2 * k);
-        const double kw = static_cast<double>(k) * omega0;
+        const double kw = angular_frequencies[static_cast<std::size_t>(k)];
         const std::complex<double> &gk = spectrum[static_cast<std::size_t>(k)];
         jacobian.Add(cos_row, col_offset, apply_omega ? kw * (-2.0 * gk.imag()) : 2.0 * gk.real());
         jacobian.Add(sin_row, col_offset, apply_omega ? -kw * (2.0 * gk.real()) : -2.0 * gk.imag());

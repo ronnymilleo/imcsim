@@ -18,12 +18,12 @@
 namespace Nodalys {
 
 // Time samples
-void UnpackCoefficientsToSamples(HbWorkspace &ws,
-                                 const std::vector<double> &coeffs,
-                                 std::vector<std::vector<double>> &samples);
 void PackSamplesToCoefficients(HbWorkspace &ws,
                                const std::vector<std::vector<double>> &samples,
                                std::vector<double> &coeffs);
+void UnpackCoefficientsToSamples(HbWorkspace &ws,
+                                 const std::vector<double> &coeffs,
+                                 std::vector<std::vector<double>> &samples);
 
 // Phasors
 std::vector<std::complex<double>> CoefficientsToPhasors(std::span<const double> coeffs);
@@ -33,8 +33,7 @@ std::vector<double> PhasorsToCoefficients(std::span<const std::complex<double>> 
 void StampConversionBlock(DenseMatrix &jacobian,
                           std::size_t row_offset,
                           std::size_t col_offset,
-                          int harmonics,
-                          double omega0,
+                          std::span<const double> angular_frequencies,
                           const std::vector<std::complex<double>> &spectrum,
                           bool apply_omega);
 

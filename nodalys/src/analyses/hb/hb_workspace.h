@@ -6,6 +6,7 @@
 #ifndef NODALYS_HB_WORKSPACE_H
 #define NODALYS_HB_WORKSPACE_H
 
+#include "analyses/hb/hb_mixing.h"
 #include "compiler/compiled_circuit.h"
 #include "devices/device.h"
 #include "linear/fft.h"
@@ -55,6 +56,7 @@ struct HbWorkspace {
     int CoeffsPerUnknown = 0;
     std::size_t SampleCount = 0;
     double Omega0 = 0.0;
+    MixingPlan Mixing;
     FftPlan Plan;
     std::vector<bool> IsNodeUnknown;
 
@@ -79,6 +81,11 @@ struct HbWorkspace {
 
     HbWorkspace(int unknown_count,
                 int harmonics,
+                std::size_t sample_count,
+                double f0,
+                std::vector<bool> is_node_unknown);
+    HbWorkspace(int unknown_count,
+                MixingPlan mixing,
                 std::size_t sample_count,
                 double f0,
                 std::vector<bool> is_node_unknown);

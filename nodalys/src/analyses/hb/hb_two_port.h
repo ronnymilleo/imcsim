@@ -43,15 +43,17 @@ struct PortDrive {
 };
 
 // Checks
+[[nodiscard]] std::expected<void, std::string> CheckBalance(const CompiledCircuit &compiled,
+                                                            const HarmonicBalanceConfig &balance,
+                                                            std::size_t sample_count,
+                                                            std::vector<std::string> &warnings);
+[[nodiscard]] std::expected<std::size_t, std::string> ValidateSweepBalance(const HarmonicBalanceConfig &balance,
+                                                                           std::string_view analysis_name);
 [[nodiscard]] std::expected<std::vector<CircuitPort>, std::string>
 ValidateTwoPortCircuit(const CompiledCircuit &compiled,
                        const std::vector<CircuitPort> &ports,
                        const HarmonicBalanceConfig &balance,
                        std::string_view analysis_name);
-[[nodiscard]] std::expected<void, std::string> CheckBalance(const CompiledCircuit &compiled,
-                                                            const HarmonicBalanceConfig &balance,
-                                                            std::size_t sample_count,
-                                                            std::vector<std::string> &warnings);
 
 // Drive
 [[nodiscard]] PortDrive

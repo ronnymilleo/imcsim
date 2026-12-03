@@ -171,4 +171,10 @@ TEST_CASE("A power sweep refuses a circuit without two ports and a range it cann
     const Nodalys::Circuit circuit = MakeCubicStage();
     CHECK_FALSE(Nodalys::ComputeHarmonicBalancePowerSweep(circuit, MakeConfig(0.0, -10.0, 1.0)).has_value());
     CHECK_FALSE(Nodalys::ComputeHarmonicBalancePowerSweep(circuit, MakeConfig(-10.0, 0.0, -1.0)).has_value());
+
+    Nodalys::PowerSweepConfig two_tone = MakeConfig(-10.0, 0.0, 5.0);
+    two_tone.Balance.SecondTone = Nodalys::HarmonicBalanceTone{.Frequency = 1.1e3};
+    const auto two_tone_refused = Nodalys::ComputeHarmonicBalancePowerSweep(circuit, two_tone);
+    REQUIRE_FALSE(two_tone_refused.has_value());
+    CHECK(two_tone_refused.error().contains("second tone"));
 }

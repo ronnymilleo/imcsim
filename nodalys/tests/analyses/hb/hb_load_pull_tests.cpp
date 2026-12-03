@@ -193,4 +193,10 @@ TEST_CASE("A load-pull refuses a circuit without two ports, a grid off the chart
     CHECK_FALSE(Nodalys::ComputeHarmonicBalanceLoadPull(circuit, off_chart).has_value());
     CHECK_FALSE(Nodalys::ComputeHarmonicBalanceLoadPull(circuit, MakeConfig(0.0, 0.5, 1)).has_value());
     CHECK_FALSE(Nodalys::ComputeHarmonicBalanceLoadPull(circuit, MakeConfig(std::nan(""), 0.5, 5)).has_value());
+
+    Nodalys::LoadPullConfig two_tone = MakeConfig(0.0, 0.5, 3);
+    two_tone.Balance.SecondTone = Nodalys::HarmonicBalanceTone{.Frequency = 1.1e3};
+    const auto two_tone_refused = Nodalys::ComputeHarmonicBalanceLoadPull(circuit, two_tone);
+    REQUIRE_FALSE(two_tone_refused.has_value());
+    CHECK(two_tone_refused.error().contains("second tone"));
 }

@@ -294,22 +294,25 @@ bool SolveLinearCircuit(const HbWorkspace &ws, std::vector<double> &coeffs_out) 
         return false;
     }
 
-    // Harmonics k = 1 .. H: solve (G_lin + j * k * omega0 * C_lin) * X_k = B_k
+    // Harmonics k = 1 .. H: solve (G_lin + j * w_k * C_lin) * X_k = B_k, conjugating at negative w_k
     std::vector<std::complex<double>> rhs_k(static_cast<std::size_t>(n));
     std::vector<std::complex<double>> sol_k(static_cast<std::size_t>(n));
     for (int k = 1; k <= ws.Harmonics; ++k) {
-        const double kw = static_cast<double>(k) * ws.Omega0;
+        const double kw = ws.Mixing.AngularFrequencies[static_cast<std::size_t>(k)];
+        const bool is_negative = kw < 0.0;
         for (int r = 0; r < n; ++r) {
             const double ba = ws.BaseRhsHarmonics[ws.Index(r, 2 * k - 1)];
             const double bb = ws.BaseRhsHarmonics[ws.Index(r, 2 * k)];
-            rhs_k[static_cast<std::size_t>(r)] = std::complex<double>(ba, -bb);
+            rhs_k[static_cast<std::size_t>(r)] = std::complex<double>(ba, is_negative ? bb : -bb);
         }
-        if (!ws.GLin.SolveAcFor(ws.CLin, kw, rhs_k, sol_k)) {
+        if (!ws.GLin.SolveAcFor(ws.CLin, std::abs(kw), rhs_k, sol_k)) {
             return false;
         }
         for (int u = 0; u < n; ++u) {
-            coeffs_out[ws.Index(u, 2 * k - 1)] = sol_k[static_cast<std::size_t>(u)].real();
-            coeffs_out[ws.Index(u, 2 * k)] = -sol_k[static_cast<std::size_t>(u)].imag();
+            const std::complex<double> xk =
+                is_negative ? std::conj(sol_k[static_cast<std::size_t>(u)]) : sol_k[static_cast<std::size_t>(u)];
+            coeffs_out[ws.Index(u, 2 * k - 1)] = xk.real();
+            coeffs_out[ws.Index(u, 2 * k)] = -xk.imag();
         }
     }
     return true;
