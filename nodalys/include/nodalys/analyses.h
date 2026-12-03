@@ -29,6 +29,15 @@ enum class FrequencySweepType {
     OCTAVE
 };
 
+/**
+ * @enum    MixingTruncation
+ * @brief   Which mixing products \f$m_1 f_1 + m_2 f_2\f$ a two-tone harmonic balance keeps.
+ */
+enum class MixingTruncation {
+    DIAMOND, ///< \f$|m_1| + |m_2| \le N\f$: every product up to an order, the usual set for intermodulation.
+    BOX      ///< \f$|m_1| \le N_1\f$ and \f$|m_2| \le N_2\f$: each tone up to its own harmonic.
+};
+
 // Solver control
 
 /**
@@ -113,14 +122,36 @@ struct DcSweepConfig {
 };
 
 /**
+ * @struct  HarmonicBalanceTone
+ * @brief   The second tone of a two-tone harmonic balance and the mixing products it keeps with the first.
+ * @details The two tones need not be commensurate. A source follows the tone its frequency is a harmonic of.
+ */
+struct HarmonicBalanceTone {
+    double Frequency = 0.0; ///< Frequency f2 of the second tone in Hz.
+    int Harmonics = 3;      ///< Highest harmonic N2 of the second tone in a box truncation; a diamond ignores it.
+    MixingTruncation Truncation = MixingTruncation::DIAMOND;
+
+    /**
+     * @brief   Compares two second-tone configurations for equality.
+     * @return  True when all fields match.
+     */
+    bool operator==(const HarmonicBalanceTone &) const = default;
+};
+
+/**
  * @struct  HarmonicBalanceConfig
  * @brief   Configuration for periodic steady-state Harmonic Balance analysis (.hb).
+ * @details With a second tone the balance is quasi-periodic: it solves the mixing products of the two tones, and
+ *          Harmonics is the order of those it keeps (the highest \f$|m_1| + |m_2|\f$ in a diamond, the highest
+ *          \f$|m_1|\f$ in a box).
  */
 struct HarmonicBalanceConfig {
-    double FundamentalFrequency = 1e3; ///< Fundamental frequency f0 in Hz.
-    int Harmonics = 8;                 ///< Highest harmonic order H >= 0 (solves DC + harmonics 1..H).
-    int Samples = 0;                   ///< Time samples M per period (power of two); 0 chooses >= max(4H, 16).
-    int SourceSteps = 0;               ///< Amplitude homotopy steps on failure; 0 uses ConvergenceOptions.SourceSteps.
+    double FundamentalFrequency = 1e3;             ///< Fundamental frequency f0 in Hz, the first tone f1 of two tones.
+    int Harmonics = 8;                             ///< Highest harmonic order H >= 0 (solves DC + harmonics 1..H).
+    std::optional<HarmonicBalanceTone> SecondTone; ///< The second tone, or none for a one-tone balance.
+    /// Time samples M per period (power of two); 0 chooses >= max(4K, 16) for K harmonics or mixing products.
+    int Samples = 0;
+    int SourceSteps = 0; ///< Amplitude homotopy steps on failure; 0 uses ConvergenceOptions.SourceSteps.
     /// Asked before each Newton iteration, since one run can take long; returning true stops it with an error.
     std::function<bool()> ShouldStop = nullptr;
 };
