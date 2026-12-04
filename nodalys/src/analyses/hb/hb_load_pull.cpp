@@ -220,7 +220,7 @@ SolveGrid(const LoadPullContext &context, const std::vector<LoadPullGridPoint> &
  * @return  The plan of the load-pull, or the first reason it cannot run.
  */
 std::expected<LoadPullPlan, std::string> PlanLoadPull(const CompiledCircuit &compiled, const LoadPullConfig &config) {
-    std::expected<std::size_t, std::string> sample_count = ValidateAndResolveSampleCount(config.Balance);
+    std::expected<std::size_t, std::string> sample_count = ValidateSweepBalance(config.Balance, "load-pull");
     if (!sample_count) {
         return std::unexpected(sample_count.error());
     }
@@ -266,7 +266,7 @@ HbWorkspace MakeLoadPullWorkspace(const CompiledCircuit &compiled,
                                   const LoadPullConfig &config,
                                   const std::size_t sample_count) {
     HbWorkspace ws = MakeHbWorkspace(compiled, config.Balance, sample_count);
-    AssembleLinearAndExcitation(ws, partitioned, 1.0 / config.Balance.FundamentalFrequency);
+    AssembleLinearAndExcitation(ws, partitioned, config.Balance);
     return ws;
 }
 

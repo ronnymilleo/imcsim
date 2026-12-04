@@ -24,6 +24,7 @@
 
 #include "analyses/analyses.h"
 
+#include "analyses/hb/hb_mixing.h"
 #include "analyses/hb/hb_result.h"
 #include "analyses/hb/hb_setup.h"
 #include "analyses/hb/hb_solve.h"
@@ -49,10 +50,16 @@ void ReportOutcome(const HarmonicBalanceConfig &settings,
                    const HbSolveOutcome &outcome,
                    const HarmonicBalanceResult &result,
                    std::vector<DiagnosticMessage> &messages) {
-    std::string summary = std::format("nodalys: harmonic balance ({} harmonics, {} samples) converged in {} iterations",
-                                      settings.Harmonics,
-                                      sample_count,
-                                      outcome.Iterations);
+    std::string summary =
+        settings.SecondTone.has_value()
+            ? std::format("nodalys: two-tone harmonic balance ({} products, {} samples) converged in {} iterations",
+                          result.Products.size(),
+                          sample_count,
+                          outcome.Iterations)
+            : std::format("nodalys: harmonic balance ({} harmonics, {} samples) converged in {} iterations",
+                          settings.Harmonics,
+                          sample_count,
+                          outcome.Iterations);
     if (!outcome.Strategy.empty()) {
         summary += std::format(" (with {})", outcome.Strategy);
     }
@@ -111,13 +118,13 @@ std::expected<HarmonicBalanceResult, std::string> ComputeHarmonicBalance(Compile
         warnings.push_back(std::move(*warning));
     }
     if (const std::expected<void, std::string> size =
-            ValidateSystemSize(compiled.System->GetSize(), settings.Harmonics, warnings);
+            ValidateSystemSize(compiled.System->GetSize(), CountArtificialHarmonics(settings), warnings);
         !size) {
         return std::unexpected(size.error());
     }
 
     HbWorkspace ws = MakeHbWorkspace(compiled, settings, *sample_count);
-    AssembleLinearAndExcitation(ws, partitioned, 1.0 / settings.FundamentalFrequency);
+    AssembleLinearAndExcitation(ws, partitioned, settings);
 
     std::vector<double> x_hb;
     const std::expected<HbSolveOutcome, std::string> outcome =

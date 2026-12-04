@@ -91,6 +91,21 @@ struct DcSweepCurve {
 };
 
 /**
+ * @struct  MixingProduct
+ * @brief   The orders of the two tones in a mixing product \f$m_1 f_1 + m_2 f_2\f$ of a two-tone harmonic balance.
+ */
+struct MixingProduct {
+    int Tone1Order = 0; ///< \f$m_1\f$.
+    int Tone2Order = 0; ///< \f$m_2\f$.
+
+    /**
+     * @brief   Compares two mixing products for equality.
+     * @return  True when both tone orders match.
+     */
+    bool operator==(const MixingProduct &) const = default;
+};
+
+/**
  * @struct  NoiseContribution
  * @brief   Individual component spectral noise density and integrated total RMS noise.
  */
@@ -166,7 +181,10 @@ struct DcSweepResult {
  * @struct  HarmonicBalanceResult
  * @brief   Periodic steady-state Harmonic Balance (.hb) spectra, one-cycle waveforms, and diagnostics.
  * @details Phasors use peak amplitude convention: \f$x(t) = X_0 + \sum_{k=1}^{H} \text{Re}(X_k e^{j k \omega_0 t})\f$,
- *          where DC (\f$k = 0\f$) has zero imaginary part.
+ *          where DC (\f$k = 0\f$) has zero imaginary part. A two-tone balance lists its mixing products instead of
+ *          the harmonics, from DC up in frequency, each with \f$X\f$ and \f$(m_1, m_2)\f$ oriented to the positive
+ *          frequency \f$|m_1 f_1 + m_2 f_2|\f$, and reconstructs its waveforms over one beat period
+ *          \f$1 / |f_1 - f_2|\f$, which they need not repeat.
  */
 struct HarmonicBalanceResult {
     std::vector<double> Frequencies;
@@ -181,6 +199,8 @@ struct HarmonicBalanceResult {
     int Iterations = 0;
     /// Recovery strategy used when plain Newton did not converge ("", "source stepping", or "gmin stepping").
     std::string Strategy;
+    /// The mixing product of each frequency of a two-tone balance, `[frequency]`, or empty for one tone.
+    std::vector<MixingProduct> Products;
 };
 
 /**

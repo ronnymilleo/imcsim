@@ -71,6 +71,14 @@ For strongly driven nonlinear circuits where direct Newton from the converged DC
 
 Finally, `BuildHarmonicBalanceResult` reconstructs one-cycle waveforms for every circuit node and probes component terminal currents (combining `TerminalCurrent` and $\Omega\,\mathcal{F}\{\text{TerminalCharge}\}$ for nonlinear devices, or DC + `AcTerminalCurrent` for linear elements).
 
+### 2.4 Two-Tone Quasi-Periodic Balance (`hb_mixing`)
+
+When `HarmonicBalanceConfig::SecondTone` is set (`HarmonicBalanceTone`), [`hb_mixing.cpp`](../../nodalys/src/analyses/hb/hb_mixing.cpp) maps the kept mixing products $m_1 f_1 + m_2 f_2$ (one representative of each $\pm$ pair plus DC) bijectively onto the positive integers $1 \dots K$ via **Artificial Frequency Mapping (AFM)**, $k = \lambda_1 m_1 + \lambda_2 m_2$:
+- **Diamond truncation (`MixingTruncation::DIAMOND`):** $|m_1| + |m_2| \le N$, with $(\lambda_1, \lambda_2) = (N, N + 1)$ and $K = N(N + 1)$ artificial harmonics ($1 + N(N + 1)$ products including DC).
+- **Box truncation (`MixingTruncation::BOX`):** $|m_1| \le N_1$ and $|m_2| \le N_2$, with $(\lambda_1, \lambda_2) = (1, 2 N_1 + 1)$ and $K = 2 N_1 N_2 + N_1 + N_2$ artificial harmonics.
+
+Because AFM is linear, memoryless nonlinearities ($i(v), q(v)$) mix the products in artificial time $\tau$ through the unchanged 1-D radix-2 FFT (`FftPlan`) and harmonic conversion blocks (`StampConversionBlock`). Only the charge derivative $\Omega$, linear admittances $\mathbf{G}_{\text{lin}} + j \omega_k \mathbf{C}_{\text{lin}}$ (with Hermitian conjugation $H(-\omega) = \overline{H(|\omega|)}$ on `FrequencyStamp`, AC solves and linear current readouts when $\omega_k < 0$), and result reconstruction read the real signed angular frequency $\omega_k = 2\pi(m_1 f_1 + m_2 f_2)$. Each independent source follows the tone its frequency is a harmonic of (preferring $f_1$ when commensurate), sampled over one period of its own tone up to $N_i$ so higher harmonics of pulsed LOs never fold onto the other tone's bins. Output spectra (`Frequencies`, `Products`, `NodePhasors`, `CurrentPhasors`) are sorted from DC up in positive physical frequency $|m_1 f_1 + m_2 f_2|$ with $m_1 f_1 + m_2 f_2 \ge 0$, and time waveforms are evaluated over one beat period $1 / |f_1 - f_2|$. Power sweep and load-pull refuse a second tone explicitly.
+
 ---
 
 ## 3. SPICE Syntax, CLI & `imcsim` Integration

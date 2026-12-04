@@ -168,7 +168,7 @@ RunSweep(const SweepContext &context, const std::vector<double> &powers, PowerSw
  * @return  The plan of the sweep, or the first reason it cannot run.
  */
 std::expected<SweepPlan, std::string> PlanSweep(const CompiledCircuit &compiled, const PowerSweepConfig &config) {
-    std::expected<std::size_t, std::string> sample_count = ValidateAndResolveSampleCount(config.Balance);
+    std::expected<std::size_t, std::string> sample_count = ValidateSweepBalance(config.Balance, "power sweep");
     if (!sample_count) {
         return std::unexpected(sample_count.error());
     }
@@ -265,7 +265,7 @@ ComputeHarmonicBalancePowerSweep(CompiledCircuit &compiled,
     }
 
     HbWorkspace ws = MakeHbWorkspace(compiled, config.Balance, plan->SampleCount);
-    AssembleLinearAndExcitation(ws, partitioned, 1.0 / config.Balance.FundamentalFrequency);
+    AssembleLinearAndExcitation(ws, partitioned, config.Balance);
     const PortDrive drive = MakePortDrive(ws, compiled, plan->Ports);
     const SweepContext context{.Ws = ws,
                                .Partitioned = partitioned,

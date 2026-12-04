@@ -7,6 +7,7 @@
 #include "analyses/hb/hb_two_port.h"
 
 #include "analyses/common/circuit_ports.h"
+#include "analyses/hb/hb_mixing.h"
 #include <cmath>
 #include <format>
 #include <numbers>
@@ -38,7 +39,8 @@ double FindDcCurrent(const HbWorkspace &ws, const IndependentSourceDevice &sourc
         return source.TerminalCurrent(0, x_dc);
     }
     const auto &current_source = static_cast<const CurrentSourceDevice &>(source);
-    const double period = 2.0 * std::numbers::pi / ws.Omega0;
+    const double source_freq = current_source.GetPeriodicity().Frequency;
+    const double period = source_freq > 0.0 ? (1.0 / source_freq) : (2.0 * std::numbers::pi / ws.Omega0);
     double sum = 0.0;
     for (std::size_t m = 0; m < ws.SampleCount; ++m) {
         sum +=
@@ -49,6 +51,38 @@ double FindDcCurrent(const HbWorkspace &ws, const IndependentSourceDevice &sourc
 }
 
 } // namespace
+
+/**
+ * @brief   Refuses a balance too large for the dense Jacobian, and warns about sharp edges and a slow system.
+ * @param[in]  compiled      The circuit, with the terminations of its ports.
+ * @param[in]  balance       Fundamental and harmonics of the balance.
+ * @param[in]  sample_count  Samples of the period.
+ * @param[out] warnings      Receives the warnings about sharp edges and a large system.
+ * @return  Nothing, or the reason the system is refused.
+ */
+std::expected<void, std::string> CheckBalance(const CompiledCircuit &compiled,
+                                              const HarmonicBalanceConfig &balance,
+                                              const std::size_t sample_count,
+                                              std::vector<std::string> &warnings) {
+    if (std::optional<std::string> warning = FindSharpEdgeWarning(compiled, balance, sample_count)) {
+        warnings.push_back(std::move(*warning));
+    }
+    return ValidateSystemSize(compiled.System->GetSize(), CountArtificialHarmonics(balance), warnings);
+}
+
+/**
+ * @brief   Validates a single-tone balance configuration for a two-port sweep and resolves its sample count.
+ * @param[in] balance        Harmonic balance configuration of the sweep.
+ * @param[in] analysis_name  Names the analysis in the refusal message when a second tone is set.
+ * @return  The sample count of the period, or why the configuration is refused.
+ */
+std::expected<std::size_t, std::string> ValidateSweepBalance(const HarmonicBalanceConfig &balance,
+                                                             const std::string_view analysis_name) {
+    if (balance.SecondTone.has_value()) {
+        return std::unexpected(std::format("Harmonic balance {} does not support a second tone", analysis_name));
+    }
+    return ValidateAndResolveSampleCount(balance);
+}
 
 /**
  * @brief   Checks the ports and the devices of a circuit for a sweep that drives port 1 and loads port 2.
@@ -76,24 +110,6 @@ std::expected<std::vector<CircuitPort>, std::string> ValidateTwoPortCircuit(cons
         return std::unexpected(devices.error());
     }
     return sorted;
-}
-
-/**
- * @brief   Refuses a balance too large for the dense Jacobian, and warns about sharp edges and a slow system.
- * @param[in]  compiled      The circuit, with the terminations of its ports.
- * @param[in]  balance       Fundamental and harmonics of the balance.
- * @param[in]  sample_count  Samples of the period.
- * @param[out] warnings      Receives the warnings about sharp edges and a large system.
- * @return  Nothing, or the reason the system is refused.
- */
-std::expected<void, std::string> CheckBalance(const CompiledCircuit &compiled,
-                                              const HarmonicBalanceConfig &balance,
-                                              const std::size_t sample_count,
-                                              std::vector<std::string> &warnings) {
-    if (std::optional<std::string> warning = FindSharpEdgeWarning(compiled, balance, sample_count)) {
-        warnings.push_back(std::move(*warning));
-    }
-    return ValidateSystemSize(compiled.System->GetSize(), balance.Harmonics, warnings);
 }
 
 /**
