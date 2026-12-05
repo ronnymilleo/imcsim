@@ -260,6 +260,8 @@ TEST_CASE("Two-tone view formats mixing products, carrier dBc, spur CSV and real
     REQUIRE(summaries.size() == 2);
     CHECK_THAT(summaries[0].Tone1Magnitude, WithinAbs(1.0, 1e-12));
     CHECK_THAT(summaries[0].Tone2Magnitude, WithinAbs(0.5, 1e-12));
+    REQUIRE(summaries[0].WorstIm3Dbc.has_value());
+    CHECK_THAT(*summaries[0].WorstIm3Dbc, WithinAbs(-40.0, 1e-9));
     CHECK(summaries[0].Rows[2].Order == 3);
     CHECK(summaries[0].Rows[2].Product == Core::MixingProduct{2, -1});
 
@@ -272,6 +274,7 @@ TEST_CASE("Two-tone view formats mixing products, carrier dBc, spur CSV and real
 
     const std::string csv = GUI::BuildHarmonicBalanceCsv(result, schematic, GUI::HarmonicAmplitudeUnit::PEAK, 20e-6);
     CHECK_THAT(csv, ContainsSubstring("Tone 1 Frequency (Hz),1000000,Tone 2 Frequency (Hz),1100000"));
+    CHECK_THAT(csv, ContainsSubstring("Signal,Unit,DC,Tone 1 (Peak),Tone 2 (Peak),IM3 (dBc)"));
     CHECK_THAT(csv, ContainsSubstring("Signal,Unit,m1,m2,Product,Order,Frequency (Hz)"));
     CHECK_THAT(csv, ContainsSubstring("\"(2, -1)\""));
 

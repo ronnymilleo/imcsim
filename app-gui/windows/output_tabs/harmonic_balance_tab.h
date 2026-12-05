@@ -14,6 +14,7 @@
 #include "results/result_store.h"
 #include "schematic/preferences.h"
 #include "schematic/schematic.h"
+#include "windows/output_tabs/two_tone_measures_panel.h"
 #include <array>
 #include <cstddef>
 #include <optional>
@@ -55,6 +56,7 @@ private:
     std::array<char, 32> m_WindowText{};
     bool m_IsWindowInvalid = false;
     std::size_t m_SelectedTableTrace = 0;
+    TwoToneMeasuresPanel m_TwoToneMeasures;
 
     // Controls and views
     void SyncWaveformWindow(const Core::HarmonicBalance &result);

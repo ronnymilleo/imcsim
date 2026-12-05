@@ -694,7 +694,6 @@ void AnalysisSettingsPanel::DrawHarmonicBalanceSettings(SimulationSettings &sett
         harmonic_balance.Samples = suggested->Samples;
         harmonic_balance.SecondTone = suggested->SecondTone;
         if (harmonic_balance.SecondTone.IsEnabled) {
-            harmonic_balance.PowerSweep.IsEnabled = false;
             harmonic_balance.LoadPull.IsEnabled = false;
         }
         m_HBFundamental.Load(harmonic_balance.FundamentalFrequency);
@@ -713,10 +712,10 @@ void AnalysisSettingsPanel::DrawHarmonicBalanceSettings(SimulationSettings &sett
 void AnalysisSettingsPanel::DrawSecondToneSettings(Core::HarmonicBalanceSettings &settings) {
     Core::HarmonicBalanceTone &tone = settings.SecondTone;
     if (ImGui::Checkbox("Second tone##hb_second_tone", &tone.IsEnabled) && tone.IsEnabled) {
-        settings.PowerSweep.IsEnabled = false;
         settings.LoadPull.IsEnabled = false;
     }
-    ImGui::SetItemTooltip("Add a second fundamental tone to solve intermodulation spurs and mixer conversion products");
+    ImGui::SetItemTooltip("Add a second fundamental tone to solve intermodulation spurs, conversion gain and "
+                          "two-tone IP3 sweeps");
     if (!tone.IsEnabled) {
         return;
     }
@@ -754,14 +753,13 @@ void AnalysisSettingsPanel::DrawSecondToneSettings(Core::HarmonicBalanceSettings
  */
 void AnalysisSettingsPanel::DrawPowerSweepSettings(Core::HarmonicBalanceSettings &settings) {
     Core::PowerSweepRange &range = settings.PowerSweep;
-    // A run either adds a second tone, sweeps the power or pulls the load, so turning one on turns the others off
+    // Load-pull stays exclusive; second tone combines with power sweep for two-tone IM3 and IP3
     if (ImGui::Checkbox("Sweep the input power##hb_power_sweep", &range.IsEnabled) && range.IsEnabled) {
-        settings.SecondTone.IsEnabled = false;
         settings.LoadPull.IsEnabled = false;
     }
-    ImGui::SetItemTooltip("Drive port 1 with a sine at the fundamental, load port 2, and step the available input "
-                          "power: the Output shows the output power, the gain with its 1 dB compression point, the "
-                          "power-added efficiency and the phase of S21 against the input power");
+    ImGui::SetItemTooltip("Drive port 1 behind its impedance, load port 2, and step the available input power per "
+                          "tone: single-tone solves Pout, gain, P1dB, PAE and AM/PM; with a second tone enabled, "
+                          "it also solves IM3 and extrapolates IIP3 and OIP3");
     if (!range.IsEnabled) {
         return;
     }

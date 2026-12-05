@@ -48,7 +48,8 @@ struct PortDrive {
                                                             std::size_t sample_count,
                                                             std::vector<std::string> &warnings);
 [[nodiscard]] std::expected<std::size_t, std::string> ValidateSweepBalance(const HarmonicBalanceConfig &balance,
-                                                                           std::string_view analysis_name);
+                                                                           std::string_view analysis_name,
+                                                                           bool allow_second_tone = false);
 [[nodiscard]] std::expected<std::vector<CircuitPort>, std::string>
 ValidateTwoPortCircuit(const CompiledCircuit &compiled,
                        const std::vector<CircuitPort> &ports,
@@ -63,6 +64,8 @@ void SetIncidentWave(HbWorkspace &ws, const PortDrive &drive, double incident);
 // Readings
 [[nodiscard]] std::complex<double>
 ReadFundamental(const HbWorkspace &ws, const std::vector<double> &x_hb, const PortTap &tap);
+[[nodiscard]] std::complex<double>
+ReadMixingProduct(const HbWorkspace &ws, const std::vector<double> &x_hb, const PortTap &tap, MixingProduct product);
 [[nodiscard]] double
 MeasureSupplyPowerWatts(const HbWorkspace &ws, const PartitionedCircuit &partitioned, const std::vector<double> &x_hb);
 

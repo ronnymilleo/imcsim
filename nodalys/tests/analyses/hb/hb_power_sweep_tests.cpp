@@ -173,8 +173,85 @@ TEST_CASE("A power sweep refuses a circuit without two ports and a range it cann
     CHECK_FALSE(Nodalys::ComputeHarmonicBalancePowerSweep(circuit, MakeConfig(-10.0, 0.0, -1.0)).has_value());
 
     Nodalys::PowerSweepConfig two_tone = MakeConfig(-10.0, 0.0, 5.0);
+    two_tone.Balance.Harmonics = 2;
     two_tone.Balance.SecondTone = Nodalys::HarmonicBalanceTone{.Frequency = 1.1e3};
-    const auto two_tone_refused = Nodalys::ComputeHarmonicBalancePowerSweep(circuit, two_tone);
-    REQUIRE_FALSE(two_tone_refused.has_value());
-    CHECK(two_tone_refused.error().contains("second tone"));
+    const auto low_diamond = Nodalys::ComputeHarmonicBalancePowerSweep(circuit, two_tone);
+    REQUIRE_FALSE(low_diamond.has_value());
+    CHECK(low_diamond.error().contains("diamond order >= 3"));
+
+    two_tone.Balance.Harmonics = 3;
+    two_tone.Balance.SecondTone =
+        Nodalys::HarmonicBalanceTone{.Frequency = 1.1e3, .Harmonics = 1, .Truncation = Nodalys::MixingTruncation::BOX};
+    const auto low_box = Nodalys::ComputeHarmonicBalancePowerSweep(circuit, two_tone);
+    REQUIRE_FALSE(low_box.has_value());
+    CHECK(low_box.error().contains("box orders >= 2"));
+
+    two_tone.Balance.SecondTone =
+        Nodalys::HarmonicBalanceTone{.Frequency = 2.0 * two_tone.Balance.FundamentalFrequency};
+    const auto dc_im3 = Nodalys::ComputeHarmonicBalancePowerSweep(circuit, two_tone);
+    REQUIRE_FALSE(dc_im3.has_value());
+    CHECK(dc_im3.error().contains("IM3 frequencies off DC"));
+}
+
+TEST_CASE("A two-tone power sweep of a cubic stage matches its closed-form IM3, single-point IP3 and intercept",
+          "[nodalys][hb][power_sweep]") {
+    const Nodalys::Circuit circuit = MakeCubicStage();
+    Nodalys::PowerSweepConfig config = MakeConfig(-30.0, 0.0, 5.0);
+    config.Balance.Harmonics = 3;
+    config.Balance.SecondTone = Nodalys::HarmonicBalanceTone{.Frequency = 1.05e6};
+
+    const auto sweep = Nodalys::ComputeHarmonicBalancePowerSweep(circuit, config);
+    REQUIRE(sweep.has_value());
+    REQUIRE(sweep->SecondToneFrequency.has_value());
+    CHECK_THAT(*sweep->SecondToneFrequency, WithinAbs(1.05e6, 1e-6));
+    REQUIRE(sweep->Points.size() == 7);
+
+    // v2 = v1 - 0.1 v1^3 with v1 = A(cos w1 t + cos w2 t) => small-signal S21 = 2 (6.0206 dB) and
+    // A_IP3^2 = 4 / (3 * 0.1) = 40/3 V^2 => IIP3 = 10 log10(100/3) = 15.228787 dBm, OIP3 = 21.249387 dBm
+    const double expected_iip3 = 10.0 * std::log10(100.0 / 3.0);
+    const double expected_gain = 20.0 * std::log10(2.0);
+    const double expected_oip3 = expected_iip3 + expected_gain;
+
+    const Nodalys::PowerSweepPoint &small_signal = sweep->Points.front();
+    REQUIRE(small_signal.TwoTone.has_value());
+    CHECK_THAT(small_signal.GainDecibels, WithinAbs(expected_gain, 1e-3));
+    CHECK_THAT(small_signal.TwoTone->Im3LowDbc, WithinAbs(small_signal.TwoTone->Im3HighDbc, 1e-6));
+    REQUIRE(small_signal.TwoTone->InputInterceptDbm.has_value());
+    REQUIRE(small_signal.TwoTone->OutputInterceptDbm.has_value());
+    CHECK_THAT(*small_signal.TwoTone->InputInterceptDbm, WithinAbs(expected_iip3, 0.02));
+    CHECK_THAT(*small_signal.TwoTone->OutputInterceptDbm, WithinAbs(expected_oip3, 0.02));
+
+    REQUIRE(sweep->ThirdOrderIntercept.has_value());
+    CHECK_THAT(sweep->ThirdOrderIntercept->InputPowerDbm, WithinAbs(expected_iip3, 0.02));
+    CHECK_THAT(sweep->ThirdOrderIntercept->OutputPowerDbm, WithinAbs(expected_oip3, 0.02));
+
+    // A single-point two-tone power sweep yields IM3, IIP3 and OIP3 at that operating point with no extrapolation
+    Nodalys::PowerSweepConfig single_point = config;
+    single_point.StartPowerDbm = -20.0;
+    single_point.StopPowerDbm = -20.0;
+    const auto single = Nodalys::ComputeHarmonicBalancePowerSweep(circuit, single_point);
+    REQUIRE(single.has_value());
+    REQUIRE(single->Points.size() == 1);
+    CHECK_FALSE(single->ThirdOrderIntercept.has_value());
+    REQUIRE(single->Points[0].TwoTone.has_value());
+    CHECK_THAT(*single->Points[0].TwoTone->InputInterceptDbm, WithinAbs(expected_iip3, 0.05));
+    CHECK_THAT(*single->Points[0].TwoTone->OutputInterceptDbm, WithinAbs(expected_oip3, 0.05));
+}
+
+TEST_CASE("A two-tone power sweep of a linear two-port detects the IM3 floor and emits no intercept",
+          "[nodalys][hb][power_sweep]") {
+    Nodalys::CircuitBuilder builder;
+    builder.AddResistor("R1", 1, 2, 50.0);
+    builder.AddPort(1, 1, REFERENCE_OHMS);
+    builder.AddPort(2, 2, REFERENCE_OHMS);
+    const auto circuit = builder.Build();
+    REQUIRE(circuit.has_value());
+
+    Nodalys::PowerSweepConfig config = MakeConfig(-20.0, 0.0, 5.0);
+    config.Balance.Harmonics = 3;
+    config.Balance.SecondTone = Nodalys::HarmonicBalanceTone{.Frequency = 1.05e6};
+    const auto sweep = Nodalys::ComputeHarmonicBalancePowerSweep(*circuit, config);
+    REQUIRE(sweep.has_value());
+    CHECK_FALSE(sweep->ThirdOrderIntercept.has_value());
+    REQUIRE_FALSE(sweep->Warnings.empty());
 }

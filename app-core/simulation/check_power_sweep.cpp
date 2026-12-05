@@ -17,6 +17,24 @@ namespace {
 /// Share of a step the stop power may miss the grid by and still be the last point, against rounding.
 constexpr double STEP_ROUNDING_SHARE = 1e-9;
 
+bool HasThirdOrderIntermodProducts(const HarmonicBalanceSettings &settings) {
+    if (!settings.SecondTone.IsEnabled) {
+        return true;
+    }
+    switch (settings.SecondTone.Truncation) {
+    case MixingTruncation::DIAMOND:
+        return settings.Harmonics >= 3;
+    case MixingTruncation::BOX:
+        return settings.Harmonics >= 2 && settings.SecondTone.Harmonics >= 2;
+    default:
+        return false;
+    }
+}
+
+bool IsCloseRatio(const double lhs, const double rhs) {
+    return std::abs(lhs - rhs) <= HARMONIC_RATIO_TOLERANCE * std::max(lhs, rhs);
+}
+
 } // namespace
 
 /**
@@ -54,11 +72,18 @@ std::optional<std::string> CheckPowerSweepRange(const PowerSweepRange &range) {
  * @return  The first reason the sweep cannot run, such as a circuit with fewer than two ports, or no value when it can.
  */
 std::optional<std::string> CheckPowerSweepSettings(const Circuit &circuit, const HarmonicBalanceSettings &settings) {
-    if (settings.SecondTone.IsEnabled) {
-        return "Harmonic balance power sweep does not support a second tone";
-    }
     if (std::optional<std::string> error = CheckHarmonicBalanceSettings(circuit, settings)) {
         return error;
+    }
+    if (settings.SecondTone.IsEnabled) {
+        if (!HasThirdOrderIntermodProducts(settings)) {
+            return "Two-tone harmonic balance power sweep requires diamond order >= 3 or box orders >= 2 on both "
+                   "tones for third-order intermodulation";
+        }
+        if (IsCloseRatio(2.0 * settings.FundamentalFrequency, settings.SecondTone.Frequency)
+            || IsCloseRatio(2.0 * settings.SecondTone.Frequency, settings.FundamentalFrequency)) {
+            return "Two-tone harmonic balance power sweep requires IM3 frequencies off DC (2*f1 != f2 and 2*f2 != f1)";
+        }
     }
     if (std::optional<std::string> error = CheckPowerSweepRange(settings.PowerSweep)) {
         return error;

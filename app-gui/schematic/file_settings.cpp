@@ -602,10 +602,8 @@ std::expected<void, std::string> ReadHarmonicBalanceSettings(const nlohmann::jso
     if (const auto read = ReadLoadPullSettings(object, range.LoadPull); !read) {
         return read;
     }
-    const int enabled_modes = (range.SecondTone.IsEnabled ? 1 : 0) + (range.PowerSweep.IsEnabled ? 1 : 0)
-                            + (range.LoadPull.IsEnabled ? 1 : 0);
-    if (enabled_modes > 1) {
-        return std::unexpected("enable more than one of the second tone, the power sweep and the load-pull");
+    if (range.LoadPull.IsEnabled && (range.SecondTone.IsEnabled || range.PowerSweep.IsEnabled)) {
+        return std::unexpected("enable both the load-pull and another harmonic balance mode");
     }
     settings.HarmonicBalance = range;
     return {};

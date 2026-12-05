@@ -32,6 +32,7 @@
 #include "simulation/monte_carlo.h"
 #include "simulation/simulation_backend.h"
 #include "simulation/simulator.h"
+#include "simulation/two_tone_measures.h"
 #include "test_printers.h"
 #include <algorithm>
 #include <array>
@@ -2020,4 +2021,17 @@ TEST_CASE("The Schottky diode mixer example converts the 1 MHz LO and 1.1 MHz RF
     CHECK(if_out > 0.015);
     CHECK(lo_out < 0.35 * lo_mix);
     CHECK(sum_out < 0.25 * if_out);
+
+    const std::size_t rf_node = NodeAt(schematic, {4, 12});
+    const auto conv_gain = Core::ComputeMixerConversionGain(hb.NodePhasors[rf_node],
+                                                            hb.NodePhasors[if_node],
+                                                            hb.Frequencies,
+                                                            hb.Products,
+                                                            1,
+                                                            Core::ConversionSideband::DIFFERENCE);
+    REQUIRE(conv_gain.has_value());
+    CHECK_THAT(conv_gain->OutputFrequencyHertz, Catch::Matchers::WithinRel(100e3, 1e-9));
+    // Passive diode mixer experiences conversion loss (negative gain in dB), well within 20 dB of 0 dB
+    CHECK(conv_gain->VoltageGainDecibels < 0.0);
+    CHECK(conv_gain->VoltageGainDecibels > -20.0);
 }

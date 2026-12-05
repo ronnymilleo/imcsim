@@ -93,3 +93,64 @@ TEST_CASE("A sweep that never compresses, or starts compressed, says so", "[noda
     CHECK(Nodalys::ListCompressionWarnings(flat, false, false).size() == 1);
     CHECK_FALSE(Nodalys::FindOneDecibelCompression(std::vector{MakePoint(0.0, 10.0)}).has_value());
 }
+
+TEST_CASE("A two-tone sweep point computes IM3 in dBc, pointwise IP3 and dual-tone PAE", "[nodalys][hb][power_sweep]") {
+    // Pin = -10 dBm per tone (0.1 mW => a1 = sqrt(0.2 mW)); Gain = 10 dB => Pout = 0 dBm (1 mW => |b2| = sqrt(2 mW))
+    // IM3 = -50 dBc => Pim3 = -50 dBm (10 nW => |b_im3| = sqrt(20 nW)) => OIP3 = 25 dBm, IIP3 = 15 dBm
+    const double a1 = Nodalys::FindIncidentWave(Nodalys::DbmToWatts(-10.0));
+    const double b_fund = Nodalys::FindIncidentWave(Nodalys::DbmToWatts(0.0));
+    const double b_im3 = Nodalys::FindIncidentWave(Nodalys::DbmToWatts(-50.0));
+    const Nodalys::PowerSweepPoint point = Nodalys::MeasureTwoTonePowerSweepPoint({
+        .Incident = a1,
+        .Tone1Transmitted = {b_fund, 0.0},
+        .Tone2Transmitted = {b_fund, 0.0},
+        .Im3LowTransmitted = {b_im3, 0.0},
+        .Im3HighTransmitted = {0.0, b_im3 * 0.5},
+        .SupplyPowerWatts = 0.01,
+    });
+    CHECK_THAT(point.InputPowerDbm, WithinAbs(-10.0, 1e-9));
+    CHECK_THAT(point.OutputPowerDbm, WithinAbs(0.0, 1e-9));
+    CHECK_THAT(point.GainDecibels, WithinAbs(10.0, 1e-9));
+    REQUIRE(point.TwoTone.has_value());
+    CHECK_THAT(point.TwoTone->Im3LowDbc, WithinAbs(-50.0, 1e-9));
+    CHECK_THAT(point.TwoTone->Im3HighDbc, WithinAbs(-50.0 + 20.0 * std::log10(0.5), 1e-9));
+    REQUIRE(point.TwoTone->InputInterceptDbm.has_value());
+    REQUIRE(point.TwoTone->OutputInterceptDbm.has_value());
+    CHECK_THAT(*point.TwoTone->InputInterceptDbm, WithinAbs(15.0, 1e-9));
+    CHECK_THAT(*point.TwoTone->OutputInterceptDbm, WithinAbs(25.0, 1e-9));
+    REQUIRE(point.PowerAddedEfficiencyPercent.has_value());
+    // Total RF out = 2 mW, total RF in = 0.2 mW, supply = 10 mW => PAE = 18%
+    CHECK_THAT(*point.PowerAddedEfficiencyPercent, WithinAbs(18.0, 1e-9));
+}
+
+TEST_CASE("Two-tone IP3 extrapolation picks the small-signal 3:1 slope region and warns when absent",
+          "[nodalys][hb][power_sweep]") {
+    const auto make_two_tone = [](const double pin_dbm, const double pout_dbm, const double im3_dbm) {
+        Nodalys::PowerSweepPoint p = MakePoint(pin_dbm, pout_dbm - pin_dbm);
+        p.TwoTone = Nodalys::TwoTonePowerMetrics{.Tone1OutputPowerDbm = pout_dbm,
+                                                 .Tone2OutputPowerDbm = pout_dbm,
+                                                 .Im3LowOutputPowerDbm = im3_dbm,
+                                                 .Im3HighOutputPowerDbm = im3_dbm,
+                                                 .Im3LowDbc = im3_dbm - pout_dbm,
+                                                 .Im3HighDbc = im3_dbm - pout_dbm,
+                                                 .InputInterceptDbm = pin_dbm + (pout_dbm - im3_dbm) / 2.0,
+                                                 .OutputInterceptDbm = pout_dbm + (pout_dbm - im3_dbm) / 2.0};
+        return p;
+    };
+    // Small-signal 1:1 / 3:1 region (-30..-20 dBm => IIP3 = 15 dBm, OIP3 = 25 dBm) followed by compression
+    const std::vector<Nodalys::PowerSweepPoint> swept = {make_two_tone(-30.0, -20.0, -110.0),
+                                                         make_two_tone(-20.0, -10.0, -80.0),
+                                                         make_two_tone(0.0, 8.0, -24.0)};
+    const auto ip3 = Nodalys::FindThirdOrderIntercept(swept);
+    REQUIRE(ip3.has_value());
+    CHECK_THAT(ip3->InputPowerDbm, WithinAbs(15.0, 1e-9));
+    CHECK_THAT(ip3->OutputPowerDbm, WithinAbs(25.0, 1e-9));
+    CHECK(Nodalys::ListInterceptWarnings(swept, true, true).empty());
+
+    const std::vector<Nodalys::PowerSweepPoint> floor_only = {make_two_tone(-30.0, -20.0, -300.0),
+                                                              make_two_tone(-20.0, -10.0, -300.0)};
+    CHECK_FALSE(Nodalys::FindThirdOrderIntercept(floor_only).has_value());
+    const auto floor_warnings = Nodalys::ListInterceptWarnings(floor_only, false, true);
+    REQUIRE(floor_warnings.size() == 1);
+    CHECK(floor_warnings[0].contains("numerical floor"));
+}

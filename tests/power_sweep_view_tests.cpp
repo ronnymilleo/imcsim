@@ -113,3 +113,47 @@ TEST_CASE("The results keep either the single harmonic balance or its power swee
     results.OnCircuitChanged();
     CHECK_FALSE(results.GetPowerSweep().has_value());
 }
+
+TEST_CASE("A two-tone power sweep builds IM3 curves, intercept notes and tooltip readouts", "[power_sweep]") {
+    Core::PowerSweep sweep = MakeSweep(false);
+    sweep.SecondToneFrequency = 1.05e6;
+    sweep.ThirdOrderIntercept = Core::InterceptPoint{.InputPowerDbm = 15.0, .OutputPowerDbm = 30.0};
+    sweep.Points[0].TwoTone = Core::TwoTonePowerMetrics{.Tone1OutputPowerDbm = 5.0,
+                                                        .Tone2OutputPowerDbm = 5.0,
+                                                        .Im3LowOutputPowerDbm = -45.0,
+                                                        .Im3HighOutputPowerDbm = -46.0,
+                                                        .Im3LowDbc = -50.0,
+                                                        .Im3HighDbc = -51.0,
+                                                        .InputInterceptDbm = 15.0,
+                                                        .OutputInterceptDbm = 30.0};
+    sweep.Points[1].TwoTone = Core::TwoTonePowerMetrics{.Tone1OutputPowerDbm = 9.8,
+                                                        .Tone2OutputPowerDbm = 9.8,
+                                                        .Im3LowOutputPowerDbm = -30.2,
+                                                        .Im3HighOutputPowerDbm = -31.2,
+                                                        .Im3LowDbc = -40.0,
+                                                        .Im3HighDbc = -41.0,
+                                                        .InputInterceptDbm = 15.0,
+                                                        .OutputInterceptDbm = 29.8};
+    sweep.Points[2].TwoTone = Core::TwoTonePowerMetrics{.Tone1OutputPowerDbm = 13.0,
+                                                        .Tone2OutputPowerDbm = 13.0,
+                                                        .Im3LowOutputPowerDbm = -19.0,
+                                                        .Im3HighOutputPowerDbm = -20.0,
+                                                        .Im3LowDbc = -32.0,
+                                                        .Im3HighDbc = -33.0,
+                                                        .InputInterceptDbm = 16.0,
+                                                        .OutputInterceptDbm = 29.0};
+
+    const GUI::PowerSweepCurves curves = GUI::BuildPowerSweepCurves(sweep);
+    REQUIRE(curves.Im3OutputPowerDbm.size() == 3);
+    CHECK(curves.Im3OutputPowerDbm[0] == -45.0);
+
+    const std::string tip = GUI::DescribePowerSweepPoint(sweep, 0);
+    CHECK(tip.contains("IM3: low -50.00 dBc, high -51.00 dBc"));
+    CHECK(tip.contains("IIP3 15.00 dBm, OIP3 30.00 dBm"));
+    CHECK(GUI::DescribeIntercept(sweep).contains("IIP3 15.00 dBm, OIP3 30.00 dBm"));
+
+    const GUI::ExportFigure figure = GUI::BuildPowerSweepFigure(sweep);
+    REQUIRE(figure.Panels[0].Series.size() == 4);
+    REQUIRE(figure.Panels[0].Notes.size() == 2);
+    CHECK(figure.Panels[0].Notes[1].Text.contains("IIP3"));
+}

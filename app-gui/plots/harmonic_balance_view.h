@@ -61,8 +61,11 @@ struct HarmonicTraceSummary {
     double DcValue = 0.0; ///< Signed DC component X_0.
     /// Total harmonic distortion in percent across harmonics >= 2 relative to the fundamental (one-tone mode).
     double ThdPercent = 0.0;
-    double Tone1Magnitude = 0.0; ///< Scaled magnitude of the (1, 0) fundamental carrier in two-tone mode.
-    double Tone2Magnitude = 0.0; ///< Scaled magnitude of the (0, 1) second-tone carrier in two-tone mode.
+    double Tone1Magnitude = 0.0;       ///< Scaled magnitude of the (1, 0) fundamental carrier in two-tone mode.
+    double Tone2Magnitude = 0.0;       ///< Scaled magnitude of the (0, 1) second-tone carrier in two-tone mode.
+    std::optional<double> Im3LowDbc;   ///< Lower (2, -1) IM3 in dBc relative to the stronger carrier, or none.
+    std::optional<double> Im3HighDbc;  ///< Upper (-1, 2) IM3 in dBc relative to the stronger carrier, or none.
+    std::optional<double> WorstIm3Dbc; ///< Larger (less negative) of the two IM3 sidebands, or none.
     std::vector<HarmonicTableRow> Rows;
 };
 

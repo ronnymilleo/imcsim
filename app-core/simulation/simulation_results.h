@@ -399,13 +399,27 @@ struct HarmonicBalance {
 };
 
 /**
+ * @struct  TwoTonePowerMetrics
+ * @brief   Third-order intermodulation and single-point IP3 figures at one drive level of a two-tone power sweep.
+ */
+struct TwoTonePowerMetrics {
+    double Tone1OutputPowerDbm = 0.0;
+    double Tone2OutputPowerDbm = 0.0;
+    double Im3LowOutputPowerDbm = 0.0;
+    double Im3HighOutputPowerDbm = 0.0;
+    double Im3LowDbc = 0.0;
+    double Im3HighDbc = 0.0;
+    std::optional<double> InputInterceptDbm;
+    std::optional<double> OutputInterceptDbm;
+};
+
+/**
  * @struct  PowerSweepPoint
  * @brief   The large-signal response of a two-port at one input power of a harmonic balance power sweep.
- * @details Powers are those of the fundamental. The input power is what the source of port 1 makes available,
- *          \f$|a_1|^2 / 2\f$ with peak power waves; the output power is what the fundamental delivers into the
- *          reference impedance of port 2, \f$|b_2|^2 / 2\f$; the gain is their ratio, \f$|S_{21}|^2\f$. The input
- *          power, the output power and the phase are the columns of an AM/AM-AM/PM table, the phase shift being the
- *          phase less the one of the first point.
+ * @details Powers are those of the fundamental (per tone when a second tone is active), with peak power waves
+ *          \f$a = (V + Z_0 I) / (2\sqrt{Z_0})\f$ and \f$b = (V - Z_0 I) / (2\sqrt{Z_0})\f$. The input power is what
+ *          the source of port 1 makes available, \f$|a_1|^2 / 2\f$; the output power is what is delivered into the
+ *          reference impedance of port 2, \f$|b_2|^2 / 2\f$; the gain is their ratio.
  */
 struct PowerSweepPoint {
     double InputPowerDbm = 0.0;
@@ -416,6 +430,7 @@ struct PowerSweepPoint {
     double SupplyPowerWatts = 0.0;        ///< DC power the independent sources deliver.
     /// Power-added efficiency (Pout - Pin) / Pdc in percent, or none when the sources deliver no DC power.
     std::optional<double> PowerAddedEfficiencyPercent;
+    std::optional<TwoTonePowerMetrics> TwoTone; ///< IM3 and pointwise IP3 when a second tone is active.
 };
 
 /**
@@ -428,15 +443,26 @@ struct CompressionPoint {
 };
 
 /**
+ * @struct  InterceptPoint
+ * @brief   Where the extrapolated small-signal fundamental (1:1) and IM3 (3:1) asymptotes of a two-tone sweep meet.
+ */
+struct InterceptPoint {
+    double InputPowerDbm = 0.0;  ///< IIP3 per tone.
+    double OutputPowerDbm = 0.0; ///< OIP3 per tone.
+};
+
+/**
  * @struct  PowerSweep
- * @brief   Harmonic balance power sweep of a two-port: the response at each input power and the 1 dB compression.
+ * @brief   Harmonic balance power sweep of a two-port: the response at each input power, compression and two-tone IP3.
  */
 struct PowerSweep {
     double FundamentalFrequency = 0.0;
+    std::optional<double> SecondToneFrequency;
     double InputReferenceOhms = 0.0;  ///< Reference impedance of port 1, which the input powers are taken in.
     double OutputReferenceOhms = 0.0; ///< Reference impedance of port 2, the load.
     std::vector<PowerSweepPoint> Points;
     std::optional<CompressionPoint> OneDecibelCompression; ///< None when the gain never fell by 1 dB.
+    std::optional<InterceptPoint> ThirdOrderIntercept;     ///< Extrapolated from a two-tone sweep, or none.
     std::vector<std::string> Warnings;
     bool IsComplete = true; ///< False when the sweep ended before its stop power.
 };
