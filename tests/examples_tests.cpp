@@ -1976,3 +1976,48 @@ TEST_CASE("The measured filter example reads its Touchstone block back at the po
     CHECK_THAT(spar.Get(100, 2, 1).imag(), Catch::Matchers::WithinAbs(-0.989057504, 1e-9));
     CHECK(std::abs(spar.Get(200, 2, 1)) < 0.003);
 }
+
+TEST_CASE("The Schottky diode mixer example converts the 1 MHz LO and 1.1 MHz RF down to a 100 kHz IF",
+          "[examples][hb]") {
+    const TestSupport::NodalysInUse nodalys;
+    GUI::Schematic schematic;
+    OpenExample("hb_diode_mixer.imcsim", schematic);
+    const GUI::SimulationSettings &settings = schematic.GetSimulationSettings();
+    REQUIRE(settings.Selected == GUI::Analysis::HARMONIC_BALANCE);
+    REQUIRE(settings.HarmonicBalance.SecondTone.IsEnabled);
+    CHECK(settings.HarmonicBalance.SecondTone.Truncation == Core::MixingTruncation::BOX);
+
+    const Core::HarmonicBalanceRun run = Core::RunHarmonicBalance(schematic.GetCircuit(), settings.HarmonicBalance);
+    if (!run.Result) {
+        FAIL(run.Result.error());
+    }
+    const Core::HarmonicBalance &hb = *run.Result;
+    CHECK(hb.Warnings.empty());
+    REQUIRE(hb.SecondToneFrequency.has_value());
+    CHECK_THAT(*hb.SecondToneFrequency, Catch::Matchers::WithinRel(1.1e6, 1e-9));
+    // Box (9, 3) keeps 2*9*3 + 9 + 3 = 66 positive products plus DC = 67 bins
+    REQUIRE(hb.Products.size() == 67);
+
+    const std::size_t mix_node = NodeAt(schematic, {12, 8});
+    const std::size_t if_node = NodeAt(schematic, {20, 8});
+    const auto bin_of = [&hb](const Core::MixingProduct product) {
+        const auto found = std::ranges::find(hb.Products, product);
+        REQUIRE(found != hb.Products.end());
+        return static_cast<std::size_t>(found - hb.Products.begin());
+    };
+    const std::size_t if_bin = bin_of({-1, 1});
+    const std::size_t lo_bin = bin_of({1, 0});
+    const std::size_t sum_bin = bin_of({1, 1});
+
+    CHECK_THAT(hb.Frequencies[if_bin], Catch::Matchers::WithinRel(100e3, 1e-9));
+    const double if_out = std::abs(hb.NodePhasors[if_node][if_bin]);
+    const double lo_mix = std::abs(hb.NodePhasors[mix_node][lo_bin]);
+    const double lo_out = std::abs(hb.NodePhasors[if_node][lo_bin]);
+    const double sum_out = std::abs(hb.NodePhasors[if_node][sum_bin]);
+
+    // The 100 kHz IF product is well above 15 mV, while the 159 kHz RC load cuts the 1 MHz LO and 2.1 MHz sum
+    INFO(std::format("IF = {} V, LO(mix) = {} V, LO(out) = {} V, sum(out) = {} V", if_out, lo_mix, lo_out, sum_out));
+    CHECK(if_out > 0.015);
+    CHECK(lo_out < 0.35 * lo_mix);
+    CHECK(sum_out < 0.25 * if_out);
+}
