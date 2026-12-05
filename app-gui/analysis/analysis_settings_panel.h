@@ -59,6 +59,7 @@ private:
     FrequencyRangeFields m_ACSensitivityRange;
     FrequencyRangeFields m_SParameterRange;
     ValueField m_HBFundamental;
+    ValueField m_HBSecondTone;
     FrequencyRangeFields m_LoopStabilityRange;
     ValueField m_RelativeTolerance;
     ValueField m_CurrentTolerance;
@@ -91,6 +92,7 @@ private:
     void DrawACSensitivityInputs(SimulationSettings &settings, const Core::Circuit &circuit);
     void DrawTruthTableSettings(SimulationSettings &settings);
     void DrawHarmonicBalanceSettings(SimulationSettings &settings);
+    void DrawSecondToneSettings(Core::HarmonicBalanceSettings &settings);
     void DrawPowerSweepSettings(Core::HarmonicBalanceSettings &settings);
     void DrawLoadPullSettings(Core::HarmonicBalanceSettings &settings);
     void DrawLoopStabilitySettings(SimulationSettings &settings);

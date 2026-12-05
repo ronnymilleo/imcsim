@@ -13,6 +13,7 @@
 #include "schematic/probing.h"
 #include "simulation/analysis_sources.h"
 #include "simulation/analysis_suggestions.h"
+#include "simulation/check_harmonic_balance.h"
 #include "simulation/check_load_pull.h"
 #include "simulation/check_power_sweep.h"
 #include "simulation/check_s_parameters.h"
@@ -341,6 +342,7 @@ void AnalysisSettingsPanel::LoadSettingsFields() {
                         settings.ACSensitivityRange.StopFrequency);
     LoadFrequencyFields(m_SParameterRange, settings.SParameters.StartFrequency, settings.SParameters.StopFrequency);
     m_HBFundamental.Load(settings.HarmonicBalance.FundamentalFrequency);
+    m_HBSecondTone.Load(settings.HarmonicBalance.SecondTone.Frequency);
     LoadFrequencyFields(m_LoopStabilityRange,
                         settings.LoopStability.StartFrequency,
                         settings.LoopStability.StopFrequency);
@@ -647,9 +649,10 @@ void AnalysisSettingsPanel::DrawTruthTableSettings(SimulationSettings &settings)
 }
 
 /**
- * @brief   The fundamental, the number of harmonics and the time samples per period, and a button that takes the
- *          fundamental and the harmonics from the periodic sources of the circuit.
- * @details An explicit sample count stays above twice the harmonics, so a harmonic never aliases onto another one.
+ * @brief   The fundamental, the number of harmonics, the time samples per period, and the optional second tone, power
+ *          sweep, or load-pull of a harmonic balance.
+ * @details An explicit sample count stays above twice the harmonics or mixing products, so no product aliases onto
+ *          another one.
  */
 void AnalysisSettingsPanel::DrawHarmonicBalanceSettings(SimulationSettings &settings) {
     Core::HarmonicBalanceSettings &harmonic_balance = settings.HarmonicBalance;
@@ -660,8 +663,10 @@ void AnalysisSettingsPanel::DrawHarmonicBalanceSettings(SimulationSettings &sett
     if (ImGui::InputInt("##hb_harmonics", &harmonic_balance.Harmonics)) {
         harmonic_balance.Harmonics = std::clamp(harmonic_balance.Harmonics, 1, Core::MAX_HARMONIC_BALANCE_HARMONICS);
     }
-    ImGui::SetItemTooltip("Number of harmonics above DC (1 to %d)", Core::MAX_HARMONIC_BALANCE_HARMONICS);
-    harmonic_balance.Samples = NormalizeSampleCount(harmonic_balance.Samples, harmonic_balance.Harmonics);
+    ImGui::SetItemTooltip("Harmonics above DC (1 to %d); total order N in diamond mode or Tone 1 order N1 in box mode",
+                          Core::MAX_HARMONIC_BALANCE_HARMONICS);
+    const int artificial_harmonics = Core::CountArtificialHarmonics(harmonic_balance);
+    harmonic_balance.Samples = NormalizeSampleCount(harmonic_balance.Samples, artificial_harmonics);
     DrawFieldLabel("Samples");
     const std::string samples_label =
         harmonic_balance.Samples == 0 ? "Auto" : std::format("{}", harmonic_balance.Samples);
@@ -669,8 +674,8 @@ void AnalysisSettingsPanel::DrawHarmonicBalanceSettings(SimulationSettings &sett
         if (ImGui::Selectable("Auto", harmonic_balance.Samples == 0)) {
             harmonic_balance.Samples = 0;
         }
-        ImGui::SetItemTooltip("The smallest power of two of at least 16 and 4 times the harmonics");
-        for (const int candidate : ListSampleCounts(harmonic_balance.Harmonics)) {
+        ImGui::SetItemTooltip("The smallest power of two of at least 16 and 4 times the harmonics or mixing products");
+        for (const int candidate : ListSampleCounts(artificial_harmonics)) {
             const std::string label = std::format("{}", candidate);
             if (ImGui::Selectable(label.c_str(), harmonic_balance.Samples == candidate)) {
                 harmonic_balance.Samples = candidate;
@@ -681,16 +686,66 @@ void AnalysisSettingsPanel::DrawHarmonicBalanceSettings(SimulationSettings &sett
     const auto suggested = Core::SuggestHarmonicBalanceSettings(m_Schematic.GetCircuit());
     if (DrawSuggestButton("From sources",
                           suggested.has_value(),
-                          "Set the fundamental frequency and harmonic count from the circuit's periodic sources",
-                          "Needs a sine, AC, pulse or clock source with commensurable frequencies")
+                          "Set one or two tones and the harmonic orders from the circuit's periodic sources",
+                          "Needs a sine, AC, pulse or clock source")
         && suggested) {
         harmonic_balance.FundamentalFrequency = suggested->FundamentalFrequency;
         harmonic_balance.Harmonics = suggested->Harmonics;
         harmonic_balance.Samples = suggested->Samples;
-        m_HBFundamental.Load(suggested->FundamentalFrequency);
+        harmonic_balance.SecondTone = suggested->SecondTone;
+        if (harmonic_balance.SecondTone.IsEnabled) {
+            harmonic_balance.PowerSweep.IsEnabled = false;
+            harmonic_balance.LoadPull.IsEnabled = false;
+        }
+        m_HBFundamental.Load(harmonic_balance.FundamentalFrequency);
+        m_HBSecondTone.Load(harmonic_balance.SecondTone.Frequency);
     }
+    DrawSecondToneSettings(harmonic_balance);
     DrawPowerSweepSettings(harmonic_balance);
     DrawLoadPullSettings(harmonic_balance);
+    harmonic_balance.Samples =
+        NormalizeSampleCount(harmonic_balance.Samples, Core::CountArtificialHarmonics(harmonic_balance));
+}
+
+/**
+ * @brief   The switch of the second tone and, when it is on, its frequency, truncation shape, and box harmonic order.
+ */
+void AnalysisSettingsPanel::DrawSecondToneSettings(Core::HarmonicBalanceSettings &settings) {
+    Core::HarmonicBalanceTone &tone = settings.SecondTone;
+    if (ImGui::Checkbox("Second tone##hb_second_tone", &tone.IsEnabled) && tone.IsEnabled) {
+        settings.PowerSweep.IsEnabled = false;
+        settings.LoadPull.IsEnabled = false;
+    }
+    ImGui::SetItemTooltip("Add a second fundamental tone to solve intermodulation spurs and mixer conversion products");
+    if (!tone.IsEnabled) {
+        return;
+    }
+    if (const std::optional<double> frequency = m_HBSecondTone.Draw("Frequency", "Hz", IsPositive)) {
+        tone.Frequency = *frequency;
+    }
+    DrawFieldLabel("Truncation");
+    if (ImGui::RadioButton("Diamond##hb_trunc_diamond", tone.Truncation == Core::MixingTruncation::DIAMOND)) {
+        tone.Truncation = Core::MixingTruncation::DIAMOND;
+    }
+    ImGui::SetItemTooltip("Keeps |m1| + |m2| <= N, suited to two equal-strength tones (intermodulation / IP3)");
+    ImGui::SameLine();
+    if (ImGui::RadioButton("Box##hb_trunc_box", tone.Truncation == Core::MixingTruncation::BOX)) {
+        tone.Truncation = Core::MixingTruncation::BOX;
+    }
+    ImGui::SetItemTooltip("Keeps |m1| <= N1 and |m2| <= N2, suited to a strong LO on Tone 1 and a weak RF on Tone 2");
+    if (tone.Truncation == Core::MixingTruncation::BOX) {
+        DrawFieldLabel("Tone 2 order");
+        if (ImGui::InputInt("##hb_second_harmonics", &tone.Harmonics)) {
+            tone.Harmonics = std::clamp(tone.Harmonics, 1, Core::MAX_HARMONIC_BALANCE_HARMONICS);
+        }
+        ImGui::SetItemTooltip("Harmonics kept for Tone 2 in box mode (1 to %d)", Core::MAX_HARMONIC_BALANCE_HARMONICS);
+    }
+    if (const std::optional<std::string> problem =
+            Core::CheckHarmonicBalanceSettings(m_Schematic.GetCircuit(), settings)) {
+        ShowSettingsProblem(*problem);
+        return;
+    }
+    ImGui::TextDisabled("%d mixing products above DC", Core::CountArtificialHarmonics(settings));
 }
 
 /**
@@ -699,8 +754,9 @@ void AnalysisSettingsPanel::DrawHarmonicBalanceSettings(SimulationSettings &sett
  */
 void AnalysisSettingsPanel::DrawPowerSweepSettings(Core::HarmonicBalanceSettings &settings) {
     Core::PowerSweepRange &range = settings.PowerSweep;
-    // A run either sweeps the power or pulls the load, so turning one on turns the other off
+    // A run either adds a second tone, sweeps the power or pulls the load, so turning one on turns the others off
     if (ImGui::Checkbox("Sweep the input power##hb_power_sweep", &range.IsEnabled) && range.IsEnabled) {
+        settings.SecondTone.IsEnabled = false;
         settings.LoadPull.IsEnabled = false;
     }
     ImGui::SetItemTooltip("Drive port 1 with a sine at the fundamental, load port 2, and step the available input "
@@ -731,6 +787,7 @@ void AnalysisSettingsPanel::DrawPowerSweepSettings(Core::HarmonicBalanceSettings
 void AnalysisSettingsPanel::DrawLoadPullSettings(Core::HarmonicBalanceSettings &settings) {
     Core::LoadPullGrid &grid = settings.LoadPull;
     if (ImGui::Checkbox("Pull the load##hb_load_pull", &grid.IsEnabled) && grid.IsEnabled) {
+        settings.SecondTone.IsEnabled = false;
         settings.PowerSweep.IsEnabled = false;
     }
     ImGui::SetItemTooltip("Drive port 1 with a sine at a fixed input power and step the load of port 2 over a grid of "

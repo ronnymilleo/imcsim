@@ -10,6 +10,7 @@
 #include "circuit/components/resistor.h"
 #include "circuit/components/voltage_source.h"
 #include "simulation/analysis_suggestions.h"
+#include "simulation/check_harmonic_balance.h"
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
@@ -227,5 +228,26 @@ TEST_CASE("SuggestHarmonicBalanceSettings derives the fundamental from periodic 
         REQUIRE(settings.has_value());
         CHECK(settings->FundamentalFrequency == Catch::Approx(1e3));
         CHECK(settings->Harmonics == 10);
+        CHECK_FALSE(settings->SecondTone.IsEnabled);
+    }
+
+    SECTION("falls back to two-tone settings when no single fundamental up to 64 harmonics fits") {
+        Core::VoltageSource tone1;
+        tone1.SetName("V1");
+        tone1.SetSourceType(Core::Source::SourceType::AC);
+        tone1.SetAC({.Amplitude = 1.0, .Frequency = 10e6});
+        Core::VoltageSource tone2;
+        tone2.SetName("V2");
+        tone2.SetSourceType(Core::Source::SourceType::AC);
+        tone2.SetAC({.Amplitude = 0.1, .Frequency = 10.1e6});
+        circuit.Add(tone1, {1, 0});
+        circuit.Add(tone2, {2, 0});
+
+        const auto settings = Core::SuggestHarmonicBalanceSettings(circuit);
+        REQUIRE(settings.has_value());
+        CHECK(settings->SecondTone.IsEnabled);
+        CHECK(settings->FundamentalFrequency == Catch::Approx(10e6));
+        CHECK(settings->SecondTone.Frequency == Catch::Approx(10.1e6));
+        CHECK_FALSE(Core::CheckHarmonicBalanceSettings(circuit, *settings).has_value());
     }
 }

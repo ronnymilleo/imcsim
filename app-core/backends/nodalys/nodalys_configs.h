@@ -18,6 +18,8 @@ namespace Core {
 [[nodiscard]] std::vector<Nodalys::CircuitPort> ToNodalysPorts(const Circuit &circuit);
 
 // Analyses
+[[nodiscard]] Nodalys::HarmonicBalanceConfig ToHarmonicBalanceConfig(const HarmonicBalanceSettings &settings,
+                                                                     RunControl *control);
 [[nodiscard]] Nodalys::PowerSweepConfig
 ToPowerSweepConfig(const Circuit &circuit, const HarmonicBalanceSettings &settings, const PowerSweepMonitor &monitor);
 [[nodiscard]] Nodalys::LoadPullConfig

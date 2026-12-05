@@ -36,6 +36,8 @@ struct HarmonicDrive {
 std::optional<std::string> CheckHarmonicBalanceSettings(const Circuit &circuit,
                                                         const HarmonicBalanceSettings &settings);
 std::optional<std::string> CheckHarmonicBalanceGrid(const HarmonicBalanceSettings &settings);
+std::optional<std::string> CheckSecondTone(const HarmonicBalanceTone &tone);
+int CountArtificialHarmonics(const HarmonicBalanceSettings &settings);
 std::optional<int> FindHarmonicNumber(double frequency, double fundamental);
 HarmonicDrive GetHarmonicDrive(const Component &part);
 

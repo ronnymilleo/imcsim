@@ -223,6 +223,34 @@ struct TruthTableSettings {
 };
 
 /**
+ * @enum    MixingTruncation
+ * @brief   How a two-tone harmonic balance bounds the mixing products \f$m_1 f_1 + m_2 f_2\f$ it keeps.
+ */
+enum class MixingTruncation {
+    DIAMOND, ///< Keeps products with \f$|m_1| + |m_2| \le N\f$, where \f$N\f$ is HarmonicBalanceSettings::Harmonics.
+    BOX, ///< Keeps products with \f$|m_1| \le N_1\f$ and \f$|m_2| \le N_2\f$, such as a strong LO with a weak RF tone.
+};
+
+/**
+ * @struct  HarmonicBalanceTone
+ * @brief   Whether a harmonic balance adds a second tone, its frequency, its truncation shape, and its box order.
+ * @details In diamond truncation both tones share HarmonicBalanceSettings::Harmonics as the total order \f$N\f$. In box
+ *          truncation the first tone uses HarmonicBalanceSettings::Harmonics and the second tone uses Harmonics.
+ */
+struct HarmonicBalanceTone {
+    bool IsEnabled = false;
+    double Frequency = 1.1e3;
+    int Harmonics = 3; ///< Highest harmonic order of the second tone in box truncation.
+    MixingTruncation Truncation = MixingTruncation::DIAMOND;
+
+    /**
+     * @brief   Compares two HarmonicBalanceTone values for equality.
+     * @return  True when all fields match.
+     */
+    bool operator==(const HarmonicBalanceTone &) const = default;
+};
+
+/**
  * @struct  PowerSweepRange
  * @brief   Whether a harmonic balance sweeps the input power of a two-port, and the powers it steps through.
  * @details Port 1 of the circuit is the input, driven at the fundamental by a source behind its reference impedance;
@@ -268,15 +296,16 @@ struct LoadPullGrid {
 
 /**
  * @struct  HarmonicBalanceSettings
- * @brief   Fundamental frequency, harmonic count, and time-grid sampling of a harmonic balance run, and its power
- * sweep and load-pull.
- * @details At most one of the power sweep and the load-pull is on at a time; with neither, the run solves the circuit
- *          once.
+ * @brief   Fundamental frequency, harmonic count, time-grid sampling, and optional second tone, power sweep, or
+ *          load-pull of a harmonic balance run.
+ * @details At most one of the second tone, the power sweep, and the load-pull is on at a time; with none of the sweeps
+ *          on, the run solves the circuit once for one or two tones.
  */
 struct HarmonicBalanceSettings {
     double FundamentalFrequency = 1e3;
     int Harmonics = 8;
     int Samples = 0; ///< Samples per fundamental period for AFT; 0 chooses an automatic power of two from Harmonics.
+    HarmonicBalanceTone SecondTone; ///< Optional second fundamental tone for intermodulation and mixer balances.
     PowerSweepRange PowerSweep; ///< When on, the run sweeps the power into port 1 instead of solving the circuit once.
     LoadPullGrid LoadPull;      ///< When on, the run pulls the load of port 2 instead of solving the circuit once.
 
@@ -308,6 +337,8 @@ struct LoopStabilitySettings {
 inline constexpr std::size_t MAX_TRUTH_TABLE_INPUTS = 10;
 /// Most harmonics asked from a Harmonic Balance run; larger counts grow the harmonic Jacobian quadratically.
 inline constexpr int MAX_HARMONIC_BALANCE_HARMONICS = 64;
+/// Most positive mixing products a two-tone harmonic balance may keep inside the dense harmonic Jacobian.
+inline constexpr int MAX_HARMONIC_BALANCE_PRODUCTS = 1999;
 /// Most time samples per fundamental period a harmonic balance may ask for.
 inline constexpr int MAX_HARMONIC_BALANCE_SAMPLES = 65'536;
 /// Most input powers a harmonic balance power sweep may step through; each one is a whole harmonic balance.

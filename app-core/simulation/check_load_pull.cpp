@@ -62,6 +62,9 @@ std::optional<std::string> CheckLoadPullGrid(const LoadPullGrid &grid) {
  *          can.
  */
 std::optional<std::string> CheckLoadPullSettings(const Circuit &circuit, const HarmonicBalanceSettings &settings) {
+    if (settings.SecondTone.IsEnabled) {
+        return "Harmonic balance load-pull does not support a second tone";
+    }
     if (std::optional<std::string> error = CheckHarmonicBalanceSettings(circuit, settings)) {
         return error;
     }

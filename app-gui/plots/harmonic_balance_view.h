@@ -37,12 +37,13 @@ enum class HarmonicScale {
 
 /**
  * @struct  HarmonicTableRow
- * @brief   One harmonic entry of a signal's spectrum, with magnitude in linear units, dB, dBc and phase in degrees.
+ * @brief   One spectral entry of a signal's spectrum, with magnitude in linear units, dB, dBc and phase in degrees.
  */
 struct HarmonicTableRow {
-    std::size_t Order = 0;
+    std::size_t Order = 0; ///< Harmonic index in one-tone mode, or total mixing order |m1| + |m2| in two-tone mode.
+    std::optional<Core::MixingProduct> Product; ///< Mixing orders (m1, m2) in two-tone mode, or none in one-tone mode.
     double FrequencyHertz = 0.0;
-    /// Peak or RMS magnitude for harmonics >= 1 (by preference), or absolute DC level for order 0.
+    /// Peak or RMS magnitude for AC bins (by preference), or absolute DC level for bin 0.
     double MagnitudeLinear = 0.0;
     double MagnitudeDecibels = HARMONIC_DECIBEL_FLOOR;
     double MagnitudeDbc = HARMONIC_DECIBEL_FLOOR;
@@ -51,15 +52,17 @@ struct HarmonicTableRow {
 
 /**
  * @struct  HarmonicTraceSummary
- * @brief   Summary and full harmonic table of one measured voltage or current.
+ * @brief   Summary and full spectral table of one measured voltage or current.
  */
 struct HarmonicTraceSummary {
     std::string Label;
     std::string Unit;
     bool IsCurrent = false;
     double DcValue = 0.0; ///< Signed DC component X_0.
-    /// Total harmonic distortion in percent across harmonics >= 2 relative to the fundamental.
+    /// Total harmonic distortion in percent across harmonics >= 2 relative to the fundamental (one-tone mode).
     double ThdPercent = 0.0;
+    double Tone1Magnitude = 0.0; ///< Scaled magnitude of the (1, 0) fundamental carrier in two-tone mode.
+    double Tone2Magnitude = 0.0; ///< Scaled magnitude of the (0, 1) second-tone carrier in two-tone mode.
     std::vector<HarmonicTableRow> Rows;
 };
 
@@ -85,16 +88,22 @@ struct HarmonicWaveformSet {
 };
 
 // Spectrum conversions
+std::string FormatMixingProduct(Core::MixingProduct product);
 double ScaleHarmonicMagnitude(std::complex<double> phasor, std::size_t order, HarmonicAmplitudeUnit unit);
 double ToHarmonicDecibels(double scaled_magnitude);
 double ToHarmonicDbc(std::complex<double> phasor, double fundamental_magnitude);
-std::vector<double>
-ListSpectrumValues(std::span<const std::complex<double>> phasors, HarmonicAmplitudeUnit unit, HarmonicScale scale);
+std::vector<double> ListSpectrumValues(std::span<const std::complex<double>> phasors,
+                                       HarmonicAmplitudeUnit unit,
+                                       HarmonicScale scale,
+                                       std::span<const Core::MixingProduct> products = {});
 
-// Waveform tiling across periods
+// Waveform tiling and window evaluation
 std::vector<double> TilePeriodicTimes(std::span<const double> times, double fundamental_frequency, int cycles);
 std::vector<double> TilePeriodicValues(std::span<const double> values, int cycles);
 HarmonicWaveformSet BuildHarmonicWaveforms(const Core::HarmonicBalance &result, Schematic &schematic, int cycles);
+double DefaultTwoToneWindowSeconds(const Core::HarmonicBalance &result);
+HarmonicWaveformSet
+BuildTwoToneWaveforms(const Core::HarmonicBalance &result, Schematic &schematic, double window_seconds);
 
 // Summaries and exports
 HarmonicTraceSummary BuildHarmonicTraceSummary(std::string label,
@@ -102,15 +111,22 @@ HarmonicTraceSummary BuildHarmonicTraceSummary(std::string label,
                                                bool is_current,
                                                std::span<const std::complex<double>> phasors,
                                                std::span<const double> frequencies,
-                                               HarmonicAmplitudeUnit unit_kind);
+                                               HarmonicAmplitudeUnit unit_kind,
+                                               std::span<const Core::MixingProduct> products = {});
 std::vector<HarmonicTraceSummary>
 BuildHarmonicSummaries(const Core::HarmonicBalance &result, Schematic &schematic, HarmonicAmplitudeUnit unit_kind);
-std::string
-BuildHarmonicBalanceCsv(const Core::HarmonicBalance &result, Schematic &schematic, HarmonicAmplitudeUnit unit_kind);
+std::string BuildHarmonicBalanceCsv(const Core::HarmonicBalance &result,
+                                    Schematic &schematic,
+                                    HarmonicAmplitudeUnit unit_kind,
+                                    const std::optional<double> &window_seconds = std::nullopt);
 ExportFigure BuildHarmonicBalanceFigure(const Core::HarmonicBalance &result,
                                         Schematic &schematic,
                                         int cycles,
                                         const std::optional<ExportRange> &view);
+ExportFigure BuildTwoToneHarmonicBalanceFigure(const Core::HarmonicBalance &result,
+                                               Schematic &schematic,
+                                               double window_seconds,
+                                               const std::optional<ExportRange> &view);
 
 } // namespace GUI
 

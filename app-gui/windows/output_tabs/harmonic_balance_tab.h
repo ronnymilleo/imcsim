@@ -14,6 +14,7 @@
 #include "results/result_store.h"
 #include "schematic/preferences.h"
 #include "schematic/schematic.h"
+#include <array>
 #include <cstddef>
 #include <optional>
 #include <vector>
@@ -48,13 +49,21 @@ private:
     std::optional<HarmonicAmplitudeUnit> m_DrawnAmplitudeUnit;
     int m_Cycles = 1;
     std::optional<int> m_DrawnCycles;
+    double m_WindowSeconds = 1e-3;
+    std::optional<double> m_DrawnWindowSeconds;
+    std::size_t m_LoadedWindowVersion = 0;
+    std::array<char, 32> m_WindowText{};
+    bool m_IsWindowInvalid = false;
     std::size_t m_SelectedTableTrace = 0;
 
     // Controls and views
+    void SyncWaveformWindow(const Core::HarmonicBalance &result);
+    void SetWaveformWindow(double window_seconds);
     void DrawControls(const Core::HarmonicBalance &result, bool has_measured, PlotExporter &exporter);
+    void DrawWindowControl(const Core::HarmonicBalance &result);
     void DrawSpectrumPlot(const Core::HarmonicBalance &result, bool has_voltages, bool has_currents, float height);
     void SetupSpectrumAxes(bool has_voltages, bool has_currents) const;
-    void PlotSpectrumStems(const Core::HarmonicBalance &result, bool has_currents) const;
+    void PlotSpectrumStems(const Core::HarmonicBalance &result, bool has_voltages, bool has_currents) const;
     void DrawWaveformPlot(const Core::HarmonicBalance &result, bool has_voltages, bool has_currents, float height);
     void DrawStatistics(const Core::HarmonicBalance &result);
 

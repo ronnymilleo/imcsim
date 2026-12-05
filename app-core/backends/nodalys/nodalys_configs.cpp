@@ -11,18 +11,14 @@ namespace Core {
 
 namespace {
 
-/**
- * @brief   The balance of a Nodalys power sweep or load-pull: fundamental, harmonics, samples and a stop callback that
- *          asks the control of the run.
- */
-Nodalys::HarmonicBalanceConfig ToBalanceConfig(const HarmonicBalanceSettings &settings, RunControl *control) {
-    Nodalys::HarmonicBalanceConfig balance{.FundamentalFrequency = settings.FundamentalFrequency,
-                                           .Harmonics = settings.Harmonics,
-                                           .Samples = settings.Samples};
-    if (control != nullptr) {
-        balance.ShouldStop = [control]() { return control->IsCancelled(); };
+Nodalys::MixingTruncation ToNodalysTruncation(const MixingTruncation truncation) {
+    switch (truncation) {
+    case MixingTruncation::BOX:
+        return Nodalys::MixingTruncation::BOX;
+    case MixingTruncation::DIAMOND:
+    default:
+        return Nodalys::MixingTruncation::DIAMOND;
     }
-    return balance;
 }
 
 } // namespace
@@ -41,6 +37,28 @@ std::vector<Nodalys::CircuitPort> ToNodalysPorts(const Circuit &circuit) {
 }
 
 /**
+ * @brief   The configuration of a Nodalys harmonic balance from the settings and optional cancellation handle.
+ * @param[in]     settings  One-tone or two-tone harmonic balance settings.
+ * @param[in,out] control   Where the run looks for a stop request between its Newton iterations, or null.
+ * @return  Configured Nodalys::HarmonicBalanceConfig.
+ */
+Nodalys::HarmonicBalanceConfig ToHarmonicBalanceConfig(const HarmonicBalanceSettings &settings, RunControl *control) {
+    Nodalys::HarmonicBalanceConfig balance{.FundamentalFrequency = settings.FundamentalFrequency,
+                                           .Harmonics = settings.Harmonics,
+                                           .Samples = settings.Samples};
+    if (settings.SecondTone.IsEnabled) {
+        balance.SecondTone =
+            Nodalys::HarmonicBalanceTone{.Frequency = settings.SecondTone.Frequency,
+                                         .Harmonics = settings.SecondTone.Harmonics,
+                                         .Truncation = ToNodalysTruncation(settings.SecondTone.Truncation)};
+    }
+    if (control != nullptr) {
+        balance.ShouldStop = [control]() { return control->IsCancelled(); };
+    }
+    return balance;
+}
+
+/**
  * @brief   The configuration of a Nodalys power sweep from the harmonic balance settings and the monitor of the run.
  * @param[in] circuit   Circuit whose ports 1 and 2 are the input and the output.
  * @param[in] settings  Fundamental, harmonics, samples and the range of powers.
@@ -49,7 +67,7 @@ std::vector<Nodalys::CircuitPort> ToNodalysPorts(const Circuit &circuit) {
  */
 Nodalys::PowerSweepConfig
 ToPowerSweepConfig(const Circuit &circuit, const HarmonicBalanceSettings &settings, const PowerSweepMonitor &monitor) {
-    Nodalys::PowerSweepConfig config{.Balance = ToBalanceConfig(settings, monitor.Control),
+    Nodalys::PowerSweepConfig config{.Balance = ToHarmonicBalanceConfig(settings, monitor.Control),
                                      .StartPowerDbm = settings.PowerSweep.StartPowerDbm,
                                      .StopPowerDbm = settings.PowerSweep.StopPowerDbm,
                                      .StepPowerDbm = settings.PowerSweep.StepPowerDbm,
@@ -72,7 +90,7 @@ ToPowerSweepConfig(const Circuit &circuit, const HarmonicBalanceSettings &settin
 Nodalys::LoadPullConfig
 ToLoadPullConfig(const Circuit &circuit, const HarmonicBalanceSettings &settings, const LoadPullMonitor &monitor) {
     const LoadPullGrid &grid = settings.LoadPull;
-    Nodalys::LoadPullConfig config{.Balance = ToBalanceConfig(settings, monitor.Control),
+    Nodalys::LoadPullConfig config{.Balance = ToHarmonicBalanceConfig(settings, monitor.Control),
                                    .InputPowerDbm = grid.InputPowerDbm,
                                    .GridCenter = {grid.CenterReal, grid.CenterImaginary},
                                    .GridRadius = grid.GridRadius,

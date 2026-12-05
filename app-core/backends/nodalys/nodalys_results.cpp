@@ -337,7 +337,11 @@ HarmonicBalance ToHarmonicBalance(const HarmonicBalanceSettings &settings,
     KeepCircuitNodes(result.NodePhasors, node_count);
     KeepCircuitNodes(result.NodeWaveforms, node_count);
     HarmonicBalance balance{.FundamentalFrequency = settings.FundamentalFrequency,
+                            .SecondToneFrequency = settings.SecondTone.IsEnabled
+                                                     ? std::optional<double>(settings.SecondTone.Frequency)
+                                                     : std::nullopt,
                             .Frequencies = std::move(result.Frequencies),
+                            .Products = {},
                             .NodePhasors = std::move(result.NodePhasors),
                             .CurrentPhasors = {},
                             .Times = std::move(result.Times),
@@ -346,6 +350,10 @@ HarmonicBalance ToHarmonicBalance(const HarmonicBalanceSettings &settings,
                             .Warnings = std::move(result.Warnings),
                             .Iterations = result.Iterations,
                             .Strategy = std::move(result.Strategy)};
+    balance.Products.reserve(result.Products.size());
+    for (const Nodalys::MixingProduct &product : result.Products) {
+        balance.Products.push_back({.Tone1Order = product.Tone1Order, .Tone2Order = product.Tone2Order});
+    }
     balance.CurrentPhasors.reserve(result.CurrentPhasors.size());
     for (Nodalys::ComponentPhasors &current : result.CurrentPhasors) {
         balance.CurrentPhasors.push_back({std::move(current.Name), std::move(current.Phasors)});

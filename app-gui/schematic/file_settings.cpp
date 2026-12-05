@@ -73,6 +73,11 @@ constexpr auto HARMONIC_BALANCE_KEYS = std::to_array<ParameterKey<Core::Harmonic
     {"fundamental", &Core::HarmonicBalanceSettings::FundamentalFrequency},
 });
 
+/// Whether the second tone is on, its truncation and its box harmonics are written and read apart.
+constexpr auto SECOND_TONE_KEYS = std::to_array<ParameterKey<Core::HarmonicBalanceTone>>({
+    {"frequency", &Core::HarmonicBalanceTone::Frequency},
+});
+
 /// Whether the sweep is on is a flag, so it is written and read apart.
 constexpr auto POWER_SWEEP_KEYS = std::to_array<ParameterKey<Core::PowerSweepRange>>({
     {"start_dbm", &Core::PowerSweepRange::StartPowerDbm},
@@ -140,6 +145,20 @@ std::optional<Core::IntegrationMethod> ParseMethodName(const std::string_view na
         if (name == ToFileName(method)) {
             return method;
         }
+    }
+    return std::nullopt;
+}
+
+const char *ToFileName(const Core::MixingTruncation truncation) {
+    return truncation == Core::MixingTruncation::BOX ? "box" : "diamond";
+}
+
+std::optional<Core::MixingTruncation> ParseTruncationName(const std::string_view name) {
+    if (name == "diamond") {
+        return Core::MixingTruncation::DIAMOND;
+    }
+    if (name == "box") {
+        return Core::MixingTruncation::BOX;
     }
     return std::nullopt;
 }
@@ -450,6 +469,12 @@ nlohmann::json WriteHarmonicBalanceSettings(const SimulationSettings &settings) 
     WriteParameters(HARMONIC_BALANCE_KEYS, settings.HarmonicBalance, object);
     object["harmonics"] = settings.HarmonicBalance.Harmonics;
     object["samples"] = settings.HarmonicBalance.Samples;
+    const Core::HarmonicBalanceTone &second_tone = settings.HarmonicBalance.SecondTone;
+    nlohmann::json tone = {{"enabled", second_tone.IsEnabled},
+                           {"truncation", ToFileName(second_tone.Truncation)},
+                           {"harmonics", second_tone.Harmonics}};
+    WriteParameters(SECOND_TONE_KEYS, second_tone, tone);
+    object["second_tone"] = std::move(tone);
     const Core::PowerSweepRange &power_sweep = settings.HarmonicBalance.PowerSweep;
     nlohmann::json sweep = {{"enabled", power_sweep.IsEnabled}};
     WriteParameters(POWER_SWEEP_KEYS, power_sweep, sweep);
@@ -459,6 +484,48 @@ nlohmann::json WriteHarmonicBalanceSettings(const SimulationSettings &settings) 
     WriteParameters(LOAD_PULL_KEYS, load_pull, grid);
     object["load_pull"] = std::move(grid);
     return object;
+}
+
+/**
+ * @brief   Reads the second tone of a harmonic balance, which a file written before it existed does not have.
+ */
+std::expected<void, std::string> ReadSecondToneSettings(const nlohmann::json &object, Core::HarmonicBalanceTone &tone) {
+    const auto second = object.find("second_tone");
+    if (second == object.end()) {
+        return {};
+    }
+    if (!second->is_object()) {
+        return std::unexpected("have no valid second tone");
+    }
+    if (const auto read = ReadParameters(SECOND_TONE_KEYS, *second, tone); !read) {
+        return read;
+    }
+    if (const auto read = FirstError(
+            {ReadOptionalBool(*second, "enabled", tone.IsEnabled, "have a second tone flag that is not true or false"),
+             ReadOptionalInt(*second, "harmonics", tone.Harmonics, "have no valid second tone harmonics")});
+        !read) {
+        return read;
+    }
+    std::string truncation_name;
+    const std::expected<bool, std::string> has_truncation =
+        ReadOptionalString(*second,
+                           "truncation",
+                           truncation_name,
+                           "have a second tone truncation that is neither diamond nor box");
+    if (!has_truncation) {
+        return std::unexpected(has_truncation.error());
+    }
+    if (*has_truncation) {
+        const std::optional<Core::MixingTruncation> truncation = ParseTruncationName(truncation_name);
+        if (!truncation) {
+            return std::unexpected("have a second tone truncation that is neither diamond nor box");
+        }
+        tone.Truncation = *truncation;
+    }
+    if (std::optional<std::string> error = Core::CheckSecondTone(tone)) {
+        return std::unexpected(DescribeOutOfRange(std::move(*error)));
+    }
+    return {};
 }
 
 /**
@@ -523,6 +590,9 @@ std::expected<void, std::string> ReadHarmonicBalanceSettings(const nlohmann::jso
         !read) {
         return read;
     }
+    if (const auto read = ReadSecondToneSettings(object, range.SecondTone); !read) {
+        return read;
+    }
     if (std::optional<std::string> error = Core::CheckHarmonicBalanceGrid(range)) {
         return std::unexpected(DescribeOutOfRange(std::move(*error)));
     }
@@ -531,6 +601,11 @@ std::expected<void, std::string> ReadHarmonicBalanceSettings(const nlohmann::jso
     }
     if (const auto read = ReadLoadPullSettings(object, range.LoadPull); !read) {
         return read;
+    }
+    const int enabled_modes = (range.SecondTone.IsEnabled ? 1 : 0) + (range.PowerSweep.IsEnabled ? 1 : 0)
+                            + (range.LoadPull.IsEnabled ? 1 : 0);
+    if (enabled_modes > 1) {
+        return std::unexpected("enable more than one of the second tone, the power sweep and the load-pull");
     }
     settings.HarmonicBalance = range;
     return {};

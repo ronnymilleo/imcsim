@@ -1435,6 +1435,39 @@ TEST_CASE("The harmonic balance settings load back unchanged", "[schematic_file]
     CHECK(loaded.Settings.Selected == GUI::Analysis::HARMONIC_BALANCE);
 }
 
+TEST_CASE("The second tone of a harmonic balance loads back unchanged and excludes sweeps", "[schematic_file][hb]") {
+    for (const Core::MixingTruncation truncation : {Core::MixingTruncation::DIAMOND, Core::MixingTruncation::BOX}) {
+        GUI::SimulationSettings settings;
+        settings.HarmonicBalance = {
+            .FundamentalFrequency = 1e6,
+            .Harmonics = 7,
+            .Samples = 128,
+            .SecondTone = {.IsEnabled = true, .Frequency = 1.1e6, .Harmonics = 3, .Truncation = truncation}};
+        settings.Selected = GUI::Analysis::HARMONIC_BALANCE;
+        const GUI::LoadedSchematic loaded = LoadOrFail(GUI::SaveSchematic({}, {}, settings, {}));
+        CHECK(loaded.Warnings.empty());
+        CHECK(loaded.Settings.HarmonicBalance.SecondTone == settings.HarmonicBalance.SecondTone);
+        CHECK(loaded.Settings == settings);
+    }
+
+    for (const char *bad_hb : {R"({"fundamental": 1000, "second_tone": {"enabled": true, "frequency": 1000}})",
+                               R"({"fundamental": 1000, "second_tone": {"enabled": true, "truncation": "triangle"}})",
+                               R"({"fundamental": 1000, "harmonics": 3, "samples": 16, )"
+                               R"("second_tone": {"enabled": true, "frequency": 1100}})",
+                               R"({"fundamental": 1000, "second_tone": {"enabled": true, "frequency": 1100}, )"
+                               R"("power_sweep": {"enabled": true}})",
+                               R"({"fundamental": 1000, "second_tone": {"enabled": true, "frequency": 1100}, )"
+                               R"("load_pull": {"enabled": true}})"}) {
+        const std::string text = std::string(R"({"format": "imcsim-schematic", "version": 1, "simulation": {)"
+                                             R"("harmonic_balance": )")
+                               + bad_hb + "}}";
+        const GUI::LoadedSchematic loaded = LoadOrFail(text);
+        REQUIRE(loaded.Warnings.size() == 1);
+        CHECK(loaded.Warnings.front().starts_with("The harmonic balance settings"));
+        CHECK(loaded.Settings.HarmonicBalance == Core::HarmonicBalanceSettings{});
+    }
+}
+
 TEST_CASE("The power sweep of a harmonic balance loads back unchanged", "[schematic_file][power_sweep]") {
     GUI::SimulationSettings settings;
     settings.HarmonicBalance = {

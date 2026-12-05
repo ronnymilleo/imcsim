@@ -54,6 +54,9 @@ std::optional<std::string> CheckPowerSweepRange(const PowerSweepRange &range) {
  * @return  The first reason the sweep cannot run, such as a circuit with fewer than two ports, or no value when it can.
  */
 std::optional<std::string> CheckPowerSweepSettings(const Circuit &circuit, const HarmonicBalanceSettings &settings) {
+    if (settings.SecondTone.IsEnabled) {
+        return "Harmonic balance power sweep does not support a second tone";
+    }
     if (std::optional<std::string> error = CheckHarmonicBalanceSettings(circuit, settings)) {
         return error;
     }
