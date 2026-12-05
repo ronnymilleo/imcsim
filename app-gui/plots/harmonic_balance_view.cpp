@@ -33,6 +33,11 @@ constexpr std::size_t MIN_TWO_TONE_WAVEFORM_INTERVALS = 256;
 constexpr std::size_t MAX_TWO_TONE_WAVEFORM_INTERVALS = 8192;
 constexpr double SAMPLES_PER_HIGHEST_CYCLE = 16.0;
 
+struct CsvWaveformColumn {
+    std::string Label;
+    std::span<const double> Values;
+};
+
 int ClampCycles(const int cycles) {
     return std::clamp(cycles, 1, MAX_HARMONIC_WAVEFORM_CYCLES);
 }
@@ -201,6 +206,53 @@ void WriteSingleToneCsvTables(std::ostringstream &out,
                                row.PhaseDegrees);
         }
     }
+}
+
+void WriteWaveformCsvTable(std::ostringstream &out,
+                           const std::span<const double> times,
+                           const std::span<const CsvWaveformColumn> columns) {
+    if (times.empty() || columns.empty()) {
+        return;
+    }
+    out << "\nTime (s)";
+    for (const CsvWaveformColumn &column : columns) {
+        out << ',' << QuoteCsvField(column.Label);
+    }
+    out << '\n';
+    for (std::size_t sample = 0; sample < times.size(); ++sample) {
+        out << std::format("{:.9g}", times[sample]);
+        for (const CsvWaveformColumn &column : columns) {
+            const double value = sample < column.Values.size() ? column.Values[sample] : 0.0;
+            out << std::format(",{:.9g}", value);
+        }
+        out << '\n';
+    }
+}
+
+std::vector<CsvWaveformColumn> ToCsvWaveformColumns(const HarmonicWaveformSet &waveforms) {
+    std::vector<CsvWaveformColumn> columns;
+    columns.reserve(waveforms.Traces.size());
+    for (const HarmonicWaveformTrace &trace : waveforms.Traces) {
+        columns.push_back({trace.Label, trace.Values});
+    }
+    return columns;
+}
+
+std::vector<CsvWaveformColumn> CollectSingleToneWaveformColumns(const Core::HarmonicBalance &result,
+                                                                Schematic &schematic) {
+    std::vector<CsvWaveformColumn> columns;
+    for (std::size_t node = 1; node < result.NodeWaveforms.size(); ++node) {
+        if (schematic.GetMeasurements().IsVoltageMeasured(static_cast<int>(node))) {
+            columns.push_back(
+                {GetVoltageLabel(schematic.GetConnectivity(), static_cast<int>(node)), result.NodeWaveforms[node]});
+        }
+    }
+    for (const Core::ComponentTrace &current : result.CurrentWaveforms) {
+        if (schematic.GetMeasurements().IsCurrentMeasured(current.Name)) {
+            columns.push_back({std::format("I({})", current.Name), current.Values});
+        }
+    }
+    return columns;
 }
 
 ExportFigure BuildWaveformFigure(HarmonicWaveformSet waveforms, const std::optional<ExportRange> &view) {
@@ -598,58 +650,12 @@ std::string BuildHarmonicBalanceCsv(const Core::HarmonicBalance &result,
         WriteTwoToneCsvTables(out, result, summaries, amp_name);
         const HarmonicWaveformSet waveforms =
             BuildTwoToneWaveforms(result, schematic, window_seconds.value_or(DefaultTwoToneWindowSeconds(result)));
-        if (!waveforms.Times.empty() && !waveforms.Traces.empty()) {
-            out << "\nTime (s)";
-            for (const HarmonicWaveformTrace &trace : waveforms.Traces) {
-                out << ',' << QuoteCsvField(trace.Label);
-            }
-            out << '\n';
-            for (std::size_t sample = 0; sample < waveforms.Times.size(); ++sample) {
-                out << std::format("{:.9g}", waveforms.Times[sample]);
-                for (const HarmonicWaveformTrace &trace : waveforms.Traces) {
-                    out << std::format(",{:.9g}", sample < trace.Values.size() ? trace.Values[sample] : 0.0);
-                }
-                out << '\n';
-            }
-        }
+        WriteWaveformCsvTable(out, waveforms.Times, ToCsvWaveformColumns(waveforms));
         return out.str();
     }
 
     WriteSingleToneCsvTables(out, result, summaries, amp_name);
-
-    // One-cycle periodic waveform table for the measured signals
-    struct WaveformColumn {
-        std::string Label;
-        const std::vector<double> *Values = nullptr;
-    };
-
-    std::vector<WaveformColumn> columns;
-    for (std::size_t node = 1; node < result.NodeWaveforms.size(); ++node) {
-        if (schematic.GetMeasurements().IsVoltageMeasured(static_cast<int>(node))) {
-            columns.push_back(
-                {GetVoltageLabel(schematic.GetConnectivity(), static_cast<int>(node)), &result.NodeWaveforms[node]});
-        }
-    }
-    for (const Core::ComponentTrace &current : result.CurrentWaveforms) {
-        if (schematic.GetMeasurements().IsCurrentMeasured(current.Name)) {
-            columns.push_back({std::format("I({})", current.Name), &current.Values});
-        }
-    }
-    if (!result.Times.empty() && !columns.empty()) {
-        out << "\nTime (s)";
-        for (const WaveformColumn &column : columns) {
-            out << ',' << QuoteCsvField(column.Label);
-        }
-        out << '\n';
-        for (std::size_t sample = 0; sample < result.Times.size(); ++sample) {
-            out << std::format("{:.9g}", result.Times[sample]);
-            for (const WaveformColumn &column : columns) {
-                const double value = sample < column.Values->size() ? (*column.Values)[sample] : 0.0;
-                out << std::format(",{:.9g}", value);
-            }
-            out << '\n';
-        }
-    }
+    WriteWaveformCsvTable(out, result.Times, CollectSingleToneWaveformColumns(result, schematic));
     return out.str();
 }
 
