@@ -1450,12 +1450,23 @@ TEST_CASE("The second tone of a harmonic balance loads back unchanged and exclud
         CHECK(loaded.Settings == settings);
     }
 
+    GUI::SimulationSettings two_tone_sweep;
+    two_tone_sweep.HarmonicBalance = {
+        .FundamentalFrequency = 1e6,
+        .Harmonics = 3,
+        .Samples = 0,
+        .SecondTone = {.IsEnabled = true, .Frequency = 1.05e6},
+        .PowerSweep = {.IsEnabled = true, .StartPowerDbm = -30.0, .StopPowerDbm = 0.0, .StepPowerDbm = 5.0}};
+    two_tone_sweep.Selected = GUI::Analysis::HARMONIC_BALANCE;
+    const GUI::LoadedSchematic loaded_sweep = LoadOrFail(GUI::SaveSchematic({}, {}, two_tone_sweep, {}));
+    CHECK(loaded_sweep.Warnings.empty());
+    CHECK(loaded_sweep.Settings.HarmonicBalance.SecondTone.IsEnabled);
+    CHECK(loaded_sweep.Settings.HarmonicBalance.PowerSweep.IsEnabled);
+
     for (const char *bad_hb : {R"({"fundamental": 1000, "second_tone": {"enabled": true, "frequency": 1000}})",
                                R"({"fundamental": 1000, "second_tone": {"enabled": true, "truncation": "triangle"}})",
                                R"({"fundamental": 1000, "harmonics": 3, "samples": 16, )"
                                R"("second_tone": {"enabled": true, "frequency": 1100}})",
-                               R"({"fundamental": 1000, "second_tone": {"enabled": true, "frequency": 1100}, )"
-                               R"("power_sweep": {"enabled": true}})",
                                R"({"fundamental": 1000, "second_tone": {"enabled": true, "frequency": 1100}, )"
                                R"("load_pull": {"enabled": true}})"}) {
         const std::string text = std::string(R"({"format": "imcsim-schematic", "version": 1, "simulation": {)"

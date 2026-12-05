@@ -5,9 +5,11 @@
 
 #include "analyses/hb/hb_power_measures.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <format>
+#include <limits>
 #include <numbers>
 
 namespace Nodalys {
@@ -34,6 +36,45 @@ constexpr double DEGREES_PER_RADIAN = 180.0 / std::numbers::pi;
 constexpr double COMPRESSION_DECIBELS = 1.0;
 /// Largest change of gain between the first two powers for the first one to count as small signal.
 constexpr double SMALL_SIGNAL_TOLERANCE_DECIBELS = 0.05;
+/// Minimum IM3 power in dBm counted as above numerical noise for IP3 calculations.
+constexpr double INTERCEPT_FLOOR_DBM = -240.0;
+/// Allowed deviation from the 1:1 fundamental slope for small-signal IP3 extrapolation.
+constexpr double FUNDAMENTAL_SLOPE_TOLERANCE = 0.15;
+/// Allowed deviation from the 3:1 IM3 slope for small-signal IP3 extrapolation.
+constexpr double IM3_SLOPE_TOLERANCE = 0.35;
+
+double WorstIm3OutputDbm(const TwoTonePowerMetrics &metrics) {
+    return std::max(metrics.Im3LowOutputPowerDbm, metrics.Im3HighOutputPowerDbm);
+}
+
+bool HasSlopeCandidate(const PowerSweepPoint &low, const PowerSweepPoint &high, double &slope_error) {
+    if (!low.TwoTone || !high.TwoTone) {
+        return false;
+    }
+    const double delta_pin = high.InputPowerDbm - low.InputPowerDbm;
+    if (delta_pin <= 0.0) {
+        return false;
+    }
+    const double im3_low = WorstIm3OutputDbm(*low.TwoTone);
+    const double im3_high = WorstIm3OutputDbm(*high.TwoTone);
+    if (low.OutputPowerDbm <= INTERCEPT_FLOOR_DBM || high.OutputPowerDbm <= INTERCEPT_FLOOR_DBM
+        || im3_low <= INTERCEPT_FLOOR_DBM || im3_high <= INTERCEPT_FLOOR_DBM) {
+        return false;
+    }
+    const double fund_slope = (high.OutputPowerDbm - low.OutputPowerDbm) / delta_pin;
+    const double im3_slope = (im3_high - im3_low) / delta_pin;
+    if (std::abs(fund_slope - 1.0) > FUNDAMENTAL_SLOPE_TOLERANCE || std::abs(im3_slope - 3.0) > IM3_SLOPE_TOLERANCE) {
+        return false;
+    }
+    slope_error = std::abs(im3_slope - 3.0) + 3.0 * std::abs(fund_slope - 1.0);
+    return true;
+}
+
+bool HasVisibleIm3Signal(const std::span<const PowerSweepPoint> points) {
+    return std::ranges::any_of(points, [](const PowerSweepPoint &point) {
+        return point.TwoTone && WorstIm3OutputDbm(*point.TwoTone) > INTERCEPT_FLOOR_DBM;
+    });
+}
 
 } // namespace
 
@@ -154,6 +195,52 @@ PowerSweepPoint MeasurePowerSweepPoint(const PortWaves &waves) {
 }
 
 /**
+ * @brief   Works out the figures of one point of a two-tone power sweep, including IM3 and single-point IIP3/OIP3.
+ * @param[in] waves  Equal per-tone incident wave and transmitted waves at the fundamentals and IM3 sidebands.
+ * @return  Per-tone input/output power, transducer gain, PAE across both tones, and TwoTone metrics.
+ */
+PowerSweepPoint MeasureTwoTonePowerSweepPoint(const TwoTonePortWaves &waves) {
+    const double input_watts = waves.Incident * waves.Incident / 2.0;
+    const double out1_watts = std::norm(waves.Tone1Transmitted) / 2.0;
+    const double out2_watts = std::norm(waves.Tone2Transmitted) / 2.0;
+    const double per_tone_out_watts = 0.5 * (out1_watts + out2_watts);
+    const double input_dbm = WattsToDbm(input_watts);
+    const double output_dbm = WattsToDbm(per_tone_out_watts);
+    const double im3_low_dbm = WattsToDbm(std::norm(waves.Im3LowTransmitted) / 2.0);
+    const double im3_high_dbm = WattsToDbm(std::norm(waves.Im3HighTransmitted) / 2.0);
+
+    TwoTonePowerMetrics metrics{.Tone1OutputPowerDbm = WattsToDbm(out1_watts),
+                                .Tone2OutputPowerDbm = WattsToDbm(out2_watts),
+                                .Im3LowOutputPowerDbm = im3_low_dbm,
+                                .Im3HighOutputPowerDbm = im3_high_dbm,
+                                .Im3LowDbc = im3_low_dbm - output_dbm,
+                                .Im3HighDbc = im3_high_dbm - output_dbm};
+    const double worst_im3_dbm = WorstIm3OutputDbm(metrics);
+    if (output_dbm > INTERCEPT_FLOOR_DBM && worst_im3_dbm > INTERCEPT_FLOOR_DBM) {
+        const double delta = output_dbm - worst_im3_dbm;
+        metrics.OutputInterceptDbm = output_dbm + delta / 2.0;
+        metrics.InputInterceptDbm = input_dbm + delta / 2.0;
+    }
+
+    const std::complex<double> s21 =
+        waves.Incident > 0.0 ? waves.Tone1Transmitted / waves.Incident : std::complex<double>(0.0, 0.0);
+    const double phase = std::arg(s21) * DEGREES_PER_RADIAN;
+    const double gain_db = (input_watts > 0.0 && per_tone_out_watts > 0.0)
+                             ? POWER_DECIBELS_PER_DECADE * std::log10(per_tone_out_watts / input_watts)
+                             : POWER_FLOOR_DBM;
+    return {.InputPowerDbm = input_dbm,
+            .OutputPowerDbm = output_dbm,
+            .GainDecibels = gain_db,
+            .TransmissionS21 = s21,
+            .PhaseDegrees = waves.PreviousPhaseDegrees ? UnwrapPhaseDegrees(phase, *waves.PreviousPhaseDegrees) : phase,
+            .SupplyPowerWatts = waves.SupplyPowerWatts,
+            .PowerAddedEfficiencyPercent =
+                ComputePowerAddedEfficiencyPercent(2.0 * input_watts, out1_watts + out2_watts, waves.SupplyPowerWatts),
+            .Iterations = 0,
+            .TwoTone = metrics};
+}
+
+/**
  * @brief   Finds the input power where the gain has fallen by 1 dB from the gain at the first point.
  * @details The compression is interpolated linearly in dB between the last point below 1 dB and the first one at or
  *          past it, which is exact where the gain falls in a straight line on the dB scale and close where the points
@@ -206,6 +293,63 @@ std::vector<std::string> ListCompressionWarnings(const std::span<const PowerSwee
     if (!has_compression && is_complete) {
         warnings.emplace_back("The gain did not fall by 1 dB over the sweep, so it has no 1 dB compression point; "
                               "raise the stop power");
+    }
+    return warnings;
+}
+
+/**
+ * @brief   Extrapolates IIP3 and OIP3 from the small-signal pair whose fundamental grows 1 dB/dB and IM3 grows 3 dB/dB.
+ * @param[in] points  Sweep points in rising input power.
+ * @return  Extrapolated third-order intercept point, or none when no clean 1:1 / 3:1 region exists.
+ */
+std::optional<InterceptPoint> FindThirdOrderIntercept(const std::span<const PowerSweepPoint> points) {
+    if (points.size() < 2) {
+        return std::nullopt;
+    }
+    std::optional<std::size_t> best_index;
+    double best_error = std::numeric_limits<double>::infinity();
+    for (std::size_t index = 1; index < points.size(); ++index) {
+        double error = 0.0;
+        if (!HasSlopeCandidate(points[index - 1], points[index], error)) {
+            continue;
+        }
+        if (error < best_error) {
+            best_error = error;
+            best_index = index - 1;
+        }
+    }
+    if (!best_index) {
+        return std::nullopt;
+    }
+    const PowerSweepPoint &point = points[*best_index];
+    if (!point.TwoTone || !point.TwoTone->InputInterceptDbm || !point.TwoTone->OutputInterceptDbm) {
+        return std::nullopt;
+    }
+    return InterceptPoint{.InputPowerDbm = *point.TwoTone->InputInterceptDbm,
+                          .OutputPowerDbm = *point.TwoTone->OutputInterceptDbm};
+}
+
+/**
+ * @brief   Explains why a two-tone power sweep could not extrapolate an IP3 intercept point.
+ * @param[in] points         Sweep points in rising input power.
+ * @param[in] has_intercept  Whether FindThirdOrderIntercept() found an intercept.
+ * @param[in] is_complete    Whether the sweep reached its stop power.
+ * @return  Diagnostic warnings when an intercept is missing from a multi-point complete sweep.
+ */
+std::vector<std::string>
+ListInterceptWarnings(const std::span<const PowerSweepPoint> points, const bool has_intercept, const bool is_complete) {
+    std::vector<std::string> warnings;
+    if (has_intercept || points.size() < 2) {
+        return warnings;
+    }
+    if (!HasVisibleIm3Signal(points)) {
+        warnings.emplace_back("Third-order intermodulation remained at the numerical floor across the sweep, so IP3 "
+                              "cannot be extrapolated");
+        return warnings;
+    }
+    if (is_complete) {
+        warnings.emplace_back("No small-signal region with a 3:1 IM3 slope was found, so IP3 could not be "
+                              "extrapolated; start the sweep at a lower power");
     }
     return warnings;
 }

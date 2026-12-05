@@ -40,7 +40,7 @@ std::vector<double> ListSupplyPowers(const Core::PowerSweep &result) {
 
 ExportPanel BuildPowerPanel(const Core::PowerSweep &result, const PowerSweepCurves &curves) {
     ExportPanel panel;
-    panel.Title = "Output power and gain";
+    panel.Title = curves.Im3OutputPowerDbm.empty() ? "Output power and gain" : "Output power, IM3 and gain";
     panel.YAxes.push_back({.Name = "Output power", .Unit = "dBm", .UsesPrefixes = false});
     panel.YAxes.push_back({.Name = "Gain", .Unit = "dB", .UsesPrefixes = false});
     panel.Series.push_back({.Name = "Output power",
@@ -48,6 +48,17 @@ ExportPanel BuildPowerPanel(const Core::PowerSweep &result, const PowerSweepCurv
                             .Values = curves.OutputPowerDbm,
                             .Color = OUTPUT_POWER_COLOR,
                             .Heavy = true});
+    if (!curves.Im3OutputPowerDbm.empty()) {
+        panel.Series.push_back({.Name = "IM3 low",
+                                .LegendLabel = "IM3 low",
+                                .Values = curves.Im3LowOutputPowerDbm,
+                                .Color = IM3_COLOR,
+                                .Dashed = true});
+        panel.Series.push_back({.Name = "IM3 high",
+                                .LegendLabel = "IM3 high",
+                                .Values = curves.Im3HighOutputPowerDbm,
+                                .Color = IM3_COLOR});
+    }
     panel.Series.push_back({.Name = "Gain",
                             .LegendLabel = "Gain",
                             .Values = curves.GainDecibels,
@@ -57,6 +68,10 @@ ExportPanel BuildPowerPanel(const Core::PowerSweep &result, const PowerSweepCurv
     if (const std::optional<Core::CompressionPoint> &compression = result.OneDecibelCompression) {
         panel.Notes.push_back(
             {.X = compression->InputPowerDbm, .Y = compression->OutputPowerDbm, .Text = DescribeCompression(result)});
+    }
+    if (const std::optional<Core::InterceptPoint> &intercept = result.ThirdOrderIntercept) {
+        panel.Notes.push_back(
+            {.X = intercept->InputPowerDbm, .Y = intercept->OutputPowerDbm, .Text = DescribeIntercept(result)});
     }
     return panel;
 }
@@ -109,6 +124,7 @@ PowerSweepCurves BuildPowerSweepCurves(const Core::PowerSweep &result) {
     PowerSweepCurves curves;
     curves.PhaseShiftDegrees = Core::ListPhaseShiftsDegrees(result);
     const bool has_efficiency = HasEfficiency(result);
+    const bool has_two_tone = result.SecondToneFrequency.has_value();
     for (const Core::PowerSweepPoint &point : result.Points) {
         curves.InputPowerDbm.push_back(point.InputPowerDbm);
         curves.OutputPowerDbm.push_back(point.OutputPowerDbm);
@@ -116,6 +132,19 @@ PowerSweepCurves BuildPowerSweepCurves(const Core::PowerSweep &result) {
         if (has_efficiency) {
             curves.PowerAddedEfficiencyPercent.push_back(
                 point.PowerAddedEfficiencyPercent.value_or(std::numeric_limits<double>::quiet_NaN()));
+        }
+        if (has_two_tone) {
+            if (const std::optional<Core::TwoTonePowerMetrics> &two_tone = point.TwoTone) {
+                curves.Im3LowOutputPowerDbm.push_back(two_tone->Im3LowOutputPowerDbm);
+                curves.Im3HighOutputPowerDbm.push_back(two_tone->Im3HighOutputPowerDbm);
+                curves.Im3OutputPowerDbm.push_back(
+                    std::max(two_tone->Im3LowOutputPowerDbm, two_tone->Im3HighOutputPowerDbm));
+            } else {
+                const double nan_value = std::numeric_limits<double>::quiet_NaN();
+                curves.Im3LowOutputPowerDbm.push_back(nan_value);
+                curves.Im3HighOutputPowerDbm.push_back(nan_value);
+                curves.Im3OutputPowerDbm.push_back(nan_value);
+            }
         }
     }
     return curves;
@@ -163,6 +192,16 @@ std::string DescribePowerSweepPoint(const Core::PowerSweep &result, const std::s
                                    Core::FormatFixed(point.GainDecibels, POWER_DECIMALS),
                                    Core::FormatFixed(shift, PHASE_DECIMALS),
                                    Core::FormatFixed(point.PhaseDegrees, PHASE_DECIMALS));
+    if (const std::optional<Core::TwoTonePowerMetrics> &two_tone = point.TwoTone) {
+        text += std::format("\nIM3: low {} dBc, high {} dBc",
+                            Core::FormatFixed(two_tone->Im3LowDbc, POWER_DECIMALS),
+                            Core::FormatFixed(two_tone->Im3HighDbc, POWER_DECIMALS));
+        if (two_tone->InputInterceptDbm && two_tone->OutputInterceptDbm) {
+            text += std::format("\nIIP3 {} dBm, OIP3 {} dBm",
+                                Core::FormatFixed(*two_tone->InputInterceptDbm, POWER_DECIMALS),
+                                Core::FormatFixed(*two_tone->OutputInterceptDbm, POWER_DECIMALS));
+        }
+    }
     if (point.PowerAddedEfficiencyPercent) {
         text += std::format("\nPAE {} %, supply {}W",
                             Core::FormatFixed(*point.PowerAddedEfficiencyPercent, EFFICIENCY_DECIMALS),
@@ -183,6 +222,23 @@ std::string DescribeCompression(const Core::PowerSweep &result) {
     return std::format("P1dB: input {} dBm, output {} dBm",
                        Core::FormatFixed(result.OneDecibelCompression->InputPowerDbm, POWER_DECIMALS),
                        Core::FormatFixed(result.OneDecibelCompression->OutputPowerDbm, POWER_DECIMALS));
+}
+
+/**
+ * @brief   Describes the extrapolated third-order intercept point of a two-tone power sweep.
+ * @param[in] result  The sweep.
+ * @return  IIP3 and OIP3 in dBm, or why none was extrapolated.
+ */
+std::string DescribeIntercept(const Core::PowerSweep &result) {
+    if (!result.SecondToneFrequency) {
+        return {};
+    }
+    if (!result.ThirdOrderIntercept) {
+        return "No extrapolated IP3 in the sweep";
+    }
+    return std::format("IIP3 {} dBm, OIP3 {} dBm",
+                       Core::FormatFixed(result.ThirdOrderIntercept->InputPowerDbm, POWER_DECIMALS),
+                       Core::FormatFixed(result.ThirdOrderIntercept->OutputPowerDbm, POWER_DECIMALS));
 }
 
 /**

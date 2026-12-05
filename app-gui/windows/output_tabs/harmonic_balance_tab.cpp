@@ -246,13 +246,14 @@ void DrawSpectrumTooltip(const Core::HarmonicBalance &result,
 
 void DrawTwoToneSummaryTable(const std::span<const HarmonicTraceSummary> summaries, const float font_size) {
     const ImGuiTableFlags summary_flags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY;
-    if (!ImGui::BeginTable("##hb_summary", 4, summary_flags, ImVec2(0.0f, font_size * SUMMARY_TABLE_HEIGHT))) {
+    if (!ImGui::BeginTable("##hb_summary", 5, summary_flags, ImVec2(0.0f, font_size * SUMMARY_TABLE_HEIGHT))) {
         return;
     }
     ImGui::TableSetupColumn("Signal");
     ImGui::TableSetupColumn("DC");
     ImGui::TableSetupColumn("Tone 1");
     ImGui::TableSetupColumn("Tone 2");
+    ImGui::TableSetupColumn("IM3");
     ImGui::TableHeadersRow();
     for (const HarmonicTraceSummary &summary : summaries) {
         ImGui::TableNextRow();
@@ -264,6 +265,12 @@ void DrawTwoToneSummaryTable(const std::span<const HarmonicTraceSummary> summari
         ImGui::TextUnformatted(FormatQuantity(summary.Tone1Magnitude, summary.Unit.c_str()).c_str());
         ImGui::TableNextColumn();
         ImGui::TextUnformatted(FormatQuantity(summary.Tone2Magnitude, summary.Unit.c_str()).c_str());
+        ImGui::TableNextColumn();
+        if (summary.WorstIm3Dbc) {
+            ImGui::Text("%.2f dBc", *summary.WorstIm3Dbc);
+        } else {
+            ImGui::TextDisabled("--");
+        }
     }
     ImGui::EndTable();
 }
@@ -736,6 +743,7 @@ void HarmonicBalanceTab::DrawStatistics(const Core::HarmonicBalance &result) {
         std::format("Mag ({})", GetHarmonicAmplitudeUnitName(m_Preferences.HarmonicAmplitudes));
     if (is_two_tone) {
         DrawTwoToneProductsTable(shown, mag_header, font_size);
+        m_TwoToneMeasures.Draw(m_Results.GetHarmonicBalanceVersion(), result, m_Schematic);
     } else {
         DrawSingleToneHarmonicsTable(shown, mag_header, font_size);
     }

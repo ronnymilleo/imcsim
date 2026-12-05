@@ -219,9 +219,10 @@ struct PoleZeroConfig {
 /**
  * @struct  PowerSweepConfig
  * @brief   Configuration for a harmonic balance power sweep: the balance, the ports and the range of input powers.
- * @details Port 1 is the input: a one-tone source at the fundamental frequency behind the reference impedance of the
- *          port drives it, its available power stepping from StartPowerDbm to StopPowerDbm. Port 2 is the output, its
- *          reference impedance the load. Every port is terminated by its reference impedance.
+ * @details Port 1 is the input: a source behind the reference impedance of port 1 drives it with a fundamental sine (or
+ *          two equal-amplitude tones when Balance.SecondTone is set), its available power per tone stepping from
+ *          StartPowerDbm to StopPowerDbm. Port 2 is the output, its reference impedance the load. Every port is
+ *          terminated by its reference impedance.
  */
 struct PowerSweepConfig {
     HarmonicBalanceConfig Balance; ///< Fundamental, harmonics, samples and the stop callback, asked between points too.

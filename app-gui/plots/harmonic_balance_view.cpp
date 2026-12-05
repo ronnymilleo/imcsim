@@ -11,6 +11,7 @@
 #include "imgui.h"
 #include "implot.h"
 #include "schematic/probing.h"
+#include "simulation/two_tone_measures.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -142,14 +143,16 @@ void WriteTwoToneCsvTables(std::ostringstream &out,
                        result.Times.size(),
                        QuoteCsvField(result.Strategy),
                        result.Iterations);
-    out << std::format("\nSignal,Unit,DC,Tone 1 ({}),Tone 2 ({})\n", amp_name, amp_name);
+    out << std::format("\nSignal,Unit,DC,Tone 1 ({}),Tone 2 ({}),IM3 (dBc)\n", amp_name, amp_name);
     for (const HarmonicTraceSummary &summary : summaries) {
-        out << std::format("{},{},{:.9g},{:.9g},{:.9g}\n",
+        const std::string im3_text = summary.WorstIm3Dbc ? std::format("{:.6g}", *summary.WorstIm3Dbc) : std::string();
+        out << std::format("{},{},{:.9g},{:.9g},{:.9g},{}\n",
                            QuoteCsvField(summary.Label),
                            summary.Unit,
                            summary.DcValue,
                            summary.Tone1Magnitude,
-                           summary.Tone2Magnitude);
+                           summary.Tone2Magnitude,
+                           im3_text);
     }
     out << std::format("\nSignal,Unit,m1,m2,Product,Order,Frequency (Hz),Magnitude ({}),Magnitude (dB),Magnitude (dBc),"
                        "Phase (deg)\n",
@@ -588,6 +591,12 @@ HarmonicTraceSummary BuildHarmonicTraceSummary(std::string label,
                                 .MagnitudeDecibels = ToHarmonicDecibels(scaled),
                                 .MagnitudeDbc = ToHarmonicDbc(phasors[index], carrier),
                                 .PhaseDegrees = ComputePhaseDegrees(phasors[index])});
+    }
+    if (!products.empty()) {
+        const Core::TraceIm3 im3 = Core::ComputeTraceIm3(phasors, products);
+        summary.Im3LowDbc = im3.Im3LowDbc;
+        summary.Im3HighDbc = im3.Im3HighDbc;
+        summary.WorstIm3Dbc = im3.WorstIm3Dbc;
     }
     return summary;
 }

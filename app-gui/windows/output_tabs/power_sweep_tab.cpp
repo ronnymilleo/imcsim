@@ -13,6 +13,7 @@
 #include "windows/output_tabs/am_pm_export_control.h"
 #include "windows/output_tabs/plot_widgets.h"
 #include <algorithm>
+#include <array>
 #include <format>
 #include <optional>
 #include <string>
@@ -71,6 +72,30 @@ void PlotCompressionMarker(const Core::CompressionPoint &compression) {
     spec.MarkerFillColor = accent;
     spec.MarkerLineColor = accent;
     ImPlot::PlotScatter("P1dB", &compression.InputPowerDbm, &compression.OutputPowerDbm, 1, spec);
+}
+
+void PlotInterceptAsymptotes(const PowerSweepCurves &curves, const Core::InterceptPoint &intercept) {
+    if (curves.InputPowerDbm.empty()) {
+        return;
+    }
+    const double start_x = curves.InputPowerDbm.front();
+    if (intercept.InputPowerDbm <= start_x) {
+        return;
+    }
+    const double gain_db = intercept.OutputPowerDbm - intercept.InputPowerDbm;
+    const double delta = intercept.InputPowerDbm - start_x;
+    const std::vector<double> xs{start_x, intercept.InputPowerDbm};
+    const std::vector<double> fund_ys{start_x + gain_db, intercept.OutputPowerDbm};
+    const std::vector<double> im3_ys{intercept.OutputPowerDbm - 3.0 * delta, intercept.OutputPowerDbm};
+    PlotDashedLine("1:1##ip3_fund", xs, fund_ys, ImGui::ColorConvertFloat4ToU32(ToPlotColor(OUTPUT_POWER_COLOR)));
+    PlotDashedLine("3:1##ip3_im3", xs, im3_ys, ImGui::ColorConvertFloat4ToU32(ToPlotColor(IM3_COLOR)));
+
+    const ImVec4 accent = GetPalette().Accent;
+    ImPlotSpec spec;
+    spec.Marker = ImPlotMarker_Cross;
+    spec.MarkerSize = COMPRESSION_MARKER_SIZE + 1.0f;
+    spec.MarkerLineColor = accent;
+    ImPlot::PlotScatter("IP3", &intercept.InputPowerDbm, &intercept.OutputPowerDbm, 1, spec);
 }
 
 void DrawPointTooltip(const Core::PowerSweep &result) {
@@ -154,10 +179,17 @@ ExportFigure PowerSweepTab::BuildFigure() const {
 }
 
 void PowerSweepTab::DrawHeader(const Core::PowerSweep &result, PlotExporter &exporter) const {
-    std::string title = std::format("Power sweep, {} points", result.Points.size());
+    std::string title = result.SecondToneFrequency
+                          ? std::format("Two-tone power sweep, {} points", result.Points.size())
+                          : std::format("Power sweep, {} points", result.Points.size());
     if (result.FundamentalFrequency > 0.0) {
-        title += std::format(" at {}Hz, port 1 ({} ohm) to port 2 ({} ohm)",
-                             Core::FormatValue(result.FundamentalFrequency),
+        const std::string freq_text = result.SecondToneFrequency
+                                        ? std::format("{}Hz + {}Hz",
+                                                      Core::FormatValue(result.FundamentalFrequency),
+                                                      Core::FormatValue(*result.SecondToneFrequency))
+                                        : std::format("{}Hz", Core::FormatValue(result.FundamentalFrequency));
+        title += std::format(" at {}, port 1 ({} ohm) to port 2 ({} ohm)",
+                             freq_text,
                              Core::FormatValue(result.InputReferenceOhms),
                              Core::FormatValue(result.OutputReferenceOhms));
     }
@@ -171,6 +203,9 @@ void PowerSweepTab::DrawHeader(const Core::PowerSweep &result, PlotExporter &exp
         std::string summary = std::format("Small-signal gain {} dB; {}",
                                           Core::FormatFixed(result.Points.front().GainDecibels, GAIN_DECIMALS),
                                           DescribeCompression(result));
+        if (result.SecondToneFrequency) {
+            summary += std::format("; {}", DescribeIntercept(result));
+        }
         if (const std::optional<double> peak = FindPeakEfficiency(result)) {
             summary += std::format("; peak PAE {} %", Core::FormatFixed(*peak, EFFICIENCY_DECIMALS));
         }
@@ -189,12 +224,20 @@ void PowerSweepTab::DrawPowerPlot(const Core::PowerSweep &result,
     if (m_IsFitting) {
         ImPlot::SetNextAxesToFit();
     }
-    if (!BeginTracePlot("Output power and gain##power_sweep", ImVec2(-1.0f, height), true)) {
+    const char *plot_title = curves.Im3OutputPowerDbm.empty() ? "Output power and gain##power_sweep"
+                                                              : "Output power, IM3 and gain##power_sweep";
+    if (!BeginTracePlot(plot_title, ImVec2(-1.0f, height), true)) {
         return;
     }
     ImPlot::SetupAxes("Input power (dBm)", "Output power (dBm)");
     ImPlot::SetupAxis(ImAxis_Y2, "Gain (dB)", ImPlotAxisFlags_AuxDefault);
     PlotCurve("Pout", curves, curves.OutputPowerDbm, OUTPUT_POWER_COLOR);
+    if (!curves.Im3OutputPowerDbm.empty()) {
+        PlotCurve("IM3", curves, curves.Im3OutputPowerDbm, IM3_COLOR);
+    }
+    if (result.ThirdOrderIntercept) {
+        PlotInterceptAsymptotes(curves, *result.ThirdOrderIntercept);
+    }
     if (result.OneDecibelCompression) {
         PlotCompressionMarker(*result.OneDecibelCompression);
     }

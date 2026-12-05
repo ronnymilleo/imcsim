@@ -367,26 +367,39 @@ HarmonicBalance ToHarmonicBalance(const HarmonicBalanceSettings &settings,
  * @return  The same figures; the iterations it took are left behind.
  */
 PowerSweepPoint ToPowerSweepPoint(const Nodalys::PowerSweepPoint &point) {
-    return {.InputPowerDbm = point.InputPowerDbm,
-            .OutputPowerDbm = point.OutputPowerDbm,
-            .GainDecibels = point.GainDecibels,
-            .TransmissionS21 = point.TransmissionS21,
-            .PhaseDegrees = point.PhaseDegrees,
-            .SupplyPowerWatts = point.SupplyPowerWatts,
-            .PowerAddedEfficiencyPercent = point.PowerAddedEfficiencyPercent};
+    PowerSweepPoint mapped{.InputPowerDbm = point.InputPowerDbm,
+                           .OutputPowerDbm = point.OutputPowerDbm,
+                           .GainDecibels = point.GainDecibels,
+                           .TransmissionS21 = point.TransmissionS21,
+                           .PhaseDegrees = point.PhaseDegrees,
+                           .SupplyPowerWatts = point.SupplyPowerWatts,
+                           .PowerAddedEfficiencyPercent = point.PowerAddedEfficiencyPercent};
+    if (const std::optional<Nodalys::TwoTonePowerMetrics> &two_tone = point.TwoTone) {
+        mapped.TwoTone = TwoTonePowerMetrics{.Tone1OutputPowerDbm = two_tone->Tone1OutputPowerDbm,
+                                             .Tone2OutputPowerDbm = two_tone->Tone2OutputPowerDbm,
+                                             .Im3LowOutputPowerDbm = two_tone->Im3LowOutputPowerDbm,
+                                             .Im3HighOutputPowerDbm = two_tone->Im3HighOutputPowerDbm,
+                                             .Im3LowDbc = two_tone->Im3LowDbc,
+                                             .Im3HighDbc = two_tone->Im3HighDbc,
+                                             .InputInterceptDbm = two_tone->InputInterceptDbm,
+                                             .OutputInterceptDbm = two_tone->OutputInterceptDbm};
+    }
+    return mapped;
 }
 
 /**
  * @brief   Converts a Nodalys harmonic balance power sweep to an imcsim one.
  * @param[in] result  The sweep as Nodalys made it.
- * @return  The points, the 1 dB compression point, the warnings and whether the sweep reached its stop power.
+ * @return  The points, compression and IP3 points, warnings and whether the sweep reached its stop power.
  */
 PowerSweep ToPowerSweep(const Nodalys::PowerSweepResult &result) {
     PowerSweep sweep{.FundamentalFrequency = result.FundamentalFrequency,
+                     .SecondToneFrequency = result.SecondToneFrequency,
                      .InputReferenceOhms = result.InputReferenceOhms,
                      .OutputReferenceOhms = result.OutputReferenceOhms,
                      .Points = {},
                      .OneDecibelCompression = std::nullopt,
+                     .ThirdOrderIntercept = std::nullopt,
                      .Warnings = result.Warnings,
                      .IsComplete = result.IsComplete};
     sweep.Points.reserve(result.Points.size());
@@ -396,6 +409,10 @@ PowerSweep ToPowerSweep(const Nodalys::PowerSweepResult &result) {
     if (const std::optional<Nodalys::CompressionPoint> &compression = result.OneDecibelCompression) {
         sweep.OneDecibelCompression = CompressionPoint{.InputPowerDbm = compression->InputPowerDbm,
                                                        .OutputPowerDbm = compression->OutputPowerDbm};
+    }
+    if (const std::optional<Nodalys::InterceptPoint> &intercept = result.ThirdOrderIntercept) {
+        sweep.ThirdOrderIntercept =
+            InterceptPoint{.InputPowerDbm = intercept->InputPowerDbm, .OutputPowerDbm = intercept->OutputPowerDbm};
     }
     return sweep;
 }

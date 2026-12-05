@@ -61,11 +61,25 @@ PowerSweepPoint MeasurePoint(const SweepContext &context,
                              const double incident,
                              const std::optional<double> previous_phase_degrees) {
     const PortTap &output = context.Drive.Output;
+    const double supply_watts = MeasureSupplyPowerWatts(context.Ws, context.Partitioned, x_hb);
     // With only its termination outside, port 2 has I = -V / Z0 into the circuit, so b2 = V2 / sqrt(Z0)
+    if (context.Config.Balance.SecondTone.has_value()) {
+        const auto read_wave = [&](const int m1, const int m2) {
+            return ReadMixingProduct(context.Ws, x_hb, output, {.Tone1Order = m1, .Tone2Order = m2})
+                 * output.SqrtConductance;
+        };
+        return MeasureTwoTonePowerSweepPoint({.Incident = incident,
+                                              .Tone1Transmitted = read_wave(1, 0),
+                                              .Tone2Transmitted = read_wave(0, 1),
+                                              .Im3LowTransmitted = read_wave(2, -1),
+                                              .Im3HighTransmitted = read_wave(-1, 2),
+                                              .SupplyPowerWatts = supply_watts,
+                                              .PreviousPhaseDegrees = previous_phase_degrees});
+    }
     const std::complex<double> transmitted = ReadFundamental(context.Ws, x_hb, output) * output.SqrtConductance;
     return MeasurePowerSweepPoint({.Incident = incident,
                                    .Transmitted = transmitted,
-                                   .SupplyPowerWatts = MeasureSupplyPowerWatts(context.Ws, context.Partitioned, x_hb),
+                                   .SupplyPowerWatts = supply_watts,
                                    .PreviousPhaseDegrees = previous_phase_degrees});
 }
 
@@ -168,7 +182,7 @@ RunSweep(const SweepContext &context, const std::vector<double> &powers, PowerSw
  * @return  The plan of the sweep, or the first reason it cannot run.
  */
 std::expected<SweepPlan, std::string> PlanSweep(const CompiledCircuit &compiled, const PowerSweepConfig &config) {
-    std::expected<std::size_t, std::string> sample_count = ValidateSweepBalance(config.Balance, "power sweep");
+    std::expected<std::size_t, std::string> sample_count = ValidateSweepBalance(config.Balance, "power sweep", true);
     if (!sample_count) {
         return std::unexpected(sample_count.error());
     }
@@ -190,21 +204,32 @@ std::expected<SweepPlan, std::string> PlanSweep(const CompiledCircuit &compiled,
  */
 PowerSweepResult MakeSweepResult(const PowerSweepConfig &config, const std::vector<CircuitPort> &ports) {
     return {.FundamentalFrequency = config.Balance.FundamentalFrequency,
+            .SecondToneFrequency =
+                config.Balance.SecondTone ? std::optional<double>(config.Balance.SecondTone->Frequency) : std::nullopt,
             .InputReferenceOhms = ports[0].ReferenceOhms,
             .OutputReferenceOhms = ports[1].ReferenceOhms,
             .Points = {},
             .OneDecibelCompression = std::nullopt,
+            .ThirdOrderIntercept = std::nullopt,
             .Warnings = {},
             .IsComplete = true};
 }
 
 /**
- * @brief   Finds the 1 dB compression point of the sweep and adds what makes it doubtful or missing to the warnings.
+ * @brief   Finds the 1 dB compression and (for two tones) IP3 points, adding any diagnostic warnings.
  */
 void AddCompression(PowerSweepResult &result) {
     result.OneDecibelCompression = FindOneDecibelCompression(result.Points);
     for (std::string &warning :
          ListCompressionWarnings(result.Points, result.OneDecibelCompression.has_value(), result.IsComplete)) {
+        result.Warnings.push_back(std::move(warning));
+    }
+    if (!result.SecondToneFrequency.has_value()) {
+        return;
+    }
+    result.ThirdOrderIntercept = FindThirdOrderIntercept(result.Points);
+    for (std::string &warning :
+         ListInterceptWarnings(result.Points, result.ThirdOrderIntercept.has_value(), result.IsComplete)) {
         result.Warnings.push_back(std::move(warning));
     }
 }
@@ -217,9 +242,11 @@ void ReportSweep(const PowerSweepResult &result, const HbWorkspace &ws, std::vec
     for (const PowerSweepPoint &point : result.Points) {
         iterations += point.Iterations;
     }
-    messages.push_back({std::format("nodalys: harmonic balance power sweep ({} harmonics, {} samples) solved {} powers "
+    const char *basis_kind = result.SecondToneFrequency.has_value() ? "two-tone products" : "harmonics";
+    messages.push_back({std::format("nodalys: harmonic balance power sweep ({} {}, {} samples) solved {} powers "
                                     "in {} iterations",
                                     ws.Harmonics,
+                                    basis_kind,
                                     ws.SampleCount,
                                     result.Points.size(),
                                     iterations),

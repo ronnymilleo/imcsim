@@ -61,5 +61,22 @@ TEST_CASE("A power sweep needs port 1 at the input and port 2 at the output on n
     CHECK(Core::CheckPowerSweepSettings(two_port, bad_grid));
     Core::HarmonicBalanceSettings with_second_tone = settings;
     with_second_tone.SecondTone.IsEnabled = true;
-    CHECK(Core::CheckPowerSweepSettings(two_port, with_second_tone)->contains("second tone"));
+    with_second_tone.SecondTone.Frequency = 1.05e6;
+    with_second_tone.Harmonics = 3;
+    CHECK_FALSE(Core::CheckPowerSweepSettings(two_port, with_second_tone));
+
+    with_second_tone.Harmonics = 2;
+    CHECK(Core::CheckPowerSweepSettings(two_port, with_second_tone)->contains("diamond order >= 3"));
+
+    with_second_tone.Harmonics = 3;
+    with_second_tone.SecondTone.Truncation = Core::MixingTruncation::BOX;
+    with_second_tone.SecondTone.Harmonics = 2;
+    CHECK_FALSE(Core::CheckPowerSweepSettings(two_port, with_second_tone));
+
+    with_second_tone.SecondTone.Harmonics = 1;
+    CHECK(Core::CheckPowerSweepSettings(two_port, with_second_tone)->contains("box orders >= 2"));
+
+    with_second_tone.SecondTone.Harmonics = 2;
+    with_second_tone.SecondTone.Frequency = 2.0 * with_second_tone.FundamentalFrequency;
+    CHECK(Core::CheckPowerSweepSettings(two_port, with_second_tone)->contains("IM3 frequencies off DC"));
 }

@@ -18,15 +18,48 @@ namespace Nodalys {
 
 namespace {
 
-/// Coefficient slot of the cosine of the fundamental in the harmonics of an unknown.
-constexpr int FUNDAMENTAL_COSINE_SLOT = 1;
-/// Coefficient slot of the sine of the fundamental in the harmonics of an unknown.
-constexpr int FUNDAMENTAL_SINE_SLOT = 2;
+/// Relative tolerance for detecting degenerate harmonic relationships such as f2 = 2 f1.
+constexpr double FREQ_RATIO_RELTOL = 1e-9;
 
 PortTap MakePortTap(const CompiledCircuit &compiled, const CircuitPort &port) {
     return {.PosUnknown = compiled.System->NodeIndex(port.Node),
             .NegUnknown = compiled.System->NodeIndex(port.NegativeNode),
             .SqrtConductance = std::sqrt(1.0 / port.ReferenceOhms)};
+}
+
+void AddCosineDrive(const HbWorkspace &ws,
+                    const PortTap &tap,
+                    const int harmonic,
+                    const double norton_current,
+                    std::vector<double> &rhs) {
+    if (harmonic <= 0 || harmonic > ws.Harmonics) {
+        return;
+    }
+    const int cos_slot = 2 * harmonic - 1;
+    if (tap.PosUnknown >= 0) {
+        rhs[ws.Index(tap.PosUnknown, cos_slot)] += norton_current;
+    }
+    if (tap.NegUnknown >= 0) {
+        rhs[ws.Index(tap.NegUnknown, cos_slot)] -= norton_current;
+    }
+}
+
+bool HasThirdOrderIntermodProducts(const HarmonicBalanceConfig &balance) {
+    if (!balance.SecondTone.has_value()) {
+        return false;
+    }
+    switch (balance.SecondTone->Truncation) {
+    case MixingTruncation::DIAMOND:
+        return balance.Harmonics >= 3;
+    case MixingTruncation::BOX:
+        return balance.Harmonics >= 2 && balance.SecondTone->Harmonics >= 2;
+    default:
+        return false;
+    }
+}
+
+bool IsCloseRatio(const double lhs, const double rhs) {
+    return std::abs(lhs - rhs) <= FREQ_RATIO_RELTOL * std::max(lhs, rhs);
 }
 
 /**
@@ -71,15 +104,34 @@ std::expected<void, std::string> CheckBalance(const CompiledCircuit &compiled,
 }
 
 /**
- * @brief   Validates a single-tone balance configuration for a two-port sweep and resolves its sample count.
- * @param[in] balance        Harmonic balance configuration of the sweep.
- * @param[in] analysis_name  Names the analysis in the refusal message when a second tone is set.
+ * @brief   Validates a balance configuration for a two-port sweep and resolves its sample count.
+ * @param[in] balance            Harmonic balance configuration of the sweep.
+ * @param[in] analysis_name      Names the analysis in the refusal message.
+ * @param[in] allow_second_tone  True when the sweep supports equal-amplitude two-tone IM3/IP3 operation.
  * @return  The sample count of the period, or why the configuration is refused.
  */
 std::expected<std::size_t, std::string> ValidateSweepBalance(const HarmonicBalanceConfig &balance,
-                                                             const std::string_view analysis_name) {
+                                                             const std::string_view analysis_name,
+                                                             const bool allow_second_tone) {
     if (balance.SecondTone.has_value()) {
-        return std::unexpected(std::format("Harmonic balance {} does not support a second tone", analysis_name));
+        if (!allow_second_tone) {
+            return std::unexpected(std::format("Harmonic balance {} does not support a second tone", analysis_name));
+        }
+        if (const std::expected<std::size_t, std::string> checked = ValidateAndResolveSampleCount(balance); !checked) {
+            return checked;
+        }
+        if (!HasThirdOrderIntermodProducts(balance)) {
+            return std::unexpected(std::format("Two-tone harmonic balance {} requires diamond order >= 3 or box "
+                                               "orders >= 2 on both tones for third-order intermodulation",
+                                               analysis_name));
+        }
+        const double f1 = balance.FundamentalFrequency;
+        const double f2 = balance.SecondTone->Frequency;
+        if (IsCloseRatio(2.0 * f1, f2) || IsCloseRatio(2.0 * f2, f1)) {
+            return std::unexpected(std::format("Two-tone harmonic balance {} requires IM3 frequencies off DC (2*f1 != "
+                                               "f2 and 2*f2 != f1)",
+                                               analysis_name));
+        }
     }
     return ValidateAndResolveSampleCount(balance);
 }
@@ -128,11 +180,9 @@ PortDrive MakePortDrive(const HbWorkspace &ws, const CompiledCircuit &compiled, 
                     .Input = MakePortTap(compiled, ports[0]),
                     .Output = MakePortTap(compiled, ports[1])};
     const double norton_current = 2.0 * drive.Input.SqrtConductance;
-    if (drive.Input.PosUnknown >= 0) {
-        drive.UnitRhs[ws.Index(drive.Input.PosUnknown, FUNDAMENTAL_COSINE_SLOT)] += norton_current;
-    }
-    if (drive.Input.NegUnknown >= 0) {
-        drive.UnitRhs[ws.Index(drive.Input.NegUnknown, FUNDAMENTAL_COSINE_SLOT)] -= norton_current;
+    AddCosineDrive(ws, drive.Input, ws.Mixing.Tone1Step, norton_current, drive.UnitRhs);
+    if (ws.Mixing.Tone2Step > 0) {
+        AddCosineDrive(ws, drive.Input, ws.Mixing.Tone2Step, norton_current, drive.UnitRhs);
     }
     return drive;
 }
@@ -157,12 +207,36 @@ void SetIncidentWave(HbWorkspace &ws, const PortDrive &drive, const double incid
  * @return  The peak phasor \f$X_1 = a_1 - j b_1\f$ of the cosine and sine coefficients of the port voltage.
  */
 std::complex<double> ReadFundamental(const HbWorkspace &ws, const std::vector<double> &x_hb, const PortTap &tap) {
+    return ReadMixingProduct(ws, x_hb, tap, {.Tone1Order = 1, .Tone2Order = 0});
+}
+
+/**
+ * @brief   Reads the complex peak phasor of one mixing product (or its opposite pair) across a port.
+ * @param[in] ws       Workspace holding the mixing plan and harmonic layout.
+ * @param[in] x_hb     The solved harmonics of all unknowns.
+ * @param[in] tap      Where the port is read.
+ * @param[in] product  Signed mixing orders \f$(m_1, m_2)\f$ to extract.
+ * @return  Complex peak phasor oriented to `product`, or zero when absent or at DC.
+ */
+std::complex<double> ReadMixingProduct(const HbWorkspace &ws,
+                                       const std::vector<double> &x_hb,
+                                       const PortTap &tap,
+                                       const MixingProduct product) {
     const auto read = [&](const int unknown, const int slot) {
         return unknown < 0 ? 0.0 : x_hb[ws.Index(unknown, slot)];
     };
-    const double cosine = read(tap.PosUnknown, FUNDAMENTAL_COSINE_SLOT) - read(tap.NegUnknown, FUNDAMENTAL_COSINE_SLOT);
-    const double sine = read(tap.PosUnknown, FUNDAMENTAL_SINE_SLOT) - read(tap.NegUnknown, FUNDAMENTAL_SINE_SLOT);
-    return {cosine, -sine};
+    const MixingProduct flipped{.Tone1Order = -product.Tone1Order, .Tone2Order = -product.Tone2Order};
+    for (int k = 1; k <= ws.Harmonics; ++k) {
+        const MixingProduct stored = ws.Mixing.Products[static_cast<std::size_t>(k)];
+        if (stored != product && stored != flipped) {
+            continue;
+        }
+        const double cosine = read(tap.PosUnknown, 2 * k - 1) - read(tap.NegUnknown, 2 * k - 1);
+        const double sine = read(tap.PosUnknown, 2 * k) - read(tap.NegUnknown, 2 * k);
+        const std::complex<double> raw(cosine, -sine);
+        return stored == product ? raw : std::conj(raw);
+    }
+    return {0.0, 0.0};
 }
 
 /**
