@@ -1240,6 +1240,26 @@ waveforms together.
 
 The Harmonic balance example (Examples > Diodes) is a half-wave rectifier on a 1 kHz sine, with the analysis saved.
 
+### Two-tone balance
+
+**Second tone** adds a second fundamental frequency to the harmonic balance, for intermodulation products and frequency
+mixers; the two tones need not share a common period, and only one of **Second tone**, **Sweep the input power** and
+**Pull the load** can be on at a time:
+
+- **Frequency**: the frequency of the second tone, distinct from **Fundamental**. Every periodic source must sit on an
+  integer harmonic of either tone within its kept order. **From sources** suggests a two-tone setup when the periodic
+  sources of the circuit have no common fundamental within 64 harmonics.
+- **Truncation**: **Diamond** keeps every mixing product `m1 f1 + m2 f2` with `|m1| + |m2| <= N` (`N` is **Harmonics**),
+  suited to two equal-strength tones; **Box** keeps `|m1| <= N1` and `|m2| <= N2` (**Harmonics** is `N1` and **Tone 2
+  order** is `N2`), suited to a strong local oscillator on Tone 1 and a weak RF signal on Tone 2.
+
+In the Harmonic balance tab, each prominent stem on the spectrum plot carries its `(m1, m2)` label, dBc is taken
+against the stronger of the two fundamental carriers `(1, 0)` and `(0, 1)`, the **Products** table lists every spur
+with `(m1, m2)`, its total order `|m1| + |m2|`, frequency, magnitude, dBc and phase (and **Export CSV...** saves the
+same spur table), and **Window** reconstructs the real-time sum of the phasors over any span (by default **Beat**, one
+period `1 / |f1 - f2|`). The Schottky diode mixer example (Examples > Diodes) downconverts a 1.1 MHz RF signal with a
+1 MHz LO to a 100 kHz IF in Box mode.
+
 ### Power sweep
 
 **Sweep the input power** turns the harmonic balance into a power sweep of a two-port, for gain compression and
