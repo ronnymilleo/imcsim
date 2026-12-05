@@ -350,7 +350,7 @@ struct TruthTable {
 
 /**
  * @struct  ComponentPhasors
- * @brief   Complex peak harmonic phasors for one component current, indexed from DC (0) to H.
+ * @brief   Complex peak harmonic phasors for one component current, indexed from DC (0) to the highest spectral bin.
  */
 struct ComponentPhasors {
     std::string Name;
@@ -358,21 +358,40 @@ struct ComponentPhasors {
 };
 
 /**
+ * @struct  MixingProduct
+ * @brief   Integer tone multipliers \f$(m_1, m_2)\f$ of one spectral bin in a two-tone harmonic balance.
+ */
+struct MixingProduct {
+    int Tone1Order = 0; ///< Multiplier \f$m_1\f$ of the first tone \f$f_1\f$.
+    int Tone2Order = 0; ///< Multiplier \f$m_2\f$ of the second tone \f$f_2\f$.
+
+    /**
+     * @brief   Compares two MixingProduct values for equality.
+     * @return  True when both tone orders match.
+     */
+    bool operator==(const MixingProduct &) const = default;
+};
+
+/**
  * @struct  HarmonicBalance
- * @brief   Periodic steady-state spectra and one-cycle waveforms solved in the frequency domain.
- * @details Phasors store peak complex amplitudes indexed from DC (0) to the highest harmonic, matching the
- *          real signal \f$x(t) = X_0 + \sum_{k=1}^{H} \mathrm{Re}(X_k e^{j k \omega_0 t})\f$.
+ * @brief   Periodic or two-tone quasi-periodic steady-state spectra and waveforms solved in the frequency domain.
+ * @details Phasors store peak complex amplitudes indexed from DC (0) across Frequencies, matching the real signal
+ *          \f$x(t) = X_0 + \sum_{k=1}^{K} \mathrm{Re}(X_k e^{j 2\pi f_k t})\f$. Products is empty for a one-tone run
+ *          and aligns one-to-one with Frequencies when SecondToneFrequency is set.
  */
 struct HarmonicBalance {
     double FundamentalFrequency = 0.0;
+    std::optional<double> SecondToneFrequency; ///< Frequency of the second tone in hertz, or none for a one-tone run.
     std::vector<double> Frequencies;
-    /// Indexed by node number, then by harmonic index; node 0 is ground and stays zero.
+    /// Tone orders \f$(m_1, m_2)\f$ aligned with Frequencies for a two-tone run; empty for a one-tone run.
+    std::vector<MixingProduct> Products;
+    /// Indexed by node number, then by spectral index; node 0 is ground and stays zero.
     std::vector<std::vector<std::complex<double>>> NodePhasors;
     std::vector<ComponentPhasors> CurrentPhasors; ///< One per named component, in circuit order.
-    std::vector<double> Times;                    ///< Sample instants across one fundamental period \f$[0, T_0)\f$.
-    /// Reconstructed periodic voltage waveforms indexed by node number, then by time sample.
+    std::vector<double> Times;                    ///< Sample instants across one fundamental or beat period.
+    /// Reconstructed voltage waveforms indexed by node number, then by time sample.
     std::vector<std::vector<double>> NodeWaveforms;
-    std::vector<ComponentTrace> CurrentWaveforms; ///< Reconstructed periodic current waveforms per component.
+    std::vector<ComponentTrace> CurrentWaveforms; ///< Reconstructed current waveforms per component.
     std::vector<std::string> Warnings;
     int Iterations = 0;
     /// Solver strategy that converged: "linear", "direct", "source stepping", or "gmin stepping".

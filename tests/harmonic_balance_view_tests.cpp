@@ -214,3 +214,68 @@ TEST_CASE("BuildHarmonicWaveforms prepares immutable multi-trace waveforms prese
     CHECK_THAT((*trace_ptrs[2])[1], WithinAbs(-0.2, 1e-12));
     CHECK_THAT((*trace_ptrs[3]).back(), WithinAbs(0.1, 1e-12));
 }
+
+TEST_CASE("Two-tone view formats mixing products, carrier dBc, spur CSV and real-time waveform windows",
+          "[harmonic_balance_view][hb]") {
+    auto [schematic, measured_node] = BuildMeasuredDividerSchematic();
+    Core::HarmonicBalance result;
+    result.FundamentalFrequency = 1e6;
+    result.SecondToneFrequency = 1.1e6;
+    result.Frequencies = {0.0, 100e3, 900e3, 1e6, 1.1e6};
+    result.Products = {{0, 0}, {-1, 1}, {2, -1}, {1, 0}, {0, 1}};
+    result.NodePhasors.resize(static_cast<std::size_t>(measured_node) + 1);
+    // Bin 1 is the 100 kHz IF spur (0.05 V), NOT the 1.0 V carrier at bin 3!
+    result.NodePhasors[static_cast<std::size_t>(measured_node)] = {
+        Complex(0.2, 0.0),
+        Complex(0.05, 0.0),
+        Complex(0.01, 0.0),
+        Complex(1.0, 0.0),
+        Complex(0.5, 0.0),
+    };
+    result.CurrentPhasors = {{.Name = "R1",
+                              .Phasors = {Complex(0.002, 0.0),
+                                          Complex(0.0005, 0.0),
+                                          Complex(0.0001, 0.0),
+                                          Complex(0.01, 0.0),
+                                          Complex(0.005, 0.0)}}};
+    result.Times = {0.0, 2.5e-6, 5.0e-6, 7.5e-6};
+    result.Strategy = "direct";
+    result.Iterations = 5;
+
+    CHECK(GUI::FormatMixingProduct({2, -1}) == "(2, -1)");
+    CHECK_THAT(GUI::DefaultTwoToneWindowSeconds(result), WithinAbs(10e-6, 1e-12));
+
+    // dBc is referenced to the strongest carrier (1.0 V at bin 3), not bin 1 (0.05 V -> -26.02 dBc, IM3 -> -40 dBc)
+    const std::vector<double> dbc = GUI::ListSpectrumValues(result.NodePhasors[static_cast<std::size_t>(measured_node)],
+                                                            GUI::HarmonicAmplitudeUnit::PEAK,
+                                                            GUI::HarmonicScale::DBC,
+                                                            result.Products);
+    REQUIRE(dbc.size() == 5);
+    CHECK_THAT(dbc[1], WithinAbs(20.0 * std::log10(0.05), 1e-9));
+    CHECK_THAT(dbc[2], WithinAbs(-40.0, 1e-9));
+    CHECK_THAT(dbc[3], WithinAbs(0.0, 1e-9));
+
+    const std::vector<GUI::HarmonicTraceSummary> summaries =
+        GUI::BuildHarmonicSummaries(result, schematic, GUI::HarmonicAmplitudeUnit::PEAK);
+    REQUIRE(summaries.size() == 2);
+    CHECK_THAT(summaries[0].Tone1Magnitude, WithinAbs(1.0, 1e-12));
+    CHECK_THAT(summaries[0].Tone2Magnitude, WithinAbs(0.5, 1e-12));
+    CHECK(summaries[0].Rows[2].Order == 3);
+    CHECK(summaries[0].Rows[2].Product == Core::MixingProduct{2, -1});
+
+    const GUI::HarmonicWaveformSet window = GUI::BuildTwoToneWaveforms(result, schematic, 20e-6);
+    REQUIRE(window.Traces.size() == 2);
+    CHECK_THAT(window.Times.front(), WithinAbs(0.0, 1e-15));
+    CHECK_THAT(window.Times.back(), WithinAbs(20e-6, 1e-15));
+    // At t = 0 all real positive cosine phasors add directly: 0.2 + 0.05 + 0.01 + 1.0 + 0.5 = 1.76 V
+    CHECK_THAT(window.Traces[0].Values.front(), WithinAbs(1.76, 1e-12));
+
+    const std::string csv = GUI::BuildHarmonicBalanceCsv(result, schematic, GUI::HarmonicAmplitudeUnit::PEAK, 20e-6);
+    CHECK_THAT(csv, ContainsSubstring("Tone 1 Frequency (Hz),1000000,Tone 2 Frequency (Hz),1100000"));
+    CHECK_THAT(csv, ContainsSubstring("Signal,Unit,m1,m2,Product,Order,Frequency (Hz)"));
+    CHECK_THAT(csv, ContainsSubstring("\"(2, -1)\""));
+
+    const GUI::ExportFigure figure = GUI::BuildTwoToneHarmonicBalanceFigure(result, schematic, 20e-6, std::nullopt);
+    REQUIRE(figure.Panels.size() == 1);
+    CHECK_THAT(figure.Xs.back(), WithinAbs(20e-6, 1e-15));
+}

@@ -11,6 +11,7 @@
 #include "circuit/components/source.h"
 #include "circuit/components/subcircuit.h"
 #include "simulation/analysis_settings.h"
+#include <algorithm>
 #include <cmath>
 #include <format>
 #include <optional>
@@ -25,11 +26,51 @@ bool IsPowerOfTwo(const int value) {
     return value > 0 && (value & (value - 1)) == 0;
 }
 
+std::optional<std::string> CheckTwoToneSourceRatio(const std::string_view name,
+                                                   const double source_frequency,
+                                                   const HarmonicBalanceSettings &settings) {
+    const int max1 = settings.Harmonics;
+    const int max2 =
+        settings.SecondTone.Truncation == MixingTruncation::BOX ? settings.SecondTone.Harmonics : settings.Harmonics;
+    const std::optional<int> harmonic1 = FindHarmonicNumber(source_frequency, settings.FundamentalFrequency);
+    if (harmonic1 && *harmonic1 <= max1) {
+        return std::nullopt;
+    }
+    const std::optional<int> harmonic2 = FindHarmonicNumber(source_frequency, settings.SecondTone.Frequency);
+    if (harmonic2 && *harmonic2 <= max2) {
+        return std::nullopt;
+    }
+    if (harmonic1) {
+        return std::format("{} runs at {} Hz (harmonic {} of the first tone), which exceeds the {} configured "
+                           "harmonics",
+                           name,
+                           source_frequency,
+                           *harmonic1,
+                           max1);
+    }
+    if (harmonic2) {
+        return std::format("{} runs at {} Hz (harmonic {} of the second tone), which exceeds the {} configured "
+                           "second-tone harmonics",
+                           name,
+                           source_frequency,
+                           *harmonic2,
+                           max2);
+    }
+    return std::format("{} runs at {} Hz, which is not an integer multiple of either tone ({} Hz or {} Hz)",
+                       name,
+                       source_frequency,
+                       settings.FundamentalFrequency,
+                       settings.SecondTone.Frequency);
+}
+
 std::optional<std::string> CheckSourceHarmonicRatio(const std::string_view name,
                                                     const double source_frequency,
                                                     const HarmonicBalanceSettings &settings) {
     if (!std::isfinite(source_frequency) || source_frequency <= 0.0) {
         return std::format("The frequency of {} must be positive for harmonic balance", name);
+    }
+    if (settings.SecondTone.IsEnabled) {
+        return CheckTwoToneSourceRatio(name, source_frequency, settings);
     }
     const std::optional<int> harmonic = FindHarmonicNumber(source_frequency, settings.FundamentalFrequency);
     if (!harmonic) {
@@ -118,7 +159,7 @@ std::optional<std::string> CheckHarmonicBalanceSettings(const Circuit &circuit,
 
 /**
  * @brief   Checks the frequency grid of a harmonic balance alone, without a circuit, as a file is read.
- * @param[in] settings  Fundamental frequency, number of harmonics, and optional power-of-two sample count.
+ * @param[in] settings  Tone frequencies, harmonic orders, and optional power-of-two sample count.
  * @return  The reason the grid cannot be solved, or no value when it can.
  */
 std::optional<std::string> CheckHarmonicBalanceGrid(const HarmonicBalanceSettings &settings) {
@@ -128,14 +169,74 @@ std::optional<std::string> CheckHarmonicBalanceGrid(const HarmonicBalanceSetting
     if (settings.Harmonics < 1 || settings.Harmonics > MAX_HARMONIC_BALANCE_HARMONICS) {
         return std::format("The number of harmonics must be between 1 and {}", MAX_HARMONIC_BALANCE_HARMONICS);
     }
+    if (settings.SecondTone.IsEnabled) {
+        if (std::optional<std::string> error = CheckSecondTone(settings.SecondTone)) {
+            return error;
+        }
+        const double scale = std::max(settings.FundamentalFrequency, settings.SecondTone.Frequency);
+        if (std::abs(settings.SecondTone.Frequency - settings.FundamentalFrequency)
+            <= HARMONIC_RATIO_TOLERANCE * scale) {
+            return "The second tone frequency must differ from the fundamental frequency";
+        }
+    }
+    const int harmonics = CountArtificialHarmonics(settings);
+    if (harmonics > MAX_HARMONIC_BALANCE_PRODUCTS) {
+        return std::format("The two-tone harmonic balance keeps {} mixing products, more than the {} allowed; use "
+                           "fewer harmonics",
+                           harmonics,
+                           MAX_HARMONIC_BALANCE_PRODUCTS);
+    }
     if (settings.Samples != 0
-        && (!IsPowerOfTwo(settings.Samples) || settings.Samples <= 2 * settings.Harmonics
+        && (!IsPowerOfTwo(settings.Samples) || settings.Samples <= 2 * harmonics
             || settings.Samples > MAX_HARMONIC_BALANCE_SAMPLES)) {
         return std::format("The sample count must be 0 (automatic) or a power of two greater than {} (up to {})",
-                           2 * settings.Harmonics,
+                           2 * harmonics,
                            MAX_HARMONIC_BALANCE_SAMPLES);
     }
     return std::nullopt;
+}
+
+/**
+ * @brief   Checks the stored parameters of a second tone, whether or not the tone is currently switched on.
+ * @param[in] tone  Second tone frequency, truncation shape, and box harmonic order.
+ * @return  The first reason the second tone parameters are out of range, or no value when they are valid.
+ */
+std::optional<std::string> CheckSecondTone(const HarmonicBalanceTone &tone) {
+    if (!std::isfinite(tone.Frequency) || tone.Frequency <= 0.0) {
+        return "The second tone frequency must be positive";
+    }
+    if (tone.Harmonics < 1 || tone.Harmonics > MAX_HARMONIC_BALANCE_HARMONICS) {
+        return std::format("The second tone harmonics must be between 1 and {}", MAX_HARMONIC_BALANCE_HARMONICS);
+    }
+    switch (tone.Truncation) {
+    case MixingTruncation::DIAMOND:
+    case MixingTruncation::BOX:
+        return std::nullopt;
+    default:
+        return "The second tone truncation must be diamond or box";
+    }
+}
+
+/**
+ * @brief   Counts the positive artificial harmonics or mixing products above DC that a balance solves for.
+ * @param[in] settings  One-tone or two-tone harmonic balance settings.
+ * @return  \f$H\f$ for one tone, \f$N(N+1)\f$ for a diamond of order \f$N\f$, or \f$2 N_1 N_2 + N_1 + N_2\f$ for a box.
+ */
+int CountArtificialHarmonics(const HarmonicBalanceSettings &settings) {
+    const int n1 = std::max(0, settings.Harmonics);
+    if (!settings.SecondTone.IsEnabled) {
+        return n1;
+    }
+    switch (settings.SecondTone.Truncation) {
+    case MixingTruncation::DIAMOND:
+        return n1 * (n1 + 1);
+    case MixingTruncation::BOX: {
+        const int n2 = std::max(0, settings.SecondTone.Harmonics);
+        return 2 * n1 * n2 + n1 + n2;
+    }
+    default:
+        return 0;
+    }
 }
 
 /**

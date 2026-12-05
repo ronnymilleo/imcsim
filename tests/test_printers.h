@@ -10,6 +10,7 @@
 #include "base/helpers.h"
 #include "results/result_table.h"
 #include "simulation/live_change.h"
+#include "simulation/simulation_results.h"
 #include "ui_elements/ui_wire.h"
 #include "windows/output_tabs/plot_tab.h"
 #include <catch2/catch_tostring.hpp>
@@ -121,6 +122,22 @@ struct Catch::StringMaker<GUI::RunOutcome> {
         default:
             return std::format("outcome {}", static_cast<int>(outcome));
         }
+    }
+};
+
+/**
+ * @struct  Catch::StringMaker<Core::MixingProduct>
+ * @brief   Formats a two-tone mixing product for Catch2 failure messages.
+ */
+template <>
+struct Catch::StringMaker<Core::MixingProduct> {
+    /**
+     * @brief   Formats a mixing product as `(m1, m2)`.
+     * @param[in] product  Mixing product to format.
+     * @return  Formatted tone multipliers.
+     */
+    static std::string convert(const Core::MixingProduct &product) {
+        return std::format("({}, {})", product.Tone1Order, product.Tone2Order);
     }
 };
 

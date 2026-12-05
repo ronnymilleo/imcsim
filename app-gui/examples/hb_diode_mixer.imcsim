@@ -1,0 +1,162 @@
+{
+  "format": "imcsim-schematic",
+  "version": 1,
+  "elements": [
+    {
+      "type": "VoltageSource",
+      "name": "Vin1",
+      "x": 4,
+      "y": 6,
+      "rotation": 90,
+      "source": "AC",
+      "value": 0.0,
+      "amplitude": 1.0,
+      "frequency": 1000000.0,
+      "offset": 0.0,
+      "ac_magnitude": 1.0
+    },
+    {
+      "type": "VoltageSource",
+      "name": "Vin2",
+      "x": 4,
+      "y": 14,
+      "rotation": 90,
+      "source": "AC",
+      "value": 0.0,
+      "amplitude": 0.1,
+      "frequency": 1100000.0,
+      "offset": 0.0,
+      "ac_magnitude": 0.1
+    },
+    {
+      "type": "Resistor",
+      "name": "R1",
+      "x": 8,
+      "y": 4,
+      "rotation": 0,
+      "value": 50.0
+    },
+    {
+      "type": "Resistor",
+      "name": "R2",
+      "x": 8,
+      "y": 12,
+      "rotation": 0,
+      "value": 50.0
+    },
+    {
+      "type": "Diode",
+      "name": "D1",
+      "model": "1N5819",
+      "x": 16,
+      "y": 8,
+      "rotation": 0
+    },
+    {
+      "type": "Capacitor",
+      "name": "C1",
+      "x": 22,
+      "y": 11,
+      "rotation": 90,
+      "value": 1e-09
+    },
+    {
+      "type": "Resistor",
+      "name": "R3",
+      "x": 26,
+      "y": 11,
+      "rotation": 90,
+      "value": 1000.0
+    },
+    {
+      "type": "NetLabel",
+      "x": 4,
+      "y": 4,
+      "rotation": 0,
+      "net": "LO"
+    },
+    {
+      "type": "NetLabel",
+      "x": 4,
+      "y": 12,
+      "rotation": 0,
+      "net": "RF"
+    },
+    {
+      "type": "NetLabel",
+      "x": 12,
+      "y": 8,
+      "rotation": 0,
+      "net": "MIX"
+    },
+    {
+      "type": "NetLabel",
+      "x": 20,
+      "y": 8,
+      "rotation": 0,
+      "net": "IF"
+    },
+    {
+      "type": "Ground",
+      "x": 4,
+      "y": 8,
+      "rotation": 0
+    },
+    {
+      "type": "Ground",
+      "x": 4,
+      "y": 16,
+      "rotation": 0
+    },
+    {
+      "type": "Ground",
+      "x": 24,
+      "y": 15,
+      "rotation": 0
+    }
+  ],
+  "wires": [
+    {"start": [4, 4], "end": [6, 4]},
+    {"start": [10, 4], "end": [12, 4]},
+    {"start": [12, 4], "end": [12, 8]},
+    {"start": [4, 12], "end": [6, 12]},
+    {"start": [10, 12], "end": [12, 12]},
+    {"start": [12, 12], "end": [12, 8]},
+    {"start": [12, 8], "end": [14, 8]},
+    {"start": [18, 8], "end": [20, 8]},
+    {"start": [20, 8], "end": [22, 8]},
+    {"start": [22, 8], "end": [26, 8]},
+    {"start": [22, 8], "end": [22, 9]},
+    {"start": [26, 8], "end": [26, 9]},
+    {"start": [22, 13], "end": [22, 14]},
+    {"start": [26, 13], "end": [26, 14]},
+    {"start": [22, 14], "end": [24, 14]},
+    {"start": [24, 14], "end": [26, 14]},
+    {"start": [24, 14], "end": [24, 15]}
+  ],
+  "measurements": {
+    "voltages": [
+      [10, 4],
+      [18, 8]
+    ],
+    "currents": []
+  },
+  "simulation": {
+    "analysis": "harmonic_balance",
+    "harmonic_balance": {
+      "fundamental": 1000000.0,
+      "harmonics": 9,
+      "samples": 0,
+      "second_tone": {
+        "enabled": true,
+        "frequency": 1100000.0,
+        "truncation": "box",
+        "harmonics": 3
+      }
+    },
+    "transient": {
+      "stop": 3e-05,
+      "step": 2e-08
+    }
+  }
+}

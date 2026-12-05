@@ -990,6 +990,59 @@ TEST_CASE("Core::RunHarmonicBalance solves linear RC filter and nonlinear rectif
         CHECK_THAT(hb.NodePhasors[2][0].real(), WithinAbs(tran_dc, 2e-2));
         CHECK_THAT(std::abs(hb.NodePhasors[2][1]), WithinAbs(std::abs(tran_h1), 2e-2));
     }
+
+    SECTION("two-tone nonlinear cubic stage returns mixing products and second-tone metadata") {
+        Core::VoltageSource v1;
+        v1.SetName("V1");
+        v1.SetSourceType(Core::Source::SourceType::AC);
+        v1.SetAC({.Amplitude = 0.5, .Frequency = 1e3});
+        Core::VoltageSource v2;
+        v2.SetName("V2");
+        v2.SetSourceType(Core::Source::SourceType::AC);
+        v2.SetAC({.Amplitude = 0.5, .Frequency = 1.1e3});
+        Core::BehavioralSource nonlinear(Core::ComponentType::BEHAVIORAL_CURRENT);
+        nonlinear.SetName("B1");
+        nonlinear.SetExpression("0.01*V(OUT)^3");
+        Core::Resistor r1;
+        r1.SetName("R1");
+        r1.SetValue(100.0);
+        Core::Resistor r2;
+        r2.SetName("R2");
+        r2.SetValue(100.0);
+        Core::Resistor load;
+        load.SetName("RL");
+        load.SetValue(100.0);
+        Core::Ground gnd;
+
+        Core::Circuit circuit;
+        circuit.Add(v1, {1, 0});
+        circuit.Add(v2, {3, 0});
+        circuit.Add(r1, {1, 2});
+        circuit.Add(r2, {3, 2});
+        circuit.Add(load, {2, 0});
+        circuit.Add(nonlinear, {2, 0});
+        circuit.Add(gnd, {0});
+        circuit.NameNet("OUT", 2);
+
+        const Core::HarmonicBalanceRun hb_run = Core::RunHarmonicBalance(
+            circuit,
+            {.FundamentalFrequency = 1e3,
+             .Harmonics = 3,
+             .Samples = 0,
+             .SecondTone = {.IsEnabled = true, .Frequency = 1.1e3, .Truncation = Core::MixingTruncation::DIAMOND}});
+        REQUIRE(hb_run.Result.has_value());
+        const Core::HarmonicBalance &hb = *hb_run.Result;
+        REQUIRE(hb.SecondToneFrequency.has_value());
+        CHECK_THAT(*hb.SecondToneFrequency, WithinAbs(1.1e3, 1e-9));
+        // Diamond of order 3 keeps DC + 12 positive products = 13 bins
+        REQUIRE(hb.Products.size() == 13);
+        REQUIRE(hb.Frequencies.size() == 13);
+        const auto im3_lower = std::ranges::find(hb.Products, Core::MixingProduct{.Tone1Order = 2, .Tone2Order = -1});
+        REQUIRE(im3_lower != hb.Products.end());
+        const auto im3_idx = static_cast<std::size_t>(im3_lower - hb.Products.begin());
+        CHECK_THAT(hb.Frequencies[im3_idx], WithinAbs(900.0, 1e-6));
+        CHECK(std::abs(hb.NodePhasors[2][im3_idx]) > 1e-4);
+    }
 }
 
 TEST_CASE("Nodalys simulates behavioral sources and does not list them among what it cannot", "[nodalys][behavioral]") {

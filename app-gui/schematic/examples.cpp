@@ -188,6 +188,20 @@ constexpr auto EXAMPLES = std::to_array<Example>({
         .FileName = "harmonic_balance_rectifier.imcsim",
     },
     {
+        .Title = "Two-tone harmonic balance of a Schottky diode mixer",
+        .Group = "Diodes",
+        .Description =
+            "A 1 MHz, 1 V local oscillator (LO) and a 1.1 MHz, 100 mV RF signal combine through two 50 Ohm resistors "
+            "into a 1N5819 Schottky diode, and a 1k and 1n low-pass at 159 kHz keeps their 100 kHz difference (IF) "
+            "while attenuating the RF and LO carriers. The Harmonic balance analysis has Second tone on in Box mode "
+            "(9 harmonics of the strong LO and 3 of the weak RF, 66 mixing products); it runs on the Nodalys engine "
+            "only (Edit > Preferences > Simulation). Run it and read the Harmonic balance tab: the spectrum labels "
+            "each bar with (m1, m2), showing the (-1, 1) IF tone at 100 kHz on V(IF) alongside the attenuated LO "
+            "feedthrough (1, 0) and sum product (1, 1), while the Products table lists every spur in dBc and the "
+            "waveform window reconstructs one 10 us beat period.",
+        .FileName = "hb_diode_mixer.imcsim",
+    },
+    {
         .Title = "LED driver",
         .Group = "Transistors",
         .Description = "A 2N2222A switches a red LED from a 1 kHz, 0 to 5 V pulse. Run the transient to see the "

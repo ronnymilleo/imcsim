@@ -31,11 +31,121 @@ namespace {
 constexpr const char *NO_RESULT = "No harmonic balance analysis for the current circuit; select Nodalys in Preferences "
                                   "and run Harmonic balance";
 constexpr float CYCLES_COMBO_WIDTH = 4.5f;
+constexpr float WINDOW_INPUT_WIDTH = 6.0f;
 constexpr float TRACE_PICKER_WIDTH = 10.0f;
 constexpr float SUMMARY_TABLE_HEIGHT = 7.5f;
 constexpr float HARMONICS_TABLE_HEIGHT = 18.0f;
 constexpr float STEM_LINE_WEIGHT = 2.0f;
 constexpr float STEM_MARKER_SIZE = 4.0f;
+constexpr float LABEL_OFFSET_Y = -10.0f;
+constexpr float LABEL_PADDING_PIXELS = 4.0f;
+/// Minimum linear share of the tallest spectral stem for a two-tone bin to draw an inline (m1, m2) label.
+constexpr double LABEL_MIN_LINEAR_SHARE = 1e-3;
+
+struct LabelBox {
+    float Left = 0.0f;
+    float Top = 0.0f;
+    float Right = 0.0f;
+    float Bottom = 0.0f;
+};
+
+bool OverlapsAnyBox(const LabelBox &box, const std::span<const LabelBox> placed) {
+    for (const LabelBox &other : placed) {
+        if (box.Left < other.Right && box.Right > other.Left && box.Top < other.Bottom && box.Bottom > other.Top) {
+            return true;
+        }
+    }
+    return false;
+}
+
+struct StemCandidate {
+    std::size_t Bin = 0;
+    double Value = 0.0;
+};
+
+void CollectAxisPeaks(const std::span<const std::complex<double>> phasors,
+                      const std::span<const Core::MixingProduct> products,
+                      const HarmonicAmplitudeUnit unit,
+                      const HarmonicScale scale,
+                      std::vector<double> &top_values,
+                      std::vector<double> &top_linear,
+                      double &max_linear) {
+    const std::vector<double> values = ListSpectrumValues(phasors, unit, scale, products);
+    const std::vector<double> linear = ListSpectrumValues(phasors, unit, HarmonicScale::LINEAR, products);
+    const std::size_t count = std::min({top_values.size(), values.size(), linear.size()});
+    for (std::size_t bin = 0; bin < count; ++bin) {
+        top_values[bin] = std::max(top_values[bin], values[bin]);
+        top_linear[bin] = std::max(top_linear[bin], linear[bin]);
+        max_linear = std::max(max_linear, linear[bin]);
+    }
+}
+
+void PlotMixingProductLabels(const Core::HarmonicBalance &result,
+                             const Schematic &schematic,
+                             const HarmonicAmplitudeUnit unit,
+                             const HarmonicScale scale,
+                             const bool has_voltages,
+                             const bool has_currents) {
+    if (result.Products.empty() || (!has_voltages && !has_currents)) {
+        return;
+    }
+    const std::size_t count = std::min(result.Frequencies.size(), result.Products.size());
+    const double floor_value = scale == HarmonicScale::LINEAR ? 0.0 : HARMONIC_DECIBEL_FLOOR;
+    std::vector<double> top_values(count, floor_value);
+    std::vector<double> top_linear(count, 0.0);
+    double max_linear = 0.0;
+    if (has_voltages) {
+        for (std::size_t node = 1; node < result.NodePhasors.size(); ++node) {
+            if (schematic.GetMeasurements().IsVoltageMeasured(static_cast<int>(node))) {
+                CollectAxisPeaks(result.NodePhasors[node],
+                                 result.Products,
+                                 unit,
+                                 scale,
+                                 top_values,
+                                 top_linear,
+                                 max_linear);
+            }
+        }
+    } else {
+        ImPlot::SetAxes(ImAxis_X1, ImAxis_Y2);
+        for (const Core::ComponentPhasors &current : result.CurrentPhasors) {
+            if (schematic.GetMeasurements().IsCurrentMeasured(current.Name)) {
+                CollectAxisPeaks(current.Phasors, result.Products, unit, scale, top_values, top_linear, max_linear);
+            }
+        }
+    }
+    if (max_linear <= 0.0) {
+        ImPlot::SetAxes(ImAxis_X1, ImAxis_Y1);
+        return;
+    }
+
+    std::vector<StemCandidate> candidates;
+    for (std::size_t bin = 0; bin < count; ++bin) {
+        if (top_linear[bin] >= LABEL_MIN_LINEAR_SHARE * max_linear) {
+            candidates.push_back({.Bin = bin, .Value = top_values[bin]});
+        }
+    }
+    std::ranges::sort(candidates, [](const StemCandidate &a, const StemCandidate &b) { return a.Value > b.Value; });
+
+    std::vector<LabelBox> placed;
+    for (const StemCandidate &candidate : candidates) {
+        const std::string text = FormatMixingProduct(result.Products[candidate.Bin]);
+        const ImVec2 anchor = ImPlot::PlotToPixels(result.Frequencies[candidate.Bin], candidate.Value);
+        const ImVec2 size = ImGui::CalcTextSize(text.c_str());
+        const LabelBox box{.Left = anchor.x - 0.5f * size.x - LABEL_PADDING_PIXELS,
+                           .Top = anchor.y + LABEL_OFFSET_Y - 0.5f * size.y - LABEL_PADDING_PIXELS,
+                           .Right = anchor.x + 0.5f * size.x + LABEL_PADDING_PIXELS,
+                           .Bottom = anchor.y + LABEL_OFFSET_Y + 0.5f * size.y + LABEL_PADDING_PIXELS};
+        if (!OverlapsAnyBox(box, placed)) {
+            placed.push_back(box);
+            ImPlot::PlotText(text.c_str(),
+                             result.Frequencies[candidate.Bin],
+                             candidate.Value,
+                             ImVec2(0.0f, LABEL_OFFSET_Y));
+        }
+    }
+    ImPlot::SetAxes(ImAxis_X1, ImAxis_Y1);
+}
 
 ImPlotSpec BuildStemSpec(const ImU32 color, const ImPlotMarker marker) {
     ImPlotSpec spec;
@@ -109,7 +219,17 @@ void DrawSpectrumTooltip(const Core::HarmonicBalance &result,
         return;
     }
     ImGui::BeginTooltip();
-    ImGui::Text("h%zu  %sHz", bin, Core::FormatValue(result.Frequencies[bin]).c_str());
+    if (bin < result.Products.size()) {
+        const Core::MixingProduct p = result.Products[bin];
+        const int order = std::abs(p.Tone1Order) + std::abs(p.Tone2Order);
+        ImGui::Text("(%d, %d)  order %d  %sHz",
+                    p.Tone1Order,
+                    p.Tone2Order,
+                    order,
+                    Core::FormatValue(result.Frequencies[bin]).c_str());
+    } else {
+        ImGui::Text("h%zu  %sHz", bin, Core::FormatValue(result.Frequencies[bin]).c_str());
+    }
     for (const HarmonicTraceSummary &summary : summaries) {
         if (bin >= summary.Rows.size()) {
             continue;
@@ -124,6 +244,115 @@ void DrawSpectrumTooltip(const Core::HarmonicBalance &result,
     ImGui::EndTooltip();
 }
 
+void DrawTwoToneSummaryTable(const std::span<const HarmonicTraceSummary> summaries, const float font_size) {
+    const ImGuiTableFlags summary_flags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY;
+    if (!ImGui::BeginTable("##hb_summary", 4, summary_flags, ImVec2(0.0f, font_size * SUMMARY_TABLE_HEIGHT))) {
+        return;
+    }
+    ImGui::TableSetupColumn("Signal");
+    ImGui::TableSetupColumn("DC");
+    ImGui::TableSetupColumn("Tone 1");
+    ImGui::TableSetupColumn("Tone 2");
+    ImGui::TableHeadersRow();
+    for (const HarmonicTraceSummary &summary : summaries) {
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::TextUnformatted(summary.Label.c_str());
+        ImGui::TableNextColumn();
+        ImGui::TextUnformatted(FormatQuantity(summary.DcValue, summary.Unit.c_str()).c_str());
+        ImGui::TableNextColumn();
+        ImGui::TextUnformatted(FormatQuantity(summary.Tone1Magnitude, summary.Unit.c_str()).c_str());
+        ImGui::TableNextColumn();
+        ImGui::TextUnformatted(FormatQuantity(summary.Tone2Magnitude, summary.Unit.c_str()).c_str());
+    }
+    ImGui::EndTable();
+}
+
+void DrawSingleToneSummaryTable(const std::span<const HarmonicTraceSummary> summaries, const float font_size) {
+    const ImGuiTableFlags summary_flags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY;
+    if (!ImGui::BeginTable("##hb_summary", 3, summary_flags, ImVec2(0.0f, font_size * SUMMARY_TABLE_HEIGHT))) {
+        return;
+    }
+    ImGui::TableSetupColumn("Signal");
+    ImGui::TableSetupColumn("DC");
+    ImGui::TableSetupColumn("THD");
+    ImGui::TableHeadersRow();
+    for (const HarmonicTraceSummary &summary : summaries) {
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::TextUnformatted(summary.Label.c_str());
+        ImGui::TableNextColumn();
+        ImGui::TextUnformatted(FormatQuantity(summary.DcValue, summary.Unit.c_str()).c_str());
+        ImGui::TableNextColumn();
+        ImGui::Text("%.2f%%", summary.ThdPercent);
+    }
+    ImGui::EndTable();
+}
+
+void DrawTwoToneProductsTable(const HarmonicTraceSummary &shown, const std::string &mag_header, const float font_size) {
+    const ImGuiTableFlags table_flags =
+        ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingStretchProp;
+    if (!ImGui::BeginTable("##hb_products", 6, table_flags, ImVec2(0.0f, font_size * HARMONICS_TABLE_HEIGHT))) {
+        return;
+    }
+    ImGui::TableSetupScrollFreeze(0, 1);
+    ImGui::TableSetupColumn("(m1, m2)");
+    ImGui::TableSetupColumn("Order");
+    ImGui::TableSetupColumn("Freq");
+    ImGui::TableSetupColumn(mag_header.c_str());
+    ImGui::TableSetupColumn("dBc");
+    ImGui::TableSetupColumn("Phase");
+    ImGui::TableHeadersRow();
+    for (const HarmonicTableRow &row : shown.Rows) {
+        const std::string product_text = FormatMixingProduct(row.Product.value_or(Core::MixingProduct{}));
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::TextUnformatted(product_text.c_str());
+        ImGui::TableNextColumn();
+        ImGui::Text("%zu", row.Order);
+        ImGui::TableNextColumn();
+        ImGui::Text("%sHz", Core::FormatValue(row.FrequencyHertz).c_str());
+        ImGui::TableNextColumn();
+        ImGui::TextUnformatted(FormatQuantity(row.MagnitudeLinear, shown.Unit.c_str()).c_str());
+        ImGui::TableNextColumn();
+        ImGui::Text("%.1f", row.MagnitudeDbc);
+        ImGui::TableNextColumn();
+        ImGui::Text("%.1f deg", row.PhaseDegrees);
+    }
+    ImGui::EndTable();
+}
+
+void DrawSingleToneHarmonicsTable(const HarmonicTraceSummary &shown,
+                                  const std::string &mag_header,
+                                  const float font_size) {
+    const ImGuiTableFlags table_flags =
+        ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingStretchProp;
+    if (!ImGui::BeginTable("##hb_harmonics", 5, table_flags, ImVec2(0.0f, font_size * HARMONICS_TABLE_HEIGHT))) {
+        return;
+    }
+    ImGui::TableSetupScrollFreeze(0, 1);
+    ImGui::TableSetupColumn("h");
+    ImGui::TableSetupColumn("Freq");
+    ImGui::TableSetupColumn(mag_header.c_str());
+    ImGui::TableSetupColumn("dBc");
+    ImGui::TableSetupColumn("Phase");
+    ImGui::TableHeadersRow();
+    for (const HarmonicTableRow &row : shown.Rows) {
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::Text("%zu", row.Order);
+        ImGui::TableNextColumn();
+        ImGui::Text("%sHz", Core::FormatValue(row.FrequencyHertz).c_str());
+        ImGui::TableNextColumn();
+        ImGui::TextUnformatted(FormatQuantity(row.MagnitudeLinear, shown.Unit.c_str()).c_str());
+        ImGui::TableNextColumn();
+        ImGui::Text("%.1f", row.MagnitudeDbc);
+        ImGui::TableNextColumn();
+        ImGui::Text("%.1f deg", row.PhaseDegrees);
+    }
+    ImGui::EndTable();
+}
+
 } // namespace
 
 /**
@@ -134,10 +363,11 @@ void DrawSpectrumTooltip(const Core::HarmonicBalance &result,
  */
 HarmonicBalanceTab::HarmonicBalanceTab(Schematic &schematic, const ResultStore &results, Preferences &preferences)
     : m_Schematic(schematic), m_Results(results), m_Preferences(preferences) {
+    SetWaveformWindow(m_WindowSeconds);
 }
 
 /**
- * @brief   Draws the controls, stacked spectrum and waveform plots, and DC/THD harmonic tables.
+ * @brief   Draws the controls, stacked spectrum and waveform plots, and DC/THD or mixing product tables.
  * @param[in,out] exporter  Plot/CSV exporter handling the save dialog for the CSV button.
  */
 void HarmonicBalanceTab::Draw(PlotExporter &exporter) {
@@ -146,15 +376,27 @@ void HarmonicBalanceTab::Draw(PlotExporter &exporter) {
         ImGui::TextDisabled("%s", NO_RESULT);
         return;
     }
+    SyncWaveformWindow(*result);
     const std::size_t harmonic_count = result->Frequencies.empty() ? 0 : result->Frequencies.size() - 1;
-    ImGui::TextDisabled("%s",
-                        std::format("Fundamental {}Hz, {} harmonics, {} samples ({}, {} iterations)",
-                                    Core::FormatValue(result->FundamentalFrequency),
-                                    harmonic_count,
-                                    result->Times.size(),
-                                    result->Strategy,
-                                    result->Iterations)
-                            .c_str());
+    if (result->SecondToneFrequency.has_value()) {
+        ImGui::TextDisabled("%s",
+                            std::format("Tones {}Hz and {}Hz, {} products ({}, {} iterations)",
+                                        Core::FormatValue(result->FundamentalFrequency),
+                                        Core::FormatValue(*result->SecondToneFrequency),
+                                        harmonic_count,
+                                        result->Strategy,
+                                        result->Iterations)
+                                .c_str());
+    } else {
+        ImGui::TextDisabled("%s",
+                            std::format("Fundamental {}Hz, {} harmonics, {} samples ({}, {} iterations)",
+                                        Core::FormatValue(result->FundamentalFrequency),
+                                        harmonic_count,
+                                        result->Times.size(),
+                                        result->Strategy,
+                                        result->Iterations)
+                                .c_str());
+    }
     for (const std::string &warning : result->Warnings) {
         ImGui::TextColored(GetWarningTextColor(), "%s", warning.c_str());
     }
@@ -181,15 +423,18 @@ void HarmonicBalanceTab::Draw(PlotExporter &exporter) {
  */
 bool HarmonicBalanceTab::CanExport() const {
     const std::optional<Core::HarmonicBalance> &result = m_Results.GetHarmonicBalance();
-    if (!result || result->Times.empty()) {
+    if (!result || result->Frequencies.empty()) {
         return false;
     }
-    return HasMeasuredVoltage(result->NodeWaveforms.size(), m_Schematic)
+    if (result->Products.empty() && result->Times.empty()) {
+        return false;
+    }
+    return HasMeasuredVoltage(result->NodePhasors.size(), m_Schematic)
         || HasMeasuredCurrent(result->CurrentWaveforms, m_Schematic);
 }
 
 /**
- * @brief   Builds the exportable figure of the reconstructed periodic waveforms across the chosen cycle count.
+ * @brief   Builds the exportable figure of the reconstructed waveforms across the chosen periods or time window.
  * @return  Figure for SVG or CSV export, or an empty figure when no result is present.
  */
 ExportFigure HarmonicBalanceTab::BuildFigure() const {
@@ -201,7 +446,32 @@ ExportFigure HarmonicBalanceTab::BuildFigure() const {
         m_WaveformView.To > m_WaveformView.From
             ? std::optional<ExportRange>({.From = m_WaveformView.From, .To = m_WaveformView.To})
             : std::nullopt;
+    if (!result->Products.empty()) {
+        const double window = m_LoadedWindowVersion == m_Results.GetHarmonicBalanceVersion()
+                                ? m_WindowSeconds
+                                : DefaultTwoToneWindowSeconds(*result);
+        return BuildTwoToneHarmonicBalanceFigure(*result, m_Schematic, window, view);
+    }
     return BuildHarmonicBalanceFigure(*result, m_Schematic, m_Cycles, view);
+}
+
+void HarmonicBalanceTab::SyncWaveformWindow(const Core::HarmonicBalance &result) {
+    const std::size_t version = m_Results.GetHarmonicBalanceVersion();
+    if (m_LoadedWindowVersion == version) {
+        return;
+    }
+    m_LoadedWindowVersion = version;
+    if (!result.Products.empty()) {
+        SetWaveformWindow(DefaultTwoToneWindowSeconds(result));
+    }
+}
+
+void HarmonicBalanceTab::SetWaveformWindow(const double window_seconds) {
+    m_WindowSeconds = window_seconds;
+    const std::string text = Core::FormatValue(window_seconds);
+    m_WindowText.fill('\0');
+    text.copy(m_WindowText.data(), m_WindowText.size() - 1);
+    m_IsWindowInvalid = false;
 }
 
 void HarmonicBalanceTab::DrawControls(const Core::HarmonicBalance &result,
@@ -235,24 +505,61 @@ void HarmonicBalanceTab::DrawControls(const Core::HarmonicBalance &result,
     ImGui::SameLine();
     ImGui::TextDisabled("|");
     ImGui::SameLine();
-    ImGui::SetNextItemWidth(ImGui::GetFontSize() * CYCLES_COMBO_WIDTH);
-    if (ImGui::BeginCombo("Periods##hb_cycles", std::format("{}", m_Cycles).c_str())) {
-        for (int candidate = 1; candidate <= MAX_HARMONIC_WAVEFORM_CYCLES; ++candidate) {
-            if (ImGui::Selectable(std::format("{}", candidate).c_str(), m_Cycles == candidate)) {
-                m_Cycles = candidate;
+    if (!result.Products.empty()) {
+        DrawWindowControl(result);
+    } else {
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * CYCLES_COMBO_WIDTH);
+        if (ImGui::BeginCombo("Periods##hb_cycles", std::format("{}", m_Cycles).c_str())) {
+            for (int candidate = 1; candidate <= MAX_HARMONIC_WAVEFORM_CYCLES; ++candidate) {
+                if (ImGui::Selectable(std::format("{}", candidate).c_str(), m_Cycles == candidate)) {
+                    m_Cycles = candidate;
+                }
             }
+            ImGui::EndCombo();
         }
-        ImGui::EndCombo();
     }
     ImGui::SameLine();
     ImGui::BeginDisabled(!has_measured);
     if (ImGui::Button("Export CSV...")) {
-        exporter.StartText(BuildHarmonicBalanceCsv(result, m_Schematic, m_Preferences.HarmonicAmplitudes),
+        const std::optional<double> window =
+            result.Products.empty() ? std::nullopt : std::optional<double>(m_WindowSeconds);
+        exporter.StartText(BuildHarmonicBalanceCsv(result, m_Schematic, m_Preferences.HarmonicAmplitudes, window),
                            m_Schematic.GetFilePath(),
                            "harmonic-balance");
     }
     ImGui::EndDisabled();
-    ImGui::SetItemTooltip("Save DC, THD, harmonic spectra and one-cycle waveforms as a CSV table");
+    ImGui::SetItemTooltip("%s",
+                          result.Products.empty()
+                              ? "Save DC, THD, harmonic spectra and one-cycle waveforms as a CSV table"
+                              : "Save DC, carrier levels, mixing product table and waveforms as a CSV table");
+}
+
+void HarmonicBalanceTab::DrawWindowControl(const Core::HarmonicBalance &result) {
+    ImGui::TextUnformatted("Window:");
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * WINDOW_INPUT_WIDTH);
+    if (ImGui::InputText("##hb_window", m_WindowText.data(), m_WindowText.size())) {
+        const std::optional<double> parsed = Core::ParseValue(m_WindowText.data(), "s");
+        m_IsWindowInvalid = !parsed || !std::isfinite(*parsed) || *parsed <= 0.0;
+        if (!m_IsWindowInvalid) {
+            m_WindowSeconds = *parsed;
+        }
+    }
+    if (ImGui::IsItemDeactivatedAfterEdit() && !m_IsWindowInvalid) {
+        SetWaveformWindow(m_WindowSeconds);
+    }
+    ImGui::SetItemTooltip("Duration of the reconstructed real-time phasor sum (e.g. 10u or 1m)");
+    ImGui::SameLine();
+    if (m_IsWindowInvalid) {
+        ImGui::TextColored(GetErrorTextColor(), "s!");
+    } else {
+        ImGui::TextUnformatted("s");
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Beat##hb_beat")) {
+        SetWaveformWindow(DefaultTwoToneWindowSeconds(result));
+    }
+    ImGui::SetItemTooltip("Reset the waveform window to one beat period 1 / |f1 - f2|");
 }
 
 void HarmonicBalanceTab::DrawSpectrumPlot(const Core::HarmonicBalance &result,
@@ -267,7 +574,7 @@ void HarmonicBalanceTab::DrawSpectrumPlot(const Core::HarmonicBalance &result,
         return;
     }
     SetupSpectrumAxes(has_voltages, has_currents);
-    PlotSpectrumStems(result, has_currents);
+    PlotSpectrumStems(result, has_voltages, has_currents);
     DrawSpectrumTooltip(result, m_Schematic, m_Preferences.HarmonicAmplitudes);
     ImPlot::EndPlot();
 }
@@ -300,44 +607,50 @@ void HarmonicBalanceTab::SetupSpectrumAxes(const bool has_voltages, const bool h
  * @brief   Plots the harmonics of every measured voltage, and of every measured current on the current axis.
  * @note    Call it after SetupSpectrumAxes().
  */
-void HarmonicBalanceTab::PlotSpectrumStems(const Core::HarmonicBalance &result, const bool has_currents) const {
+void HarmonicBalanceTab::PlotSpectrumStems(const Core::HarmonicBalance &result,
+                                           const bool has_voltages,
+                                           const bool has_currents) const {
     // In decibels the stems rise from the floor of the scale, since an amplitude of zero has no decibels
     const double reference = m_Scale == HarmonicScale::LINEAR ? 0.0 : HARMONIC_DECIBEL_FLOOR;
     for (std::size_t node = 1; node < result.NodePhasors.size(); ++node) {
         if (!m_Schematic.GetMeasurements().IsVoltageMeasured(static_cast<int>(node))) {
             continue;
         }
-        PlotStemTrace(GetVoltageLabel(m_Schematic.GetConnectivity(), static_cast<int>(node)),
-                      result.Frequencies,
-                      ListSpectrumValues(result.NodePhasors[node], m_Preferences.HarmonicAmplitudes, m_Scale),
-                      reference,
-                      GetNodeColor(static_cast<int>(node)),
-                      ImPlotMarker_Circle);
+        PlotStemTrace(
+            GetVoltageLabel(m_Schematic.GetConnectivity(), static_cast<int>(node)),
+            result.Frequencies,
+            ListSpectrumValues(result.NodePhasors[node], m_Preferences.HarmonicAmplitudes, m_Scale, result.Products),
+            reference,
+            GetNodeColor(static_cast<int>(node)),
+            ImPlotMarker_Circle);
     }
-    if (!has_currents) {
-        return;
-    }
-    ImPlot::SetAxes(ImAxis_X1, ImAxis_Y2);
-    for (std::size_t index = 0; index < result.CurrentPhasors.size(); ++index) {
-        const Core::ComponentPhasors &current = result.CurrentPhasors[index];
-        if (!m_Schematic.GetMeasurements().IsCurrentMeasured(current.Name)) {
-            continue;
+    if (has_currents) {
+        ImPlot::SetAxes(ImAxis_X1, ImAxis_Y2);
+        for (std::size_t index = 0; index < result.CurrentPhasors.size(); ++index) {
+            const Core::ComponentPhasors &current = result.CurrentPhasors[index];
+            if (!m_Schematic.GetMeasurements().IsCurrentMeasured(current.Name)) {
+                continue;
+            }
+            PlotStemTrace(
+                std::format("I({})", current.Name),
+                result.Frequencies,
+                ListSpectrumValues(current.Phasors, m_Preferences.HarmonicAmplitudes, m_Scale, result.Products),
+                reference,
+                GetCurrentColor(index),
+                ImPlotMarker_Square);
         }
-        PlotStemTrace(std::format("I({})", current.Name),
-                      result.Frequencies,
-                      ListSpectrumValues(current.Phasors, m_Preferences.HarmonicAmplitudes, m_Scale),
-                      reference,
-                      GetCurrentColor(index),
-                      ImPlotMarker_Square);
+        ImPlot::SetAxes(ImAxis_X1, ImAxis_Y1);
     }
-    ImPlot::SetAxes(ImAxis_X1, ImAxis_Y1);
+    PlotMixingProductLabels(result, m_Schematic, m_Preferences.HarmonicAmplitudes, m_Scale, has_voltages, has_currents);
 }
 
 void HarmonicBalanceTab::DrawWaveformPlot(const Core::HarmonicBalance &result,
                                           const bool has_voltages,
                                           const bool has_currents,
                                           const float height) {
-    const HarmonicWaveformSet waveforms = BuildHarmonicWaveforms(result, m_Schematic, m_Cycles);
+    const HarmonicWaveformSet waveforms = result.Products.empty()
+                                            ? BuildHarmonicWaveforms(result, m_Schematic, m_Cycles)
+                                            : BuildTwoToneWaveforms(result, m_Schematic, m_WindowSeconds);
     if (waveforms.Times.empty()) {
         return;
     }
@@ -396,30 +709,20 @@ void HarmonicBalanceTab::DrawStatistics(const Core::HarmonicBalance &result) {
         return;
     }
 
-    ImGui::TextUnformatted("Summary");
-    const ImGuiTableFlags summary_flags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY;
+    const bool is_two_tone = !result.Products.empty();
     const float font_size = ImGui::GetFontSize();
-    if (ImGui::BeginTable("##hb_summary", 3, summary_flags, ImVec2(0.0f, font_size * SUMMARY_TABLE_HEIGHT))) {
-        ImGui::TableSetupColumn("Signal");
-        ImGui::TableSetupColumn("DC");
-        ImGui::TableSetupColumn("THD");
-        ImGui::TableHeadersRow();
-        for (const HarmonicTraceSummary &summary : summaries) {
-            ImGui::TableNextRow();
-            ImGui::TableNextColumn();
-            ImGui::TextUnformatted(summary.Label.c_str());
-            ImGui::TableNextColumn();
-            ImGui::TextUnformatted(FormatQuantity(summary.DcValue, summary.Unit.c_str()).c_str());
-            ImGui::TableNextColumn();
-            ImGui::Text("%.2f%%", summary.ThdPercent);
-        }
-        ImGui::EndTable();
+    ImGui::TextUnformatted("Summary");
+    if (is_two_tone) {
+        DrawTwoToneSummaryTable(summaries, font_size);
+    } else {
+        DrawSingleToneSummaryTable(summaries, font_size);
     }
 
     ImGui::Spacing();
     m_SelectedTableTrace = std::min(m_SelectedTableTrace, summaries.size() - 1);
     ImGui::SetNextItemWidth(font_size * TRACE_PICKER_WIDTH);
-    if (ImGui::BeginCombo("Harmonics##hb_trace", summaries[m_SelectedTableTrace].Label.c_str())) {
+    const char *combo_label = is_two_tone ? "Products##hb_trace" : "Harmonics##hb_trace";
+    if (ImGui::BeginCombo(combo_label, summaries[m_SelectedTableTrace].Label.c_str())) {
         for (std::size_t index = 0; index < summaries.size(); ++index) {
             if (ImGui::Selectable(summaries[index].Label.c_str(), index == m_SelectedTableTrace)) {
                 m_SelectedTableTrace = index;
@@ -431,30 +734,10 @@ void HarmonicBalanceTab::DrawStatistics(const Core::HarmonicBalance &result) {
     const HarmonicTraceSummary &shown = summaries[m_SelectedTableTrace];
     const std::string mag_header =
         std::format("Mag ({})", GetHarmonicAmplitudeUnitName(m_Preferences.HarmonicAmplitudes));
-    const ImGuiTableFlags table_flags =
-        ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingStretchProp;
-    if (ImGui::BeginTable("##hb_harmonics", 5, table_flags, ImVec2(0.0f, font_size * HARMONICS_TABLE_HEIGHT))) {
-        ImGui::TableSetupScrollFreeze(0, 1);
-        ImGui::TableSetupColumn("h");
-        ImGui::TableSetupColumn("Freq");
-        ImGui::TableSetupColumn(mag_header.c_str());
-        ImGui::TableSetupColumn("dBc");
-        ImGui::TableSetupColumn("Phase");
-        ImGui::TableHeadersRow();
-        for (const HarmonicTableRow &row : shown.Rows) {
-            ImGui::TableNextRow();
-            ImGui::TableNextColumn();
-            ImGui::Text("%zu", row.Order);
-            ImGui::TableNextColumn();
-            ImGui::Text("%sHz", Core::FormatValue(row.FrequencyHertz).c_str());
-            ImGui::TableNextColumn();
-            ImGui::TextUnformatted(FormatQuantity(row.MagnitudeLinear, shown.Unit.c_str()).c_str());
-            ImGui::TableNextColumn();
-            ImGui::Text("%.1f", row.MagnitudeDbc);
-            ImGui::TableNextColumn();
-            ImGui::Text("%.1f deg", row.PhaseDegrees);
-        }
-        ImGui::EndTable();
+    if (is_two_tone) {
+        DrawTwoToneProductsTable(shown, mag_header, font_size);
+    } else {
+        DrawSingleToneHarmonicsTable(shown, mag_header, font_size);
     }
 }
 
@@ -477,17 +760,18 @@ TraceFits HarmonicBalanceTab::TakeSpectrumFits(const Core::HarmonicBalance &resu
 
 /**
  * @brief   Tells which axes of the waveforms fit this frame: all of them for a new result and for another number of
- *          cycles, which changes the time axis.
+ *          cycles or waveform window, which changes the time axis.
  * @param[in] result  The result shown.
  * @return  The axes that fit; what the plot shows is kept for the next frame.
  */
 TraceFits HarmonicBalanceTab::TakeWaveformFits(const Core::HarmonicBalance &result) {
     const bool cycles_changed = std::exchange(m_DrawnCycles, m_Cycles) != m_Cycles;
+    const bool window_changed = std::exchange(m_DrawnWindowSeconds, m_WindowSeconds) != m_WindowSeconds;
     return m_WaveformFit.TakeFits(m_Results.GetHarmonicBalanceVersion(),
-                                  {.Nodes = ListMeasuredNodes(result.NodeWaveforms.size(), m_Schematic),
+                                  {.Nodes = ListMeasuredNodes(result.NodePhasors.size(), m_Schematic),
                                    .Currents = ListMeasuredCurrents(result.CurrentWaveforms, m_Schematic),
                                    .MathLabels = {}},
-                                  cycles_changed);
+                                  cycles_changed || window_changed);
 }
 
 } // namespace GUI

@@ -59,4 +59,7 @@ TEST_CASE("A power sweep needs port 1 at the input and port 2 at the output on n
     Core::HarmonicBalanceSettings bad_grid = settings;
     bad_grid.Harmonics = 0;
     CHECK(Core::CheckPowerSweepSettings(two_port, bad_grid));
+    Core::HarmonicBalanceSettings with_second_tone = settings;
+    with_second_tone.SecondTone.IsEnabled = true;
+    CHECK(Core::CheckPowerSweepSettings(two_port, with_second_tone)->contains("second tone"));
 }

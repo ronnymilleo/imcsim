@@ -55,4 +55,7 @@ TEST_CASE("A load-pull needs port 1 at the input and port 2 at the output on nod
     Core::HarmonicBalanceSettings bad_balance = settings;
     bad_balance.Harmonics = 0;
     CHECK(Core::CheckLoadPullSettings(two_port, bad_balance));
+    Core::HarmonicBalanceSettings with_second_tone = settings;
+    with_second_tone.SecondTone.IsEnabled = true;
+    CHECK(Core::CheckLoadPullSettings(two_port, with_second_tone)->contains("second tone"));
 }

@@ -15,6 +15,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <format>
 #include <numbers>
 #include <sstream>
@@ -28,9 +29,74 @@ namespace {
 constexpr double HARMONIC_MAGNITUDE_FLOOR = 1e-8;
 /// Magnitude below which phase is solver noise and displays as 0 degrees.
 constexpr double PHASE_NOISE_FLOOR = 1e-12;
+constexpr std::size_t MIN_TWO_TONE_WAVEFORM_INTERVALS = 256;
+constexpr std::size_t MAX_TWO_TONE_WAVEFORM_INTERVALS = 8192;
+constexpr double SAMPLES_PER_HIGHEST_CYCLE = 16.0;
+
+struct CsvWaveformColumn {
+    std::string Label;
+    std::span<const double> Values;
+};
 
 int ClampCycles(const int cycles) {
     return std::clamp(cycles, 1, MAX_HARMONIC_WAVEFORM_CYCLES);
+}
+
+bool IsFirstToneFundamental(const Core::MixingProduct product) {
+    return std::abs(product.Tone1Order) == 1 && product.Tone2Order == 0;
+}
+
+bool IsSecondToneFundamental(const Core::MixingProduct product) {
+    return product.Tone1Order == 0 && std::abs(product.Tone2Order) == 1;
+}
+
+/**
+ * @brief   Finds the 0 dBc reference magnitude: |X_1| in one-tone mode, or the stronger carrier in two-tone mode.
+ */
+double FindCarrierMagnitude(const std::span<const std::complex<double>> phasors,
+                            const std::span<const Core::MixingProduct> products) {
+    if (products.empty()) {
+        return phasors.size() > 1 ? std::abs(phasors[1]) : 0.0;
+    }
+    const std::size_t count = std::min(phasors.size(), products.size());
+    double carrier = 0.0;
+    double largest_ac = 0.0;
+    for (std::size_t index = 1; index < count; ++index) {
+        const double mag = std::abs(phasors[index]);
+        largest_ac = std::max(largest_ac, mag);
+        if (IsFirstToneFundamental(products[index]) || IsSecondToneFundamental(products[index])) {
+            carrier = std::max(carrier, mag);
+        }
+    }
+    return carrier > PHASE_NOISE_FLOOR ? carrier : largest_ac;
+}
+
+std::vector<double> EvaluatePhasorSum(const std::span<const std::complex<double>> phasors,
+                                      const std::span<const double> frequencies,
+                                      const std::span<const double> times) {
+    std::vector<double> values(times.size(), phasors.empty() ? 0.0 : phasors[0].real());
+    if (times.empty()) {
+        return values;
+    }
+    const double dt = times.size() > 1 ? (times[1] - times[0]) : 0.0;
+    const std::size_t count = std::min(phasors.size(), frequencies.size());
+    for (std::size_t index = 1; index < count; ++index) {
+        const std::complex<double> p = phasors[index];
+        if (p.real() == 0.0 && p.imag() == 0.0) {
+            continue;
+        }
+        const double omega = 2.0 * std::numbers::pi * frequencies[index];
+        const std::complex<double> step = std::polar(1.0, omega * dt);
+        std::complex<double> rot{1.0, 0.0};
+        for (std::size_t m = 0; m < times.size(); ++m) {
+            if ((m & 255U) == 0U) {
+                rot = std::polar(1.0, omega * times[m]);
+            }
+            values[m] += p.real() * rot.real() - p.imag() * rot.imag();
+            rot *= step;
+        }
+    }
+    return values;
 }
 
 ExportColor ToExportColor(const ImU32 color) {
@@ -64,7 +130,183 @@ double ComputePhaseDegrees(const std::complex<double> phasor) {
     return std::abs(degrees) < PHASE_NOISE_FLOOR ? 0.0 : degrees;
 }
 
+void WriteTwoToneCsvTables(std::ostringstream &out,
+                           const Core::HarmonicBalance &result,
+                           const std::span<const HarmonicTraceSummary> summaries,
+                           const char *amp_name) {
+    out << std::format("# Tone 1 Frequency (Hz),{:.9g},Tone 2 Frequency "
+                       "(Hz),{:.9g},Products,{},Samples,{},Strategy,{},Iterations,{}\n",
+                       result.FundamentalFrequency,
+                       result.SecondToneFrequency.value_or(0.0),
+                       result.Frequencies.empty() ? 0 : result.Frequencies.size() - 1,
+                       result.Times.size(),
+                       QuoteCsvField(result.Strategy),
+                       result.Iterations);
+    out << std::format("\nSignal,Unit,DC,Tone 1 ({}),Tone 2 ({})\n", amp_name, amp_name);
+    for (const HarmonicTraceSummary &summary : summaries) {
+        out << std::format("{},{},{:.9g},{:.9g},{:.9g}\n",
+                           QuoteCsvField(summary.Label),
+                           summary.Unit,
+                           summary.DcValue,
+                           summary.Tone1Magnitude,
+                           summary.Tone2Magnitude);
+    }
+    out << std::format("\nSignal,Unit,m1,m2,Product,Order,Frequency (Hz),Magnitude ({}),Magnitude (dB),Magnitude (dBc),"
+                       "Phase (deg)\n",
+                       amp_name);
+    for (const HarmonicTraceSummary &summary : summaries) {
+        for (const HarmonicTableRow &row : summary.Rows) {
+            const Core::MixingProduct product = row.Product.value_or(Core::MixingProduct{});
+            out << std::format("{},{},{},{},{},{},{:.9g},{:.9g},{:.6g},{:.6g},{:.6g}\n",
+                               QuoteCsvField(summary.Label),
+                               summary.Unit,
+                               product.Tone1Order,
+                               product.Tone2Order,
+                               QuoteCsvField(FormatMixingProduct(product)),
+                               row.Order,
+                               row.FrequencyHertz,
+                               row.MagnitudeLinear,
+                               row.MagnitudeDecibels,
+                               row.MagnitudeDbc,
+                               row.PhaseDegrees);
+        }
+    }
+}
+
+void WriteSingleToneCsvTables(std::ostringstream &out,
+                              const Core::HarmonicBalance &result,
+                              const std::span<const HarmonicTraceSummary> summaries,
+                              const char *amp_name) {
+    out << std::format("# Fundamental Frequency (Hz),{:.9g},Harmonics,{},Samples,{},Strategy,{},Iterations,{}\n",
+                       result.FundamentalFrequency,
+                       result.Frequencies.empty() ? 0 : result.Frequencies.size() - 1,
+                       result.Times.size(),
+                       QuoteCsvField(result.Strategy),
+                       result.Iterations);
+    out << "\nSignal,Unit,DC,THD (%)\n";
+    for (const HarmonicTraceSummary &summary : summaries) {
+        out << std::format("{},{},{:.9g},{:.6g}\n",
+                           QuoteCsvField(summary.Label),
+                           summary.Unit,
+                           summary.DcValue,
+                           summary.ThdPercent);
+    }
+    out << std::format("\nSignal,Unit,Order,Frequency (Hz),Magnitude ({}),Magnitude (dB),Magnitude (dBc),Phase (deg)\n",
+                       amp_name);
+    for (const HarmonicTraceSummary &summary : summaries) {
+        for (const HarmonicTableRow &row : summary.Rows) {
+            out << std::format("{},{},{},{:.9g},{:.9g},{:.6g},{:.6g},{:.6g}\n",
+                               QuoteCsvField(summary.Label),
+                               summary.Unit,
+                               row.Order,
+                               row.FrequencyHertz,
+                               row.MagnitudeLinear,
+                               row.MagnitudeDecibels,
+                               row.MagnitudeDbc,
+                               row.PhaseDegrees);
+        }
+    }
+}
+
+void WriteWaveformCsvTable(std::ostringstream &out,
+                           const std::span<const double> times,
+                           const std::span<const CsvWaveformColumn> columns) {
+    if (times.empty() || columns.empty()) {
+        return;
+    }
+    out << "\nTime (s)";
+    for (const CsvWaveformColumn &column : columns) {
+        out << ',' << QuoteCsvField(column.Label);
+    }
+    out << '\n';
+    for (std::size_t sample = 0; sample < times.size(); ++sample) {
+        out << std::format("{:.9g}", times[sample]);
+        for (const CsvWaveformColumn &column : columns) {
+            const double value = sample < column.Values.size() ? column.Values[sample] : 0.0;
+            out << std::format(",{:.9g}", value);
+        }
+        out << '\n';
+    }
+}
+
+std::vector<CsvWaveformColumn> ToCsvWaveformColumns(const HarmonicWaveformSet &waveforms) {
+    std::vector<CsvWaveformColumn> columns;
+    columns.reserve(waveforms.Traces.size());
+    for (const HarmonicWaveformTrace &trace : waveforms.Traces) {
+        columns.push_back({trace.Label, trace.Values});
+    }
+    return columns;
+}
+
+std::vector<CsvWaveformColumn> CollectSingleToneWaveformColumns(const Core::HarmonicBalance &result,
+                                                                Schematic &schematic) {
+    std::vector<CsvWaveformColumn> columns;
+    for (std::size_t node = 1; node < result.NodeWaveforms.size(); ++node) {
+        if (schematic.GetMeasurements().IsVoltageMeasured(static_cast<int>(node))) {
+            columns.push_back(
+                {GetVoltageLabel(schematic.GetConnectivity(), static_cast<int>(node)), result.NodeWaveforms[node]});
+        }
+    }
+    for (const Core::ComponentTrace &current : result.CurrentWaveforms) {
+        if (schematic.GetMeasurements().IsCurrentMeasured(current.Name)) {
+            columns.push_back({std::format("I({})", current.Name), current.Values});
+        }
+    }
+    return columns;
+}
+
+ExportFigure BuildWaveformFigure(HarmonicWaveformSet waveforms, const std::optional<ExportRange> &view) {
+    ExportFigure figure;
+    figure.XAxis = {.Name = "Time", .Unit = "s"};
+    figure.Xs = std::move(waveforms.Times);
+    figure.XRange = view;
+    if (figure.Xs.empty()) {
+        return figure;
+    }
+
+    ExportPanel panel{.Title = "Reconstructed waveforms"};
+    bool has_voltages = false;
+    bool has_currents = false;
+    std::size_t current_axis_index = 0;
+    for (HarmonicWaveformTrace &trace : waveforms.Traces) {
+        if (!trace.IsCurrent) {
+            if (!has_voltages) {
+                panel.YAxes.push_back({.Name = "Voltage", .Unit = "V"});
+                has_voltages = true;
+                current_axis_index = 1;
+            }
+            panel.Series.push_back({.Name = trace.Label,
+                                    .LegendLabel = trace.Label,
+                                    .Values = std::move(trace.Values),
+                                    .Axis = 0,
+                                    .Color = ToExportColor(GetNodeColor(static_cast<int>(trace.SourceIndex)))});
+        } else {
+            if (!has_currents) {
+                panel.YAxes.push_back({.Name = "Current", .Unit = "A"});
+                has_currents = true;
+            }
+            panel.Series.push_back({.Name = trace.Label,
+                                    .LegendLabel = trace.Label,
+                                    .Values = std::move(trace.Values),
+                                    .Axis = current_axis_index,
+                                    .Color = ResolveCurrentExportColor(trace.SourceIndex),
+                                    .Dashed = true});
+        }
+    }
+    figure.Panels.push_back(std::move(panel));
+    return figure;
+}
+
 } // namespace
+
+/**
+ * @brief   Formats integer mixing orders as "(m1, m2)" for plot labels, tooltips and tables.
+ * @param[in] product  Mixing tone multipliers.
+ * @return  Formatted label such as "(1, -1)".
+ */
+std::string FormatMixingProduct(const Core::MixingProduct product) {
+    return std::format("({}, {})", product.Tone1Order, product.Tone2Order);
+}
 
 /**
  * @brief   Converts one complex phasor to its displayed scalar magnitude.
@@ -108,17 +350,19 @@ double ToHarmonicDbc(const std::complex<double> phasor, const double fundamental
 
 /**
  * @brief   Extracts the spectrum values of one trace in the chosen amplitude convention and scale.
- * @param[in] phasors  Complex phasors indexed from DC (0) to H.
- * @param[in] unit     Peak or RMS convention for AC harmonics.
- * @param[in] scale    Linear, decibels (dBV/dBA) or relative decibels (dBc).
- * @return  One scalar value per harmonic bin.
+ * @param[in] phasors   Complex phasors indexed from DC (0).
+ * @param[in] unit      Peak or RMS convention for AC harmonics.
+ * @param[in] scale     Linear, decibels (dBV/dBA) or relative decibels (dBc).
+ * @param[in] products  Mixing orders aligned with phasors for two-tone runs, or empty for one-tone runs.
+ * @return  One scalar value per spectral bin.
  */
 std::vector<double> ListSpectrumValues(const std::span<const std::complex<double>> phasors,
                                        const HarmonicAmplitudeUnit unit,
-                                       const HarmonicScale scale) {
+                                       const HarmonicScale scale,
+                                       const std::span<const Core::MixingProduct> products) {
     std::vector<double> values;
     values.reserve(phasors.size());
-    const double fundamental = phasors.size() > 1 ? std::abs(phasors[1]) : 0.0;
+    const double carrier = FindCarrierMagnitude(phasors, products);
     for (std::size_t order = 0; order < phasors.size(); ++order) {
         switch (scale) {
         case HarmonicScale::LINEAR:
@@ -128,7 +372,7 @@ std::vector<double> ListSpectrumValues(const std::span<const std::complex<double
             values.push_back(ToHarmonicDecibels(ScaleHarmonicMagnitude(phasors[order], order, unit)));
             break;
         case HarmonicScale::DBC:
-            values.push_back(ToHarmonicDbc(phasors[order], fundamental));
+            values.push_back(ToHarmonicDbc(phasors[order], carrier));
             break;
         default:
             values.push_back(0.0);
@@ -230,44 +474,126 @@ BuildHarmonicWaveforms(const Core::HarmonicBalance &result, Schematic &schematic
 }
 
 /**
- * @brief   Builds the table rows, signed DC level and THD% of a single trace.
+ * @brief   Default time window for reconstructing a two-tone waveform: one beat period \f$1 / |f_1 - f_2|\f$.
+ * @param[in] result  Two-tone harmonic balance result.
+ * @return  Beat period in seconds, or one period of \f$f_1\f$ if no distinct second tone is present.
+ */
+double DefaultTwoToneWindowSeconds(const Core::HarmonicBalance &result) {
+    if (result.SecondToneFrequency.has_value()) {
+        const double beat = std::abs(result.FundamentalFrequency - *result.SecondToneFrequency);
+        if (std::isfinite(beat) && beat > 0.0) {
+            return 1.0 / beat;
+        }
+    }
+    return (std::isfinite(result.FundamentalFrequency) && result.FundamentalFrequency > 0.0)
+             ? (1.0 / result.FundamentalFrequency)
+             : 1e-3;
+}
+
+/**
+ * @brief   Reconstructs all measured voltage and current waveforms directly from their phasors over [0,
+ * window_seconds].
+ * @param[in] result          Harmonic balance result with spectral phasors and frequencies.
+ * @param[in] schematic       Schematic naming which traces are measured and holding net labels.
+ * @param[in] window_seconds  Positive time window duration in seconds.
+ * @return  Uniformly sampled time grid across [0, window_seconds] and evaluated real-time waveforms.
+ */
+HarmonicWaveformSet
+BuildTwoToneWaveforms(const Core::HarmonicBalance &result, Schematic &schematic, const double window_seconds) {
+    HarmonicWaveformSet waveforms;
+    if (result.Frequencies.empty() || !std::isfinite(window_seconds) || window_seconds <= 0.0) {
+        return waveforms;
+    }
+    const double max_freq = result.Frequencies.back();
+    const double desired = std::ceil(SAMPLES_PER_HIGHEST_CYCLE * max_freq * window_seconds);
+    const std::size_t intervals = (std::isfinite(desired) && desired > 0.0)
+                                    ? std::clamp(static_cast<std::size_t>(desired),
+                                                 MIN_TWO_TONE_WAVEFORM_INTERVALS,
+                                                 MAX_TWO_TONE_WAVEFORM_INTERVALS)
+                                    : MAX_TWO_TONE_WAVEFORM_INTERVALS;
+    waveforms.Times.resize(intervals + 1U);
+    for (std::size_t m = 0; m <= intervals; ++m) {
+        waveforms.Times[m] = static_cast<double>(m) * window_seconds / static_cast<double>(intervals);
+    }
+
+    for (std::size_t node = 1; node < result.NodePhasors.size(); ++node) {
+        if (!schematic.GetMeasurements().IsVoltageMeasured(static_cast<int>(node))) {
+            continue;
+        }
+        waveforms.Traces.push_back(
+            {.Label = GetVoltageLabel(schematic.GetConnectivity(), static_cast<int>(node)),
+             .IsCurrent = false,
+             .SourceIndex = node,
+             .Values = EvaluatePhasorSum(result.NodePhasors[node], result.Frequencies, waveforms.Times)});
+    }
+    for (std::size_t index = 0; index < result.CurrentPhasors.size(); ++index) {
+        const Core::ComponentPhasors &current = result.CurrentPhasors[index];
+        if (!schematic.GetMeasurements().IsCurrentMeasured(current.Name)) {
+            continue;
+        }
+        waveforms.Traces.push_back({.Label = std::format("I({})", current.Name),
+                                    .IsCurrent = true,
+                                    .SourceIndex = index,
+                                    .Values = EvaluatePhasorSum(current.Phasors, result.Frequencies, waveforms.Times)});
+    }
+    return waveforms;
+}
+
+/**
+ * @brief   Builds the table rows, signed DC level and THD% or carrier levels of a single trace.
  * @param[in] label        Trace label such as "V(OUT)" or "I(D1)".
  * @param[in] unit         Base unit ("V" or "A").
  * @param[in] is_current   True for component currents, false for node voltages.
- * @param[in] phasors      Harmonic phasors indexed from DC (0).
- * @param[in] frequencies  Frequency in Hz for each harmonic index.
+ * @param[in] phasors      Spectral phasors indexed from DC (0).
+ * @param[in] frequencies  Frequency in Hz for each spectral index.
  * @param[in] unit_kind    Peak or RMS display convention.
- * @return  Summary metrics and per-harmonic table rows.
+ * @param[in] products     Mixing orders aligned with phasors for two-tone runs, or empty for one-tone runs.
+ * @return  Summary metrics and per-bin table rows.
  */
 HarmonicTraceSummary BuildHarmonicTraceSummary(std::string label,
                                                std::string unit,
                                                const bool is_current,
                                                const std::span<const std::complex<double>> phasors,
                                                const std::span<const double> frequencies,
-                                               const HarmonicAmplitudeUnit unit_kind) {
+                                               const HarmonicAmplitudeUnit unit_kind,
+                                               const std::span<const Core::MixingProduct> products) {
     HarmonicTraceSummary summary;
     summary.Label = std::move(label);
     summary.Unit = std::move(unit);
     summary.IsCurrent = is_current;
     summary.DcValue = phasors.empty() ? 0.0 : phasors[0].real();
-    summary.ThdPercent = Core::ComputeHarmonicBalanceThd(phasors) * 100.0;
-    const std::size_t count = std::min(phasors.size(), frequencies.size());
-    const double fundamental = phasors.size() > 1 ? std::abs(phasors[1]) : 0.0;
+    summary.ThdPercent = products.empty() ? Core::ComputeHarmonicBalanceThd(phasors) * 100.0 : 0.0;
+    const std::size_t count = products.empty() ? std::min(phasors.size(), frequencies.size())
+                                               : std::min({phasors.size(), frequencies.size(), products.size()});
+    const double carrier = FindCarrierMagnitude(phasors, products);
     summary.Rows.reserve(count);
-    for (std::size_t order = 0; order < count; ++order) {
-        const double scaled = ScaleHarmonicMagnitude(phasors[order], order, unit_kind);
-        summary.Rows.push_back({.Order = order,
-                                .FrequencyHertz = frequencies[order],
+    for (std::size_t index = 0; index < count; ++index) {
+        const double scaled = ScaleHarmonicMagnitude(phasors[index], index, unit_kind);
+        std::size_t row_order = index;
+        std::optional<Core::MixingProduct> row_product;
+        if (!products.empty()) {
+            const Core::MixingProduct p = products[index];
+            row_product = p;
+            row_order = static_cast<std::size_t>(std::abs(p.Tone1Order) + std::abs(p.Tone2Order));
+            if (IsFirstToneFundamental(p)) {
+                summary.Tone1Magnitude = scaled;
+            } else if (IsSecondToneFundamental(p)) {
+                summary.Tone2Magnitude = scaled;
+            }
+        }
+        summary.Rows.push_back({.Order = row_order,
+                                .Product = row_product,
+                                .FrequencyHertz = frequencies[index],
                                 .MagnitudeLinear = scaled,
                                 .MagnitudeDecibels = ToHarmonicDecibels(scaled),
-                                .MagnitudeDbc = ToHarmonicDbc(phasors[order], fundamental),
-                                .PhaseDegrees = ComputePhaseDegrees(phasors[order])});
+                                .MagnitudeDbc = ToHarmonicDbc(phasors[index], carrier),
+                                .PhaseDegrees = ComputePhaseDegrees(phasors[index])});
     }
     return summary;
 }
 
 /**
- * @brief   Collects harmonic tables and THD summaries for all measured nodes and currents in the schematic.
+ * @brief   Collects spectral tables and DC/THD or carrier summaries for all measured nodes and currents.
  * @param[in] result     Harmonic balance simulation result.
  * @param[in] schematic  Schematic naming which traces are measured and holding net labels.
  * @param[in] unit_kind  Peak or RMS display convention.
@@ -287,7 +613,8 @@ std::vector<HarmonicTraceSummary> BuildHarmonicSummaries(const Core::HarmonicBal
                                       false,
                                       result.NodePhasors[node],
                                       result.Frequencies,
-                                      unit_kind));
+                                      unit_kind,
+                                      result.Products));
     }
     for (const Core::ComponentPhasors &current : result.CurrentPhasors) {
         if (!schematic.GetMeasurements().IsCurrentMeasured(current.Name)) {
@@ -298,87 +625,37 @@ std::vector<HarmonicTraceSummary> BuildHarmonicSummaries(const Core::HarmonicBal
                                                       true,
                                                       current.Phasors,
                                                       result.Frequencies,
-                                                      unit_kind));
+                                                      unit_kind,
+                                                      result.Products));
     }
     return summaries;
 }
 
 /**
- * @brief   Formats measured spectra, DC/THD summaries and one-cycle waveforms as a CSV document.
- * @param[in] result     Harmonic balance simulation result.
- * @param[in] schematic  Schematic naming which traces are measured and holding net labels.
- * @param[in] unit_kind  Peak or RMS display convention.
+ * @brief   Formats measured spectra, summaries and reconstructed waveforms as a CSV document.
+ * @param[in] result          Harmonic balance simulation result.
+ * @param[in] schematic       Schematic naming which traces are measured and holding net labels.
+ * @param[in] unit_kind       Peak or RMS display convention.
+ * @param[in] window_seconds  Two-tone waveform window in seconds, or none for the default beat period.
  * @return  CSV text ready to write to a file.
  */
 std::string BuildHarmonicBalanceCsv(const Core::HarmonicBalance &result,
                                     Schematic &schematic,
-                                    const HarmonicAmplitudeUnit unit_kind) {
+                                    const HarmonicAmplitudeUnit unit_kind,
+                                    const std::optional<double> &window_seconds) {
     const std::vector<HarmonicTraceSummary> summaries = BuildHarmonicSummaries(result, schematic, unit_kind);
     const char *amp_name = GetHarmonicAmplitudeUnitName(unit_kind);
     std::ostringstream out;
-    out << std::format("# Fundamental Frequency (Hz),{:.9g},Harmonics,{},Samples,{},Strategy,{},Iterations,{}\n",
-                       result.FundamentalFrequency,
-                       result.Frequencies.empty() ? 0 : result.Frequencies.size() - 1,
-                       result.Times.size(),
-                       QuoteCsvField(result.Strategy),
-                       result.Iterations);
-    out << "\nSignal,Unit,DC,THD (%)\n";
-    for (const HarmonicTraceSummary &summary : summaries) {
-        out << std::format("{},{},{:.9g},{:.6g}\n",
-                           QuoteCsvField(summary.Label),
-                           summary.Unit,
-                           summary.DcValue,
-                           summary.ThdPercent);
-    }
-    out << std::format("\nSignal,Unit,Order,Frequency (Hz),Magnitude ({}),Magnitude (dB),Magnitude (dBc),Phase (deg)\n",
-                       amp_name);
-    for (const HarmonicTraceSummary &summary : summaries) {
-        for (const HarmonicTableRow &row : summary.Rows) {
-            out << std::format("{},{},{},{:.9g},{:.9g},{:.6g},{:.6g},{:.6g}\n",
-                               QuoteCsvField(summary.Label),
-                               summary.Unit,
-                               row.Order,
-                               row.FrequencyHertz,
-                               row.MagnitudeLinear,
-                               row.MagnitudeDecibels,
-                               row.MagnitudeDbc,
-                               row.PhaseDegrees);
-        }
+    if (!result.Products.empty()) {
+        WriteTwoToneCsvTables(out, result, summaries, amp_name);
+        const HarmonicWaveformSet waveforms =
+            BuildTwoToneWaveforms(result, schematic, window_seconds.value_or(DefaultTwoToneWindowSeconds(result)));
+        WriteWaveformCsvTable(out, waveforms.Times, ToCsvWaveformColumns(waveforms));
+        return out.str();
     }
 
-    // One-cycle periodic waveform table for the measured signals
-    struct WaveformColumn {
-        std::string Label;
-        const std::vector<double> *Values = nullptr;
-    };
-
-    std::vector<WaveformColumn> columns;
-    for (std::size_t node = 1; node < result.NodeWaveforms.size(); ++node) {
-        if (schematic.GetMeasurements().IsVoltageMeasured(static_cast<int>(node))) {
-            columns.push_back(
-                {GetVoltageLabel(schematic.GetConnectivity(), static_cast<int>(node)), &result.NodeWaveforms[node]});
-        }
-    }
-    for (const Core::ComponentTrace &current : result.CurrentWaveforms) {
-        if (schematic.GetMeasurements().IsCurrentMeasured(current.Name)) {
-            columns.push_back({std::format("I({})", current.Name), &current.Values});
-        }
-    }
-    if (!result.Times.empty() && !columns.empty()) {
-        out << "\nTime (s)";
-        for (const WaveformColumn &column : columns) {
-            out << ',' << QuoteCsvField(column.Label);
-        }
-        out << '\n';
-        for (std::size_t sample = 0; sample < result.Times.size(); ++sample) {
-            out << std::format("{:.9g}", result.Times[sample]);
-            for (const WaveformColumn &column : columns) {
-                const double value = sample < column.Values->size() ? (*column.Values)[sample] : 0.0;
-                out << std::format(",{:.9g}", value);
-            }
-            out << '\n';
-        }
-    }
+    WriteSingleToneCsvTables(out, result, summaries, amp_name);
+    WriteWaveformCsvTable(out, result.Times, CollectSingleToneWaveformColumns(result, schematic));
     return out.str();
 }
 
@@ -394,46 +671,22 @@ ExportFigure BuildHarmonicBalanceFigure(const Core::HarmonicBalance &result,
                                         Schematic &schematic,
                                         const int cycles,
                                         const std::optional<ExportRange> &view) {
-    HarmonicWaveformSet waveforms = BuildHarmonicWaveforms(result, schematic, cycles);
-    ExportFigure figure;
-    figure.XAxis = {.Name = "Time", .Unit = "s"};
-    figure.Xs = std::move(waveforms.Times);
-    figure.XRange = view;
-    if (figure.Xs.empty()) {
-        return figure;
-    }
+    return BuildWaveformFigure(BuildHarmonicWaveforms(result, schematic, cycles), view);
+}
 
-    ExportPanel panel{.Title = "Reconstructed waveforms"};
-    bool has_voltages = false;
-    bool has_currents = false;
-    std::size_t current_axis_index = 0;
-    for (HarmonicWaveformTrace &trace : waveforms.Traces) {
-        if (!trace.IsCurrent) {
-            if (!has_voltages) {
-                panel.YAxes.push_back({.Name = "Voltage", .Unit = "V"});
-                has_voltages = true;
-                current_axis_index = 1;
-            }
-            panel.Series.push_back({.Name = trace.Label,
-                                    .LegendLabel = trace.Label,
-                                    .Values = std::move(trace.Values),
-                                    .Axis = 0,
-                                    .Color = ToExportColor(GetNodeColor(static_cast<int>(trace.SourceIndex)))});
-        } else {
-            if (!has_currents) {
-                panel.YAxes.push_back({.Name = "Current", .Unit = "A"});
-                has_currents = true;
-            }
-            panel.Series.push_back({.Name = trace.Label,
-                                    .LegendLabel = trace.Label,
-                                    .Values = std::move(trace.Values),
-                                    .Axis = current_axis_index,
-                                    .Color = ResolveCurrentExportColor(trace.SourceIndex),
-                                    .Dashed = true});
-        }
-    }
-    figure.Panels.push_back(std::move(panel));
-    return figure;
+/**
+ * @brief   Builds an exportable figure of the reconstructed two-tone waveforms across a chosen time window.
+ * @param[in] result          Two-tone harmonic balance simulation result.
+ * @param[in] schematic       Schematic naming which traces are measured and holding net labels.
+ * @param[in] window_seconds  Time window duration in seconds.
+ * @param[in] view            Visible time range, or none for the full window.
+ * @return  ExportFigure holding measured voltage and current waveforms.
+ */
+ExportFigure BuildTwoToneHarmonicBalanceFigure(const Core::HarmonicBalance &result,
+                                               Schematic &schematic,
+                                               const double window_seconds,
+                                               const std::optional<ExportRange> &view) {
+    return BuildWaveformFigure(BuildTwoToneWaveforms(result, schematic, window_seconds), view);
 }
 
 } // namespace GUI

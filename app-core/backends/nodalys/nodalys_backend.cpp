@@ -383,12 +383,7 @@ SParametersRun NodalysBackend::RunSParameters(const Circuit &circuit, const SPar
 HarmonicBalanceRun NodalysBackend::RunHarmonicBalance(const Circuit &circuit,
                                                       const HarmonicBalanceSettings &settings,
                                                       RunControl *control) {
-    Nodalys::HarmonicBalanceConfig config{.FundamentalFrequency = settings.FundamentalFrequency,
-                                          .Harmonics = settings.Harmonics,
-                                          .Samples = settings.Samples};
-    if (control != nullptr) {
-        config.ShouldStop = [control]() { return control->IsCancelled(); };
-    }
+    const Nodalys::HarmonicBalanceConfig config = ToHarmonicBalanceConfig(settings, control);
     return RunOnNodalys<HarmonicBalanceRun>(
         circuit,
         [&config, options = ToConvergenceOptions(circuit)](const Nodalys::Circuit &compiled,

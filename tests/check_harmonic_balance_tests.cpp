@@ -13,6 +13,7 @@
 #include "circuit/subcircuit.h"
 #include "simulation/check_harmonic_balance.h"
 #include <catch2/catch_test_macros.hpp>
+#include <cmath>
 #include <limits>
 #include <memory>
 
@@ -151,4 +152,82 @@ TEST_CASE("Waveforms that do not repeat cannot drive a harmonic balance", "[chec
         source.SetSourceType(type);
         CHECK(Core::GetHarmonicDrive(source).Kind == Core::HarmonicDriveKind::UNSUPPORTED);
     }
+}
+
+TEST_CASE("Two-tone harmonic balance counts mixing products and checks both tone frequencies and orders",
+          "[check_harmonic_balance][hb]") {
+    Core::HarmonicBalanceSettings settings{.FundamentalFrequency = 1e6,
+                                           .Harmonics = 3,
+                                           .Samples = 0,
+                                           .SecondTone = {.IsEnabled = false,
+                                                          .Frequency = 1.1e6,
+                                                          .Harmonics = 3,
+                                                          .Truncation = Core::MixingTruncation::DIAMOND}};
+    CHECK(Core::CountArtificialHarmonics(settings) == 3);
+
+    // When disabled, a stored second-tone frequency matching the fundamental does not block single-tone runs
+    settings.SecondTone.Frequency = 1e6;
+    CHECK_FALSE(Core::CheckHarmonicBalanceGrid(settings).has_value());
+
+    // Diamond of order 3 keeps N(N + 1) = 12 positive products; box (7, 3) keeps 2*7*3 + 7 + 3 = 52
+    settings.SecondTone.IsEnabled = true;
+    CHECK(Core::CheckHarmonicBalanceGrid(settings).value_or("").contains("differ"));
+    settings.SecondTone.Frequency = 1.1e6;
+    CHECK(Core::CountArtificialHarmonics(settings) == 12);
+    CHECK_FALSE(Core::CheckHarmonicBalanceGrid(settings).has_value());
+    CHECK(Core::CheckHarmonicBalanceGrid({.FundamentalFrequency = 1e6,
+                                          .Harmonics = 3,
+                                          .Samples = 16,
+                                          .SecondTone = {.IsEnabled = true, .Frequency = 1.1e6}})
+              .value_or("")
+              .contains("24"));
+
+    settings.Harmonics = 7;
+    settings.SecondTone.Truncation = Core::MixingTruncation::BOX;
+    settings.SecondTone.Harmonics = 3;
+    CHECK(Core::CountArtificialHarmonics(settings) == 52);
+    CHECK_FALSE(Core::CheckHarmonicBalanceGrid(settings).has_value());
+
+    // Diamond of order 45 keeps 2070 products, above MAX_HARMONIC_BALANCE_PRODUCTS (1999)
+    CHECK(Core::CheckHarmonicBalanceGrid(
+              {.FundamentalFrequency = 1e6, .Harmonics = 45, .SecondTone = {.IsEnabled = true, .Frequency = 1.1e6}})
+              .value_or("")
+              .contains("more than"));
+
+    // Periodic sources may sit on harmonics of either tone, including incommensurate tones
+    Core::VoltageSource lo;
+    lo.SetName("Vlo");
+    lo.SetSourceType(Core::Source::SourceType::AC);
+    lo.SetAC({.Amplitude = 1.0, .Frequency = 1e6});
+    Core::VoltageSource rf;
+    rf.SetName("Vrf");
+    rf.SetSourceType(Core::Source::SourceType::AC);
+    rf.SetAC({.Amplitude = 0.1, .Frequency = 1e6 * std::sqrt(2.0)});
+    Core::Resistor load;
+    load.SetName("R1");
+    Core::Ground gnd;
+    Core::Circuit circuit;
+    circuit.Add(lo, {1, 0});
+    circuit.Add(rf, {2, 0});
+    circuit.Add(load, {1, 2});
+    circuit.Add(gnd, {0});
+
+    settings.SecondTone.Frequency = 1e6 * std::sqrt(2.0);
+    CHECK_FALSE(Core::CheckHarmonicBalanceSettings(circuit, settings).has_value());
+
+    // A source at 4 * f2 exceeds box N2 = 3, and a source on neither tone is refused
+    Core::Clock harmonic_clock;
+    harmonic_clock.SetName("CLK1");
+    harmonic_clock.SetParameters({.Frequency = 4.0 * settings.SecondTone.Frequency});
+    circuit.Add(harmonic_clock, {3});
+    CHECK(Core::CheckHarmonicBalanceSettings(circuit, settings).value_or("").contains("second-tone harmonics"));
+
+    Core::Circuit bad_tone_circuit;
+    Core::VoltageSource stray;
+    stray.SetName("Vstray");
+    stray.SetSourceType(Core::Source::SourceType::AC);
+    stray.SetAC({.Amplitude = 0.5, .Frequency = 1.73e6});
+    bad_tone_circuit.Add(stray, {1, 0});
+    bad_tone_circuit.Add(gnd, {0});
+    CHECK(Core::CheckHarmonicBalanceSettings(bad_tone_circuit, settings).value_or("").contains("either tone"));
 }

@@ -70,8 +70,8 @@ New to imcsim? The [tutorial](docs/tutorial.md) builds, simulates and exports a 
   SPICE libraries and seedable noise and random sources, and what it does not cover is refused with the reason (see the
   [user guide](docs/user_guide.md#choosing-the-simulation-engine)). It also comes as `nodalys`, a command line that
   reads SPICE netlists
-- A harmonic balance, on Nodalys: the periodic steady state of a circuit driven at one frequency, with the amplitude
-  of each harmonic, the waveform over one period and the THD
+- A harmonic balance, on Nodalys: the periodic or two-tone quasi-periodic steady state of a circuit, with the amplitude
+  of each harmonic or `(m1, m2)` mixing product, spur table, reconstructed waveform, THD, power sweep and load-pull
 - A link budget calculator (Tools > Link Budget) that answers while you type: the cascade of a chain of RF stages
   (gain, Friis noise figure, IIP3 and OIP3, P1dB, and the share of each stage in the noise and the IP3), then a link
   received through it, from the transmitted power and a free-space or given path loss to the noise floor, SNR and
@@ -132,7 +132,7 @@ New to imcsim? The [tutorial](docs/tutorial.md) builds, simulates and exports a 
   the schematic while the run continues, then pause, continue or discard the session
 - 55 example circuits sorted by topic, each with its analyses and measurements set up: dividers, RC and RLC filters, the
   noise of an RC low-pass, the gain and impedances of an attenuator, an amplitude modulator from a behavioral source,
-  diode curves, a Zener regulator and a rectifier with its harmonic balance, BJT and MOSFET switches and
+  diode curves, a Zener regulator, a rectifier and a Schottky mixer with their harmonic balance, BJT and MOSFET switches and
   characteristics, a current mirror, common-emitter and class AB amplifiers, the stability of a common-emitter stage,
   the Monte Carlo spread of a bias point, an astable multivibrator started by an initial voltage, a bistable whose state
   a nodeset picks, op-amp amplifiers and their input offsets, an integrator, a Schmitt trigger and a Sallen-Key filter
