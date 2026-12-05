@@ -1242,9 +1242,9 @@ The Harmonic balance example (Examples > Diodes) is a half-wave rectifier on a 1
 
 ### Two-tone balance
 
-**Second tone** adds a second fundamental frequency to the harmonic balance, for intermodulation products and frequency
-mixers; the two tones need not share a common period, and only one of **Second tone**, **Sweep the input power** and
-**Pull the load** can be on at a time:
+**Second tone** adds a second fundamental frequency to the harmonic balance, for intermodulation products, two-tone
+power sweeps, and frequency mixers; the two tones need not share a common period, and **Pull the load** cannot be
+enabled together with **Second tone** or **Sweep the input power**:
 
 - **Frequency**: the frequency of the second tone, distinct from **Fundamental**. Every periodic source must sit on an
   integer harmonic of either tone within its kept order. **From sources** suggests a two-tone setup when the periodic
@@ -1254,20 +1254,24 @@ mixers; the two tones need not share a common period, and only one of **Second t
   order** is `N2`), suited to a strong local oscillator on Tone 1 and a weak RF signal on Tone 2.
 
 In the Harmonic balance tab, each prominent stem on the spectrum plot carries its `(m1, m2)` label, dBc is taken
-against the stronger of the two fundamental carriers `(1, 0)` and `(0, 1)`, the **Products** table lists every spur
-with `(m1, m2)`, its total order `|m1| + |m2|`, frequency, magnitude, dBc and phase (and **Export CSV...** saves the
-same spur table), and **Window** reconstructs the real-time sum of the phasors over any span (by default **Beat**, one
-period `1 / |f1 - f2|`). The Schottky diode mixer example (Examples > Diodes) downconverts a 1.1 MHz RF signal with a
-1 MHz LO to a 100 kHz IF in Box mode.
+against the stronger of the two fundamental carriers `(1, 0)` and `(0, 1)`, the Summary table adds worst-case **IM3**
+in dBc (when order-3 products are kept), the **Products** table lists every spur with `(m1, m2)`, its total order
+`|m1| + |m2|`, frequency, magnitude, dBc and phase (and **Export CSV...** saves the same spur table), and **Window**
+reconstructs the real-time sum of the phasors over any span (by default **Beat**, one period `1 / |f1 - f2|`). Under
+**Two-tone measurements**, you can read out **Mixer conversion gain** (voltage conversion gain from an RF tone/source to
+the `|f1 - f2|` difference or `f1 + f2` sum IF product) and **Single-point IM3 & IP3** (IIP3/OIP3 referred to a chosen
+reference impedance). The Schottky diode mixer example (Examples > Diodes) downconverts a 1.1 MHz RF signal with a 1 MHz
+LO to a 100 kHz IF in Box mode.
 
 ### Power sweep
 
-**Sweep the input power** turns the harmonic balance into a power sweep of a two-port, for gain compression and
-efficiency. The ports are the Block pin markers set as S-parameter ports, as for the S-parameters analysis: port 1 is
-the input and port 2 the output, and every port is terminated by its reference impedance. Port 1 is driven at the
-fundamental by a sine source behind its reference impedance, whose available power steps from **Start** to **Stop**
-in steps of **Step**, in dBm (at most 1001 points). Each power is solved from the solution of the one before, so the
-points far past compression converge too.
+**Sweep the input power** turns the harmonic balance into a power sweep of a two-port, for gain compression,
+efficiency, and (when combined with **Second tone**) two-tone IM3 and IP3 extraction. The ports are the Block pin markers
+set as S-parameter ports, as for the S-parameters analysis: port 1 is the input and port 2 the output, and every port is
+terminated by its reference impedance. Port 1 is driven behind its reference impedance by a sine source at the
+fundamental (or two equal-power tones at both fundamentals when **Second tone** is on, requiring diamond order >= 3 or
+box orders >= 2), whose available power per tone steps from **Start** to **Stop** in steps of **Step**, in dBm (at most
+1001 points). Each power is solved from the solution of the one before, so the points far past compression converge too.
 
 - **Input power** is the power available from the source, |a1|²/2 with peak power waves, which a matched
   input would take.
@@ -1281,9 +1285,14 @@ points far past compression converge too.
   interpolated between the two points around it; start the sweep low enough for that point to be small signal, or a
   warning says so.
 
-The Harmonic balance tab then plots the output power and the gain against the input power (the AM/AM), the
-power-added efficiency, and the AM/PM, with P1dB marked on the power plot and across the AM/PM plot. The points show
-as they converge; Stop keeps the points made. Export saves the plots as SVG or as a CSV table, one column per curve.
+- **IM3, IIP3 and OIP3** (when **Second tone** is enabled): lower `(2, -1)` and upper `(-1, 2)` third-order intermodulation
+  products into port 2 in dBc, pointwise IIP3/OIP3 at each drive level, and the extrapolated third-order intercept
+  **(IIP3, OIP3)** from the small-signal 1:1 / 3:1 asymptotes.
+
+The Harmonic balance tab then plots the output power (plus worst-case IM3 and the 1:1 / 3:1 IP3 asymptotes in two-tone
+sweeps) and the gain against the input power (the AM/AM), the power-added efficiency, and the AM/PM, with P1dB and IP3
+marked. The points show as they converge; Stop keeps the points made. Export saves the plots as SVG or as a CSV table,
+one column per curve.
 
 **Export AM/AM-AM/PM table...**, beside the title, saves the table a behavioral model of the amplifier reads, once
 the sweep is complete (its tooltip says why it is disabled otherwise). The file is a CSV with two comment lines,
