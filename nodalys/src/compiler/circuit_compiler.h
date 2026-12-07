@@ -11,6 +11,7 @@
 #include "compiler/compiled_circuit.h"
 #include "devices/device.h"
 #include "devices/sources/independent_sources.h"
+#include "digital/digital_engine.h"
 #include "nodalys/types.h"
 #include <cstddef>
 #include <expected>
@@ -82,6 +83,7 @@ private:
     std::vector<bool> m_DynamicUnknown;
     std::map<int, double> m_InitialNodeVoltages;
     std::map<int, double> m_NodesetVoltages;
+    std::vector<CompiledDigitalElementSpec> m_DigitalElements;
     CompiledCircuit m_Compiled;
 
     // Element lowering (overloaded for std::visit dispatch)
@@ -92,6 +94,9 @@ private:
     void Lower(const CccsSpec &spec);
     void Lower(const CcvsSpec &spec);
     void Lower(const DFlipFlopSpec &spec);
+    void Lower(const DigitalDFlipFlopSpec &spec);
+    void Lower(const DigitalGateSpec &spec);
+    void Lower(const DigitalSRLatchSpec &spec);
     void Lower(const DiodeSpec &spec);
     void Lower(const FuseSpec &spec);
     void Lower(const IdealOpAmpSpec &spec);
@@ -115,6 +120,7 @@ private:
 
     // Finalization helpers
     void InstallSource(const std::string &name, std::unique_ptr<IndependentSourceDevice> source, SourceSpec spec);
+    void BuildDigitalEngine();
     void MaterializeNodeDirectives();
     void BindBehavioralCurrents();
     void BindControlBranches();

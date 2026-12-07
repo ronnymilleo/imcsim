@@ -141,20 +141,9 @@ struct KnownDifference {
     double TimeWindowSteps = TRANSIENT_TIME_WINDOW_STEPS;
 };
 
-constexpr std::string_view LOGIC_LOW_LEVEL =
-    "a low gate output sits at 0.45 mV on Nodalys (smooth gate) and at exactly 0 V on ngspice, which is the ideal one";
-constexpr std::string_view LOGIC_OPERATING_POINT =
-    "a low gate output sits at 0.45 to 1.6 mV on Nodalys (smooth gate) and at exactly 0 V on ngspice, which is the "
-    "ideal one; the logic states agree, and the counter tests read the count";
-constexpr std::string_view COUNTER_LOW_LEVEL =
-    "a node that stays low sits at 0.6 mV on Nodalys (smooth gate) and at exactly 0 V on ngspice; the count itself is "
-    "compared by the counter tests, as logic states";
-constexpr std::string_view COUNTER_CLOCK_CURRENT =
-    "the clock draws 10 nA on Nodalys and 5 nA on ngspice, since a Nodalys flip-flop feeds the clock to two gates, "
-    "each with its 1 GOhm pull-down, and ngspice to one input";
 constexpr std::string_view LOGIC_CURRENTS_MISSING =
-    "ngspice reports the output currents of a flip-flop (U1.Q, U1.QN...) and Nodalys, whose flip-flop is gates, does "
-    "not";
+    "ngspice reports the output currents of a flip-flop (U1.Q, U1.QN...) and Nodalys, whose flip-flop does not export "
+    "branch output currents, skips them";
 constexpr std::string_view LEAKAGE_BIASED_NODES =
     "a node between an off transistor or switch and a diode is set by pico-ampere leakage, which each engine adds "
     "its own GMIN to, so the voltage is 1 % apart and neither is more right";
@@ -165,20 +154,12 @@ constexpr std::string_view THYRISTOR_INPUT_NOISE =
 
 // Bounds of the known differences, each a little above what the example measures today
 
-/// A low logic level is 0 V on ngspice and at most 1.6 mV on Nodalys.
-constexpr Tolerance LOGIC_LOW_LEVEL_BOUND{SOLVER_RELATIVE_TOLERANCE, 2e-3};
-/// A node that stays low on Nodalys reads 0.62 mV.
-constexpr Tolerance COUNTER_LOW_LEVEL_BOUND{TRANSIENT_RELATIVE_TOLERANCE, 1e-3};
-/// The clock of a counter differs by 5 nA.
-constexpr Tolerance COUNTER_CLOCK_CURRENT_BOUND{TRANSIENT_RELATIVE_TOLERANCE, 7e-9};
 /// Never read: a quantity that Nodalys lacks has no value to bound.
 constexpr Tolerance NO_VALUE_BOUND{0.0, 0.0};
 /// A node behind an off switch or transistor differs by 1.5 % and 40 mV.
 constexpr Tolerance LEAKAGE_VOLTAGE_BOUND{2e-2, VOLTAGE_FLOOR_VOLTS};
 /// The gain through an off transistor is +2.6e-3 on ngspice and -1.7e-3 on Nodalys.
 constexpr Tolerance LEAKAGE_GAIN_BOUND{SOLVER_RELATIVE_TOLERANCE, 6e-3};
-/// The smooth gate has a gain of 9e-4 where ngspice has none.
-constexpr Tolerance SMOOTH_GATE_GAIN_BOUND{SOLVER_RELATIVE_TOLERANCE, 1.5e-3};
 /// A gain of 7.7e-6 from a supply to the output of an op-amp.
 constexpr Tolerance SUPPLY_GAIN_BOUND{SOLVER_RELATIVE_TOLERANCE, 1e-5};
 /// A normalized sensitivity of 1.2e-4 to a supply.
@@ -199,56 +180,7 @@ constexpr std::array KNOWN_DIFFERENCES{
                     DIVIDED_BY_NOTHING_BOUND,
                     "the input-referred noise divides by a gain of 1e-22 (every diode is off at DC), where ngspice "
                     "gives 20 and Nodalys 2e7; the output totals agree and neither input figure means anything"},
-    KnownDifference{"counter_8bit_blocks.imcsim",
-                    OPERATING_POINT_NAME,
-                    "node voltages",
-                    LOGIC_LOW_LEVEL_BOUND,
-                    LOGIC_OPERATING_POINT},
-    KnownDifference{"decade_counter.imcsim",
-                    OPERATING_POINT_NAME,
-                    "node voltages",
-                    LOGIC_LOW_LEVEL_BOUND,
-                    LOGIC_OPERATING_POINT},
-    KnownDifference{"ripple_counter.imcsim",
-                    OPERATING_POINT_NAME,
-                    "node voltages",
-                    LOGIC_LOW_LEVEL_BOUND,
-                    LOGIC_OPERATING_POINT},
     KnownDifference{"ripple_counter.imcsim", OPERATING_POINT_NAME, "current U", NO_VALUE_BOUND, LOGIC_CURRENTS_MISSING},
-    KnownDifference{"decoder_logic_outputs.imcsim",
-                    OPERATING_POINT_NAME,
-                    "node voltages",
-                    LOGIC_LOW_LEVEL_BOUND,
-                    LOGIC_LOW_LEVEL},
-    KnownDifference{"full_adder.imcsim", OPERATING_POINT_NAME, "node voltages", LOGIC_LOW_LEVEL_BOUND, LOGIC_LOW_LEVEL},
-    KnownDifference{"half_adder.imcsim", OPERATING_POINT_NAME, "node voltages", LOGIC_LOW_LEVEL_BOUND, LOGIC_LOW_LEVEL},
-    KnownDifference{"logic_gates.imcsim",
-                    OPERATING_POINT_NAME,
-                    "node voltages",
-                    LOGIC_LOW_LEVEL_BOUND,
-                    LOGIC_LOW_LEVEL},
-    KnownDifference{"logic_truth_table.imcsim",
-                    OPERATING_POINT_NAME,
-                    "node voltages",
-                    LOGIC_LOW_LEVEL_BOUND,
-                    LOGIC_LOW_LEVEL},
-    KnownDifference{"sr_latch.imcsim", OPERATING_POINT_NAME, "node voltages", LOGIC_LOW_LEVEL_BOUND, LOGIC_LOW_LEVEL},
-    KnownDifference{"counter_8bit_blocks.imcsim", TRANSIENT_NAME, "V(", COUNTER_LOW_LEVEL_BOUND, COUNTER_LOW_LEVEL},
-    KnownDifference{"counter_8bit_blocks.imcsim",
-                    TRANSIENT_NAME,
-                    "current V",
-                    COUNTER_CLOCK_CURRENT_BOUND,
-                    COUNTER_CLOCK_CURRENT},
-    KnownDifference{"decade_counter.imcsim",
-                    TRANSIENT_NAME,
-                    "current V",
-                    COUNTER_CLOCK_CURRENT_BOUND,
-                    COUNTER_CLOCK_CURRENT},
-    KnownDifference{"ripple_counter.imcsim",
-                    TRANSIENT_NAME,
-                    "current V",
-                    COUNTER_CLOCK_CURRENT_BOUND,
-                    COUNTER_CLOCK_CURRENT},
     KnownDifference{"ripple_counter.imcsim", TRANSIENT_NAME, "current U", NO_VALUE_BOUND, LOGIC_CURRENTS_MISSING},
     KnownDifference{"led_driver.imcsim",
                     OPERATING_POINT_NAME,
@@ -272,12 +204,6 @@ constexpr std::array KNOWN_DIFFERENCES{
                     "node voltages",
                     LEAKAGE_VOLTAGE_BOUND,
                     "the node of the LED behind the off switch differs by 1 % (pico-ampere leakage)"},
-    KnownDifference{"half_adder.imcsim",
-                    TRANSFER_FUNCTION_NAME,
-                    "gain",
-                    SMOOTH_GATE_GAIN_BOUND,
-                    "the smooth gate's tanh tail still has a 9e-4 slope at 0 V, whereas ngspice's digital gate has "
-                    "zero gain"},
     KnownDifference{"op_amp_input_offset.imcsim",
                     TRANSFER_FUNCTION_NAME,
                     "gain",

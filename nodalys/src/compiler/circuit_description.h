@@ -109,6 +109,37 @@ struct DiodeSpec {
     double Area = 1.0;
 };
 
+/// Specification for an event-driven edge-triggered D flip-flop.
+struct DigitalDFlipFlopSpec {
+    std::string Name;
+    NodeId Q = 0;
+    NodeId QBar = 0;
+    NodeId D = 0;
+    NodeId Clk = 0;
+    DigitalGateParameters Params;
+    std::optional<NodeId> Set;
+    std::optional<NodeId> Reset;
+};
+
+/// Specification for an event-driven combinational digital logic gate.
+struct DigitalGateSpec {
+    std::string Name;
+    LogicGateType Type = LogicGateType::AND;
+    NodeId Out = 0;
+    std::vector<NodeId> Inputs;
+    DigitalGateParameters Params;
+};
+
+/// Specification for an event-driven SR latch.
+struct DigitalSRLatchSpec {
+    std::string Name;
+    NodeId Q = 0;
+    NodeId QBar = 0;
+    NodeId Set = 0;
+    NodeId Reset = 0;
+    DigitalGateParameters Params;
+};
+
 /// Specification for an \f$I^2 t\f$ thermal fuse.
 struct FuseSpec {
     std::string Name;
@@ -301,6 +332,9 @@ struct CircuitDescription {
                                      CccsSpec,
                                      CcvsSpec,
                                      DFlipFlopSpec,
+                                     DigitalDFlipFlopSpec,
+                                     DigitalGateSpec,
+                                     DigitalSRLatchSpec,
                                      DiodeSpec,
                                      FuseSpec,
                                      IdealOpAmpSpec,

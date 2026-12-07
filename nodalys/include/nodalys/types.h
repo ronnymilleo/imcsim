@@ -211,6 +211,28 @@ struct DiodeParameters {
 };
 
 /**
+ * @struct  DigitalGateParameters
+ * @brief   Switching thresholds, timing, and analog bridge impedances for event-driven digital elements.
+ */
+struct DigitalGateParameters {
+    double VLow = 0.0;              ///< Low logic level voltage in Volts.
+    double VHigh = 5.0;             ///< High logic level voltage in Volts.
+    double VThresholdLow = 1.5;     ///< Falling input switching threshold in Volts.
+    double VThresholdHigh = 3.5;    ///< Rising input switching threshold in Volts.
+    double PropagationDelay = 1e-9; ///< Inertial event propagation delay in seconds.
+    double RiseTime = 1e-9;         ///< D2A output rising edge duration in seconds.
+    double FallTime = 1e-9;         ///< D2A output falling edge duration in seconds.
+    double OutputResistance = 50.0; ///< Linear D2A Thevenin output resistance in Ohms.
+    double InputResistance = 1e9;   ///< A2D input pull-down resistance to ground in Ohms.
+
+    /**
+     * @brief   Compares two DigitalGateParameters values for equality.
+     * @return  True when all fields match.
+     */
+    bool operator==(const DigitalGateParameters &) const = default;
+};
+
+/**
  * @struct  FuseParameters
  * @brief   Datasheet figures of a fuse that blows by I squared t.
  * @details The element heats with the current squared and cools with the time constant I2t / Ih^2, so it never
