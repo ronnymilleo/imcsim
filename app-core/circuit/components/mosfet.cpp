@@ -301,6 +301,15 @@ bool IsValidBodyDiode(const MOSFETParameters &parameters) {
         && parameters.BodyGradingCoefficient <= MAX_GRADING_COEFFICIENT && parameters.BodyTransitTime >= 0.0;
 }
 
+/**
+ * @brief   Whether the VDMOS gate resistance, gate capacitances and Miller slope are valid.
+ */
+bool IsValidVdmos(const MOSFETParameters &parameters) {
+    return parameters.GateResistance >= 0.0 && parameters.GateSourceCapacitance >= 0.0
+        && parameters.GateDrainMinCapacitance >= 0.0
+        && parameters.GateDrainMaxCapacitance >= parameters.GateDrainMinCapacitance && parameters.MillerShapeA > 0.0;
+}
+
 } // namespace
 
 /**
@@ -328,11 +337,8 @@ bool MOSFET::IsValidParameters(const MOSFETParameters &parameters) {
     return parameters.Transconductance > 0.0 && parameters.ChannelModulation >= 0.0 && parameters.DrainResistance >= 0.0
         && parameters.SourceResistance >= 0.0 && parameters.GateSourceOverlap >= 0.0
         && parameters.GateDrainOverlap >= 0.0 && parameters.Width > 0.0 && parameters.Length > 0.0
-        && IsValidBodyDiode(parameters) && parameters.MaxDrainSourceVoltage > 0.0
-        && parameters.MaxGateSourceVoltage > 0.0 && parameters.MaxDrainCurrent > 0.0 && parameters.MaxPower > 0.0
-        && parameters.GateResistance >= 0.0 && parameters.GateSourceCapacitance >= 0.0
-        && parameters.GateDrainMinCapacitance >= 0.0
-        && parameters.GateDrainMaxCapacitance >= parameters.GateDrainMinCapacitance && parameters.MillerShapeA > 0.0;
+        && IsValidBodyDiode(parameters) && IsValidVdmos(parameters) && parameters.MaxDrainSourceVoltage > 0.0
+        && parameters.MaxGateSourceVoltage > 0.0 && parameters.MaxDrainCurrent > 0.0 && parameters.MaxPower > 0.0;
 }
 
 /**
