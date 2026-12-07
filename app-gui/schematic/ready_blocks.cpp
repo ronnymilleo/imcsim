@@ -32,6 +32,20 @@ constexpr auto READY_BLOCKS = std::to_array<ReadyBlock>({
         .FileName = "shift_register_4bit.imcsim",
     },
     {
+        .Title = "74HC595 8-bit shift register",
+        .Name = "SHIFT_REGISTER_74HC595",
+        .Description = "8-bit serial-in parallel-out shift register with storage latch, active-low SRCLR_N, "
+                       "tri-state OE_N, and push-pull Q7S cascade output (Nodalys). Its logic level is 5 V.",
+        .FileName = "shift_register_74hc595.imcsim",
+    },
+    {
+        .Title = "TPIC6B595 power shift register",
+        .Name = "SHIFT_REGISTER_TPIC6B595",
+        .Description = "8-bit power logic shift register with storage latch, active-low SRCLR_N, active-low G_N "
+                       "enable, open-drain VDMOS sink outputs DRAIN0..DRAIN7, and Q7S cascade (Nodalys).",
+        .FileName = "shift_register_tpic6b595.imcsim",
+    },
+    {
         .Title = "4-to-1 multiplexer",
         .Name = "MUX_4TO1",
         .Description = "Y follows the input among D0 to D3 that S1 S0 select in binary. Its logic level is 5 V.",

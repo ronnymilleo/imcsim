@@ -26,6 +26,9 @@ struct CompiledDigitalElementSpec {
     DigitalElementKind Kind = DigitalElementKind::GATE;
     LogicGateType GateType = LogicGateType::AND;
     bool ActiveLowEnable = false;
+    bool ActiveLowClear = true;
+    bool InvertParallelOutputs = false;
+    double CascadeOutputResistance = 50.0;
     std::vector<int> InputUnknowns;
     std::vector<int> OutputUnknowns;
     DigitalGateParameters Params;

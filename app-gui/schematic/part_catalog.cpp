@@ -60,7 +60,8 @@ constexpr auto GATES = std::to_array({ComponentType::AND,
                                       ComponentType::NOR,
                                       ComponentType::XOR,
                                       ComponentType::XNOR,
-                                      ComponentType::BUFFER});
+                                      ComponentType::BUFFER,
+                                      ComponentType::TRI_STATE_BUFFER});
 constexpr auto FLIP_FLOPS = std::to_array(
     {ComponentType::D_FLIP_FLOP, ComponentType::JK_FLIP_FLOP, ComponentType::T_FLIP_FLOP, ComponentType::SR_FLIP_FLOP});
 

@@ -6,6 +6,7 @@
  *          conventions documented in simulation_results.h. Each case cites the computation it checks.
  */
 
+#include "backends/ngspice/ngspice_backend.h"
 #include "backends/nodalys/nodalys_backend.h"
 #include "circuit/components/behavioral_source.h"
 #include "circuit/components/capacitor.h"
@@ -1611,4 +1612,56 @@ TEST_CASE("VDMOS presets exhibit gate charge Miller delay and intrinsic body dio
         CHECK(run.Result->NodeVoltages[1] > 0.5);
         CHECK(run.Result->NodeVoltages[1] < 1.2);
     }
+}
+
+TEST_CASE("Tri-state buffer part drives active output, floats to bias voltage when disabled, and refuses ngspice",
+          "[nodalys][digital]") {
+    const Core::NgspiceBackend ngspice;
+    CHECK(Core::FindUnsupported(ngspice,
+                                std::set<Core::ComponentType>{Core::ComponentType::TRI_STATE_BUFFER},
+                                Core::AnalysisKind::OPERATING_POINT)
+              .has_value());
+
+    Core::LogicInput data_in;
+    data_in.SetName("IN1");
+    data_in.SetHigh(true);
+    Core::LogicInput enable_in;
+    enable_in.SetName("EN1");
+    enable_in.SetHigh(true);
+    Core::VCC vbias;
+    vbias.SetName("VB");
+    vbias.SetValue(2.5);
+    Core::Resistor rbias;
+    rbias.SetName("RB");
+    rbias.SetValue(100e3);
+    Core::LogicPart buffer(Core::ComponentType::TRI_STATE_BUFFER);
+    buffer.SetName("U1");
+    Core::Ground ground;
+
+    Core::Circuit enabled_circuit;
+    enabled_circuit.Add(data_in, {1});
+    enabled_circuit.Add(enable_in, {2});
+    enabled_circuit.Add(vbias, {3});
+    enabled_circuit.Add(rbias, {3, 4});
+    enabled_circuit.Add(buffer, {1, 2, 4});
+    enabled_circuit.Add(ground, {0});
+
+    Core::NodalysBackend backend;
+    const Core::OperatingPointRun enabled = backend.RunOperatingPoint(enabled_circuit, std::nullopt);
+    REQUIRE(enabled.Result.has_value());
+    CHECK_THAT(enabled.Result->NodeVoltages[4], WithinRel(5.0, 1e-2));
+
+    // Disable EN -> Y enters HIGH_Z and 100 kOhm bias pulls output node 4 to 2.5 V
+    enable_in.SetHigh(false);
+    Core::Circuit disabled_circuit;
+    disabled_circuit.Add(data_in, {1});
+    disabled_circuit.Add(enable_in, {2});
+    disabled_circuit.Add(vbias, {3});
+    disabled_circuit.Add(rbias, {3, 4});
+    disabled_circuit.Add(buffer, {1, 2, 4});
+    disabled_circuit.Add(ground, {0});
+
+    const Core::OperatingPointRun disabled = backend.RunOperatingPoint(disabled_circuit, std::nullopt);
+    REQUIRE(disabled.Result.has_value());
+    CHECK_THAT(disabled.Result->NodeVoltages[4], WithinRel(2.5 * 1e9 / (1e9 + 100e3), 1e-6));
 }

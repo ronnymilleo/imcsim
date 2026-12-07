@@ -216,6 +216,29 @@ void CircuitCompiler::Lower(const DigitalSRLatchSpec &spec) {
                                  .Name = spec.Name});
 }
 
+void CircuitCompiler::Lower(const DigitalShiftRegister8Spec &spec) {
+    std::vector<int> outputs;
+    outputs.reserve(9);
+    for (const NodeId q_node : spec.Pins.Q) {
+        outputs.push_back(MapNode(q_node));
+    }
+    outputs.push_back(MapNode(spec.Pins.QhPrime));
+    m_DigitalElements.push_back({.Kind = DigitalElementKind::SHIFT_REGISTER_8,
+                                 .GateType = LogicGateType::AND,
+                                 .ActiveLowEnable = spec.Params.ActiveLowEnable,
+                                 .ActiveLowClear = spec.Params.ActiveLowClear,
+                                 .InvertParallelOutputs = spec.Params.InvertParallelOutputs,
+                                 .CascadeOutputResistance = spec.Params.CascadeOutputResistance,
+                                 .InputUnknowns = {MapNode(spec.Pins.Ser),
+                                                   MapNode(spec.Pins.SrClk),
+                                                   MapNode(spec.Pins.RClk),
+                                                   MapNode(spec.Pins.SrClr),
+                                                   MapNode(spec.Pins.Oe)},
+                                 .OutputUnknowns = std::move(outputs),
+                                 .Params = spec.Params.Gate,
+                                 .Name = spec.Name});
+}
+
 void CircuitCompiler::Lower(const DigitalTriStateSpec &spec) {
     m_DigitalElements.push_back({.Kind = DigitalElementKind::TRI_STATE_BUFFER,
                                  .GateType = LogicGateType::BUFFER,

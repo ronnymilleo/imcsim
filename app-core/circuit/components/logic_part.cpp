@@ -150,6 +150,8 @@ std::vector<std::string> GetLogicInputLabels(const ComponentType type, const int
     case ComponentType::NOT:
     case ComponentType::BUFFER:
         return {"A"};
+    case ComponentType::TRI_STATE_BUFFER:
+        return {"A", "EN"};
     case ComponentType::D_FLIP_FLOP:
         return {"D", "CLK", "SET", "RESET"};
     case ComponentType::JK_FLIP_FLOP:
@@ -198,6 +200,8 @@ const char *GetLogicModelKind(const ComponentType type) {
         return "d_xnor";
     case ComponentType::BUFFER:
         return "d_buffer";
+    case ComponentType::TRI_STATE_BUFFER:
+        return "d_tristate";
     case ComponentType::D_FLIP_FLOP:
         return "d_dff";
     case ComponentType::JK_FLIP_FLOP:

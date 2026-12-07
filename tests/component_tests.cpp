@@ -808,6 +808,7 @@ TEST_CASE("Gates and flip-flops are U parts with no value, and their type names 
                                            Core::ComponentType::XOR,
                                            Core::ComponentType::XNOR,
                                            Core::ComponentType::BUFFER,
+                                           Core::ComponentType::TRI_STATE_BUFFER,
                                            Core::ComponentType::D_FLIP_FLOP,
                                            Core::ComponentType::JK_FLIP_FLOP,
                                            Core::ComponentType::T_FLIP_FLOP,
@@ -843,6 +844,7 @@ TEST_CASE("Each kind of component belongs to the family its handling shares", "[
 TEST_CASE("The terminals of a gate or flip-flop are its inputs, then its outputs", "[component]") {
     CHECK(Core::GetLogicInputLabels(Core::ComponentType::OR) == std::vector<std::string>{"A", "B"});
     CHECK(Core::GetLogicInputLabels(Core::ComponentType::BUFFER) == std::vector<std::string>{"A"});
+    CHECK(Core::GetLogicInputLabels(Core::ComponentType::TRI_STATE_BUFFER) == std::vector<std::string>{"A", "EN"});
     CHECK(Core::GetLogicOutputLabels(Core::ComponentType::NOR) == std::vector<std::string>{"Y"});
     CHECK(Core::GetLogicInputLabels(Core::ComponentType::D_FLIP_FLOP)
           == std::vector<std::string>{"D", "CLK", "SET", "RESET"});
@@ -867,6 +869,7 @@ TEST_CASE("A gate takes from 2 to 8 inputs and names them A, B, C...", "[compone
     // The inverter, the buffer and the flip-flops keep the inputs they have
     for (const Core::ComponentType type : {Core::ComponentType::NOT,
                                            Core::ComponentType::BUFFER,
+                                           Core::ComponentType::TRI_STATE_BUFFER,
                                            Core::ComponentType::D_FLIP_FLOP,
                                            Core::ComponentType::JK_FLIP_FLOP}) {
         CHECK_FALSE(Core::HasVariableInputs(type));

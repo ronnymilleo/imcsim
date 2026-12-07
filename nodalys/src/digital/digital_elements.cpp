@@ -151,6 +151,54 @@ std::vector<DigitalLevel> ApplyModeToOutputs(std::vector<DigitalLevel> outputs, 
     return outputs;
 }
 
+std::vector<DigitalLevel>
+ResolveShiftRegisterOutputs(const DigitalElement &element, const DigitalElementState &state, const DigitalLevel oe) {
+    const bool oe_disabled = element.ActiveLowEnable ? (oe == DigitalLevel::HIGH) : (oe == DigitalLevel::LOW);
+    const bool oe_enabled = element.ActiveLowEnable ? (oe == DigitalLevel::LOW) : (oe == DigitalLevel::HIGH);
+    std::vector<DigitalLevel> outputs(9, DigitalLevel::UNKNOWN);
+    for (std::size_t i = 0; i < 8; ++i) {
+        if (oe_disabled) {
+            outputs[i] = DigitalLevel::HIGH_Z;
+        } else if (oe_enabled) {
+            const DigitalLevel bit =
+                element.InvertParallelOutputs ? InvertDigitalLevel(state.LatchBits[i]) : state.LatchBits[i];
+            outputs[i] = ApplyOutputMode(bit, element.OutputMode);
+        }
+    }
+    outputs[8] = state.ShiftBits[7];
+    return outputs;
+}
+
+std::vector<DigitalLevel> EvaluateShiftRegister8(const DigitalElement &element,
+                                                 const std::vector<DigitalLevel> &inputs,
+                                                 DigitalElementState &state,
+                                                 const bool is_dc) {
+    const DigitalLevel ser = !inputs.empty() ? NormalizeInput(inputs[0]) : DigitalLevel::LOW;
+    const DigitalLevel srclk = inputs.size() > 1 ? NormalizeInput(inputs[1]) : DigitalLevel::LOW;
+    const DigitalLevel rclk = inputs.size() > 2 ? NormalizeInput(inputs[2]) : DigitalLevel::LOW;
+    const DigitalLevel srclr = inputs.size() > 3 ? NormalizeInput(inputs[3])
+                                                 : (element.ActiveLowClear ? DigitalLevel::HIGH : DigitalLevel::LOW);
+    const DigitalLevel oe = inputs.size() > 4 ? NormalizeInput(inputs[4])
+                                              : (element.ActiveLowEnable ? DigitalLevel::LOW : DigitalLevel::HIGH);
+    const DigitalLevel prev_srclk = state.LastClock;
+    const DigitalLevel prev_rclk = state.LastLatchClock;
+    state.LastClock = srclk;
+    state.LastLatchClock = rclk;
+    if (!is_dc && prev_rclk == DigitalLevel::LOW && rclk == DigitalLevel::HIGH) {
+        state.LatchBits = state.ShiftBits;
+    }
+    const bool clear_active = element.ActiveLowClear ? (srclr == DigitalLevel::LOW) : (srclr == DigitalLevel::HIGH);
+    if (clear_active) {
+        state.ShiftBits.fill(DigitalLevel::LOW);
+    } else if (!is_dc && prev_srclk == DigitalLevel::LOW && srclk == DigitalLevel::HIGH) {
+        for (std::size_t bit = 7; bit > 0; --bit) {
+            state.ShiftBits[bit] = state.ShiftBits[bit - 1];
+        }
+        state.ShiftBits[0] = ser;
+    }
+    return ResolveShiftRegisterOutputs(element, state, oe);
+}
+
 } // namespace
 
 /**
@@ -232,6 +280,8 @@ EvaluateElementDc(const DigitalElement &element, const std::vector<DigitalLevel>
         return ApplyModeToOutputs(EvaluateDFlipFlop(inputs, state, true), element.OutputMode);
     case DigitalElementKind::TRI_STATE_BUFFER:
         return ApplyModeToOutputs(EvaluateTriStateBuffer(inputs, element.ActiveLowEnable), element.OutputMode);
+    case DigitalElementKind::SHIFT_REGISTER_8:
+        return EvaluateShiftRegister8(element, inputs, state, true);
     case DigitalElementKind::CALLBACK:
         return element.Callback ? element.Callback(inputs, state)
                                 : std::vector<DigitalLevel>(element.Outputs.size(), DigitalLevel::UNKNOWN);
@@ -259,6 +309,8 @@ std::vector<DigitalLevel> EvaluateElementTransient(const DigitalElement &element
         return ApplyModeToOutputs(EvaluateDFlipFlop(inputs, state, false), element.OutputMode);
     case DigitalElementKind::TRI_STATE_BUFFER:
         return ApplyModeToOutputs(EvaluateTriStateBuffer(inputs, element.ActiveLowEnable), element.OutputMode);
+    case DigitalElementKind::SHIFT_REGISTER_8:
+        return EvaluateShiftRegister8(element, inputs, state, false);
     case DigitalElementKind::CALLBACK:
         return element.Callback ? element.Callback(inputs, state)
                                 : std::vector<DigitalLevel>(element.Outputs.size(), DigitalLevel::UNKNOWN);

@@ -63,6 +63,7 @@ enum class ComponentType {
     XOR,
     XNOR,
     BUFFER,
+    TRI_STATE_BUFFER,
     D_FLIP_FLOP,
     JK_FLIP_FLOP,
     T_FLIP_FLOP,

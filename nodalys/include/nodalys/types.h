@@ -8,6 +8,7 @@
 
 #include "nodalys/semiconductor_types.h"
 #include "nodalys/waveform_types.h"
+#include <array>
 #include <complex>
 #include <cstddef>
 #include <limits>
@@ -186,6 +187,57 @@ struct DigitalGateParameters {
      * @return  True when all fields match.
      */
     bool operator==(const DigitalGateParameters &) const = default;
+};
+
+/**
+ * @struct  DigitalShiftRegister8Pins
+ * @brief   Terminal node assignments for an 8-bit latched serial-in parallel-out shift register (74HC595 / TPIC6B595).
+ */
+struct DigitalShiftRegister8Pins {
+    NodeId Ser = 0;            ///< Serial data input `SER`.
+    NodeId SrClk = 0;          ///< Rising-edge shift-register clock `SRCLK`.
+    NodeId RClk = 0;           ///< Rising-edge storage latch clock `RCLK`.
+    NodeId SrClr = 0;          ///< Asynchronous shift-register clear `SRCLR`.
+    NodeId Oe = 0;             ///< Output enable `OE` (or `G` on open-drain power variants).
+    std::array<NodeId, 8> Q{}; ///< Parallel latched outputs `Q0`..`Q7` (or `DRAIN0`..`DRAIN7`).
+    NodeId QhPrime = 0;        ///< Unlatched cascade serial output `QH'`, always driven push-pull.
+
+    /**
+     * @brief   Compares two DigitalShiftRegister8Pins values for equality.
+     * @return  True when all node assignments match.
+     */
+    bool operator==(const DigitalShiftRegister8Pins &) const = default;
+};
+
+/**
+ * @struct  DigitalShiftRegisterParameters
+ * @brief   Timing, polarity, and output-driver configuration for an 8-bit latched shift register.
+ */
+struct DigitalShiftRegisterParameters {
+    /// Shared logic thresholds, propagation delay, edge times, and parallel output stage mode.
+    DigitalGateParameters Gate{
+        .VLow = 0.0,
+        .VHigh = 5.0,
+        .VThresholdLow = 1.5,
+        .VThresholdHigh = 3.5,
+        .PropagationDelay = 12e-9,
+        .RiseTime = 1e-9,
+        .FallTime = 1e-9,
+        .OutputResistance = 50.0,
+        .InputResistance = 1e9,
+        .HighZResistance = 1e9,
+        .OutputMode = DigitalOutputMode::TRI_STATE,
+    };
+    bool ActiveLowClear = true;            ///< True for active-low `/SRCLR`; false for active-high `SRCLR`.
+    bool ActiveLowEnable = true;           ///< True for active-low `/OE` (or `/G`); false for active-high enable.
+    bool InvertParallelOutputs = false;    ///< True for open-drain sink parts (`TPIC6B595`: latched 1 sinks low).
+    double CascadeOutputResistance = 50.0; ///< Push-pull output resistance of the `QH'` cascade pin in Ohms.
+
+    /**
+     * @brief   Compares two DigitalShiftRegisterParameters values for equality.
+     * @return  True when all fields match.
+     */
+    bool operator==(const DigitalShiftRegisterParameters &) const = default;
 };
 
 /**
