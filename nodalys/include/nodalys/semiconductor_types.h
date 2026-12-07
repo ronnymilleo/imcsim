@@ -127,6 +127,59 @@ struct IgbtParameters {
 };
 
 /**
+ * @struct  JfetParameters
+ * @brief   SPICE Shichman-Hodges JFET parameters with gate PN junctions and depletion capacitances.
+ */
+struct JfetParameters {
+    double ThresholdVoltage = -2.0;       ///< Pinch-off threshold voltage \f$V_{TO}\f$ in Volts.
+    double Beta = 1e-4;                   ///< Transconductance parameter \f$\beta\f$ in \f$\text{A}/\text{V}^2\f$.
+    double ChannelModulation = 0.0;       ///< Channel-length modulation \f$\lambda\f$ in \f$\text{V}^{-1}\f$.
+    double DrainResistance = 0.0;         ///< Ohmic drain resistance \f$R_D\f$ in Ohms.
+    double SourceResistance = 0.0;        ///< Ohmic source resistance \f$R_S\f$ in Ohms.
+    double GateSaturationCurrent = 1e-14; ///< Gate PN junction saturation current \f$I_S\f$ in Amperes.
+    double GateJunctionPotential = 1.0;   ///< Gate PN built-in potential \f$P_B\f$ in Volts.
+    double GateSourceCapacitance = 0.0;   ///< Zero-bias gate-source depletion capacitance \f$C_{GS}\f$ in Farads.
+    double GateDrainCapacitance = 0.0;    ///< Zero-bias gate-drain depletion capacitance \f$C_{GD}\f$ in Farads.
+    double DepletionCapCoeff = 0.5;       ///< Forward-bias depletion capacitance coefficient \f$F_C\f$.
+    double BetaTempCoeff = 0.0;           ///< Exponential \f$\beta\f$ temperature coefficient `BETATCE` in %/K.
+    double VtoTempCoeff = 0.0;            ///< Linear \f$V_{TO}\f$ temperature coefficient `VTOTC` in V/K.
+    double FlickerNoiseCoeff = 0.0;       ///< Flicker noise coefficient \f$K_F\f$.
+    double FlickerNoiseExponent = 1.0;    ///< Flicker noise current exponent \f$A_F\f$.
+
+    /**
+     * @brief   Compares two JfetParameters values for equality.
+     * @return  True when all fields match.
+     */
+    bool operator==(const JfetParameters &) const = default;
+};
+
+/**
+ * @struct  MesfetParameters
+ * @brief   Curtice-quadratic MESFET parameters for GaAs/SiC RF and switching devices.
+ */
+struct MesfetParameters {
+    double ThresholdVoltage = -2.0;       ///< Pinch-off threshold voltage \f$V_{TO}\f$ in Volts.
+    double Beta = 2.5e-3;                 ///< Transconductance parameter \f$\beta\f$ in \f$\text{A}/\text{V}^2\f$.
+    double Alpha = 2.0;                   ///< Hyperbolic saturation knee parameter \f$\alpha\f$ in \f$\text{V}^{-1}\f$.
+    double ChannelModulation = 0.0;       ///< Channel-length modulation \f$\lambda\f$ in \f$\text{V}^{-1}\f$.
+    double DrainResistance = 0.0;         ///< Ohmic drain resistance \f$R_D\f$ in Ohms.
+    double SourceResistance = 0.0;        ///< Ohmic source resistance \f$R_S\f$ in Ohms.
+    double GateSaturationCurrent = 1e-14; ///< Schottky gate saturation current \f$I_S\f$ in Amperes.
+    double GateJunctionPotential = 1.0;   ///< Gate Schottky built-in potential \f$P_B\f$ in Volts.
+    double GateSourceCapacitance = 0.0;   ///< Zero-bias gate-source depletion capacitance \f$C_{GS}\f$ in Farads.
+    double GateDrainCapacitance = 0.0;    ///< Zero-bias gate-drain depletion capacitance \f$C_{GD}\f$ in Farads.
+    double DepletionCapCoeff = 0.5;       ///< Forward-bias depletion capacitance coefficient \f$F_C\f$.
+    double FlickerNoiseCoeff = 0.0;       ///< Flicker noise coefficient \f$K_F\f$.
+    double FlickerNoiseExponent = 1.0;    ///< Flicker noise current exponent \f$A_F\f$.
+
+    /**
+     * @brief   Compares two MesfetParameters values for equality.
+     * @return  True when all fields match.
+     */
+    bool operator==(const MesfetParameters &) const = default;
+};
+
+/**
  * @struct  MosfetParameters
  * @brief   Level-1 Shichman-Hodges MOSFET parameters, with the diode from the body, tied to the source, to the drain.
  */
@@ -199,6 +252,35 @@ struct ThyristorParameters {
      * @return  True when all fields match.
      */
     bool operator==(const ThyristorParameters &) const = default;
+};
+
+/**
+ * @struct  VdmosParameters
+ * @brief   Power vertical DMOS transistor parameters with internal gate resistance, nonlinear Miller capacitance,
+ *          and intrinsic source-to-drain body diode.
+ */
+struct VdmosParameters {
+    double ThresholdVoltage = 2.0;        ///< Gate threshold voltage \f$V_{TO}\f$ in Volts.
+    double Transconductance = 1.0;        ///< Transconductance gain factor \f$K_P\f$ in \f$\text{A}/\text{V}^2\f$.
+    double ChannelModulation = 0.0;       ///< Channel-length modulation \f$\lambda\f$ in \f$\text{V}^{-1}\f$.
+    double DrainResistance = 0.0;         ///< Series drain resistance \f$R_D\f$ in Ohms.
+    double SourceResistance = 0.0;        ///< Series source resistance \f$R_S\f$ in Ohms.
+    double GateResistance = 0.0;          ///< Series gate resistance \f$R_G\f$ in Ohms.
+    double GateSourceCapacitance = 0.0;   ///< Linear gate-source capacitance \f$C_{GS}\f$ in Farads.
+    double GateDrainMinCapacitance = 0.0; ///< Minimum high-voltage Miller capacitance \f$C_{GD,\min}\f$ in Farads.
+    double GateDrainMaxCapacitance = 0.0; ///< Zero/forward-bias Miller capacitance \f$C_{GD,\max}\f$ in Farads.
+    double MillerShapeA = 1.0;            ///< Arctangent Miller transition slope factor \f$a\f$ in \f$\text{V}^{-1}\f$.
+    double SurfacePotential = 0.6;        ///< Surface potential \f$\phi\f$ for threshold temperature tracking.
+    double FlickerNoiseCoeff = 0.0;       ///< Flicker noise coefficient \f$K_F\f$.
+    double FlickerNoiseExponent = 1.0;    ///< Flicker noise current exponent \f$A_F\f$.
+    /// Intrinsic body-drain diode parameters.
+    DiodeParameters BodyDiode{.BreakdownVoltage = std::numeric_limits<double>::infinity(), .JunctionPotential = 0.8};
+
+    /**
+     * @brief   Compares two VdmosParameters values for equality.
+     * @return  True when all fields match.
+     */
+    bool operator==(const VdmosParameters &) const = default;
 };
 
 } // namespace Nodalys

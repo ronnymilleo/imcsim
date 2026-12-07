@@ -275,10 +275,10 @@ TEST_CASE("A text with an element, a directive or a model the engine cannot simu
         REQUIRE(bench.Failure.has_value());
         return *bench.Failure;
     };
-    const std::string jfet = refusal("J1 OUT IN 0 JMOD\n");
-    CHECK_THAT(jfet, ContainsSubstring("BLOCK"));
-    CHECK_THAT(jfet, ContainsSubstring("J1 OUT IN 0 JMOD"));
-    CHECK_THAT(jfet, ContainsSubstring("JFET"));
+    const std::string cswitch = refusal("W1 OUT IN 0 V1 WMOD\n");
+    CHECK_THAT(cswitch, ContainsSubstring("BLOCK"));
+    CHECK_THAT(cswitch, ContainsSubstring("W1 OUT IN 0 V1 WMOD"));
+    CHECK_THAT(cswitch, ContainsSubstring("current-controlled switch"));
     CHECK_THAT(refusal("K1 L1 L2 0.9\n"), ContainsSubstring("coupled inductors"));
     CHECK_THAT(refusal("V2 OUT 0 WOBBLE(0 1 0)\n"), ContainsSubstring("WOBBLE"));
     CHECK_THAT(refusal("V2 OUT 0 PULSE(0 {NOPE} 0 1n 1n 1u 2u)\n"), ContainsSubstring("NOPE"));
@@ -406,10 +406,10 @@ TEST_CASE("A text is checked before a run without a circuit to put it in", "[sub
     const auto unset = Nodalys::CheckSubcircuitText(good, {});
     REQUIRE(unset.has_value());
     CHECK_THAT(*unset, ContainsSubstring("GOOD"));
-    const Nodalys::SubcircuitText bad{.Name = "BAD", .Ports = {"A", "B"}, .Body = "Z1 A B 0 ZMOD\n"};
+    const Nodalys::SubcircuitText bad{.Name = "BAD", .Ports = {"A", "B"}, .Body = "W1 A B 0 V1 WMOD\n"};
     const auto reason = Nodalys::CheckSubcircuitText(bad, {});
     REQUIRE(reason.has_value());
-    CHECK_THAT(*reason, ContainsSubstring("MESFET"));
+    CHECK_THAT(*reason, ContainsSubstring("current-controlled switch"));
 }
 
 TEST_CASE("A source of the text with any waveform gives the signal of the same source in a netlist",

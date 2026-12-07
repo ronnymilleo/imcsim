@@ -196,25 +196,76 @@ Result AddBjtLine(const ElementLine &element) {
     return {};
 }
 
-Result AddMosfetLine(const ElementLine &element) {
-    constexpr std::size_t NODES = 4;
+Result AddJfetLine(const ElementLine &element) {
+    constexpr std::size_t NODES = 3;
     if (const Result nodes = CheckNodeCount(element, NODES + 1); !nodes) {
         return nodes;
     }
     const auto model = UseTextModel(element.Scope,
                                     element.Tokens[FIRST_NODE_INDEX + NODES],
-                                    {ParsedModel::ModelKind::MOSFET_NMOS, ParsedModel::ModelKind::MOSFET_PMOS});
+                                    {ParsedModel::ModelKind::JFET_N, ParsedModel::ModelKind::JFET_P});
     if (!model) {
         return std::unexpected(model.error());
     }
-    const Arguments arguments = SplitArguments(element.Tokens, FIRST_NODE_INDEX + NODES + 1);
+    const auto area = ReadArea(element.Scope, SplitArguments(element.Tokens, FIRST_NODE_INDEX + NODES + 1), 0);
+    if (!area) {
+        return std::unexpected(area.error());
+    }
+    const JfetParameters parameters = UseModelParameters(element.Scope.GetContext(), **model, BuildJfetParameters);
+    element.GetBuilder().AddJfet(element.Name,
+                                 element.ResolveNode(0),
+                                 element.ResolveNode(1),
+                                 element.ResolveNode(2),
+                                 (*model)->Card.Kind == ParsedModel::ModelKind::JFET_P,
+                                 parameters,
+                                 *area);
+    return {};
+}
+
+Result AddMesfetLine(const ElementLine &element) {
+    constexpr std::size_t NODES = 3;
+    if (const Result nodes = CheckNodeCount(element, NODES + 1); !nodes) {
+        return nodes;
+    }
+    const auto model = UseTextModel(element.Scope,
+                                    element.Tokens[FIRST_NODE_INDEX + NODES],
+                                    {ParsedModel::ModelKind::MESFET_N, ParsedModel::ModelKind::MESFET_P});
+    if (!model) {
+        return std::unexpected(model.error());
+    }
+    const auto area = ReadArea(element.Scope, SplitArguments(element.Tokens, FIRST_NODE_INDEX + NODES + 1), 0);
+    if (!area) {
+        return std::unexpected(area.error());
+    }
+    const MesfetParameters parameters = UseModelParameters(element.Scope.GetContext(), **model, BuildMesfetParameters);
+    element.GetBuilder().AddMesfet(element.Name,
+                                   element.ResolveNode(0),
+                                   element.ResolveNode(1),
+                                   element.ResolveNode(2),
+                                   (*model)->Card.Kind == ParsedModel::ModelKind::MESFET_P,
+                                   parameters,
+                                   *area);
+    return {};
+}
+
+Result DispatchMosfetOrVdmos(const ElementLine &element, const TextModel &model, const Arguments &arguments) {
+    if (model.Card.Kind == ParsedModel::ModelKind::VDMOS_N || model.Card.Kind == ParsedModel::ModelKind::VDMOS_P) {
+        if (const Result checked = CheckOptions(arguments, {}); !checked) {
+            return checked;
+        }
+        const VdmosParameters parameters = UseModelParameters(element.Scope.GetContext(), model, BuildVdmosParameters);
+        element.GetBuilder().AddVdmos(element.Name,
+                                      element.ResolveNode(0),
+                                      element.ResolveNode(1),
+                                      element.ResolveNode(2),
+                                      model.Card.Kind == ParsedModel::ModelKind::VDMOS_P,
+                                      parameters);
+        return {};
+    }
     if (const Result checked = CheckOptions(arguments, {"L", "W"}); !checked) {
         return checked;
     }
-    if (const Result counted = CheckPositionalCount(arguments, 0); !counted) {
-        return counted;
-    }
-    MosfetParameters parameters = UseModelParameters(element.Scope.GetContext(), **model, BuildMosfetParameters);
+    MosfetParameters parameters = UseModelParameters(element.Scope.GetContext(), model, BuildMosfetParameters);
     for (const auto &[key, text] : arguments.Options) {
         const auto value = element.Scope.Evaluate(text);
         if (!value) {
@@ -226,9 +277,38 @@ Result AddMosfetLine(const ElementLine &element) {
                                    element.ResolveNode(0),
                                    element.ResolveNode(1),
                                    element.ResolveNode(2),
-                                   (*model)->Card.Kind != ParsedModel::ModelKind::MOSFET_PMOS,
+                                   model.Card.Kind != ParsedModel::ModelKind::MOSFET_PMOS,
                                    parameters);
     return {};
+}
+
+Result AddMosfetLine(const ElementLine &element) {
+    std::size_t positional_after_name = 0;
+    while (FIRST_NODE_INDEX + positional_after_name < element.Tokens.size()
+           && element.Tokens[FIRST_NODE_INDEX + positional_after_name].find('=') == std::string::npos) {
+        ++positional_after_name;
+    }
+    const std::size_t nodes = (positional_after_name == 4) ? 3 : 4;
+    if (const Result checked_nodes = CheckNodeCount(element, nodes + 1); !checked_nodes) {
+        return checked_nodes;
+    }
+    const auto model = (nodes == 3) ? UseTextModel(element.Scope,
+                                                   element.Tokens[FIRST_NODE_INDEX + nodes],
+                                                   {ParsedModel::ModelKind::VDMOS_N, ParsedModel::ModelKind::VDMOS_P})
+                                    : UseTextModel(element.Scope,
+                                                   element.Tokens[FIRST_NODE_INDEX + nodes],
+                                                   {ParsedModel::ModelKind::MOSFET_NMOS,
+                                                    ParsedModel::ModelKind::MOSFET_PMOS,
+                                                    ParsedModel::ModelKind::VDMOS_N,
+                                                    ParsedModel::ModelKind::VDMOS_P});
+    if (!model) {
+        return std::unexpected(model.error());
+    }
+    const Arguments arguments = SplitArguments(element.Tokens, FIRST_NODE_INDEX + nodes + 1);
+    if (const Result counted = CheckPositionalCount(arguments, 0); !counted) {
+        return counted;
+    }
+    return DispatchMosfetOrVdmos(element, **model, arguments);
 }
 
 Result AddSwitchLine(const ElementLine &element) {
@@ -286,10 +366,6 @@ Result AddTransmissionLine(const ElementLine &element) {
  */
 std::string_view DescribeUnsupportedLetter(const char letter) {
     switch (letter) {
-    case 'J':
-        return "a JFET";
-    case 'Z':
-        return "a MESFET";
     case 'K':
         return "coupled inductors";
     case 'O':
@@ -323,6 +399,8 @@ const std::map<char, Handler> &GetHandlers() {
         {'F', AddCurrentControlledLine},
         {'B', AddBehavioralLine},
         {'D', AddDiodeLine},
+        {'J', AddJfetLine},
+        {'Z', AddMesfetLine},
         {'Q', AddBjtLine},
         {'M', AddMosfetLine},
         {'S', AddSwitchLine},

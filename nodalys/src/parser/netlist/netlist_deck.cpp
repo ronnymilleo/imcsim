@@ -67,6 +67,7 @@ std::expected<void, std::string> ReadModelLine(const DeckLine &line, Deck &deck)
     for (const std::string &assignment : card->Assignments) {
         const std::size_t equals = assignment.find('=');
         if (equals == std::string::npos) {
+            ApplyModelPolarityFlag(model, assignment);
             continue;
         }
         if (const std::optional<double> value = ParseSpiceNumber(std::string_view(assignment).substr(equals + 1))) {

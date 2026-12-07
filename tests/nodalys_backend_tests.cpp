@@ -1370,17 +1370,17 @@ TEST_CASE("Nodalys tells before the run that a block kept as SPICE text holds wh
     const SpiceBlockCircuit fine("R1 IN OUT {RTOP}\n");
     CHECK_FALSE(Core::FindUnsupported(backend, fine.Circuit, Core::AnalysisKind::OPERATING_POINT).has_value());
 
-    const SpiceBlockCircuit jfet("J1 OUT IN 0 JMOD\nR1 IN OUT 1k\n");
+    const SpiceBlockCircuit cswitch("W1 OUT IN 0 V1 WMOD\nR1 IN OUT 1k\n");
     const std::optional<std::string> reason =
-        Core::FindUnsupported(backend, jfet.Circuit, Core::AnalysisKind::TRANSIENT);
+        Core::FindUnsupported(backend, cswitch.Circuit, Core::AnalysisKind::TRANSIENT);
     REQUIRE(reason.has_value());
     CHECK(reason->contains("SERIES"));
-    CHECK(reason->contains("J1 OUT IN 0 JMOD"));
-    CHECK(reason->contains("JFET"));
+    CHECK(reason->contains("W1 OUT IN 0 V1 WMOD"));
+    CHECK(reason->contains("current-controlled switch"));
 
     // The run says the same, since the editor disabled it before
     const TestSupport::NodalysInUse in_use;
-    const Core::OperatingPointRun run = Core::RunOperatingPoint(jfet.Circuit);
+    const Core::OperatingPointRun run = Core::RunOperatingPoint(cswitch.Circuit);
     REQUIRE_FALSE(run.Result.has_value());
     CHECK(run.Result.error() == *reason);
 }

@@ -200,7 +200,8 @@ TEST_CASE("The subcircuits of a netlist that cannot be placed are refused with t
     CHECK_THAT(refusal(".subckt A IN OUT\nR1 IN OUT 1k\n.ends\nX1 1 A\n"), ContainsSubstring("1 nodes to A"));
     CHECK_THAT(refusal(".subckt A IN OUT\nR1 IN OUT 1k\n.ends\nX1 1 2 3 A\n"), ContainsSubstring("3 nodes"));
     CHECK_THAT(refusal(".subckt A IN OUT\nR1 IN OUT 1k\n.ends\nX1 1 2 A W=3\n"), ContainsSubstring("parameter W"));
-    CHECK_THAT(refusal(".subckt A IN OUT\nJ1 IN OUT 0 JMOD\n.ends\nX1 1 2 A\n"), ContainsSubstring("JFET"));
+    CHECK_THAT(refusal(".subckt A IN OUT\nW1 IN OUT 0 V1 WMOD\n.ends\nX1 1 2 A\n"),
+               ContainsSubstring("current-controlled switch"));
     CHECK_THAT(refusal(".subckt A IN OUT\nR1 IN OUT 1k\nX1 1 2 A\n"), ContainsSubstring("no .ends"));
 }
 

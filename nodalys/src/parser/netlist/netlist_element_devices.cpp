@@ -113,6 +113,31 @@ std::optional<LogicGateType> FindLogicGateType(const std::string_view word) {
     return found == GATE_WORDS.end() ? std::nullopt : std::optional(found->Type);
 }
 
+std::size_t CountPositionalTokens(const std::vector<std::string> &tokens, const std::size_t start) {
+    std::size_t count = 0;
+    while (start + count < tokens.size() && tokens[start + count].find('=') == std::string::npos) {
+        ++count;
+    }
+    return count;
+}
+
+bool TryReadVdmos(DeckContext &context, const DeckLine &line, const std::size_t model_index) {
+    const std::vector<std::string> &tokens = line.Tokens;
+    const ParsedModel *model = FindModel(context, tokens[model_index]);
+    if (model == nullptr
+        || (model->Kind != ParsedModel::ModelKind::VDMOS_N && model->Kind != ParsedModel::ModelKind::VDMOS_P)) {
+        return false;
+    }
+    const NetlistNodes &nodes = context.Nodes;
+    context.Builder.AddVdmos(tokens.front(),
+                             nodes.Resolve(tokens[1]),
+                             nodes.Resolve(tokens[2]),
+                             nodes.Resolve(tokens[3]),
+                             model->Kind == ParsedModel::ModelKind::VDMOS_P,
+                             ReadModelParameters(context, tokens[model_index], BuildVdmosParameters));
+    return true;
+}
+
 std::optional<GateKind> FindGateKind(const std::vector<std::string> &tokens) {
     constexpr std::size_t FIRST_INPUT = 2;
     for (std::size_t index = FIRST_INPUT; index < tokens.size(); ++index) {
@@ -190,16 +215,69 @@ std::expected<void, std::string> ReadBjt(DeckContext &context, const DeckLine &l
 }
 
 /**
- * @brief   Parses `M<name> <d> <g> <s> <b> <model> [L=<length>] [W=<width>]`; one whose model is not found is an NMOS.
- * @param[in,out] context  Parser deck context receiving the MOSFET.
+ * @brief   Parses `J<name> <d> <g> <s> <model> [area]`; an unknown model defaults to NJF.
+ * @param[in,out] context  Parser deck context receiving the JFET.
+ * @param[in]     line     Tokenized JFET statement.
+ * @return  Empty expected on success, or a parse error message.
+ */
+std::expected<void, std::string> ReadJfet(DeckContext &context, const DeckLine &line) {
+    const std::vector<std::string> &tokens = line.Tokens;
+    if (tokens.size() < 5) {
+        return std::unexpected(std::format("Malformed JFET: '{}'", line.Text));
+    }
+    const ParsedModel *model = FindModel(context, tokens[4]);
+    const NetlistNodes &nodes = context.Nodes;
+    context.Builder.AddJfet(tokens.front(),
+                            nodes.Resolve(tokens[1]),
+                            nodes.Resolve(tokens[2]),
+                            nodes.Resolve(tokens[3]),
+                            model != nullptr && model->Kind == ParsedModel::ModelKind::JFET_P,
+                            ReadModelParameters(context, tokens[4], BuildJfetParameters),
+                            ReadArea(tokens, 5));
+    return {};
+}
+
+/**
+ * @brief   Parses `Z<name> <d> <g> <s> <model> [area]`; an unknown model defaults to NMF.
+ * @param[in,out] context  Parser deck context receiving the MESFET.
+ * @param[in]     line     Tokenized MESFET statement.
+ * @return  Empty expected on success, or a parse error message.
+ */
+std::expected<void, std::string> ReadMesfet(DeckContext &context, const DeckLine &line) {
+    const std::vector<std::string> &tokens = line.Tokens;
+    if (tokens.size() < 5) {
+        return std::unexpected(std::format("Malformed MESFET: '{}'", line.Text));
+    }
+    const ParsedModel *model = FindModel(context, tokens[4]);
+    const NetlistNodes &nodes = context.Nodes;
+    context.Builder.AddMesfet(tokens.front(),
+                              nodes.Resolve(tokens[1]),
+                              nodes.Resolve(tokens[2]),
+                              nodes.Resolve(tokens[3]),
+                              model != nullptr && model->Kind == ParsedModel::ModelKind::MESFET_P,
+                              ReadModelParameters(context, tokens[4], BuildMesfetParameters),
+                              ReadArea(tokens, 5));
+    return {};
+}
+
+/**
+ * @brief   Parses `M<name> <d> <g> <s> [<b>] <model> [L=<length>] [W=<width>]`; supports both level-1 MOSFETs and
+ *          3- or 4-terminal VDMOS models.
+ * @param[in,out] context  Parser deck context receiving the MOSFET or VDMOS.
  * @param[in]     line     Tokenized MOSFET statement.
  * @return  Empty expected on success, or a parse error message.
  */
 std::expected<void, std::string> ReadMosfet(DeckContext &context, const DeckLine &line) {
     constexpr std::size_t FIRST_OPTION = 6;
     const std::vector<std::string> &tokens = line.Tokens;
+    if (CountPositionalTokens(tokens, FIRST_NODE) == 4 && tokens.size() >= 5 && TryReadVdmos(context, line, 4)) {
+        return {};
+    }
     if (tokens.size() < FIRST_OPTION) {
         return std::unexpected(std::format("Malformed MOSFET: '{}'", line.Text));
+    }
+    if (TryReadVdmos(context, line, 5)) {
+        return {};
     }
     const ParsedModel *model = FindModel(context, tokens[5]);
     MosfetParameters parameters = ReadModelParameters(context, tokens[5], BuildMosfetParameters);
@@ -234,6 +312,25 @@ std::expected<void, std::string> ReadSwitch(DeckContext &context, const DeckLine
                               nodes.Resolve(tokens[4]),
                               ReadModelParameters(context, tokens[5], BuildSwitchParameters));
     return {};
+}
+
+/**
+ * @brief   Lists the terminal nodes of an `M` line, handling both 3-node VDMOS and 4-node MOSFET syntax.
+ * @param[in] line  Tokenized MOSFET or VDMOS statement.
+ * @return  Drain, gate, source (and optional bulk) node names.
+ */
+std::vector<std::string> ListMosfetNodes(const DeckLine &line) {
+    const std::vector<std::string> &tokens = line.Tokens;
+    std::size_t positional_after_name = 0;
+    while (FIRST_NODE + positional_after_name < tokens.size()
+           && tokens[FIRST_NODE + positional_after_name].find('=') == std::string::npos) {
+        ++positional_after_name;
+    }
+    const std::size_t node_count = (positional_after_name == 4) ? 3 : 4;
+    if (tokens.size() <= node_count) {
+        return {};
+    }
+    return {tokens.begin() + FIRST_NODE, tokens.begin() + static_cast<std::ptrdiff_t>(FIRST_NODE + node_count)};
 }
 
 /**

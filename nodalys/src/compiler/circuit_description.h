@@ -193,6 +193,17 @@ struct InitialVoltageSpec {
     double Voltage = 0.0;
 };
 
+/// Specification for an NJF or PJF JFET (`J` element).
+struct JfetSpec {
+    std::string Name;
+    NodeId Drain = 0;
+    NodeId Gate = 0;
+    NodeId Source = 0;
+    bool IsPjf = false;
+    JfetParameters Params;
+    double Area = 1.0;
+};
+
 /// Specification for a smooth continuous-time logic gate (`U` element).
 struct LogicGateSpec {
     std::string Name;
@@ -200,6 +211,17 @@ struct LogicGateSpec {
     NodeId Out = 0;
     std::vector<NodeId> Inputs;
     SmoothLogicParameters Params;
+};
+
+/// Specification for an NMF or PMF MESFET (`Z` element).
+struct MesfetSpec {
+    std::string Name;
+    NodeId Drain = 0;
+    NodeId Gate = 0;
+    NodeId Source = 0;
+    bool IsPmf = false;
+    MesfetParameters Params;
+    double Area = 1.0;
 };
 
 /// Specification for an NMOS or PMOS field-effect transistor (`M` element).
@@ -329,6 +351,16 @@ struct VcvsSpec {
     double Gain = 0.0;
 };
 
+/// Specification for an N-channel or P-channel power VDMOS transistor.
+struct VdmosSpec {
+    std::string Name;
+    NodeId Drain = 0;
+    NodeId Gate = 0;
+    NodeId Source = 0;
+    bool IsPChannel = false;
+    VdmosParameters Params;
+};
+
 /**
  * @struct  CircuitDescription
  * @brief   Passive description of a circuit collected before MNA unknown allocation and branch binding.
@@ -353,7 +385,9 @@ struct CircuitDescription {
                                      IndependentSourceSpec,
                                      InductorSpec,
                                      InitialVoltageSpec,
+                                     JfetSpec,
                                      LogicGateSpec,
+                                     MesfetSpec,
                                      MosfetSpec,
                                      NodesetSpec,
                                      PotentiometerSpec,
@@ -365,7 +399,8 @@ struct CircuitDescription {
                                      TransformerSpec,
                                      TransmissionLineSpec,
                                      VccsSpec,
-                                     VcvsSpec>;
+                                     VcvsSpec,
+                                     VdmosSpec>;
 
     int CircuitNodeCount = 0;
     int MaxNode = 0;
