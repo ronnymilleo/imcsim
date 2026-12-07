@@ -70,6 +70,40 @@ CircuitBuilder &CircuitBuilder::AddDigitalBuffer(std::string name,
 }
 
 /**
+ * @brief   Adds a tri-state event-driven digital buffer with active-high or active-low output enable.
+ * @details When disabled, the output releases into high impedance (`HIGH_Z`). Passing `OutputMode::OPEN_DRAIN`
+ *          combines tri-state enable gating with open-drain pull-down behavior on `HIGH`.
+ * @param[in] name               Element designator.
+ * @param[in] out                Output node.
+ * @param[in] in                 Data input node.
+ * @param[in] enable             Output enable input node.
+ * @param[in] active_low_enable  True for active-low `/OE`, false for active-high `OE`.
+ * @param[in] params             Digital gate timing, thresholds, and impedances.
+ * @return  Reference to this builder for chaining.
+ */
+CircuitBuilder &CircuitBuilder::AddDigitalTriStateBuffer(std::string name,
+                                                         const NodeId out,
+                                                         const NodeId in,
+                                                         const NodeId enable,
+                                                         const bool active_low_enable,
+                                                         const DigitalGateParameters &params) {
+    DigitalGateParameters effective_params = params;
+    if (effective_params.OutputMode == DigitalOutputMode::PUSH_PULL) {
+        effective_params.OutputMode = DigitalOutputMode::TRI_STATE;
+    }
+    m_Impl->Description.TrackNodes({out, in, enable});
+    m_Impl->Description.Elements.push_back(DigitalTriStateSpec{
+        .Name = std::move(name),
+        .Out = out,
+        .In = in,
+        .Enable = enable,
+        .ActiveLowEnable = active_low_enable,
+        .Params = effective_params,
+    });
+    return *this;
+}
+
+/**
  * @brief   Adds a native event-driven SR latch with active-high Set and Reset inputs.
  * @param[in] name    Element designator.
  * @param[in] q       Primary output node Q.

@@ -132,6 +132,25 @@ EvaluateDFlipFlop(const std::vector<DigitalLevel> &inputs, DigitalElementState &
     return {state.StoredQ, InvertDigitalLevel(state.StoredQ)};
 }
 
+std::vector<DigitalLevel> EvaluateTriStateBuffer(const std::vector<DigitalLevel> &inputs,
+                                                 const bool active_low_enable) {
+    const DigitalLevel data = !inputs.empty() ? NormalizeInput(inputs[0]) : DigitalLevel::UNKNOWN;
+    const DigitalLevel enable = inputs.size() > 1 ? NormalizeInput(inputs[1]) : DigitalLevel::LOW;
+    const bool is_disabled = active_low_enable ? (enable == DigitalLevel::HIGH) : (enable == DigitalLevel::LOW);
+    if (is_disabled) {
+        return {DigitalLevel::HIGH_Z};
+    }
+    const bool is_enabled = active_low_enable ? (enable == DigitalLevel::LOW) : (enable == DigitalLevel::HIGH);
+    return {is_enabled ? data : DigitalLevel::UNKNOWN};
+}
+
+std::vector<DigitalLevel> ApplyModeToOutputs(std::vector<DigitalLevel> outputs, const DigitalOutputMode mode) {
+    for (DigitalLevel &level : outputs) {
+        level = ApplyOutputMode(level, mode);
+    }
+    return outputs;
+}
+
 } // namespace
 
 /**
@@ -183,6 +202,19 @@ DigitalLevel EvaluateCombinationalGate(const LogicGateType gate_type, const std:
 }
 
 /**
+ * @brief   Applies the electrical output stage mode to a driven discrete logic level.
+ * @param[in] level  Logical output level computed by the element truth table.
+ * @param[in] mode   Output stage mode (`PUSH_PULL`, `OPEN_DRAIN`, or `TRI_STATE`).
+ * @return  `HIGH_Z` when `OPEN_DRAIN` drives logical `HIGH`, otherwise `level` unchanged.
+ */
+DigitalLevel ApplyOutputMode(const DigitalLevel level, const DigitalOutputMode mode) {
+    if (mode == DigitalOutputMode::OPEN_DRAIN && level == DigitalLevel::HIGH) {
+        return DigitalLevel::HIGH_Z;
+    }
+    return level;
+}
+
+/**
  * @brief   Evaluates an element's steady-state DC operating-point outputs without firing clock edges.
  * @param[in]     element  Element descriptor.
  * @param[in]     inputs   Input net levels sampled at the DC iterate.
@@ -193,11 +225,13 @@ std::vector<DigitalLevel>
 EvaluateElementDc(const DigitalElement &element, const std::vector<DigitalLevel> &inputs, DigitalElementState &state) {
     switch (element.Kind) {
     case DigitalElementKind::GATE:
-        return {EvaluateCombinationalGate(element.GateType, inputs)};
+        return ApplyModeToOutputs({EvaluateCombinationalGate(element.GateType, inputs)}, element.OutputMode);
     case DigitalElementKind::SR_LATCH:
-        return EvaluateSrLatch(inputs, state, true);
+        return ApplyModeToOutputs(EvaluateSrLatch(inputs, state, true), element.OutputMode);
     case DigitalElementKind::D_FLIP_FLOP:
-        return EvaluateDFlipFlop(inputs, state, true);
+        return ApplyModeToOutputs(EvaluateDFlipFlop(inputs, state, true), element.OutputMode);
+    case DigitalElementKind::TRI_STATE_BUFFER:
+        return ApplyModeToOutputs(EvaluateTriStateBuffer(inputs, element.ActiveLowEnable), element.OutputMode);
     case DigitalElementKind::CALLBACK:
         return element.Callback ? element.Callback(inputs, state)
                                 : std::vector<DigitalLevel>(element.Outputs.size(), DigitalLevel::UNKNOWN);
@@ -218,11 +252,13 @@ std::vector<DigitalLevel> EvaluateElementTransient(const DigitalElement &element
                                                    DigitalElementState &state) {
     switch (element.Kind) {
     case DigitalElementKind::GATE:
-        return {EvaluateCombinationalGate(element.GateType, inputs)};
+        return ApplyModeToOutputs({EvaluateCombinationalGate(element.GateType, inputs)}, element.OutputMode);
     case DigitalElementKind::SR_LATCH:
-        return EvaluateSrLatch(inputs, state, false);
+        return ApplyModeToOutputs(EvaluateSrLatch(inputs, state, false), element.OutputMode);
     case DigitalElementKind::D_FLIP_FLOP:
-        return EvaluateDFlipFlop(inputs, state, false);
+        return ApplyModeToOutputs(EvaluateDFlipFlop(inputs, state, false), element.OutputMode);
+    case DigitalElementKind::TRI_STATE_BUFFER:
+        return ApplyModeToOutputs(EvaluateTriStateBuffer(inputs, element.ActiveLowEnable), element.OutputMode);
     case DigitalElementKind::CALLBACK:
         return element.Callback ? element.Callback(inputs, state)
                                 : std::vector<DigitalLevel>(element.Outputs.size(), DigitalLevel::UNKNOWN);

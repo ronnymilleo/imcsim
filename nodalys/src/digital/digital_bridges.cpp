@@ -12,6 +12,26 @@ namespace Nodalys {
 
 namespace {
 
+struct NortonBridgeTarget {
+    double Conductance = 0.0;
+    double SourceCurrent = 0.0;
+};
+
+NortonBridgeTarget LevelToNortonTarget(const DigitalLevel level, const DigitalToAnalogBridge &bridge) {
+    const double g_drv = 1.0 / bridge.OutputResistance;
+    switch (level) {
+    case DigitalLevel::LOW:
+        return {.Conductance = g_drv, .SourceCurrent = g_drv * bridge.VLow};
+    case DigitalLevel::HIGH:
+        return {.Conductance = g_drv, .SourceCurrent = g_drv * bridge.VHigh};
+    case DigitalLevel::HIGH_Z:
+        return {.Conductance = 1.0 / bridge.HighZResistance, .SourceCurrent = 0.0};
+    case DigitalLevel::UNKNOWN:
+    default:
+        return {.Conductance = g_drv, .SourceCurrent = g_drv * 0.5 * (bridge.VLow + bridge.VHigh)};
+    }
+}
+
 double
 ComputeLinearCrossing(const double t0, const double t1, const double v0, const double v1, const double threshold) {
     const double frac = (v1 != v0) ? std::clamp((threshold - v0) / (v1 - v0), 0.0, 1.0) : 1.0;
@@ -39,25 +59,6 @@ double ReadUnknownVoltage(const std::vector<double> &x, const int unknown) {
 DigitalLevel ClassifyDcBridgeVoltage(const double voltage, const AnalogToDigitalBridge &bridge) {
     const double mid = 0.5 * (bridge.VThresholdLow + bridge.VThresholdHigh);
     return voltage >= mid ? DigitalLevel::HIGH : DigitalLevel::LOW;
-}
-
-/**
- * @brief   Converts a discrete four-value logic level to its target output voltage on `bridge`.
- * @param[in] level   Four-value logic level.
- * @param[in] bridge  D2A output bridge defining `VLow` and `VHigh`.
- * @return  Analog voltage target in Volts.
- */
-double LevelToBridgeVoltage(const DigitalLevel level, const DigitalToAnalogBridge &bridge) {
-    switch (level) {
-    case DigitalLevel::LOW:
-        return bridge.VLow;
-    case DigitalLevel::HIGH:
-        return bridge.VHigh;
-    case DigitalLevel::UNKNOWN:
-    case DigitalLevel::HIGH_Z:
-    default:
-        return 0.5 * (bridge.VLow + bridge.VHigh);
-    }
 }
 
 /**
@@ -111,7 +112,9 @@ void AddOutputBridgePin(const DigitalNetId net,
                    .RiseTime = std::max(params.RiseTime, 0.0),
                    .FallTime = std::max(params.FallTime, 0.0),
                    .OutputResistance = std::max(params.OutputResistance, 1e-6),
-                   .Transition = {}});
+                   .HighZResistance = std::max(params.HighZResistance, 1.0),
+                   .ConductanceTransition = {},
+                   .CurrentTransition = {}});
 }
 
 /**
@@ -155,43 +158,80 @@ void SampleA2DBridges(std::vector<AnalogToDigitalBridge> &a2d,
 }
 
 /**
- * @brief   Starts a smooth `C^inf` voltage transition on `bridge` from its instantaneous voltage at `event_time`.
- * @param[in,out] bridge      D2A output bridge being updated.
- * @param[in]     new_value   New discrete logic level.
- * @param[in]     event_time  Timestamp of the discrete net transition in seconds.
+ * @brief   Initializes a D2A Norton bridge to a constant DC steady-state conductance and source current.
+ * @param[in,out] bridge  D2A output bridge.
+ * @param[in]     level   Steady-state discrete logic or `HIGH_Z` level.
  */
-void UpdateD2ATransition(DigitalToAnalogBridge &bridge, const DigitalLevel new_value, const double event_time) {
-    const double v_now = EvaluateSmoothTransition(bridge.Transition, event_time);
-    const double v_target = LevelToBridgeVoltage(new_value, bridge);
-    const double duration = (v_target > v_now) ? bridge.RiseTime : ((v_target < v_now) ? bridge.FallTime : 0.0);
-    bridge.Transition = {.StartTime = event_time,
-                         .Duration = duration,
-                         .StartVoltage = v_now,
-                         .TargetVoltage = v_target};
+void SetD2ADcLevel(DigitalToAnalogBridge &bridge, const DigitalLevel level) {
+    const NortonBridgeTarget target = LevelToNortonTarget(level, bridge);
+    bridge.ConductanceTransition = {.StartTime = 0.0,
+                                    .Duration = 0.0,
+                                    .StartVoltage = target.Conductance,
+                                    .TargetVoltage = target.Conductance};
+    bridge.CurrentTransition = {.StartTime = 0.0,
+                                .Duration = 0.0,
+                                .StartVoltage = target.SourceCurrent,
+                                .TargetVoltage = target.SourceCurrent};
 }
 
 /**
- * @brief   Refines `earliest` with the next active edge start or end time of `bridge` strictly past `cutoff`.
+ * @brief   Starts smooth `C^inf` conductance and current transitions on `bridge` at `event_time`.
+ * @param[in,out] bridge      D2A output bridge being updated.
+ * @param[in]     new_value   New discrete logic or `HIGH_Z` level.
+ * @param[in]     event_time  Timestamp of the discrete net transition in seconds.
+ */
+void UpdateD2ATransition(DigitalToAnalogBridge &bridge, const DigitalLevel new_value, const double event_time) {
+    const double g_now = EvaluateSmoothTransition(bridge.ConductanceTransition, event_time);
+    const double i_now = EvaluateSmoothTransition(bridge.CurrentTransition, event_time);
+    const NortonBridgeTarget target = LevelToNortonTarget(new_value, bridge);
+    double duration = 0.0;
+    if (target.Conductance != g_now || target.SourceCurrent != i_now) {
+        const bool is_rising =
+            target.SourceCurrent > i_now || (target.SourceCurrent == i_now && target.Conductance < g_now);
+        duration = is_rising ? bridge.RiseTime : bridge.FallTime;
+    }
+    bridge.ConductanceTransition = {.StartTime = event_time,
+                                    .Duration = duration,
+                                    .StartVoltage = g_now,
+                                    .TargetVoltage = target.Conductance};
+    bridge.CurrentTransition = {.StartTime = event_time,
+                                .Duration = duration,
+                                .StartVoltage = i_now,
+                                .TargetVoltage = target.SourceCurrent};
+}
+
+/**
+ * @brief   Refines `earliest` with active edge endpoints on either conductance or current transitions of `bridge`.
  * @param[in]     bridge    D2A output bridge.
  * @param[in]     cutoff    Lower time cutoff including floating-point tolerance.
  * @param[in,out] earliest  Running minimum breakpoint timestamp.
  */
 void ConsiderTransitionBreakpoint(const DigitalToAnalogBridge &bridge, const double cutoff, double &earliest) {
-    const SmoothTransition &tr = bridge.Transition;
-    if (tr.Duration <= 0.0 || tr.StartVoltage == tr.TargetVoltage) {
+    ConsiderSingleTransition(bridge.ConductanceTransition, cutoff, earliest);
+    ConsiderSingleTransition(bridge.CurrentTransition, cutoff, earliest);
+}
+
+/**
+ * @brief   Refines `earliest` with the active endpoints of one smooth scalar transition strictly past `cutoff`.
+ * @param[in]     transition  Smooth scalar transition segment.
+ * @param[in]     cutoff      Lower time cutoff including floating-point tolerance.
+ * @param[in,out] earliest    Running minimum breakpoint timestamp.
+ */
+void ConsiderSingleTransition(const SmoothTransition &transition, const double cutoff, double &earliest) {
+    if (transition.Duration <= 0.0 || transition.StartVoltage == transition.TargetVoltage) {
         return;
     }
-    if (tr.StartTime > cutoff) {
-        earliest = std::min(earliest, tr.StartTime);
+    if (transition.StartTime > cutoff) {
+        earliest = std::min(earliest, transition.StartTime);
     }
-    const double edge_end = tr.StartTime + tr.Duration;
+    const double edge_end = transition.StartTime + transition.Duration;
     if (edge_end > cutoff) {
         earliest = std::min(earliest, edge_end);
     }
 }
 
 /**
- * @brief   Stamps linear A2D input conductances and D2A Thevenin companions evaluated at `time` into `sys`.
+ * @brief   Stamps linear A2D input conductances and D2A Norton companions evaluated at `time` into `sys`.
  * @param[in,out] sys   Target MNA system.
  * @param[in]     a2d   A2D input bridges.
  * @param[in]     d2a   D2A output bridges.
@@ -208,12 +248,43 @@ void StampDigitalBridges(MnaSystem &sys,
     }
     for (const DigitalToAnalogBridge &bridge : d2a) {
         if (bridge.Unknown >= 0) {
-            const double g = 1.0 / bridge.OutputResistance;
-            const double v_out = EvaluateSmoothTransition(bridge.Transition, time);
+            const double g = EvaluateSmoothTransition(bridge.ConductanceTransition, time);
+            const double i_src = EvaluateSmoothTransition(bridge.CurrentTransition, time);
             sys.AddA(bridge.Unknown, bridge.Unknown, g);
-            sys.AddRhs(bridge.Unknown, g * v_out);
+            sys.AddRhs(bridge.Unknown, i_src);
         }
     }
+}
+
+/**
+ * @brief   Computes terminal current entering a D2A bridge output node using the passive sign convention.
+ * @param[in] bridge  D2A Norton output bridge.
+ * @param[in] x       Current MNA solution vector.
+ * @param[in] time    Evaluation time in seconds.
+ * @return  Current in Amperes entering the bridge terminal from the circuit.
+ */
+double
+EvaluateD2ATerminalCurrent(const DigitalToAnalogBridge &bridge, const std::vector<double> &x, const double time) {
+    const double g = EvaluateSmoothTransition(bridge.ConductanceTransition, time);
+    const double i_src = EvaluateSmoothTransition(bridge.CurrentTransition, time);
+    return g * ReadUnknownVoltage(x, bridge.Unknown) - i_src;
+}
+
+/**
+ * @brief   Computes small-signal AC current entering a D2A bridge output node at its operating-point conductance.
+ * @param[in] bridge  D2A Norton output bridge.
+ * @param[in] x_ac    Complex AC solution vector.
+ * @param[in] time    DC operating-point time (`0.0`).
+ * @return  Complex current phasor entering the bridge terminal.
+ */
+std::complex<double> EvaluateD2AAcCurrent(const DigitalToAnalogBridge &bridge,
+                                          const std::vector<std::complex<double>> &x_ac,
+                                          const double time) {
+    if (bridge.Unknown < 0 || static_cast<std::size_t>(bridge.Unknown) >= x_ac.size()) {
+        return {0.0, 0.0};
+    }
+    const double g = EvaluateSmoothTransition(bridge.ConductanceTransition, time);
+    return g * x_ac[static_cast<std::size_t>(bridge.Unknown)];
 }
 
 } // namespace Nodalys

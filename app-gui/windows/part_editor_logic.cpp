@@ -82,6 +82,21 @@ void DrawLogicPart(Core::LogicPart &part, LogicFields &fields, Schematic &schema
         part.SetParameters(parameters);
         schematic.MarkModified();
     }
+    const char *const mode_label =
+        parameters.OutputMode == Core::LogicOutputMode::OPEN_DRAIN ? "Open-drain" : "Push-pull";
+    DrawFieldLabel("Output");
+    if (ImGui::BeginCombo("##output_mode", mode_label)) {
+        for (const Core::LogicOutputMode candidate :
+             {Core::LogicOutputMode::PUSH_PULL, Core::LogicOutputMode::OPEN_DRAIN}) {
+            const char *const label = candidate == Core::LogicOutputMode::OPEN_DRAIN ? "Open-drain" : "Push-pull";
+            if (ImGui::Selectable(label, candidate == parameters.OutputMode) && candidate != parameters.OutputMode) {
+                parameters.OutputMode = candidate;
+                part.SetParameters(parameters);
+                schematic.MarkModified();
+            }
+        }
+        ImGui::EndCombo();
+    }
     if (Core::HasVariableInputs(part.GetType())) {
         // The pins that go away when the count falls are left with the wires they had, which stay loose
         const int input_count = part.GetInputCount();

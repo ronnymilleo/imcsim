@@ -267,7 +267,10 @@ void CircuitCompiler::BuildDigitalEngine() {
     AddDevice(std::move(owned));
     for (std::size_t i = 0; i < m_DigitalElements.size(); ++i) {
         const CompiledDigitalElementSpec &elem = m_DigitalElements[i];
-        if (elem.Kind == DigitalElementKind::GATE && elem.OutputUnknowns.size() == 1) {
+        const bool has_single_output =
+            (elem.Kind == DigitalElementKind::GATE || elem.Kind == DigitalElementKind::TRI_STATE_BUFFER)
+            && elem.OutputUnknowns.size() == 1;
+        if (has_single_output) {
             const int terminal = engine->FindElementOutputTerminal(i, 0);
             if (terminal >= 0) {
                 m_Compiled.ElementsByName[elem.Name] = engine;

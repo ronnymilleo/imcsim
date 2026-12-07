@@ -59,6 +59,97 @@ void ResolveDcFixedPoint(const std::vector<DigitalElement> &elements,
     }
 }
 
+std::vector<bool> ClassifyAnalogBusUnknowns(const std::vector<CompiledDigitalElementSpec> &specs) {
+    std::size_t max_unknown = 0;
+    for (const CompiledDigitalElementSpec &spec : specs) {
+        for (const int u : spec.OutputUnknowns) {
+            if (u >= 0) {
+                max_unknown = std::max(max_unknown, static_cast<std::size_t>(u) + 1);
+            }
+        }
+    }
+    std::vector<int> driver_count(max_unknown, 0);
+    std::vector<bool> is_hiz(max_unknown, false);
+    for (const CompiledDigitalElementSpec &spec : specs) {
+        const bool hiz_driver =
+            spec.Params.OutputMode != DigitalOutputMode::PUSH_PULL || spec.Kind == DigitalElementKind::TRI_STATE_BUFFER;
+        for (const int u : spec.OutputUnknowns) {
+            if (u >= 0) {
+                const auto idx = static_cast<std::size_t>(u);
+                ++driver_count[idx];
+                is_hiz[idx] = is_hiz[idx] || hiz_driver;
+            }
+        }
+    }
+    std::vector<bool> is_analog_bus(max_unknown, false);
+    for (std::size_t i = 0; i < max_unknown; ++i) {
+        is_analog_bus[i] = (driver_count[i] > 1) || is_hiz[i];
+    }
+    return is_analog_bus;
+}
+
+DigitalNetId AllocateDriverNet(const int unknown, std::vector<int> &net_to_unknown, std::vector<bool> &net_is_driven) {
+    const auto net = static_cast<DigitalNetId>(net_to_unknown.size());
+    net_to_unknown.push_back(unknown);
+    net_is_driven.push_back(true);
+    return net;
+}
+
+DigitalNetId RegisterUnknownNet(const int unknown,
+                                std::vector<int> &unknown_to_net,
+                                std::vector<int> &net_to_unknown,
+                                std::vector<bool> &net_is_driven) {
+    if (unknown < 0) {
+        return 0;
+    }
+    const auto idx = static_cast<std::size_t>(unknown);
+    if (idx >= unknown_to_net.size()) {
+        unknown_to_net.resize(idx + 1, -1);
+    }
+    if (unknown_to_net[idx] >= 0) {
+        return static_cast<DigitalNetId>(unknown_to_net[idx]);
+    }
+    const auto net = static_cast<DigitalNetId>(net_to_unknown.size());
+    unknown_to_net[idx] = static_cast<int>(net);
+    net_to_unknown.push_back(unknown);
+    net_is_driven.push_back(false);
+    return net;
+}
+
+DigitalElement BuildDigitalElementFromSpec(const CompiledDigitalElementSpec &spec,
+                                           const std::vector<bool> &is_analog_bus,
+                                           std::vector<int> &unknown_to_net,
+                                           std::vector<int> &net_to_unknown,
+                                           std::vector<bool> &net_is_driven) {
+    DigitalElement elem{.Name = spec.Name,
+                        .Kind = spec.Kind,
+                        .GateType = spec.GateType,
+                        .ActiveLowEnable = spec.ActiveLowEnable,
+                        .OutputMode = spec.Params.OutputMode,
+                        .Inputs = {},
+                        .Outputs = {},
+                        .PropagationDelay = std::max(spec.Params.PropagationDelay, 0.0),
+                        .Callback = spec.Callback};
+    for (const int u : spec.InputUnknowns) {
+        elem.Inputs.push_back(RegisterUnknownNet(u, unknown_to_net, net_to_unknown, net_is_driven));
+    }
+    for (const int u : spec.OutputUnknowns) {
+        if (u < 0) {
+            elem.Outputs.push_back(0);
+            continue;
+        }
+        const auto idx = static_cast<std::size_t>(u);
+        if (idx < is_analog_bus.size() && is_analog_bus[idx]) {
+            elem.Outputs.push_back(AllocateDriverNet(u, net_to_unknown, net_is_driven));
+        } else {
+            const DigitalNetId net = RegisterUnknownNet(u, unknown_to_net, net_to_unknown, net_is_driven);
+            net_is_driven[net] = true;
+            elem.Outputs.push_back(net);
+        }
+    }
+    return elem;
+}
+
 } // namespace
 
 /**
@@ -66,30 +157,15 @@ void ResolveDcFixedPoint(const std::vector<DigitalElement> &elements,
  * @param[in] specs  List of compiled gates, latches, flip-flops, and callback elements.
  */
 DigitalEngineDevice::DigitalEngineDevice(const std::vector<CompiledDigitalElementSpec> &specs) {
+    const std::vector<bool> is_analog_bus = ClassifyAnalogBusUnknowns(specs);
     std::vector<int> unknown_to_net;
     std::vector<int> net_to_unknown = {-1};
     std::vector<bool> net_is_driven = {false};
 
     m_Elements.reserve(specs.size());
     for (const CompiledDigitalElementSpec &spec : specs) {
-        DigitalElement elem{.Name = spec.Name,
-                            .Kind = spec.Kind,
-                            .GateType = spec.GateType,
-                            .Inputs = {},
-                            .Outputs = {},
-                            .PropagationDelay = std::max(spec.Params.PropagationDelay, 0.0),
-                            .Callback = spec.Callback};
-        for (const int u : spec.InputUnknowns) {
-            elem.Inputs.push_back(RegisterUnknownNet(u, unknown_to_net, net_to_unknown, net_is_driven));
-        }
-        for (const int u : spec.OutputUnknowns) {
-            const DigitalNetId net = RegisterUnknownNet(u, unknown_to_net, net_to_unknown, net_is_driven);
-            if (net != 0) {
-                net_is_driven[net] = true;
-            }
-            elem.Outputs.push_back(net);
-        }
-        m_Elements.push_back(std::move(elem));
+        m_Elements.push_back(
+            BuildDigitalElementFromSpec(spec, is_analog_bus, unknown_to_net, net_to_unknown, net_is_driven));
     }
 
     m_NetCount = net_to_unknown.size();
@@ -133,10 +209,7 @@ double DigitalEngineDevice::TerminalCurrent(const int terminal, const std::vecto
     if (terminal < 0 || static_cast<std::size_t>(terminal) >= m_TrialD2A.size()) {
         return 0.0;
     }
-    const DigitalToAnalogBridge &bridge = m_TrialD2A[static_cast<std::size_t>(terminal)];
-    const double v_out = ReadUnknownVoltage(x, bridge.Unknown);
-    const double v_drv = EvaluateSmoothTransition(bridge.Transition, m_LastEvalTime);
-    return (v_out - v_drv) / bridge.OutputResistance;
+    return EvaluateD2ATerminalCurrent(m_TrialD2A[static_cast<std::size_t>(terminal)], x, m_LastEvalTime);
 }
 
 /**
@@ -154,11 +227,7 @@ std::complex<double> DigitalEngineDevice::AcTerminalCurrent(const int terminal,
     if (terminal < 0 || static_cast<std::size_t>(terminal) >= m_TrialD2A.size()) {
         return {0.0, 0.0};
     }
-    const DigitalToAnalogBridge &bridge = m_TrialD2A[static_cast<std::size_t>(terminal)];
-    if (bridge.Unknown < 0 || static_cast<std::size_t>(bridge.Unknown) >= x_ac.size()) {
-        return {0.0, 0.0};
-    }
-    return x_ac[static_cast<std::size_t>(bridge.Unknown)] / bridge.OutputResistance;
+    return EvaluateD2AAcCurrent(m_TrialD2A[static_cast<std::size_t>(terminal)], x_ac, m_LastEvalTime);
 }
 
 /**
@@ -303,27 +372,6 @@ int DigitalEngineDevice::FindElementOutputTerminal(const std::size_t element_ind
     return net < m_NetD2AIndex.size() ? m_NetD2AIndex[net] : -1;
 }
 
-DigitalNetId DigitalEngineDevice::RegisterUnknownNet(const int unknown,
-                                                     std::vector<int> &unknown_to_net,
-                                                     std::vector<int> &net_to_unknown,
-                                                     std::vector<bool> &net_is_driven) {
-    if (unknown < 0) {
-        return 0;
-    }
-    const std::size_t idx = static_cast<std::size_t>(unknown);
-    if (idx >= unknown_to_net.size()) {
-        unknown_to_net.resize(idx + 1, -1);
-    }
-    if (unknown_to_net[idx] >= 0) {
-        return static_cast<DigitalNetId>(unknown_to_net[idx]);
-    }
-    const DigitalNetId net = static_cast<DigitalNetId>(net_to_unknown.size());
-    unknown_to_net[idx] = static_cast<int>(net);
-    net_to_unknown.push_back(unknown);
-    net_is_driven.push_back(false);
-    return net;
-}
-
 void DigitalEngineDevice::BuildBridges(const std::vector<CompiledDigitalElementSpec> &specs,
                                        const std::vector<int> &net_to_unknown,
                                        const std::vector<bool> &net_is_driven) {
@@ -385,8 +433,7 @@ void DigitalEngineDevice::EvaluateDcState(const std::vector<double> &x) {
         m_TrialScheduler.SetLevelDirect(static_cast<DigitalNetId>(net), levels[net]);
     }
     for (DigitalToAnalogBridge &bridge : m_TrialD2A) {
-        const double v = LevelToBridgeVoltage(levels[bridge.Net], bridge);
-        bridge.Transition = {.StartTime = 0.0, .Duration = 0.0, .StartVoltage = v, .TargetVoltage = v};
+        SetD2ADcLevel(bridge, levels[bridge.Net]);
     }
     m_TrialHasSwitched = false;
     m_TrialFirstCrossingTime = std::numeric_limits<double>::infinity();

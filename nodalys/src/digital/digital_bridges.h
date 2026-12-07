@@ -10,6 +10,7 @@
 #include "mna/mna_system.h"
 #include "nodalys/logic_bridge.h"
 #include "nodalys/types.h"
+#include <complex>
 #include <vector>
 
 namespace Nodalys {
@@ -29,7 +30,8 @@ struct AnalogToDigitalBridge {
 
 /**
  * @struct  DigitalToAnalogBridge
- * @brief   Linear Thevenin output driver converting discrete level transitions into smooth `C^inf` voltage edges.
+ * @brief   Linear Norton output driver converting discrete level and Hi-Z transitions into smooth `C^inf` conductances
+ *          and current sources.
  */
 struct DigitalToAnalogBridge {
     DigitalNetId Net = 0;
@@ -39,13 +41,14 @@ struct DigitalToAnalogBridge {
     double RiseTime = 1e-9;
     double FallTime = 1e-9;
     double OutputResistance = 50.0;
-    SmoothTransition Transition;
+    double HighZResistance = 1e9;
+    SmoothTransition ConductanceTransition;
+    SmoothTransition CurrentTransition;
 };
 
 // Bridge construction & voltage conversions
 [[nodiscard]] double ReadUnknownVoltage(const std::vector<double> &x, int unknown);
 [[nodiscard]] DigitalLevel ClassifyDcBridgeVoltage(double voltage, const AnalogToDigitalBridge &bridge);
-[[nodiscard]] double LevelToBridgeVoltage(DigitalLevel level, const DigitalToAnalogBridge &bridge);
 void AddInputBridgePin(DigitalNetId net,
                        int unknown,
                        const DigitalGateParameters &params,
@@ -64,12 +67,18 @@ void SampleA2DBridges(std::vector<AnalogToDigitalBridge> &a2d,
                       double t1,
                       DigitalScheduler &scheduler,
                       double &first_crossing);
+void SetD2ADcLevel(DigitalToAnalogBridge &bridge, DigitalLevel level);
 void UpdateD2ATransition(DigitalToAnalogBridge &bridge, DigitalLevel new_value, double event_time);
 void ConsiderTransitionBreakpoint(const DigitalToAnalogBridge &bridge, double cutoff, double &earliest);
+void ConsiderSingleTransition(const SmoothTransition &transition, double cutoff, double &earliest);
 void StampDigitalBridges(MnaSystem &sys,
                          const std::vector<AnalogToDigitalBridge> &a2d,
                          const std::vector<DigitalToAnalogBridge> &d2a,
                          double time);
+[[nodiscard]] double
+EvaluateD2ATerminalCurrent(const DigitalToAnalogBridge &bridge, const std::vector<double> &x, double time);
+[[nodiscard]] std::complex<double>
+EvaluateD2AAcCurrent(const DigitalToAnalogBridge &bridge, const std::vector<std::complex<double>> &x_ac, double time);
 
 } // namespace Nodalys
 

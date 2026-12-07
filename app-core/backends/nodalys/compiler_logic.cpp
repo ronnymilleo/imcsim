@@ -25,6 +25,9 @@ Nodalys::DigitalGateParameters MakeDigitalParams(const LogicPart &part) {
         .FallTime = 1e-9,
         .OutputResistance = 50.0,
         .InputResistance = 1e9,
+        .HighZResistance = 1e9,
+        .OutputMode = params.OutputMode == LogicOutputMode::OPEN_DRAIN ? Nodalys::DigitalOutputMode::OPEN_DRAIN
+                                                                       : Nodalys::DigitalOutputMode::PUSH_PULL,
     };
 }
 

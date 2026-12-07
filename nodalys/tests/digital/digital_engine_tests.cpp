@@ -296,4 +296,199 @@ TEST_CASE("Event-driven gates export output terminal currents in DC and transien
     CHECK_THAT(tr_it->Values.back(), WithinRel(-5e-3, 1e-6));
 }
 
+TEST_CASE("Open-drain outputs pull low actively and release to external pull-ups on high", "[nodalys][digital]") {
+    const Nodalys::DigitalGateParameters open_drain{
+        .VLow = 0.0,
+        .VHigh = 5.0,
+        .PropagationDelay = 5e-9,
+        .RiseTime = 1e-9,
+        .FallTime = 1e-9,
+        .OutputResistance = 50.0,
+        .HighZResistance = 1e9,
+        .OutputMode = Nodalys::DigitalOutputMode::OPEN_DRAIN,
+    };
+
+    SECTION("Open-drain inverter sinks 12 V pull-up load when active low and releases to 12 V when high") {
+        Nodalys::CircuitBuilder builder(3);
+        builder.AddVpulse("VIN",
+                          1,
+                          0,
+                          {.Low = 5.0,
+                           .High = 0.0,
+                           .Delay = 200e-9,
+                           .RiseTime = 1e-9,
+                           .FallTime = 1e-9,
+                           .Width = 500e-9,
+                           .Period = 1e-6});
+        builder.AddVdc("V12", 3, 0, 12.0);
+        builder.AddResistor("RPU", 3, 2, 1000.0);
+        builder.AddDigitalInverter("U1", 2, 1, open_drain);
+
+        const auto circuit = builder.Build();
+        REQUIRE(circuit.has_value());
+
+        // t=0: VIN=5 V -> inverter output=LOW -> pulls node 2 to 12 * 50 / 1050 V, sinks ~11.4 mA
+        const auto op = Nodalys::ComputeOperatingPoint(*circuit);
+        REQUIRE(op.has_value());
+        CHECK_THAT(op->NodeVoltages[2], WithinRel(12.0 * 50.0 / 1050.0, 1e-5));
+        const auto u1_op = std::ranges::find(op->Currents, "U1", &Nodalys::ComponentCurrent::Name);
+        REQUIRE(u1_op != op->Currents.end());
+        CHECK_THAT(u1_op->Current, WithinRel(12.0 / 1050.0, 1e-5));
+
+        const auto tran = Nodalys::ComputeTransient(*circuit, {.StopTime = 400e-9, .TimeStep = 5e-9});
+        REQUIRE(tran.has_value());
+        const double v_released = tran->NodeVoltages[2].back();
+        // After VIN falls to 0 V at t=200 ns, output releases to HIGH_Z and pull-up lifts node 2 to 12 V
+        CHECK_THAT(v_released, WithinRel(12.0, 1e-5));
+        const auto u1_tran = std::ranges::find(tran->Currents, "U1", &Nodalys::ComponentTrace::Name);
+        REQUIRE(u1_tran != tran->Currents.end());
+        CHECK_THAT(u1_tran->Values.back(), WithinAbs(12.0 / 1e9, 1e-9));
+    }
+
+    SECTION("Two open-drain buffers form a wired-AND bus with a shared pull-up") {
+        Nodalys::CircuitBuilder builder(4);
+        builder.AddVdc("VCC", 4, 0, 5.0);
+        builder.AddResistor("RPU", 4, 3, 1000.0);
+        // A goes HIGH at 0 -> LOW at 200ns -> HIGH at 600ns; B starts HIGH -> LOW at 400ns
+        builder.AddVpulse("VA",
+                          1,
+                          0,
+                          {.Low = 5.0,
+                           .High = 0.0,
+                           .Delay = 200e-9,
+                           .RiseTime = 1e-9,
+                           .FallTime = 1e-9,
+                           .Width = 400e-9,
+                           .Period = 1e-6});
+        builder.AddVpulse("VB",
+                          2,
+                          0,
+                          {.Low = 5.0,
+                           .High = 0.0,
+                           .Delay = 400e-9,
+                           .RiseTime = 1e-9,
+                           .FallTime = 1e-9,
+                           .Width = 400e-9,
+                           .Period = 1e-6});
+        builder.AddDigitalBuffer("U1", 3, 1, open_drain);
+        builder.AddDigitalBuffer("U2", 3, 2, open_drain);
+
+        const auto circuit = builder.Build();
+        REQUIRE(circuit.has_value());
+        const auto tran = Nodalys::ComputeTransient(*circuit, {.StopTime = 750e-9, .TimeStep = 5e-9});
+        REQUIRE(tran.has_value());
+
+        const auto at = [&](const double target_t) {
+            const auto it = std::ranges::lower_bound(tran->Times, target_t);
+            return tran->NodeVoltages[3][static_cast<std::size_t>(it - tran->Times.begin())];
+        };
+        // t=100ns: A=1, B=1 -> both HIGH_Z -> bus=5.0 V
+        CHECK_THAT(at(100e-9), WithinRel(5.0, 1e-4));
+        // t=300ns: A=0, B=1 -> U1 pulls low -> bus ~ 5 * 50 / 1050 V
+        CHECK_THAT(at(300e-9), WithinRel(5.0 * 50.0 / 1050.0, 1e-4));
+        // t=500ns: A=0, B=0 -> both pull low -> bus ~ 5 * 25 / 1025 V
+        CHECK_THAT(at(500e-9), WithinRel(5.0 * 25.0 / 1025.0, 1e-4));
+        // t=700ns: A=1, B=0 -> U2 still pulls low -> bus ~ 5 * 50 / 1050 V
+        CHECK_THAT(at(700e-9), WithinRel(5.0 * 50.0 / 1050.0, 1e-4));
+    }
+}
+
+TEST_CASE("Tri-state buffers support active-high/low enable, shared bus multiplexing, and contention recovery",
+          "[nodalys][digital]") {
+    const Nodalys::DigitalGateParameters params{
+        .VLow = 0.0,
+        .VHigh = 5.0,
+        .PropagationDelay = 2e-9,
+        .RiseTime = 1e-9,
+        .FallTime = 1e-9,
+        .OutputResistance = 50.0,
+        .HighZResistance = 1e9,
+        .OutputMode = Nodalys::DigitalOutputMode::TRI_STATE,
+    };
+
+    SECTION("Active-low enable tri-state buffer releases node when disabled and drives when enabled") {
+        Nodalys::CircuitBuilder builder(4);
+        builder.AddVdc("VDATA", 1, 0, 5.0);
+        // Active-low /OE pulses LOW (enabled) over [150ns, 400ns], starts HIGH (disabled)
+        builder.AddVpulse("VOEB",
+                          2,
+                          0,
+                          {.Low = 5.0,
+                           .High = 0.0,
+                           .Delay = 150e-9,
+                           .RiseTime = 1e-9,
+                           .FallTime = 1e-9,
+                           .Width = 250e-9,
+                           .Period = 1e-6});
+        builder.AddResistor("RPD", 3, 0, 10e3);
+        builder.AddDigitalTriStateBuffer("UTRI", 3, 1, 2, true, params);
+
+        const auto circuit = builder.Build();
+        REQUIRE(circuit.has_value());
+        const auto tran = Nodalys::ComputeTransient(*circuit, {.StopTime = 500e-9, .TimeStep = 5e-9});
+        REQUIRE(tran.has_value());
+
+        const auto at = [&](const double target_t) {
+            const auto it = std::ranges::lower_bound(tran->Times, target_t);
+            return tran->NodeVoltages[3][static_cast<std::size_t>(it - tran->Times.begin())];
+        };
+        // t=50ns: /OE=5V (disabled) -> pull-down holds node 3 at 0V
+        CHECK_THAT(at(50e-9), WithinAbs(0.0, 1e-4));
+        // t=250ns: /OE=0V (enabled) -> drives 5V across 50 / 10k divider (~4.975 V)
+        CHECK_THAT(at(250e-9), WithinRel(5.0 * 10e3 / 10050.0, 1e-4));
+        // t=450ns: /OE=5V (disabled again) -> releases back toward 0V
+        CHECK_THAT(at(450e-9), WithinAbs(0.0, 1e-2));
+    }
+
+    SECTION(
+        "Shared tri-state bus multiplexes two drivers into a downstream digital gate and recovers from contention") {
+        // Node 1=D0(5V), 2=D1(0V), 3=OE0, 4=OE1, 5=BUS, 6=INV_OUT
+        Nodalys::CircuitBuilder builder(6);
+        builder.AddVdc("VD0", 1, 0, 5.0);
+        builder.AddVdc("VD1", 2, 0, 0.0);
+        // OE0 is HIGH [0, 300ns], LOW after; OE1 is HIGH [200ns, 500ns] -> contention overlap on [200ns, 300ns]
+        builder.AddVpulse("VOE0",
+                          3,
+                          0,
+                          {.Low = 5.0,
+                           .High = 0.0,
+                           .Delay = 300e-9,
+                           .RiseTime = 1e-9,
+                           .FallTime = 1e-9,
+                           .Width = 400e-9,
+                           .Period = 1e-6});
+        builder.AddVpulse("VOE1",
+                          4,
+                          0,
+                          {.Low = 0.0,
+                           .High = 5.0,
+                           .Delay = 200e-9,
+                           .RiseTime = 1e-9,
+                           .FallTime = 1e-9,
+                           .Width = 400e-9,
+                           .Period = 1e-6});
+        builder.AddDigitalTriStateBuffer("UB0", 5, 1, 3, false, params);
+        builder.AddDigitalTriStateBuffer("UB1", 5, 2, 4, false, params);
+        builder.AddDigitalInverter("UINV", 6, 5, params);
+
+        const auto circuit = builder.Build();
+        REQUIRE(circuit.has_value());
+        const auto tran = Nodalys::ComputeTransient(*circuit, {.StopTime = 450e-9, .TimeStep = 5e-9});
+        REQUIRE(tran.has_value());
+
+        const auto at = [&](const std::size_t node, const double target_t) {
+            const auto it = std::ranges::lower_bound(tran->Times, target_t);
+            return tran->NodeVoltages[node][static_cast<std::size_t>(it - tran->Times.begin())];
+        };
+        // t=100ns: only UB0 enabled -> BUS=5V, downstream UINV=0V
+        CHECK_THAT(at(5, 100e-9), WithinAbs(5.0, 1e-3));
+        CHECK_THAT(at(6, 100e-9), WithinAbs(0.0, 1e-3));
+        // t=250ns: both UB0(5V) and UB1(0V) enabled -> equal 50 Ohm contention -> BUS=2.5V
+        CHECK_THAT(at(5, 250e-9), WithinAbs(2.5, 1e-3));
+        // t=400ns: OE0 disabled, only UB1(0V) enabled -> BUS=0V, UINV flips HIGH to 5V
+        CHECK_THAT(at(5, 400e-9), WithinAbs(0.0, 1e-3));
+        CHECK_THAT(at(6, 400e-9), WithinAbs(5.0, 1e-3));
+    }
+}
+
 } // namespace
