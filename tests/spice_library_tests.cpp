@@ -203,8 +203,17 @@ TEST_CASE("A device model is read with its name, kind and text, and written unde
     REQUIRE(npn);
     CHECK(npn->Kind == Core::ComponentType::NPN);
     CHECK(Core::ReadLibraryModel(".model IRF540 NMOS(LEVEL=3 VTO=3.5)")->Kind == Core::ComponentType::NMOS);
-    // No part of imcsim takes these
-    CHECK_FALSE(Core::ReadLibraryModel(".model IRFP VDMOS(VTO=4)"));
+    const std::optional<Core::LibraryModel> vdmos_n = Core::ReadLibraryModel(".model IRFP VDMOS(VTO=4 RG=2)");
+    REQUIRE(vdmos_n);
+    CHECK(vdmos_n->Kind == Core::ComponentType::NMOS);
+    CHECK(Core::IsVdmosLibraryModel(*vdmos_n));
+    const std::optional<Core::LibraryModel> vdmos_p =
+        Core::ReadLibraryModel(".model IRF9540 VDMOS(pchan VTO=-4 RG=3 KP=2)");
+    REQUIRE(vdmos_p);
+    CHECK(vdmos_p->Kind == Core::ComponentType::PMOS);
+    CHECK(Core::IsVdmosLibraryModel(*vdmos_p));
+    CHECK_FALSE(Core::IsVdmosLibraryModel(*npn));
+    // No part of imcsim takes switches
     CHECK_FALSE(Core::ReadLibraryModel(".model SW1 SW(VT=1)"));
     CHECK_FALSE(Core::ReadLibraryModel("R1 1 2 1k"));
 
@@ -411,4 +420,103 @@ TEST_CASE("A vendor subcircuit with numbered ports and nodes runs on Nodalys", "
     // the input
     const double gain = 1e5 * 1e3 / (1e3 + 10.0);
     CHECK(run.Result->NodeVoltages[2] == Catch::Approx(0.001 * gain / (1.0 + gain)).epsilon(1e-6));
+}
+
+TEST_CASE("A VDMOS library model binds to NMOS or PMOS and simulates natively on Nodalys", "[spice_library]") {
+    const std::optional<Core::LibraryModel> nmos_vdmos =
+        Core::ReadLibraryModel(".model IRL_V VDMOS(VTO=1.5 KP=8 RD=0.05 RS=0.02 RG=2 CGS=300p CGDMIN=20p CGDMAX=150p)");
+    const std::optional<Core::LibraryModel> pmos_vdmos =
+        Core::ReadLibraryModel(".model AO_P VDMOS(PCHAN VTO=-1.2 KP=6 RD=0.04 RS=0.02 RG=3 CGS=250p)");
+    REQUIRE(nmos_vdmos);
+    REQUIRE(pmos_vdmos);
+
+    Core::MOSFET nfet(Core::ComponentType::NMOS);
+    nfet.SetName("M1");
+    nfet.SetLibraryModel("IRL_V");
+    Core::VCC supply;
+    supply.SetName("V1");
+    supply.SetValue(12.0);
+    Core::VCC gate_drive;
+    gate_drive.SetName("V2");
+    gate_drive.SetValue(5.0);
+    Core::Resistor load;
+    load.SetName("R1");
+    load.SetValue(12.0);
+    const Core::Ground ground;
+
+    Core::Circuit circuit;
+    circuit.Add(supply, {1});
+    circuit.Add(gate_drive, {2});
+    circuit.Add(load, {1, 3});
+    circuit.Add(nfet, {3, 2, 0});
+    circuit.Add(ground, {0});
+    circuit.AddLibraryModel(*nmos_vdmos);
+    circuit.AddLibraryModel(*pmos_vdmos);
+
+    const std::string netlist = circuit.ToSpiceNetlist();
+    CHECK(netlist.contains("M1 3 2 0 LIB_IRL_V\n"));
+    CHECK(netlist.contains(".model LIB_IRL_V VDMOS("));
+
+    const auto resolved_n = Core::ResolveParameters(circuit, nfet);
+    REQUIRE(resolved_n);
+    CHECK(resolved_n->IsVdmos);
+    CHECK(resolved_n->GateResistance == Catch::Approx(2.0));
+    CHECK(resolved_n->GateDrainMaxCapacitance == Catch::Approx(150e-12));
+
+    Core::MOSFET pfet(Core::ComponentType::PMOS);
+    pfet.SetName("M2");
+    pfet.SetLibraryModel("AO_P");
+    const auto resolved_p = Core::ResolveParameters(circuit, pfet);
+    REQUIRE(resolved_p);
+    CHECK(resolved_p->IsVdmos);
+    CHECK(resolved_p->ThresholdVoltage == Catch::Approx(-1.2));
+
+    const TestSupport::NodalysInUse nodalys;
+    const Core::OperatingPointRun run = Core::RunOperatingPoint(circuit);
+    REQUIRE(run.Result.has_value());
+    // Gate at 5 V (VTO=1.5) turns M1 hard on: drain node 3 pulls near 0 V (~1 A into 12 Ohm)
+    CHECK(run.Result->NodeVoltages[3] < 0.6);
+}
+
+TEST_CASE("A vendor subcircuit referencing a top-level VDMOS model runs on Nodalys", "[spice_library]") {
+    constexpr std::string_view VENDOR_LIB = R"(* Vendor half-driver + VDMOS switch
+.model PWR_NFET VDMOS(VTO=1.6 KP=6 RD=0.05 RS=0.02 RG=2 CGS=250p CGDMIN=15p CGDMAX=120p)
+.SUBCKT SMART_LS IN DRAIN GND
+EDRV DRV GND TABLE {v(IN, GND)} = (0, 0) (1.2, 0) (2.0, 5) (5.0, 5)
+RG DRV G 10
+M1 DRAIN G GND PWR_NFET M=2
+.ENDS SMART_LS
+)";
+    const Core::SpiceLibrary library = Core::ReadSpiceLibrary(VENDOR_LIB);
+    REQUIRE(library.Models.size() == 1);
+    REQUIRE(library.Subcircuits.size() == 1);
+    CHECK(library.Models[0].Kind == Core::ComponentType::NMOS);
+
+    Core::SubcircuitInstance stage("SMART_LS", {"IN", "DRAIN", "GND"});
+    stage.SetName("X1");
+    Core::VCC supply;
+    supply.SetName("V1");
+    supply.SetValue(12.0);
+    Core::VCC input;
+    input.SetName("V2");
+    input.SetValue(3.3);
+    Core::Resistor load;
+    load.SetName("R1");
+    load.SetValue(12.0);
+    const Core::Ground ground;
+
+    Core::Circuit circuit;
+    circuit.Add(supply, {1});
+    circuit.Add(input, {2});
+    circuit.Add(load, {1, 3});
+    circuit.Add(stage, {2, 3, 0});
+    circuit.Add(ground, {0});
+    circuit.AddLibraryModel(library.Models.front());
+    circuit.AddSubcircuit(MakeDefinition(library.Subcircuits.front()));
+
+    const TestSupport::NodalysInUse nodalys;
+    const Core::OperatingPointRun run = Core::RunOperatingPoint(circuit);
+    INFO((run.Result ? std::string{} : run.Result.error()));
+    REQUIRE(run.Result.has_value());
+    CHECK(run.Result->NodeVoltages[3] < 0.5);
 }

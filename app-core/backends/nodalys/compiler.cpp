@@ -96,8 +96,16 @@ std::expected<double, std::string> EffectiveValue(const Component &part, const P
         std::format("{} uses the value expression {}, which Nodalys cannot evaluate", part.GetName(), *expression));
 }
 
-Nodalys::SubcircuitText MakeSpiceText(const std::string &name, const SubcircuitText &spice) {
-    return {.Name = name, .Ports = spice.Ports, .Body = spice.Text};
+Nodalys::SubcircuitText MakeSpiceText(const Circuit &circuit, const std::string &name, const SubcircuitText &spice) {
+    std::string body;
+    for (const LibraryModel &model : circuit.GetLibraryModels()) {
+        body += model.Text;
+        if (!body.ends_with('\n')) {
+            body += '\n';
+        }
+    }
+    body += spice.Text;
+    return {.Name = name, .Ports = spice.Ports, .Body = std::move(body)};
 }
 
 /**
@@ -298,7 +306,7 @@ private:
                                                    const std::string &instance_prefix) {
         const auto added = Nodalys::AddSubcircuitText(
             *m_Builder,
-            MakeSpiceText(definition.Name, spice),
+            MakeSpiceText(m_Circuit, definition.Name, spice),
             {.Prefix = instance_prefix, .PortNodes = nodes, .Parameters = InstanceParameters(instance, definition)});
         if (!added) {
             return std::unexpected(added.error());
@@ -371,7 +379,7 @@ std::optional<std::string> FindSpiceBlockProblem(const Circuit &circuit, const S
     if (!definition || !definition->Spice) {
         return std::nullopt;
     }
-    return GetNodalysSpiceBlockCheck().Find(MakeSpiceText(definition->Name, *definition->Spice),
+    return GetNodalysSpiceBlockCheck().Find(MakeSpiceText(circuit, definition->Name, *definition->Spice),
                                             InstanceParameters(instance, *definition));
 }
 

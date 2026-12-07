@@ -170,7 +170,8 @@ std::string FormatIGBT(const IGBT &igbt,
  *          tied to its source, past its probe, so the source current includes it; a library model brings its own
  *          channel size.
  */
-std::string FormatModeledPart(const Component &component,
+std::string FormatModeledPart(const Circuit &circuit,
+                              const Component &component,
                               const std::vector<int> &nodes,
                               std::vector<std::string> &model_names,
                               std::string &models) {
@@ -197,6 +198,10 @@ std::string FormatModeledPart(const Component &component,
     const auto &mosfet = static_cast<const MOSFET &>(component);
     const std::string model_name = mosfet.GetSpiceModelName();
     if (mosfet.HasLibraryModel()) {
+        const LibraryModel *library = circuit.FindLibraryModel(mosfet.GetLibraryModel());
+        if (library != nullptr && IsVdmosLibraryModel(*library)) {
+            return std::format("{} {} {} {} {}\n", mosfet.GetName(), nodes[0], nodes[1], nodes[2], model_name);
+        }
         return std::format("{} {} {} {} {} {}\n", mosfet.GetName(), nodes[0], nodes[1], nodes[2], nodes[2], model_name);
     }
     const MOSFETParameters &parameters = mosfet.GetParameters();
@@ -683,7 +688,7 @@ FormatPart(const Circuit &circuit, const Component &component, const std::vector
     case ComponentFamily::BEHAVIORAL_SOURCE:
         return FormatBehavioralSource(circuit, static_cast<const BehavioralSource &>(component), nodes);
     case ComponentFamily::SEMICONDUCTOR:
-        return FormatModeledPart(component, nodes, extras.ModelNames, extras.Models);
+        return FormatModeledPart(circuit, component, nodes, extras.ModelNames, extras.Models);
     case ComponentFamily::SWITCHING:
         return FormatSwitchingPart(component, nodes, extras);
     case ComponentFamily::TRANSFORMER:

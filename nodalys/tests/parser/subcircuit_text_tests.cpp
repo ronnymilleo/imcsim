@@ -498,3 +498,114 @@ TEST_CASE("The numbers of a waveform in the text may be expressions of the param
     CHECK_THAT(at(5e-6), WithinAbs(HIGH_VOLTS, VOLTAGE_TOLERANCE));
     CHECK_THAT(at(9e-6), WithinAbs(0.0, VOLTAGE_TOLERANCE));
 }
+
+TEST_CASE("TABLE controlled sources interpolate piecewise linearly and clamp outside their range",
+          "[subcircuit_text]") {
+    const auto table_value = [](const double vin) {
+        Nodalys::CircuitBuilder builder(3);
+        builder.AddVdc("V1", 1, 0, vin);
+        const Nodalys::SubcircuitText text{
+            .Name = "LUT",
+            .Ports = {"IN", "OUT"},
+            .Body = ".param VMID=2\nE1 OUT 0 TABLE {v(IN)} = (-1, 0) (1, 2) ({VMID}, 5)\n",
+        };
+        REQUIRE(Nodalys::AddSubcircuitText(builder, text, {.Prefix = "X1", .PortNodes = {1, 2}}).has_value());
+        auto circuit = builder.Build();
+        REQUIRE(circuit.has_value());
+        const auto op = Nodalys::ComputeOperatingPoint(*circuit);
+        REQUIRE(op.has_value());
+        return op->NodeVoltages[2];
+    };
+    CHECK_THAT(table_value(-2.0), WithinAbs(0.0, VOLTAGE_TOLERANCE));
+    CHECK_THAT(table_value(0.0), WithinAbs(1.0, VOLTAGE_TOLERANCE));
+    CHECK_THAT(table_value(1.5), WithinAbs(3.5, VOLTAGE_TOLERANCE));
+    CHECK_THAT(table_value(4.0), WithinAbs(5.0, VOLTAGE_TOLERANCE));
+
+    // A transconductance G TABLE source into a 1k load
+    const Bench g_table = Solve("G1 0 OUT TABLE {v(IN) * 0.1} (0 0) (1 2m) (2 2m)\n", {"IN", "OUT"}, {}, 1e3);
+    REQUIRE_FALSE(g_table.Failure);
+    CHECK_THAT(g_table.Voltages[2], WithinAbs(2.0, VOLTAGE_TOLERANCE));
+
+    // Refuses degenerate or unsorted tables
+    const Bench too_few = Solve("E1 OUT 0 TABLE {v(IN)} = (0, 0)\n");
+    REQUIRE(too_few.Failure.has_value());
+    CHECK_THAT(*too_few.Failure, ContainsSubstring("at least two points"));
+
+    const Bench unsorted = Solve("E1 OUT 0 TABLE {v(IN)} = (1, 0) (1, 5)\n");
+    REQUIRE(unsorted.Failure.has_value());
+    CHECK_THAT(*unsorted.Failure, ContainsSubstring("strictly increase"));
+}
+
+TEST_CASE("Parallel multiplier M scales resistors, capacitors, diodes, MOSFETs, and VDMOS devices",
+          "[subcircuit_text]") {
+    // M=2 halves R (two 2k in parallel = 1k) -> 10 V divided between 1k and 1k = 5 V
+    const Bench resistors = Solve("R1 IN OUT 2k M=2\n", {"IN", "OUT"}, {}, 1e3);
+    REQUIRE_FALSE(resistors.Failure);
+    CHECK_THAT(resistors.Voltages[2], WithinAbs(5.0, VOLTAGE_TOLERANCE));
+
+    // M=2 doubles NMOS transconductance on an open-drain sink pulling against a 1k load
+    const auto sink_current = [](const std::string &mos_line) {
+        Nodalys::CircuitBuilder builder(3);
+        builder.AddVdc("VG", 1, 0, 5.0);
+        builder.AddVdc("VD", 2, 0, 5.0);
+        const Nodalys::SubcircuitText text{
+            .Name = "DRV",
+            .Ports = {"G", "D"},
+            .Body = mos_line + "\n.model QDRV VDMOS(VTO=1.5 KP=0.5 RG=2)\n",
+        };
+        REQUIRE(Nodalys::AddSubcircuitText(builder, text, {.Prefix = "X1", .PortNodes = {1, 2}}).has_value());
+        auto circuit = builder.Build();
+        REQUIRE(circuit.has_value());
+        const auto op = Nodalys::ComputeOperatingPoint(*circuit);
+        REQUIRE(op.has_value());
+        return -op->Currents[1].Current;
+    };
+    const double one_fet = sink_current("M1 D G 0 QDRV");
+    const double two_fets = sink_current("M1 D G 0 QDRV M=2");
+    CHECK_THAT(two_fets, WithinRel(2.0 * one_fet, 1e-4));
+
+    const Bench bad_multiplier = Solve("R1 IN OUT 1k M=0\n");
+    REQUIRE(bad_multiplier.Failure.has_value());
+    CHECK_THAT(*bad_multiplier.Failure, ContainsSubstring("positive"));
+}
+
+TEST_CASE("A vendor gate-driver subcircuit with TABLE stage and VDMOS output simulates in transient",
+          "[subcircuit_text]") {
+    constexpr std::string_view DRIVER_BODY = R"(.param VUVLO=4.0
+GUVLO 0 EN_INT TABLE {v(VCC) - VUVLO} (-0.1 0) (0.1 1m)
+RUV EN_INT 0 1k
+EBUF LOGIC 0 TABLE {min(v(IN), v(EN_INT) * 5)} (0 0) (1.2 0) (1.8 5) (5 5)
+RDELAY LOGIC GATE_DRV 50
+CDELAY GATE_DRV 0 200p
+MOUT OUT GATE_DRV 0 NDRV
+.model NDRV VDMOS(VTO=1.5 KP=5 RD=0.05 RS=0.02 RG=2 CGS=200p CGDMIN=20p CGDMAX=120p)
+)";
+    Nodalys::CircuitBuilder builder(5);
+    builder.AddVdc("VCC", 1, 0, 12.0);
+    builder.AddVpulse(
+        "VIN",
+        2,
+        0,
+        {.Low = 0.0, .High = 5.0, .Delay = 1e-6, .RiseTime = 50e-9, .FallTime = 50e-9, .Width = 4e-6, .Period = 10e-6});
+    builder.AddVdc("VBUS", 3, 0, 12.0);
+    builder.AddResistor("RLOAD", 3, 4, 12.0);
+    const Nodalys::SubcircuitText driver{.Name = "GATE_DRV",
+                                         .Ports = {"VCC", "IN", "OUT"},
+                                         .Body = std::string(DRIVER_BODY)};
+    REQUIRE(Nodalys::AddSubcircuitText(builder, driver, {.Prefix = "X1", .PortNodes = {1, 2, 4}}).has_value());
+    auto circuit = builder.Build();
+    REQUIRE(circuit.has_value());
+    const auto tran = Nodalys::ComputeTransient(*circuit, {.StopTime = 8e-6, .TimeStep = 100e-9});
+    REQUIRE(tran.has_value());
+    const auto at = [&tran](const double time) {
+        std::size_t idx = 0;
+        while (idx + 1 < tran->Times.size() && tran->Times[idx] < time) {
+            ++idx;
+        }
+        return tran->NodeVoltages[4][idx];
+    };
+    // Before input pulse: VDMOS off, drain stays near 12 V; during pulse: VDMOS conducts, drain pulls near 0 V
+    CHECK(at(0.5e-6) > 11.5);
+    CHECK(at(3.5e-6) < 0.8);
+    CHECK(at(7.0e-6) > 11.5);
+}

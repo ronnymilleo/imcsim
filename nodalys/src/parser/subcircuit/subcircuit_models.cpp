@@ -118,4 +118,36 @@ void ReportIgnoredParameters(ExpansionContext &context,
     }
 }
 
+/**
+ * @brief   Scales level-1 MOSFET parameters for `M=` parallel devices (`M > 0`).
+ * @param[in,out] parameters  MOSFET parameters to scale.
+ * @param[in]     multiplier  Positive parallel device count `M`.
+ */
+void ScaleMosfetParameters(MosfetParameters &parameters, const double multiplier) {
+    parameters.Width *= multiplier;
+    parameters.DrainResistance /= multiplier;
+    parameters.SourceResistance /= multiplier;
+    parameters.BodyDiode.SaturationCurrent *= multiplier;
+    parameters.BodyDiode.SeriesResistance /= multiplier;
+    parameters.BodyDiode.JunctionCapacitance *= multiplier;
+}
+
+/**
+ * @brief   Scales power VDMOS parameters for `M=` parallel devices (`M > 0`).
+ * @param[in,out] parameters  VDMOS parameters to scale.
+ * @param[in]     multiplier  Positive parallel device count `M`.
+ */
+void ScaleVdmosParameters(VdmosParameters &parameters, const double multiplier) {
+    parameters.Transconductance *= multiplier;
+    parameters.DrainResistance /= multiplier;
+    parameters.SourceResistance /= multiplier;
+    parameters.GateResistance /= multiplier;
+    parameters.GateSourceCapacitance *= multiplier;
+    parameters.GateDrainMinCapacitance *= multiplier;
+    parameters.GateDrainMaxCapacitance *= multiplier;
+    parameters.BodyDiode.SaturationCurrent *= multiplier;
+    parameters.BodyDiode.SeriesResistance /= multiplier;
+    parameters.BodyDiode.JunctionCapacitance *= multiplier;
+}
+
 } // namespace Nodalys
