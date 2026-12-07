@@ -51,6 +51,13 @@ struct MOSFETParameters {
     double MaxGateSourceVoltage = 20.0;
     double MaxDrainCurrent = 0.2;
     double MaxPower = 0.4;
+    // Power VDMOS parameters (simulated natively by Nodalys; ngspice approximates as level 1 with a warning)
+    bool IsVdmos = false;                 ///< True to simulate with Nodalys VDMOS (RG and nonlinear Miller CGD).
+    double GateResistance = 0.0;          ///< Internal series gate resistance RG, in Ohms.
+    double GateSourceCapacitance = 0.0;   ///< Linear gate-source capacitance CGS, in Farads.
+    double GateDrainMinCapacitance = 0.0; ///< Minimum high-VDS Miller capacitance CGDMIN, in Farads.
+    double GateDrainMaxCapacitance = 0.0; ///< Zero/forward-bias Miller capacitance CGDMAX, in Farads.
+    double MillerShapeA = 1.0;            ///< Arctangent Miller transition slope factor A, in 1/V.
 };
 
 /**

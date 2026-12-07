@@ -41,24 +41,6 @@ namespace Core {
 
 namespace {
 
-Nodalys::BoyleOpAmpParameters MakeBoyleParams(const OpAmpParameters &params) {
-    return {
-        .IsPnpInput = params.InputStage == OpAmpInputStage::PNP,
-        .OpenLoopGainDecibels = params.OpenLoopGainDecibels,
-        .GainBandwidth = params.GainBandwidth,
-        .SlewRateVoltsPerMicrosecond = params.SlewRate,
-        .PhaseMarginDegrees = params.PhaseMarginDegrees,
-        .InputBiasCurrent = params.InputBiasCurrent,
-        .CommonModeRejectionDecibels = params.CommonModeRejectionDecibels,
-        .OutputResistance = params.OutputResistance,
-        .ShortCircuitCurrent = params.ShortCircuitCurrent,
-        .PositiveHeadroom = params.PositiveHeadroom,
-        .NegativeHeadroom = params.NegativeHeadroom,
-        .SupplyCurrent = params.SupplyCurrent,
-        .InputOffsetVoltage = params.InputOffsetVoltage,
-    };
-}
-
 /**
  * @brief   Dispatches one waveform to the matching voltage or current builder method using default phase/damping.
  */
@@ -164,7 +146,12 @@ AddMOSFETPart(Nodalys::CircuitBuilder &builder, const Circuit &top_circuit, cons
         return std::unexpected(mosfet.error());
     }
     const std::vector<int> &nodes = entry.Nodes;
-    builder.AddMosfet(entry.Name, nodes[0], nodes[1], nodes[2], entry.Type != ComponentType::PMOS, ToNodalys(*mosfet));
+    const bool is_pmos = entry.Type == ComponentType::PMOS;
+    if (mosfet->IsVdmos) {
+        builder.AddVdmos(entry.Name, nodes[0], nodes[1], nodes[2], is_pmos, ToNodalysVdmos(*mosfet));
+    } else {
+        builder.AddMosfet(entry.Name, nodes[0], nodes[1], nodes[2], !is_pmos, ToNodalys(*mosfet));
+    }
     return {};
 }
 
@@ -488,7 +475,7 @@ void AddOpAmp(Nodalys::CircuitBuilder &builder, const EntryContext &entry) {
                               nodes[2],
                               nodes[3],
                               nodes[4],
-                              MakeBoyleParams(op_amp.GetParameters()));
+                              ToNodalys(op_amp.GetParameters()));
     }
 }
 

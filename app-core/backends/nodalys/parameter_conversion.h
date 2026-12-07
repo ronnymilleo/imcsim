@@ -15,6 +15,7 @@
 #include "circuit/components/fuse.h"
 #include "circuit/components/igbt.h"
 #include "circuit/components/mosfet.h"
+#include "circuit/components/op_amp.h"
 #include "circuit/components/source.h"
 #include "circuit/components/thyristor.h"
 #include "circuit/components/touchstone_block.h"
@@ -29,6 +30,7 @@ Nodalys::DiodeParameters ToNodalys(const DiodeParameters &parameters);
 Nodalys::BjtParameters ToNodalys(const BJTParameters &parameters);
 Nodalys::IgbtParameters ToNodalys(const IGBTParameters &parameters);
 Nodalys::MosfetParameters ToNodalys(const MOSFETParameters &parameters);
+Nodalys::VdmosParameters ToNodalysVdmos(const MOSFETParameters &parameters);
 
 // Waveforms
 Nodalys::SineParameters ToNodalys(const ACParameters &parameters);
@@ -56,6 +58,9 @@ Nodalys::TransmissionLineParameters ToNodalys(double impedance_ohms, const Trans
 
 // Touchstone blocks
 Nodalys::SParameterBlockParameters ToNodalys(const TouchstoneData &data);
+
+// Op-amps
+Nodalys::BoyleOpAmpParameters ToNodalys(const OpAmpParameters &parameters);
 
 } // namespace Core
 
