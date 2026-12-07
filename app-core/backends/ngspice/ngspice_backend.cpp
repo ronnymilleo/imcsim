@@ -417,6 +417,9 @@ const BackendCapabilities &NgspiceBackend::GetCapabilities() const {
                                   "GTOs are simulated natively by Nodalys; switch the simulator backend to Nodalys"},
                                  {ComponentType::IGBT,
                                   "IGBTs are simulated natively by Nodalys; switch the simulator backend to Nodalys"},
+                                 {ComponentType::TRI_STATE_BUFFER,
+                                  "Tri-state buffers are simulated natively by Nodalys; switch the simulator backend "
+                                  "to Nodalys"},
                                  {ComponentType::TOUCHSTONE_ONE_PORT, TOUCHSTONE_REFUSAL},
                                  {ComponentType::TOUCHSTONE_TWO_PORT, TOUCHSTONE_REFUSAL}},
             .UnsupportedPartsByAnalysis = {},

@@ -100,7 +100,9 @@ TEST_CASE("A logic output keeps its logic level in a file", "[logic_outputs]") {
 TEST_CASE("Logic outputs show what a decoder gives, with no LED, resistor or Ground", "[logic_outputs][digital]") {
     SKIP_WITHOUT_DIGITAL_MODELS();
     GUI::Schematic schematic;
-    auto group = GUI::MakeReadyBlock(GUI::GetReadyBlocks()[3]);
+    const std::vector<const GUI::ReadyBlock *> decoders = GUI::FindReadyBlocks("2-to-4 decoder");
+    REQUIRE(decoders.size() == 1);
+    auto group = GUI::MakeReadyBlock(*decoders.front());
     REQUIRE(group);
     schematic.MergeSubcircuits(std::move(group->Subcircuits), group->Elements);
     schematic.AddElement(std::move(group->Elements.front()));

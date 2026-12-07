@@ -8,6 +8,7 @@
 
 #include "digital/digital_scheduler.h"
 #include "nodalys/types.h"
+#include <array>
 #include <functional>
 #include <string>
 #include <vector>
@@ -23,6 +24,7 @@ enum class DigitalElementKind {
     SR_LATCH,         ///< Active-high cross-coupled NOR set-reset latch.
     D_FLIP_FLOP,      ///< Rising-edge D flip-flop with optional active-high async Set and Reset.
     TRI_STATE_BUFFER, ///< Digital buffer gated by active-high or active-low output enable.
+    SHIFT_REGISTER_8, ///< Latched 8-bit SIPO shift register (`74HC595` / `TPIC6B595`).
     CALLBACK          ///< User- or HDL-provided state evaluation callback for co-simulation extensions.
 };
 
@@ -33,6 +35,23 @@ enum class DigitalElementKind {
 struct DigitalElementState {
     DigitalLevel StoredQ = DigitalLevel::LOW;
     DigitalLevel LastClock = DigitalLevel::UNKNOWN;
+    DigitalLevel LastLatchClock = DigitalLevel::UNKNOWN;
+    std::array<DigitalLevel, 8> ShiftBits{DigitalLevel::LOW,
+                                          DigitalLevel::LOW,
+                                          DigitalLevel::LOW,
+                                          DigitalLevel::LOW,
+                                          DigitalLevel::LOW,
+                                          DigitalLevel::LOW,
+                                          DigitalLevel::LOW,
+                                          DigitalLevel::LOW};
+    std::array<DigitalLevel, 8> LatchBits{DigitalLevel::LOW,
+                                          DigitalLevel::LOW,
+                                          DigitalLevel::LOW,
+                                          DigitalLevel::LOW,
+                                          DigitalLevel::LOW,
+                                          DigitalLevel::LOW,
+                                          DigitalLevel::LOW,
+                                          DigitalLevel::LOW};
 };
 
 /**
@@ -48,6 +67,8 @@ struct DigitalElement {
     DigitalElementKind Kind = DigitalElementKind::GATE;
     LogicGateType GateType = LogicGateType::AND;
     bool ActiveLowEnable = false;
+    bool ActiveLowClear = true;
+    bool InvertParallelOutputs = false;
     DigitalOutputMode OutputMode = DigitalOutputMode::PUSH_PULL;
     std::vector<DigitalNetId> Inputs;
     std::vector<DigitalNetId> Outputs;

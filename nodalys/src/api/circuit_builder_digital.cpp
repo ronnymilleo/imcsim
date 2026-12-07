@@ -132,6 +132,84 @@ CircuitBuilder &CircuitBuilder::AddDigitalSRLatch(std::string name,
 }
 
 /**
+ * @brief   Adds a native event-driven 8-bit latched serial-in parallel-out shift register (`74HC595` / `TPIC6B595`).
+ * @param[in] name    Element designator.
+ * @param[in] pins    Shift register terminal nodes (`SER`, `SRCLK`, `RCLK`, `SRCLR`, `OE`, `Q0..Q7`, `QH'`).
+ * @param[in] params  Timing, active-level polarity, output stage mode, and cascade driver parameters.
+ * @return  Reference to this builder for chaining.
+ */
+CircuitBuilder &CircuitBuilder::AddDigitalShiftRegister8(std::string name,
+                                                         const DigitalShiftRegister8Pins &pins,
+                                                         const DigitalShiftRegisterParameters &params) {
+    m_Impl->Description.TrackNodes({pins.Ser, pins.SrClk, pins.RClk, pins.SrClr, pins.Oe, pins.QhPrime});
+    for (const NodeId q_node : pins.Q) {
+        m_Impl->Description.TrackNode(q_node);
+    }
+    m_Impl->Description.Elements.push_back(DigitalShiftRegister8Spec{
+        .Name = std::move(name),
+        .Pins = pins,
+        .Params = params,
+    });
+    return *this;
+}
+
+/**
+ * @brief   Builds default parameters for a push-pull/tri-state `74HC595` 8-bit shift register at `v_high`.
+ * @param[in] v_high  Supply/logic-high voltage in Volts.
+ * @return  Configured `DigitalShiftRegisterParameters` preset.
+ */
+DigitalShiftRegisterParameters Make74HC595Parameters(const double v_high) {
+    return {
+        .Gate =
+            {
+                .VLow = 0.0,
+                .VHigh = v_high,
+                .VThresholdLow = 0.3 * v_high,
+                .VThresholdHigh = 0.7 * v_high,
+                .PropagationDelay = 12e-9,
+                .RiseTime = 1e-9,
+                .FallTime = 1e-9,
+                .OutputResistance = 50.0,
+                .InputResistance = 1e9,
+                .HighZResistance = 1e9,
+                .OutputMode = DigitalOutputMode::TRI_STATE,
+            },
+        .ActiveLowClear = true,
+        .ActiveLowEnable = true,
+        .InvertParallelOutputs = false,
+        .CascadeOutputResistance = 50.0,
+    };
+}
+
+/**
+ * @brief   Builds default parameters for an open-drain low-side power sink `TPIC6B595` 8-bit shift register.
+ * @param[in] v_high  Logic input/cascade voltage in Volts.
+ * @return  Configured `DigitalShiftRegisterParameters` preset with active-low open-drain `DRAIN0..DRAIN7`.
+ */
+DigitalShiftRegisterParameters MakeTPIC6B595Parameters(const double v_high) {
+    return {
+        .Gate =
+            {
+                .VLow = 0.0,
+                .VHigh = v_high,
+                .VThresholdLow = 0.3 * v_high,
+                .VThresholdHigh = 0.7 * v_high,
+                .PropagationDelay = 15e-9,
+                .RiseTime = 1e-9,
+                .FallTime = 1e-9,
+                .OutputResistance = 5.0,
+                .InputResistance = 1e9,
+                .HighZResistance = 1e9,
+                .OutputMode = DigitalOutputMode::OPEN_DRAIN,
+            },
+        .ActiveLowClear = true,
+        .ActiveLowEnable = true,
+        .InvertParallelOutputs = true,
+        .CascadeOutputResistance = 50.0,
+    };
+}
+
+/**
  * @brief   Adds a rising-edge-triggered event-driven D flip-flop with optional asynchronous Set and Reset.
  * @param[in] name    Element designator.
  * @param[in] q       Primary output node Q.

@@ -73,11 +73,13 @@ std::vector<bool> ClassifyAnalogBusUnknowns(const std::vector<CompiledDigitalEle
     for (const CompiledDigitalElementSpec &spec : specs) {
         const bool hiz_driver =
             spec.Params.OutputMode != DigitalOutputMode::PUSH_PULL || spec.Kind == DigitalElementKind::TRI_STATE_BUFFER;
-        for (const int u : spec.OutputUnknowns) {
+        for (std::size_t out_i = 0; out_i < spec.OutputUnknowns.size(); ++out_i) {
+            const int u = spec.OutputUnknowns[out_i];
+            const bool pin_hiz = hiz_driver && !(spec.Kind == DigitalElementKind::SHIFT_REGISTER_8 && out_i == 8);
             if (u >= 0) {
                 const auto idx = static_cast<std::size_t>(u);
                 ++driver_count[idx];
-                is_hiz[idx] = is_hiz[idx] || hiz_driver;
+                is_hiz[idx] = is_hiz[idx] || pin_hiz;
             }
         }
     }
@@ -125,6 +127,8 @@ DigitalElement BuildDigitalElementFromSpec(const CompiledDigitalElementSpec &spe
                         .Kind = spec.Kind,
                         .GateType = spec.GateType,
                         .ActiveLowEnable = spec.ActiveLowEnable,
+                        .ActiveLowClear = spec.ActiveLowClear,
+                        .InvertParallelOutputs = spec.InvertParallelOutputs,
                         .OutputMode = spec.Params.OutputMode,
                         .Inputs = {},
                         .Outputs = {},
@@ -388,8 +392,17 @@ void DigitalEngineDevice::BuildBridges(const std::vector<CompiledDigitalElementS
                 AddInputBridgePin(net, net_to_unknown[net], p, net_a2d_index, m_InitialA2D);
             }
         }
-        for (const DigitalNetId net : elem.Outputs) {
-            AddOutputBridgePin(net, net_to_unknown[net], p, m_NetD2AIndex, m_InitialD2A);
+        for (std::size_t out_i = 0; out_i < elem.Outputs.size(); ++out_i) {
+            DigitalGateParameters out_params = p;
+            if (elem.Kind == DigitalElementKind::SHIFT_REGISTER_8 && out_i == 8) {
+                out_params.OutputMode = DigitalOutputMode::PUSH_PULL;
+                out_params.OutputResistance = specs[elem_i].CascadeOutputResistance;
+            }
+            AddOutputBridgePin(elem.Outputs[out_i],
+                               net_to_unknown[elem.Outputs[out_i]],
+                               out_params,
+                               m_NetD2AIndex,
+                               m_InitialD2A);
         }
     }
     if (!std::isfinite(m_TrialMinEdgeDuration)) {

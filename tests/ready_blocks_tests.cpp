@@ -6,14 +6,21 @@
 #include "circuit/components/clock.h"
 #include "circuit/components/logic_input.h"
 #include "circuit/components/net_label.h"
+#include "circuit/components/resistor.h"
+#include "circuit/components/source.h"
 #include "circuit/components/subcircuit.h"
+#include "circuit/components/vcc.h"
+#include "circuit/components/voltage_source.h"
 #include "digital_models.h"
+#include "nodalys_in_use.h"
 #include "schematic/element_factory.h"
 #include "schematic/ready_blocks.h"
 #include "schematic/schematic.h"
 #include "simulation/circuit_checks.h"
 #include "simulation/simulator.h"
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
+#include <cmath>
 #include <cstddef>
 #include <format>
 #include <map>
@@ -95,6 +102,58 @@ void DriveClock(Bench &bench, const std::string &pin) {
     Connect(bench, std::move(clock), pin);
 }
 
+void DrivePwl(Bench &bench, const std::string &pin, const Core::PWLParameters &pwl) {
+    const int x = static_cast<int>(10 * bench.DriverCount++);
+    auto source = GUI::CreateElement(Core::ComponentType::VOLTAGE_SOURCE, {x, DRIVER_ROW}, GUI::Rotation::R0);
+    auto &vsrc = static_cast<Core::VoltageSource &>(source->GetComponent());
+    vsrc.SetSourceType(Core::Source::SourceType::PWL);
+    vsrc.SetPWL(pwl);
+    const GUI::GridPoint neg = source->GetTerminals()[1];
+    bench.Schematic.AddElement(GUI::CreateElement(Core::ComponentType::GROUND, neg, GUI::Rotation::R0));
+    Connect(bench, std::move(source), pin);
+}
+
+void AttachBiasResistor(Bench &bench, const std::string &pin, const double supply_volts, const double ohms) {
+    const int x = static_cast<int>(10 * bench.DriverCount++);
+    auto vcc = GUI::CreateElement(Core::ComponentType::VCC, {x, DRIVER_ROW - 20}, GUI::Rotation::R0);
+    static_cast<Core::VCC &>(vcc->GetComponent()).SetValue(supply_volts);
+    const GUI::GridPoint vcc_pt = vcc->GetTerminals().front();
+    bench.Schematic.AddElement(std::move(vcc));
+
+    auto resistor = GUI::CreateElement(Core::ComponentType::RESISTOR, {x, DRIVER_ROW - 12}, GUI::Rotation::R0);
+    resistor->GetComponent().SetValue(ohms);
+    const GUI::GridPoint r0 = resistor->GetTerminals()[0];
+    const GUI::GridPoint r1 = resistor->GetTerminals()[1];
+    bench.Schematic.AddElement(std::move(resistor));
+
+    const std::string sup_net = std::format("SUP_{}", bench.DriverCount);
+    for (const GUI::GridPoint pt : {vcc_pt, r0}) {
+        bench.Schematic.AddElement(GUI::CreateElement(Core::ComponentType::NET_LABEL, pt, GUI::Rotation::R0));
+        static_cast<Core::NetLabel &>(bench.Schematic.GetElements().back()->GetComponent()).SetNet(sup_net);
+    }
+    const std::string out_net = std::format("LOAD_{}", pin);
+    for (const GUI::GridPoint pt : {r1, bench.Pins.at(pin)}) {
+        bench.Schematic.AddElement(GUI::CreateElement(Core::ComponentType::NET_LABEL, pt, GUI::Rotation::R0));
+        static_cast<Core::NetLabel &>(bench.Schematic.GetElements().back()->GetComponent()).SetNet(out_net);
+    }
+}
+
+double SamplePinAt(Bench &bench, const Core::Transient &result, const std::string &pin, const double target_time) {
+    const std::optional<int> node = bench.Schematic.GetConnectivity().GetNode(bench.Pins.at(pin));
+    REQUIRE(node);
+    const auto &volts = result.NodeVoltages[static_cast<std::size_t>(*node)];
+    std::size_t best = 0;
+    double best_err = std::abs(result.Times[0] - target_time);
+    for (std::size_t i = 1; i < result.Times.size(); ++i) {
+        const double err = std::abs(result.Times[i] - target_time);
+        if (err < best_err) {
+            best_err = err;
+            best = i;
+        }
+    }
+    return volts[best];
+}
+
 /**
  * @brief   Drives the pins PREFIX0, PREFIX1... with the bits of a number, the least significant on PREFIX0.
  */
@@ -171,6 +230,9 @@ TEST_CASE("Every ready block reads as one instance of its definition, with input
         {"4-bit comparator", {"GT", "EQ", "LT"}},
         {"1-to-4 demultiplexer", {"Y0", "Y1", "Y2", "Y3"}},
         {"BCD to 7-segment decoder", {"a", "b", "c", "d", "e", "f", "g"}},
+        {"74HC595 8-bit shift register", {"Q0", "Q1", "Q2", "Q3", "Q4", "Q5", "Q6", "Q7", "Q7S"}},
+        {"TPIC6B595 power shift register",
+         {"DRAIN0", "DRAIN1", "DRAIN2", "DRAIN3", "DRAIN4", "DRAIN5", "DRAIN6", "DRAIN7", "Q7S"}},
     };
     REQUIRE(GUI::GetReadyBlocks().size() == outputs.size());
     for (const GUI::ReadyBlock &block : GUI::GetReadyBlocks()) {
@@ -205,6 +267,9 @@ TEST_CASE("The part search finds the ready blocks by their titles", "[ready_bloc
     CHECK(muxes[0]->Title == "4-to-1 multiplexer");
     CHECK(muxes[1]->Title == "1-to-4 demultiplexer");
     CHECK(GUI::FindReadyBlocks("7seg").size() == 1);
+    CHECK(GUI::FindReadyBlocks("74hc595").size() == 1);
+    CHECK(GUI::FindReadyBlocks("tpic").size() == 1);
+    CHECK(GUI::FindReadyBlocks("595").size() == 2);
     CHECK(GUI::FindReadyBlocks("resistor").empty());
 }
 
@@ -360,4 +425,197 @@ TEST_CASE("The BCD decoder lights the segments of each digit and none past 9", "
         }
         CHECK(read == segments);
     }
+}
+
+TEST_CASE("The 74HC595 ready block shifts, latches, clears on SRCLR_N, and tri-states on OE_N under Nodalys",
+          "[ready_blocks][digital][nodalys]") {
+    const TestSupport::NodalysInUse nodalys;
+    Bench bench;
+    Place(bench, "74HC595 8-bit shift register");
+    AttachBiasResistor(bench, "Q7", 2.5, 100e3);
+
+    // Shift in {1, 0, 1, 1, 0, 0, 1, 0} over 8 pulses at 1..8 us -> {Q0..Q7} = {0, 1, 0, 0, 1, 1, 0, 1}
+    DrivePwl(bench,
+             "SER",
+             {.Points = {{0.0, 0.0},
+                         {0.8e-6, 5.0},
+                         {1.5e-6, 5.0},
+                         {1.6e-6, 0.0},
+                         {2.5e-6, 0.0},
+                         {2.6e-6, 5.0},
+                         {4.5e-6, 5.0},
+                         {4.6e-6, 0.0},
+                         {6.5e-6, 0.0},
+                         {6.6e-6, 5.0},
+                         {7.5e-6, 5.0},
+                         {7.6e-6, 0.0},
+                         {15.0e-6, 0.0}}});
+    std::vector<Core::PWLPoint> srclk_pts{{0.0, 0.0}};
+    for (int k = 1; k <= 8; ++k) {
+        const double t = static_cast<double>(k) * 1e-6;
+        srclk_pts.push_back({t - 0.01e-6, 0.0});
+        srclk_pts.push_back({t, 5.0});
+        srclk_pts.push_back({t + 0.2e-6, 5.0});
+        srclk_pts.push_back({t + 0.21e-6, 0.0});
+    }
+    srclk_pts.push_back({15.0e-6, 0.0});
+    DrivePwl(bench, "SRCLK", {.Points = srclk_pts});
+    DrivePwl(bench,
+             "RCLK",
+             {.Points = {{0.0, 0.0},
+                         {8.99e-6, 0.0},
+                         {9.0e-6, 5.0},
+                         {9.2e-6, 5.0},
+                         {9.21e-6, 0.0},
+                         {11.99e-6, 0.0},
+                         {12.0e-6, 5.0},
+                         {12.2e-6, 5.0},
+                         {12.21e-6, 0.0},
+                         {15.0e-6, 0.0}}});
+    DrivePwl(
+        bench,
+        "SRCLR_N",
+        {.Points = {{0.0, 5.0}, {10.49e-6, 5.0}, {10.5e-6, 0.0}, {10.8e-6, 0.0}, {10.81e-6, 5.0}, {15.0e-6, 5.0}}});
+    DrivePwl(bench,
+             "OE_N",
+             {.Points = {{0.0, 0.0}, {9.79e-6, 0.0}, {9.8e-6, 5.0}, {10.2e-6, 5.0}, {10.21e-6, 0.0}, {15.0e-6, 0.0}}});
+
+    const Core::Circuit circuit = bench.Schematic.GetCircuit();
+    REQUIRE_FALSE(Core::CheckCircuit(circuit).has_value());
+    const Core::TransientRun run = Core::RunTransient(circuit, {.StopTime = 13.0e-6, .TimeStep = 50e-9});
+    REQUIRE(run.Result.has_value());
+
+    // Before RCLK (8.5 us): Q7 still 0 V while Q7S is already 5 V
+    CHECK(SamplePinAt(bench, *run.Result, "Q7", 8.5e-6) < 0.2);
+    CHECK(SamplePinAt(bench, *run.Result, "Q7S", 8.5e-6) > 4.5);
+
+    // After RCLK (9.5 us): Q0..Q7 match latched byte
+    const std::array<bool, 8> expected = {false, true, false, false, true, true, false, true};
+    for (std::size_t i = 0; i < 8; ++i) {
+        CAPTURE(i);
+        const double v = SamplePinAt(bench, *run.Result, std::format("Q{}", i), 9.5e-6);
+        CHECK((v >= HIGH_VOLTS) == expected[i]);
+    }
+
+    // OE_N high (10.0 us): Q7 releases to 2.5 V bias while Q7S stays 5 V push-pull
+    CHECK_THAT(SamplePinAt(bench, *run.Result, "Q7", 10.0e-6), Catch::Matchers::WithinAbs(2.5, 0.1));
+    CHECK(SamplePinAt(bench, *run.Result, "Q7S", 10.0e-6) > 4.5);
+
+    // SRCLR_N pulse (11.2 us): clears Q7S to 0 V while latch holds Q7 high until next RCLK at 12 us
+    CHECK(SamplePinAt(bench, *run.Result, "Q7S", 11.2e-6) < 0.2);
+    CHECK(SamplePinAt(bench, *run.Result, "Q7", 11.2e-6) > 4.5);
+    CHECK(SamplePinAt(bench, *run.Result, "Q7", 12.5e-6) < 0.2);
+}
+
+TEST_CASE("The TPIC6B595 ready block sinks 12 V loads via VDMOS open-drain outputs under Nodalys",
+          "[ready_blocks][digital][nodalys]") {
+    const TestSupport::NodalysInUse nodalys;
+    Bench bench;
+    Place(bench, "TPIC6B595 power shift register");
+    for (int i = 0; i < 8; ++i) {
+        AttachBiasResistor(bench, std::format("DRAIN{}", i), 12.0, 1000.0);
+    }
+
+    // Shift alternating 1/0 pattern so DRAIN7=1 (sinks), DRAIN6=0 (off -> 12 V)
+    DrivePwl(bench, "SER", {.Points = {{0.0, 5.0}, {1.5e-6, 5.0}, {1.6e-6, 0.0}, {12.0e-6, 0.0}}});
+    std::vector<Core::PWLPoint> srclk_pts{{0.0, 0.0}};
+    for (int k = 1; k <= 8; ++k) {
+        const double t = static_cast<double>(k) * 1e-6;
+        srclk_pts.push_back({t - 0.01e-6, 0.0});
+        srclk_pts.push_back({t, 5.0});
+        srclk_pts.push_back({t + 0.2e-6, 5.0});
+        srclk_pts.push_back({t + 0.21e-6, 0.0});
+    }
+    srclk_pts.push_back({12.0e-6, 0.0});
+    DrivePwl(bench, "SRCLK", {.Points = srclk_pts});
+    DrivePwl(bench,
+             "RCLK",
+             {.Points = {{0.0, 0.0}, {8.99e-6, 0.0}, {9.0e-6, 5.0}, {9.2e-6, 5.0}, {9.21e-6, 0.0}, {12.0e-6, 0.0}}});
+    DriveLogic(bench, "SRCLR_N", true);
+    DrivePwl(bench, "G_N", {.Points = {{0.0, 0.0}, {9.99e-6, 0.0}, {10.0e-6, 5.0}, {12.0e-6, 5.0}}});
+
+    const Core::Circuit circuit = bench.Schematic.GetCircuit();
+    REQUIRE_FALSE(Core::CheckCircuit(circuit).has_value());
+    const Core::TransientRun run = Core::RunTransient(circuit, {.StopTime = 11.0e-6, .TimeStep = 50e-9});
+    REQUIRE(run.Result.has_value());
+
+    // Before RCLK (8.5 us): Q7S = 5 V while DRAIN7 remains released at 12 V
+    CHECK(SamplePinAt(bench, *run.Result, "Q7S", 8.5e-6) > 4.5);
+    CHECK(SamplePinAt(bench, *run.Result, "DRAIN7", 8.5e-6) > 11.5);
+
+    // After RCLK with G_N low (9.5 us): DRAIN7 sinks low through 2N7002 VDMOS while DRAIN6 stays near 12 V
+    CHECK(SamplePinAt(bench, *run.Result, "DRAIN7", 9.5e-6) < 0.25);
+    CHECK(SamplePinAt(bench, *run.Result, "DRAIN6", 9.5e-6) > 11.5);
+
+    // G_N high (10.5 us): releases DRAIN7 back to 12 V while Q7S remains 5 V push-pull
+    CHECK(SamplePinAt(bench, *run.Result, "DRAIN7", 10.5e-6) > 11.5);
+    CHECK(SamplePinAt(bench, *run.Result, "Q7S", 10.5e-6) > 4.5);
+}
+
+TEST_CASE("Two cascaded 74HC595 ready blocks shift 16 bits through Q7S under Nodalys",
+          "[ready_blocks][digital][nodalys]") {
+    const TestSupport::NodalysInUse nodalys;
+    Bench bench;
+    Place(bench, "74HC595 8-bit shift register");
+
+    // Place a second instance of SHIFT_REGISTER_74HC595 shifted to the right and wire X1.Q7S -> X2.SER
+    auto group2 = GUI::MakeReadyBlock(FindBlock("74HC595 8-bit shift register"));
+    REQUIRE(group2);
+    REQUIRE(group2->Elements.size() == 1);
+    group2->Elements.front()->SetPosition({40, 0});
+    group2->Elements.front()->GetComponent().SetName("X2");
+    bench.Schematic.MergeSubcircuits(std::move(group2->Subcircuits), group2->Elements);
+    bench.Schematic.AddElement(std::move(group2->Elements.front()));
+    const GUI::UIElement &block2 = *bench.Schematic.GetElements().back();
+    const auto &inst2 = static_cast<const Core::SubcircuitInstance &>(block2.GetComponent());
+    const std::vector<GUI::GridPoint> terms2 = block2.GetTerminals();
+    std::map<std::string, GUI::GridPoint> pins2;
+    for (std::size_t pin = 0; pin < terms2.size(); ++pin) {
+        pins2[inst2.GetPins()[pin]] = terms2[pin];
+    }
+
+    for (const auto &[pt1, pt2, net] : {
+             std::tuple{bench.Pins.at("Q7S"), pins2.at("SER"), "CASCADE_7S"},
+             std::tuple{bench.Pins.at("SRCLK"), pins2.at("SRCLK"), "SHARED_SRCLK"},
+             std::tuple{bench.Pins.at("RCLK"), pins2.at("RCLK"), "SHARED_RCLK"},
+             std::tuple{bench.Pins.at("SRCLR_N"), pins2.at("SRCLR_N"), "SHARED_CLR"},
+             std::tuple{bench.Pins.at("OE_N"), pins2.at("OE_N"), "SHARED_OE"},
+         }) {
+        for (const GUI::GridPoint pt : {pt1, pt2}) {
+            bench.Schematic.AddElement(GUI::CreateElement(Core::ComponentType::NET_LABEL, pt, GUI::Rotation::R0));
+            static_cast<Core::NetLabel &>(bench.Schematic.GetElements().back()->GetComponent()).SetNet(net);
+        }
+    }
+
+    DrivePwl(bench, "SER", {.Points = {{0.0, 5.0}, {1.5e-6, 5.0}, {1.6e-6, 0.0}, {12.0e-6, 0.0}}});
+    std::vector<Core::PWLPoint> clk_pts{{0.0, 0.0}};
+    for (int k = 1; k <= 10; ++k) {
+        const double t = static_cast<double>(k) * 1e-6;
+        clk_pts.push_back({t - 0.01e-6, 0.0});
+        clk_pts.push_back({t, 5.0});
+        clk_pts.push_back({t + 0.2e-6, 5.0});
+        clk_pts.push_back({t + 0.21e-6, 0.0});
+    }
+    clk_pts.push_back({12.0e-6, 0.0});
+    DrivePwl(bench, "SRCLK", {.Points = clk_pts});
+    DrivePwl(
+        bench,
+        "RCLK",
+        {.Points = {{0.0, 0.0}, {10.99e-6, 0.0}, {11.0e-6, 5.0}, {11.2e-6, 5.0}, {11.21e-6, 0.0}, {12.0e-6, 0.0}}});
+    DriveLogic(bench, "SRCLR_N", true);
+    DriveLogic(bench, "OE_N", false);
+
+    const Core::Circuit circuit = bench.Schematic.GetCircuit();
+    REQUIRE_FALSE(Core::CheckCircuit(circuit).has_value());
+    const Core::TransientRun run = Core::RunTransient(circuit, {.StopTime = 11.5e-6, .TimeStep = 50e-9});
+    REQUIRE(run.Result.has_value());
+
+    const auto read_pin2 = [&](const std::string &pin) {
+        const std::optional<int> node = bench.Schematic.GetConnectivity().GetNode(pins2.at(pin));
+        REQUIRE(node);
+        return run.Result->NodeVoltages[static_cast<std::size_t>(*node)].back();
+    };
+    CHECK(read_pin2("Q0") < 0.2);
+    CHECK(read_pin2("Q1") > 4.5);
+    CHECK(read_pin2("Q2") < 0.2);
 }

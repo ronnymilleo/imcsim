@@ -304,6 +304,9 @@ public:
                                       NodeId set,
                                       NodeId reset,
                                       const DigitalGateParameters &params = {});
+    CircuitBuilder &AddDigitalShiftRegister8(std::string name,
+                                             const DigitalShiftRegister8Pins &pins,
+                                             const DigitalShiftRegisterParameters &params = {});
     CircuitBuilder &AddDigitalDFlipFlop(std::string name,
                                         NodeId q,
                                         NodeId q_bar,
@@ -323,6 +326,10 @@ public:
 private:
     std::unique_ptr<CircuitBuilderImpl> m_Impl;
 };
+
+// Event-Driven Digital Logic Presets
+[[nodiscard]] DigitalShiftRegisterParameters Make74HC595Parameters(double v_high = 5.0);
+[[nodiscard]] DigitalShiftRegisterParameters MakeTPIC6B595Parameters(double v_high = 5.0);
 
 } // namespace Nodalys
 

@@ -129,6 +129,9 @@ void AddGatePart(Nodalys::CircuitBuilder &builder, const EntryContext &entry) {
     case ComponentType::BUFFER:
         builder.AddDigitalBuffer(entry.Name, nodes[1], nodes[0], MakeDigitalParams(logic));
         break;
+    case ComponentType::TRI_STATE_BUFFER:
+        builder.AddDigitalTriStateBuffer(entry.Name, nodes[2], nodes[0], nodes[1], false, MakeDigitalParams(logic));
+        break;
     default:
         AddLogicGate(builder, entry);
         break;

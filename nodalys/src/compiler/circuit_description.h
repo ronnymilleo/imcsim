@@ -140,6 +140,13 @@ struct DigitalSRLatchSpec {
     DigitalGateParameters Params;
 };
 
+/// Specification for a native event-driven 8-bit latched SIPO shift register (`74HC595` / `TPIC6B595`).
+struct DigitalShiftRegister8Spec {
+    std::string Name;
+    DigitalShiftRegister8Pins Pins;
+    DigitalShiftRegisterParameters Params;
+};
+
 /// Specification for a tri-state event-driven digital buffer with active-high or active-low enable.
 struct DigitalTriStateSpec {
     std::string Name;
@@ -377,6 +384,7 @@ struct CircuitDescription {
                                      DigitalDFlipFlopSpec,
                                      DigitalGateSpec,
                                      DigitalSRLatchSpec,
+                                     DigitalShiftRegister8Spec,
                                      DigitalTriStateSpec,
                                      DiodeSpec,
                                      FuseSpec,

@@ -402,6 +402,14 @@ constexpr auto COMPONENT_TRAITS = std::to_array<ComponentTraits>({
         .Family = ComponentFamily::LOGIC_GATE,
     },
     {
+        .Type = ComponentType::TRI_STATE_BUFFER,
+        .TypeName = "TriStateBuffer",
+        .NamePrefix = "U",
+        .Unit = "",
+        .AcceptedValues = ValueRule::NONE,
+        .Family = ComponentFamily::LOGIC_GATE,
+    },
+    {
         .Type = ComponentType::D_FLIP_FLOP,
         .TypeName = "DFlipFlop",
         .NamePrefix = "U",

@@ -1188,10 +1188,12 @@ TEST_CASE("Gates and flip-flops keep their logic family", "[schematic_file]") {
     gate.SetParameters({.LogicLevel = 3.3, .PropagationDelay = 2e-9});
     elements.push_back(GUI::CreateElement(Core::ComponentType::JK_FLIP_FLOP, {12, 4}, GUI::Rotation::R0));
     elements.back()->GetComponent().SetName("U2");
+    elements.push_back(GUI::CreateElement(Core::ComponentType::TRI_STATE_BUFFER, {20, 4}, GUI::Rotation::R0));
+    elements.back()->GetComponent().SetName("U3");
 
     const GUI::LoadedSchematic loaded = LoadOrFail(GUI::SaveSchematic(elements, {}, {}, {}));
     CHECK(loaded.Warnings.empty());
-    REQUIRE(loaded.Elements.size() == 2);
+    REQUIRE(loaded.Elements.size() == 3);
     const auto &nand = static_cast<const Core::LogicPart &>(loaded.Elements[0]->GetComponent());
     CHECK(nand.GetType() == Core::ComponentType::NAND);
     CHECK(nand.GetName() == "U1");
@@ -1202,6 +1204,9 @@ TEST_CASE("Gates and flip-flops keep their logic family", "[schematic_file]") {
     CHECK(flip_flop.GetType() == Core::ComponentType::JK_FLIP_FLOP);
     // Left out of the file, the figures are those a new part starts with
     CHECK(flip_flop.GetParameters().LogicLevel == 5.0);
+    const auto &tristate = static_cast<const Core::LogicPart &>(loaded.Elements[2]->GetComponent());
+    CHECK(tristate.GetType() == Core::ComponentType::TRI_STATE_BUFFER);
+    CHECK(tristate.GetName() == "U3");
 
     const std::string no_level =
         R"({"type": "And", "x": 1, "y": 1, "rotation": 0, "name": "U1", "parameters": {"logic_level": 0.0}})";
