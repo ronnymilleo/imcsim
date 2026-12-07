@@ -155,10 +155,10 @@ TEST_CASE("Minimum Degree fill-reducing ordering prevents quadratic fill-in on a
     // An arrow matrix with dense row 0 and col 0 causes O(N^2) fill under natural order 0,1,...,N-1
     // because eliminating vertex 0 immediately turns rows 1..N-1 into a dense clique.
     // Minimum Degree eliminates the degree-1 leaf nodes 1..N-1 first, keeping LU fill O(N).
-    constexpr int size = 120;
-    Nodalys::SparseMatrix arrow(size);
+    constexpr int SIZE = 120;
+    Nodalys::SparseMatrix arrow(SIZE);
     arrow.Add(0, 0, 500.0);
-    for (int i = 1; i < size; ++i) {
+    for (int i = 1; i < SIZE; ++i) {
         arrow.Add(i, i, 10.0);
         arrow.Add(0, i, 1.0);
         arrow.Add(i, 0, 1.0);
@@ -166,32 +166,32 @@ TEST_CASE("Minimum Degree fill-reducing ordering prevents quadratic fill-in on a
     arrow.Assemble();
 
     const Nodalys::SparseSymbolic symbolic =
-        Nodalys::ComputeFillReducingOrdering(size, arrow.ColPtr(), arrow.RowIndices(), arrow.PatternVersion());
+        Nodalys::ComputeFillReducingOrdering(SIZE, arrow.ColPtr(), arrow.RowIndices(), arrow.PatternVersion());
     Nodalys::SparseLu lu;
-    const std::vector<double> unit_scales(static_cast<std::size_t>(size), 1.0);
+    const std::vector<double> unit_scales(static_cast<std::size_t>(SIZE), 1.0);
     REQUIRE(lu.Factor(arrow, symbolic, unit_scales));
-    CHECK(lu.FactorNonZeroCount() < 5 * size);
+    CHECK(lu.FactorNonZeroCount() < 5 * SIZE);
 }
 
 TEST_CASE("Large 20x20 resistive grid circuit solves accurately through MnaSystem and CircuitBuilder",
           "[nodalys][linear]") {
     // 20x20 grid of 1 kOhm resistors connected between corners (0,0) and (19,19)
-    constexpr int rows = 20;
-    constexpr int cols = 20;
-    constexpr int num_nodes = rows * cols;
-    Nodalys::CircuitBuilder builder(num_nodes);
-    const auto node_of = [](const int r, const int c) { return static_cast<Nodalys::NodeId>(r * cols + c + 1); };
+    constexpr int ROWS = 20;
+    constexpr int COLS = 20;
+    constexpr int NUM_NODES = ROWS * COLS;
+    Nodalys::CircuitBuilder builder(NUM_NODES);
+    const auto node_of = [](const int r, const int c) { return static_cast<Nodalys::NodeId>(r * COLS + c + 1); };
     builder.AddVdc("V1", node_of(0, 0), Nodalys::GROUND_NODE, 5.0);
-    builder.AddResistor("R_gnd", node_of(rows - 1, cols - 1), Nodalys::GROUND_NODE, 1000.0);
-    for (int r = 0; r < rows; ++r) {
-        for (int c = 0; c < cols; ++c) {
-            if (r + 1 < rows) {
+    builder.AddResistor("R_gnd", node_of(ROWS - 1, COLS - 1), Nodalys::GROUND_NODE, 1000.0);
+    for (int r = 0; r < ROWS; ++r) {
+        for (int c = 0; c < COLS; ++c) {
+            if (r + 1 < ROWS) {
                 builder.AddResistor("Rv_" + std::to_string(r) + "_" + std::to_string(c),
                                     node_of(r, c),
                                     node_of(r + 1, c),
                                     1000.0);
             }
-            if (c + 1 < cols) {
+            if (c + 1 < COLS) {
                 builder.AddResistor("Rh_" + std::to_string(r) + "_" + std::to_string(c),
                                     node_of(r, c),
                                     node_of(r, c + 1),
@@ -204,16 +204,16 @@ TEST_CASE("Large 20x20 resistive grid circuit solves accurately through MnaSyste
     const auto op = Nodalys::ComputeOperatingPoint(*circuit);
     REQUIRE(op.has_value());
     CHECK_THAT(op->NodeVoltages[static_cast<std::size_t>(node_of(0, 0))], WithinRel(5.0, 1e-9));
-    CHECK(op->NodeVoltages[static_cast<std::size_t>(node_of(rows - 1, cols - 1))] > 0.5);
-    CHECK(op->NodeVoltages[static_cast<std::size_t>(node_of(rows - 1, cols - 1))] < 4.5);
+    CHECK(op->NodeVoltages[static_cast<std::size_t>(node_of(ROWS - 1, COLS - 1))] > 0.5);
+    CHECK(op->NodeVoltages[static_cast<std::size_t>(node_of(ROWS - 1, COLS - 1))] < 4.5);
 }
 
 TEST_CASE("SparseLu maintains topological DFS order across multiple dependent seed rows", "[nodalys][linear]") {
     // Asymmetric 6x6 matrix where column 5 has multiple non-zeros reaching dependent lower-triangular columns
     // in reverse index order, verifying DFS post-order precedes all transitive dependents.
-    constexpr int size = 6;
-    Nodalys::SparseMatrix a(size);
-    for (int i = 0; i < size; ++i) {
+    constexpr int SIZE = 6;
+    Nodalys::SparseMatrix a(SIZE);
+    for (int i = 0; i < SIZE; ++i) {
         a.Add(i, i, 4.0);
     }
     a.Add(3, 0, -1.5);
@@ -227,9 +227,9 @@ TEST_CASE("SparseLu maintains topological DFS order across multiple dependent se
     a.Assemble();
 
     const Nodalys::SparseSymbolic symbolic =
-        Nodalys::ComputeFillReducingOrdering(size, {}, {}, a.PatternVersion()); // identity permutation
+        Nodalys::ComputeFillReducingOrdering(SIZE, {}, {}, a.PatternVersion()); // identity permutation
     Nodalys::SparseLu lu;
-    const std::vector<double> unit_scales(static_cast<std::size_t>(size), 1.0);
+    const std::vector<double> unit_scales(static_cast<std::size_t>(SIZE), 1.0);
     REQUIRE(lu.Factor(a, symbolic, unit_scales));
 
     const std::vector<double> expected = {1.0, -2.0, 3.0, -0.5, 4.0, 1.5};
@@ -237,7 +237,7 @@ TEST_CASE("SparseLu maintains topological DFS order across multiple dependent se
     std::vector<double> solved;
     REQUIRE(lu.Solve(rhs, solved));
     const std::vector<double> check = a.Multiply(solved);
-    for (std::size_t i = 0; i < static_cast<std::size_t>(size); ++i) {
+    for (std::size_t i = 0; i < static_cast<std::size_t>(SIZE); ++i) {
         CHECK_THAT(solved[i], WithinAbs(expected[i], 1e-12));
         CHECK_THAT(check[i], WithinAbs(rhs[i], 1e-12));
     }
