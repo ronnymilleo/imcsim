@@ -7,10 +7,21 @@
 #define IMCSIM_READY_BLOCK_FILES_H
 
 #include <array>
+#include <cstddef>
 #include <string_view>
 #include <utility>
 
 namespace GUI {
+
+/**
+ * @brief   Builds a string view from a string literal in constant time without constexpr character scanning.
+ * @param[in] text  Null-terminated string literal array.
+ * @return  View covering all characters before the null terminator.
+ */
+template <std::size_t Size>
+constexpr std::string_view MakeReadyBlockText(const char (&text)[Size]) {
+    return {text, Size - 1};
+}
 
 // File name and contents of each ready block
 inline constexpr auto READY_BLOCK_FILES = std::to_array<std::pair<std::string_view, std::string_view>>({
