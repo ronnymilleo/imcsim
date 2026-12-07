@@ -760,6 +760,17 @@ constexpr auto EXAMPLES = std::to_array<Example>({
             "millivolt and stays at 0 V for the negative half. Double click the op-amp for its pins and text.",
         .FileName = "precision_rectifier.imcsim",
     },
+    {
+        .Title = "Multiplexed LED cube driver slice",
+        .Group = "Blocks",
+        .Description =
+            "Two cascaded 74HC595 shift registers shift frame data through Q7S -> SER and drive physical "
+            "COL[0..3] and LAYER[0..1] buses to an octal N-channel VDMOS column sink array and a quad P-channel VDMOS "
+            "layer source array. Switching OE_N high during frame latching lets pull-up and pull-down resistors turn "
+            "off all VDMOS gates between layers, suppressing ghosting across the 2x4 LED matrix. Runs natively on "
+            "Nodalys: run the transient to compare layer rails, gate switching, and peak vs. average LED currents.",
+        .FileName = "led_cube_driver_slice.imcsim",
+    },
 });
 
 } // namespace
