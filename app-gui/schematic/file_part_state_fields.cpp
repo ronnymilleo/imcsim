@@ -6,6 +6,7 @@
 #include "schematic/file_part_state_fields.h"
 
 #include "circuit/components/behavioral_source.h"
+#include "circuit/components/bus_tap.h"
 #include "circuit/components/controlled_source.h"
 #include "circuit/components/logic_input.h"
 #include "circuit/components/net_label.h"
@@ -96,12 +97,36 @@ std::expected<void, std::string> ReadNetName(const nlohmann::json &object, Core:
     const std::optional<std::string> net = ReadString(object, "net");
     const bool is_pin = Core::IsSubcircuitPin(type);
     const bool valid =
-        net && (is_pin ? Core::SubcircuitInstance::IsValidIdentifier(*net) : Core::NetLabel::IsValidNet(*net));
+        net && (is_pin ? Core::SubcircuitInstance::IsValidIdentifier(*net) : Core::NetLabel::IsValidLabel(*net));
     if (!valid) {
         return std::unexpected(is_pin ? "has a subcircuit pin name that is not an identifier"
-                                      : "has a net name that is not 1 to 32 letters, digits, _, - or .");
+                                      : "has a net name that is not a valid net or bus specification");
     }
     static_cast<Core::NetLabel &>(component).SetNet(*net);
+    return {};
+}
+
+/**
+ * @brief   The bit or slice selector of a bus tap.
+ */
+void WriteBusTapMember(const Core::Component &component, nlohmann::json &object) {
+    if (component.GetType() != Core::ComponentType::BUS_TAP) {
+        return;
+    }
+    if (const std::string &member = static_cast<const Core::BusTap &>(component).GetMember(); !member.empty()) {
+        object["member"] = member;
+    }
+}
+
+std::expected<void, std::string> ReadBusTapMember(const nlohmann::json &object, Core::Component &component) {
+    if (component.GetType() != Core::ComponentType::BUS_TAP || !object.contains("member")) {
+        return {};
+    }
+    const std::optional<std::string> member = ReadString(object, "member");
+    if (!member || !Core::BusTap::IsValidMember(*member)) {
+        return std::unexpected("has a bus tap member that is not a valid index, slice, or net");
+    }
+    static_cast<Core::BusTap &>(component).SetMember(*member);
     return {};
 }
 
@@ -226,6 +251,7 @@ constexpr auto STATE_CODECS = std::to_array<StateCodec>({
     {&WriteControllingCurrent, &ReadControllingCurrent},
     {&WriteBehavioralExpression, &ReadBehavioralExpression},
     {&WriteNetName, &ReadNetName},
+    {&WriteBusTapMember, &ReadBusTapMember},
     {&WritePortSettings, &ReadPortSettings},
     {&WriteSwitchState, &ReadSwitchState},
     {&WriteWiper, &ReadWiper},

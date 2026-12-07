@@ -234,6 +234,14 @@ constexpr auto COMPONENT_TRAITS = std::to_array<ComponentTraits>({
         .Family = ComponentFamily::MARKER,
     },
     {
+        .Type = ComponentType::BUS_TAP,
+        .TypeName = "BusTap",
+        .NamePrefix = "",
+        .Unit = "",
+        .AcceptedValues = ValueRule::NONE,
+        .Family = ComponentFamily::MARKER,
+    },
+    {
         .Type = ComponentType::INITIAL_VOLTAGE,
         .TypeName = "InitialVoltage",
         .NamePrefix = "",

@@ -5,6 +5,7 @@
 
 #include "circuit/components/behavioral_source.h"
 #include "circuit/components/bjt.h"
+#include "circuit/components/bus_tap.h"
 #include "circuit/components/clock.h"
 #include "circuit/components/controlled_source.h"
 #include "circuit/components/current_source.h"
@@ -875,6 +876,35 @@ TEST_CASE("Subcircuit pin markers round-trip and reject invalid identifiers", "[
     CHECK(invalid.Elements.empty());
     REQUIRE(invalid.Warnings.size() == 1);
     CHECK(invalid.Warnings[0].contains("pin name"));
+}
+
+TEST_CASE("Physical bus wires, vector net labels, and bus taps round-trip through schematic JSON", "[schematic_file]") {
+    std::vector<std::unique_ptr<GUI::UIElement>> elements;
+    elements.push_back(GUI::CreateElement(Core::ComponentType::NET_LABEL, {0, 0}, GUI::Rotation::R0));
+    static_cast<Core::NetLabel &>(elements.back()->GetComponent()).SetNet("Q[0..7]");
+    elements.push_back(GUI::CreateElement(Core::ComponentType::NET_LABEL, {2, 2}, GUI::Rotation::R0));
+    static_cast<Core::NetLabel &>(elements.back()->GetComponent()).SetNet("Q[0]");
+    elements.push_back(GUI::CreateElement(Core::ComponentType::BUS_TAP, {4, 0}, GUI::Rotation::R0));
+    static_cast<Core::BusTap &>(elements.back()->GetComponent()).SetMember("3");
+    elements.push_back(GUI::CreateElement(Core::ComponentType::BUS_TAP, {8, 0}, GUI::Rotation::R90));
+    static_cast<Core::BusTap &>(elements.back()->GetComponent()).SetMember("Q[0..3]");
+
+    const std::vector<GUI::UIWire> wires = {
+        GUI::UIWire({0, 0}, {12, 0}, GUI::WireKind::BUS),
+        GUI::UIWire({1, 2}, {2, 2}, GUI::WireKind::SIGNAL),
+    };
+    const std::string text = GUI::SaveSchematic(elements, wires, {}, {});
+    const GUI::LoadedSchematic loaded = LoadOrFail(text);
+    CHECK(loaded.Warnings.empty());
+    REQUIRE(loaded.Wires.size() == 2);
+    CHECK(loaded.Wires[0].IsBus());
+    CHECK_FALSE(loaded.Wires[1].IsBus());
+    REQUIRE(loaded.Elements.size() == 4);
+    CHECK(static_cast<const Core::NetLabel &>(loaded.Elements[0]->GetComponent()).GetNet() == "Q[0..7]");
+    CHECK(static_cast<const Core::NetLabel &>(loaded.Elements[1]->GetComponent()).GetNet() == "Q[0]");
+    CHECK(static_cast<const Core::BusTap &>(loaded.Elements[2]->GetComponent()).GetMember() == "3");
+    CHECK(static_cast<const Core::BusTap &>(loaded.Elements[3]->GetComponent()).GetMember() == "Q[0..3]");
+    CHECK(loaded.Elements[3]->GetRotation() == GUI::Rotation::R90);
 }
 
 TEST_CASE("A potentiometer keeps its value and wiper", "[schematic_file]") {

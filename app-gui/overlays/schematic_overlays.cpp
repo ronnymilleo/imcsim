@@ -244,6 +244,10 @@ void SchematicOverlays::DrawWires(SchematicCanvas &canvas,
     for (std::size_t index = 0; index < wires.size(); ++index) {
         const UIWire &wire = wires[index];
         const bool selected = schematic.IsWireSelected(index) && !AreWiresHeatColored();
+        if (wire.IsBus()) {
+            wire.Draw(canvas, view, selected ? GetPalette().Selected : GetPalette().Bus);
+            continue;
+        }
         if (drawn_by_current && !selected) {
             continue;
         }
@@ -256,6 +260,9 @@ void SchematicOverlays::DrawWires(SchematicCanvas &canvas,
     for (const GridPoint junction : connectivity.GetJunctions()) {
         const int node = connectivity.GetNode(junction).value_or(0);
         canvas.AddCircleFilled(view.ToScreen(ToVec2(junction)), junction_radius, GetWireColor(node));
+    }
+    for (const GridPoint junction : connectivity.GetBusJunctions()) {
+        canvas.AddCircleFilled(view.ToScreen(ToVec2(junction)), junction_radius * 1.4f, GetPalette().Bus);
     }
 
     if (m_Preferences.IsEffectOn(LiveEffect::CURRENT_FLOW) && displayed) {
@@ -451,10 +458,11 @@ void SchematicOverlays::DrawWireSelectionHalos(SchematicCanvas &canvas,
     }
     for (const std::size_t selected : schematic.GetSelection().Wires) {
         const UIWire &wire = schematic.GetWires()[selected];
+        const float base_thickness = wire.IsBus() ? LINE_THICKNESS * 2.5f : LINE_THICKNESS;
         canvas.AddLine(view.ToScreen(ToVec2(wire.GetStart())),
                        view.ToScreen(ToVec2(wire.GetEnd())),
                        ReplaceAlpha(GetPalette().Selected, SELECTION_HALO_ALPHA),
-                       LINE_THICKNESS + SELECTION_HALO_EXTRA);
+                       base_thickness + SELECTION_HALO_EXTRA);
     }
 }
 
@@ -484,6 +492,9 @@ void SchematicOverlays::DrawNodeNumbers(SchematicCanvas &canvas,
                                         Schematic &schematic) const {
     const Connectivity &connectivity = schematic.GetConnectivity();
     for (const UIWire &wire : schematic.GetWires()) {
+        if (wire.IsBus()) {
+            continue;
+        }
         const int node = connectivity.GetNode(wire.GetStart()).value_or(0);
         const ImVec2 middle = view.ToScreen((ToVec2(wire.GetStart()) + ToVec2(wire.GetEnd())) / 2.0f);
         canvas.AddText(middle, GetPalette().CanvasText, std::format("{}", node).c_str());

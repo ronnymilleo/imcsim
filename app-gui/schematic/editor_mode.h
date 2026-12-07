@@ -81,6 +81,7 @@ struct PlacingMode {
  */
 struct WiringMode {
     std::optional<GridPoint> Start;
+    WireKind Kind = WireKind::SIGNAL;
 };
 
 /**

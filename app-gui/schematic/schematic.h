@@ -80,7 +80,7 @@ public:
 
     // Editing
     void AddElement(std::unique_ptr<UIElement> element);
-    void AddWire(GridPoint start, GridPoint end);
+    void AddWire(GridPoint start, GridPoint end, WireKind kind = WireKind::SIGNAL);
     void SetWires(std::vector<UIWire> wires);
     void SimplifyAllWires();
     void DeleteSelection();

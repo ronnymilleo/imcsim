@@ -21,6 +21,7 @@ enum class ToolIcon {
     STOP,
     SELECT,
     WIRE,
+    BUS,
     PROBE,
     UNDO,
     REDO,

@@ -66,8 +66,8 @@ void DrawWirePreview(const WiringMode &mode, const ModeInput &input, const GridP
                                             GetPreviewColor());
     } else {
         const GridPoint corner = FindWireCorner(*mode.Start, cursor, input.IsWireVerticalFirst);
-        UIWire(*mode.Start, corner).Draw(input.Canvas, input.Pointer.View, GetPreviewColor());
-        UIWire(corner, cursor).Draw(input.Canvas, input.Pointer.View, GetPreviewColor());
+        UIWire(*mode.Start, corner, mode.Kind).Draw(input.Canvas, input.Pointer.View, GetPreviewColor());
+        UIWire(corner, cursor, mode.Kind).Draw(input.Canvas, input.Pointer.View, GetPreviewColor());
     }
 }
 
@@ -123,7 +123,8 @@ std::optional<EditorMode> HandleMode(PlacingMode &mode, const ModeInput &input) 
         return std::nullopt;
     }
     schematic.AddElement(std::move(preview));
-    if (mode.Type != Core::ComponentType::NET_LABEL && !Core::IsSubcircuitPin(mode.Type)) {
+    if (mode.Type != Core::ComponentType::NET_LABEL && mode.Type != Core::ComponentType::BUS_TAP
+        && !Core::IsSubcircuitPin(mode.Type)) {
         return std::nullopt;
     }
     schematic.SelectElement(schematic.GetElements().size() - 1);
@@ -163,7 +164,7 @@ std::optional<EditorMode> HandleMode(WiringMode &mode, const ModeInput &input) {
     }
     Schematic &schematic = input.Blocks.GetShown();
     for (const UIWire &wire : ClickWire(mode, cursor, input.IsWireVerticalFirst, schematic.IsTerminal(cursor))) {
-        schematic.AddWire(wire.GetStart(), wire.GetEnd());
+        schematic.AddWire(wire.GetStart(), wire.GetEnd(), wire.GetKind());
     }
     return std::nullopt;
 }

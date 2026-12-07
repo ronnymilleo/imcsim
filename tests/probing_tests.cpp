@@ -70,10 +70,12 @@ TEST_CASE("Probing a wire measures the voltage of its node", "[probing]") {
     CHECK(GUI::GetMeasurementLabel(*target, connectivity) == std::format("V({})", *target->Node));
 }
 
-TEST_CASE("Probing ground, its wires or empty space measures nothing", "[probing]") {
-    const ProbedSchematic schematic;
+TEST_CASE("Probing ground, bus wires, or empty space measures nothing", "[probing]") {
+    ProbedSchematic schematic;
+    schematic.Wires.emplace_back(GUI::GridPoint{0, 20}, GUI::GridPoint{8, 20}, GUI::WireKind::BUS);
     CHECK_FALSE(schematic.At({0.0f, 8.5f}));
     CHECK_FALSE(schematic.At({-2.0f, 8.0f}));
+    CHECK_FALSE(schematic.At({4.0f, 20.0f}));
     CHECK_FALSE(schematic.At({20.0f, 20.0f}));
 }
 

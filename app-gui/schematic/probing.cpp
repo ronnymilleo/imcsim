@@ -70,7 +70,7 @@ std::optional<MeasurementTarget> FindMeasurementTarget(const std::vector<std::un
         return MeasurementTarget{.Node = std::nullopt, .Current = currents[current]};
     }
     for (std::size_t index = wires.size(); index-- > 0;) {
-        if (!wires[index].IsNear(world_pos, wire_tolerance)) {
+        if (wires[index].IsBus() || !wires[index].IsNear(world_pos, wire_tolerance)) {
             continue;
         }
         const std::optional<int> node = connectivity.GetNode(wires[index].GetStart());

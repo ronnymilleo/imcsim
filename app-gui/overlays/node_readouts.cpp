@@ -20,7 +20,10 @@ std::vector<ReadoutAnchor> ListReadoutAnchors(const std::vector<UIWire> &wires,
                                               const std::vector<std::unique_ptr<UIElement>> &elements) {
     std::vector<ReadoutAnchor> anchors;
     for (const UIWire &wire : wires) {
-        anchors.push_back({.Point = wire.GetStart(), .Start = ToVec2(wire.GetStart()), .End = ToVec2(wire.GetEnd())});
+        if (!wire.IsBus()) {
+            anchors.push_back(
+                {.Point = wire.GetStart(), .Start = ToVec2(wire.GetStart()), .End = ToVec2(wire.GetEnd())});
+        }
     }
     for (const auto &element : elements) {
         for (const GridPoint terminal : element->GetTerminals()) {

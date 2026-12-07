@@ -5,6 +5,8 @@
 
 #include "schematic/placement_editing.h"
 
+#include "circuit/bus_net.h"
+#include "circuit/components/bus_tap.h"
 #include "circuit/components/net_label.h"
 #include "circuit/components/subcircuit.h"
 #include "schematic/block_nesting.h"
@@ -44,7 +46,8 @@ void SwitchMode(EditorMode &current, EditorMode next, Schematic &schematic, cons
         return;
     }
     CancelSelection(schematic, current);
-    if (std::holds_alternative<WiringMode>(next) && std::holds_alternative<WiringMode>(current)) {
+    if (std::holds_alternative<WiringMode>(next) && std::holds_alternative<WiringMode>(current)
+        && std::get<WiringMode>(next).Kind == std::get<WiringMode>(current).Kind) {
         return;
     }
     current = std::move(next);
@@ -81,6 +84,9 @@ std::unique_ptr<UIElement> MakePlacementPreview(const PlacingMode &mode,
     preview->SetMirrored(mode.IsMirrored);
     if (mode.Type == Core::ComponentType::NET_LABEL) {
         static_cast<Core::NetLabel &>(preview->GetComponent()).SetNet(FindLastNet(schematic));
+    }
+    if (mode.Type == Core::ComponentType::BUS_TAP) {
+        static_cast<Core::BusTap &>(preview->GetComponent()).SetMember(FindNextBusTapMember(schematic));
     }
     if (!mode.Block.empty()) {
         const auto definition = std::ranges::find(definitions, mode.Block, &SavedSubcircuit::Name);
@@ -122,7 +128,7 @@ std::optional<std::string> PlacePastedGroup(Schematic &root, BlockSession &block
         schematic.AddElement(std::move(element));
     }
     for (const UIWire &wire : group.Wires) {
-        schematic.AddWire(wire.GetStart(), wire.GetEnd());
+        schematic.AddWire(wire.GetStart(), wire.GetEnd(), wire.GetKind());
     }
     // A wire of no length is not added, so the wires added are counted rather than taken from the group
     schematic.SetSelection(
@@ -145,6 +151,37 @@ std::string FindLastNet(const Schematic &schematic) {
             !net.empty()) {
             return net;
         }
+    }
+    return {};
+}
+
+/**
+ * @brief   Suggests the next bus tap selector after the newest placed tap (e.g., `"0"` -> `"1"` or `"Q[0]"` ->
+ *          `"Q[1]"`), so placing consecutive bit taps advances automatically.
+ * @param[in] schematic  Schematic whose bus taps are inspected from newest to oldest.
+ * @return  Suggested next member selector, or empty when no prior named bus tap exists.
+ */
+std::string FindNextBusTapMember(const Schematic &schematic) {
+    for (const auto &element : std::views::reverse(schematic.GetElements())) {
+        if (element->GetComponent().GetType() != Core::ComponentType::BUS_TAP) {
+            continue;
+        }
+        const std::string &member = static_cast<const Core::BusTap &>(element->GetComponent()).GetMember();
+        if (member.empty()) {
+            continue;
+        }
+        if (const std::optional<Core::BusTapTarget> target = Core::ParseBusTapTarget(member)) {
+            if (target->Type == Core::BusTapTarget::Kind::BIT_INDEX && target->Start < Core::MAX_BUS_INDEX) {
+                return std::to_string(target->Start + 1);
+            }
+            if (target->Type == Core::BusTapTarget::Kind::FULL_BIT) {
+                if (const std::optional<Core::BusBit> bit = Core::ParseIndexedNet(member);
+                    bit && bit->Index < Core::MAX_BUS_INDEX) {
+                    return Core::FormatIndexedNet(bit->Base, bit->Index + 1);
+                }
+            }
+        }
+        return member;
     }
     return {};
 }

@@ -26,6 +26,7 @@ constexpr auto SOURCES =
     std::to_array({ComponentType::VOLTAGE_SOURCE, ComponentType::CURRENT_SOURCE, ComponentType::CLOCK});
 constexpr auto SUPPLIES = std::to_array({ComponentType::VCC,
                                          ComponentType::NET_LABEL,
+                                         ComponentType::BUS_TAP,
                                          ComponentType::INITIAL_VOLTAGE,
                                          ComponentType::NODESET,
                                          ComponentType::PIN,

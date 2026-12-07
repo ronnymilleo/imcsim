@@ -66,6 +66,15 @@ TEST_CASE("Picking a node takes every wire of the node and no other", "[selectio
     CHECK(GUI::PickNode(wires, connectivity, 1) == GUI::Selection{.Elements = {}, .Wires = {0, 1, 2}});
     CHECK(GUI::PickNode(wires, connectivity, 3) == GUI::Selection{.Elements = {}, .Wires = {3}});
     CHECK(GUI::PickNode(wires, connectivity, 9).Empty());
+
+    const std::vector<GUI::UIWire> mixed = {
+        GUI::UIWire({0, 0}, {4, 0}, GUI::WireKind::BUS),
+        GUI::UIWire({4, 0}, {8, 0}, GUI::WireKind::BUS),
+        GUI::UIWire({4, 0}, {4, 4}, GUI::WireKind::SIGNAL),
+    };
+    const GUI::Connectivity bus_connectivity(elements, mixed);
+    CHECK(GUI::PickNode(mixed, bus_connectivity, 0) == GUI::Selection{.Elements = {}, .Wires = {0, 1}});
+    CHECK(GUI::PickNode(mixed, bus_connectivity, 2) == GUI::Selection{.Elements = {}, .Wires = {2}});
 }
 
 TEST_CASE("Toggling flips picked items and joining adds them", "[selection]") {

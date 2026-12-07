@@ -43,7 +43,12 @@ struct Catch::StringMaker<GUI::UIWire> {
      * @return  Endpoint range text.
      */
     static std::string convert(const GUI::UIWire &wire) {
-        return std::format("({}, {})-({}, {})", wire.GetStart().X, wire.GetStart().Y, wire.GetEnd().X, wire.GetEnd().Y);
+        return std::format("{}{}, {})-({}, {})",
+                           wire.IsBus() ? "bus (" : "(",
+                           wire.GetStart().X,
+                           wire.GetStart().Y,
+                           wire.GetEnd().X,
+                           wire.GetEnd().Y);
     }
 };
 

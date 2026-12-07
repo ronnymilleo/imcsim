@@ -116,9 +116,20 @@ Selection PickNode(const std::vector<UIWire> &wires, const Connectivity &connect
     if (wire_index >= wires.size()) {
         return picked;
     }
+    if (wires[wire_index].IsBus()) {
+        if (const std::optional<std::size_t> trunk = connectivity.FindBusTrunk(wire_index)) {
+            for (const std::size_t index : connectivity.GetBusTrunks()[*trunk].WireIndices) {
+                picked.Wires.insert(index);
+            }
+        } else {
+            picked.Wires.insert(wire_index);
+        }
+        return picked;
+    }
     const std::optional<int> node = connectivity.GetNode(wires[wire_index].GetStart());
     for (std::size_t index = 0; index < wires.size(); ++index) {
-        if (index == wire_index || (node && connectivity.GetNode(wires[index].GetStart()) == node)) {
+        if (!wires[index].IsBus()
+            && (index == wire_index || (node && connectivity.GetNode(wires[index].GetStart()) == node))) {
             picked.Wires.insert(index);
         }
     }

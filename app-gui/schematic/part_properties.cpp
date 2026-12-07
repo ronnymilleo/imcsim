@@ -51,6 +51,7 @@ bool HasPropertyFields(const Core::Component &component) {
         return true;
     }
     static constexpr auto OTHER_TYPES = std::to_array({Core::ComponentType::NET_LABEL,
+                                                       Core::ComponentType::BUS_TAP,
                                                        Core::ComponentType::SUBCIRCUIT,
                                                        Core::ComponentType::V_SWITCH,
                                                        Core::ComponentType::RELAY,

@@ -51,6 +51,7 @@ TEST_CASE("FindParts ignores case, spaces and punctuation", "[element_factory]")
     CHECK(GUI::FindParts("clock") == std::vector{ComponentType::CLOCK});
     CHECK(GUI::FindParts("logic input") == std::vector{ComponentType::LOGIC_INPUT});
     CHECK(GUI::FindParts("block pin") == std::vector{ComponentType::PIN});
+    CHECK(GUI::FindParts("bus tap") == std::vector{ComponentType::BUS_TAP});
     CHECK(GUI::FindParts("loop probe") == std::vector{ComponentType::LOOP_PROBE});
     CHECK(GUI::FindParts("flip flop")
           == std::vector{ComponentType::D_FLIP_FLOP,
@@ -66,7 +67,8 @@ TEST_CASE("FindParts ignores case, spaces and punctuation", "[element_factory]")
     }
     SECTION("an empty query lists every part") {
         const std::vector<ComponentType> all = GUI::FindParts("");
-        CHECK(all.size() == 58);
+        CHECK(all.size() == 59);
+        CHECK(std::ranges::contains(all, ComponentType::BUS_TAP));
         CHECK(std::ranges::contains(all, ComponentType::TRI_STATE_BUFFER));
         CHECK(std::ranges::contains(all, ComponentType::RESISTOR));
         CHECK(std::ranges::contains(all, ComponentType::TRANSMISSION_LINE));

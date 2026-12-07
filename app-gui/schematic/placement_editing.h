@@ -29,6 +29,7 @@ std::unique_ptr<UIElement> MakePlacementPreview(const PlacingMode &mode,
                                                 const std::vector<SavedSubcircuit> &definitions);
 std::optional<std::string> PlacePastedGroup(Schematic &root, BlockSession &blocks, PastedGroup &group);
 std::string FindLastNet(const Schematic &schematic);
+std::string FindNextBusTapMember(const Schematic &schematic);
 
 } // namespace GUI
 

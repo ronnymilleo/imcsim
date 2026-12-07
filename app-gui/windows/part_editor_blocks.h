@@ -7,6 +7,7 @@
 #define IMCSIM_PART_EDITOR_BLOCKS_H
 
 #include "base/value_field.h"
+#include "circuit/components/bus_tap.h"
 #include "circuit/components/net_label.h"
 #include "circuit/components/subcircuit.h"
 #include "circuit/components/subcircuit_pin.h"
@@ -21,10 +22,10 @@ namespace GUI {
  * @brief   The texts being edited for a net label, a pin marker and a block instance.
  */
 struct BlockFields {
-    std::array<char, 40> Net{};       ///< The net name being typed for a net label.
+    std::array<char, 80> Net{};       ///< The net name or bus selector being typed for a net label or bus tap.
     ValueField PortReference;         ///< Reference impedance of the pin marker that is an S-parameter port.
     std::vector<ValueField> Instance; ///< One per parameter of the block an instance places.
-    bool IsNetFocusRequested = false; ///< Whether the next Draw() focuses the net name.
+    bool IsNetFocusRequested = false; ///< Whether the next Draw() focuses the net name or tap selector.
 };
 
 // Loading
@@ -32,6 +33,7 @@ void LoadBlockFields(BlockFields &fields, const Core::Component &component, cons
 
 // Drawing
 void DrawNetLabel(Core::NetLabel &label, BlockFields &fields, Schematic &schematic);
+void DrawBusTap(Core::BusTap &tap, BlockFields &fields, Schematic &schematic);
 bool DrawSubcircuit(Core::SubcircuitInstance &instance, BlockFields &fields, Schematic &schematic);
 
 } // namespace GUI

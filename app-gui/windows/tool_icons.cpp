@@ -64,6 +64,16 @@ void DrawWireIcon(const IconPlacement &icon) {
     icon.DrawList->AddCircleFilled(wire.back(), icon.Size * 0.08f, icon.Color);
 }
 
+void DrawBusIcon(const IconPlacement &icon) {
+    const std::array<ImVec2, 3> bus = {icon.Point(-0.4f, 0.25f), icon.Point(0.05f, 0.25f), icon.Point(0.05f, -0.35f)};
+    icon.DrawList->AddPolyline(bus.data(),
+                               static_cast<int>(bus.size()),
+                               icon.Color,
+                               ImDrawFlags_None,
+                               LINE_THICKNESS * 2.0f);
+    icon.DrawList->AddLine(icon.Point(0.05f, 0.0f), icon.Point(0.38f, -0.33f), icon.Color, LINE_THICKNESS);
+}
+
 void DrawProbeIcon(const IconPlacement &icon) {
     icon.DrawList->AddLine(icon.Point(-0.45f, 0.45f), icon.Point(-0.12f, 0.12f), icon.Color, LINE_THICKNESS);
     icon.DrawList->AddLine(icon.Point(-0.12f, 0.12f), icon.Point(0.3f, -0.3f), icon.Color, icon.Size * 0.22f);
@@ -178,6 +188,9 @@ void DrawToolIcon(ImDrawList *draw_list,
         break;
     case ToolIcon::WIRE:
         DrawWireIcon(placement);
+        break;
+    case ToolIcon::BUS:
+        DrawBusIcon(placement);
         break;
     case ToolIcon::PROBE:
         DrawProbeIcon(placement);

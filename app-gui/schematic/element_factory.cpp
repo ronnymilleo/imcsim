@@ -7,6 +7,7 @@
 
 #include "ui_elements/ui_behavioral_source.h"
 #include "ui_elements/ui_bjt.h"
+#include "ui_elements/ui_bus_tap.h"
 #include "ui_elements/ui_capacitor.h"
 #include "ui_elements/ui_clock.h"
 #include "ui_elements/ui_controlled_source.h"
@@ -95,6 +96,7 @@ constexpr auto PARTS = std::to_array<PartInfo>({
     {Core::ComponentType::BEHAVIORAL_CURRENT, "Behavioral current source (B)"},
     {Core::ComponentType::OP_AMP, "Op-amp"},
     {Core::ComponentType::NET_LABEL, "Net label"},
+    {Core::ComponentType::BUS_TAP, "Bus tap"},
     {Core::ComponentType::INITIAL_VOLTAGE, "Initial voltage"},
     {Core::ComponentType::NODESET, "Nodeset"},
     {Core::ComponentType::PIN, "Block pin"},
@@ -170,6 +172,7 @@ constexpr auto ELEMENT_FACTORIES = std::to_array<ElementFactory>({
     {.Type = Core::ComponentType::OP_AMP, .Create = &MakeElement<UIOpAmp>},
     {.Type = Core::ComponentType::SUBCIRCUIT, .Create = &MakeElement<UISubcircuit>},
     {.Type = Core::ComponentType::NET_LABEL, .Create = &MakeElement<UINetLabel>},
+    {.Type = Core::ComponentType::BUS_TAP, .Create = &MakeElement<UIBusTap>},
     {.Type = Core::ComponentType::INITIAL_VOLTAGE, .Create = &MakeElement<UIInitialVoltage>},
     {.Type = Core::ComponentType::NODESET, .Create = &MakeElement<UINodeset>},
     {.Type = Core::ComponentType::PIN, .Create = &MakeElement<UISubcircuitPin>},

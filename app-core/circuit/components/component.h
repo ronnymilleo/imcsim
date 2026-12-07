@@ -42,6 +42,7 @@ enum class ComponentType {
     OP_AMP,
     SUBCIRCUIT,
     NET_LABEL,
+    BUS_TAP,
     INITIAL_VOLTAGE,
     NODESET,
     PIN,

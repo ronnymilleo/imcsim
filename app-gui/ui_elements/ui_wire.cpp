@@ -9,12 +9,20 @@
 
 namespace GUI {
 
+namespace {
+
+constexpr float BUS_LINE_THICKNESS = LINE_THICKNESS * 2.5f;
+
+} // namespace
+
 /**
  * @brief   Creates a wire segment.
  * @param[in] start  First end on the grid.
  * @param[in] end    Second end on the grid.
+ * @param[in] kind   Single-net signal wire or physical multi-bit bus wire.
  */
-UIWire::UIWire(const GridPoint start, const GridPoint end) : m_Start(start), m_End(end) {
+UIWire::UIWire(const GridPoint start, const GridPoint end, const WireKind kind)
+    : m_Start(start), m_End(end), m_Kind(kind) {
 }
 
 /**
@@ -26,10 +34,11 @@ UIWire::UIWire(const GridPoint start, const GridPoint end) : m_Start(start), m_E
 void UIWire::Draw(SchematicCanvas &canvas, const ViewTransform &view, const ImU32 color) const {
     const ImVec2 start = view.ToScreen(ToVec2(m_Start));
     const ImVec2 end = view.ToScreen(ToVec2(m_End));
-    canvas.AddLine(start, end, color, LINE_THICKNESS);
+    const float thickness = m_Kind == WireKind::BUS ? BUS_LINE_THICKNESS : LINE_THICKNESS;
+    canvas.AddLine(start, end, color, thickness);
 
     // Lines have flat ends, so two segments meeting at a corner leave a notch; a square on each end fills it
-    const ImVec2 half_square = {LINE_THICKNESS / 2.0f, LINE_THICKNESS / 2.0f};
+    const ImVec2 half_square = {thickness / 2.0f, thickness / 2.0f};
     canvas.AddRectFilled(start - half_square, start + half_square, color);
     canvas.AddRectFilled(end - half_square, end + half_square, color);
 }
@@ -48,6 +57,22 @@ GridPoint UIWire::GetStart() const {
  */
 GridPoint UIWire::GetEnd() const {
     return m_End;
+}
+
+/**
+ * @brief   Returns whether this segment is a signal wire or a physical bus trunk.
+ * @return  The wire kind.
+ */
+WireKind UIWire::GetKind() const {
+    return m_Kind;
+}
+
+/**
+ * @brief   Tells whether this wire segment represents a physical multi-bit bus trunk.
+ * @return  True for WireKind::BUS.
+ */
+bool UIWire::IsBus() const {
+    return m_Kind == WireKind::BUS;
 }
 
 /**
