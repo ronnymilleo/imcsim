@@ -262,8 +262,19 @@ void CircuitCompiler::BuildDigitalEngine() {
     if (m_DigitalElements.empty()) {
         return;
     }
-    Device *engine = AddDevice(std::make_unique<DigitalEngineDevice>(m_DigitalElements));
-    for (const CompiledDigitalElementSpec &elem : m_DigitalElements) {
+    auto owned = std::make_unique<DigitalEngineDevice>(m_DigitalElements);
+    DigitalEngineDevice *engine = owned.get();
+    AddDevice(std::move(owned));
+    for (std::size_t i = 0; i < m_DigitalElements.size(); ++i) {
+        const CompiledDigitalElementSpec &elem = m_DigitalElements[i];
+        if (elem.Kind == DigitalElementKind::GATE && elem.OutputUnknowns.size() == 1) {
+            const int terminal = engine->FindElementOutputTerminal(i, 0);
+            if (terminal >= 0) {
+                m_Compiled.ElementsByName[elem.Name] = engine;
+                AddCurrentReadout(elem.Name, {{engine, terminal}});
+                continue;
+            }
+        }
         RegisterElementAlias(elem.Name, engine);
     }
     m_DigitalElements.clear();

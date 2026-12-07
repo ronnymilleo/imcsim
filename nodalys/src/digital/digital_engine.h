@@ -64,6 +64,7 @@ public:
 
     // Diagnostics
     [[nodiscard]] bool HasHitLoopGuard() const;
+    [[nodiscard]] int FindElementOutputTerminal(std::size_t element_index, std::size_t output_index = 0) const;
 
 private:
     std::vector<DigitalElement> m_Elements;
@@ -79,6 +80,7 @@ private:
     // Committed transient state at `m_CommittedTime`
     bool m_HasCommittedStart = false;
     double m_CommittedTime = 0.0;
+    double m_LastEvalTime = 0.0;
     DigitalScheduler m_CommittedScheduler;
     std::vector<AnalogToDigitalBridge> m_CommittedA2D;
     std::vector<DigitalToAnalogBridge> m_CommittedD2A;

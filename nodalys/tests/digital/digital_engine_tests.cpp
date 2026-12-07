@@ -272,4 +272,28 @@ TEST_CASE("DigitalEngineDevice rollback resets trial mutations cleanly on Reject
     CHECK_THAT(engine.NextBreakpoint(15e-9), WithinRel(15.5e-9, 1e-9));
 }
 
+TEST_CASE("Event-driven gates export output terminal currents in DC and transient", "[nodalys][digital]") {
+    Nodalys::CircuitBuilder builder(2);
+    builder.AddVdc("VIN", 1, 0, 5.0);
+    builder.AddDigitalBuffer("U1", 2, 1, {.VLow = 0.0, .VHigh = 5.0, .OutputResistance = 50.0});
+    builder.AddResistor("RL", 2, 0, 950.0);
+
+    const auto circuit = builder.Build();
+    REQUIRE(circuit.has_value());
+
+    const auto op = Nodalys::ComputeOperatingPoint(*circuit);
+    REQUIRE(op.has_value());
+    const auto op_it = std::ranges::find(op->Currents, "U1", &Nodalys::ComponentCurrent::Name);
+    REQUIRE(op_it != op->Currents.end());
+    // Passive sign convention: 5 V driving 50 + 950 Ohm pushes 5 mA out of U1 -> -5 mA entering terminal 0
+    CHECK_THAT(op_it->Current, WithinRel(-5e-3, 1e-6));
+
+    const auto tran = Nodalys::ComputeTransient(*circuit, {.StopTime = 10e-9, .TimeStep = 2e-9});
+    REQUIRE(tran.has_value());
+    const auto tr_it = std::ranges::find(tran->Currents, "U1", &Nodalys::ComponentTrace::Name);
+    REQUIRE(tr_it != tran->Currents.end());
+    REQUIRE_FALSE(tr_it->Values.empty());
+    CHECK_THAT(tr_it->Values.back(), WithinRel(-5e-3, 1e-6));
+}
+
 } // namespace

@@ -113,37 +113,52 @@ DigitalEngineDevice::DigitalEngineDevice(const std::vector<CompiledDigitalElemen
  */
 void DigitalEngineDevice::Stamp(MnaSystem &sys, const std::vector<double> &x, const TimeContext &context) {
     if (!context.IsTransient || context.IsTransientStart) {
+        m_LastEvalTime = 0.0;
         EvaluateDcState(x);
         StampDigitalBridges(sys, m_TrialA2D, m_TrialD2A, 0.0);
         return;
     }
+    m_LastEvalTime = context.Time;
     EvaluateTransientTrial(x, context.Time);
     StampDigitalBridges(sys, m_TrialA2D, m_TrialD2A, context.Time);
 }
 
 /**
- * @brief   Returns zero terminal current (individual gate terminals do not export dedicated branch probes here).
- * @param[in] terminal  Unused terminal index.
- * @param[in] x         Unused solution vector.
- * @return  `0.0`.
+ * @brief   Calculates current entering a D2A output driver terminal using the passive sign convention.
+ * @param[in] terminal  D2A bridge index returned by `FindElementOutputTerminal()`.
+ * @param[in] x         Current solution vector.
+ * @return  Current in Amperes entering the output node from the circuit, or `0.0` if out of range.
  */
-double DigitalEngineDevice::TerminalCurrent(const int /*terminal*/, const std::vector<double> & /*x*/) const {
-    return 0.0;
+double DigitalEngineDevice::TerminalCurrent(const int terminal, const std::vector<double> &x) const {
+    if (terminal < 0 || static_cast<std::size_t>(terminal) >= m_TrialD2A.size()) {
+        return 0.0;
+    }
+    const DigitalToAnalogBridge &bridge = m_TrialD2A[static_cast<std::size_t>(terminal)];
+    const double v_out = ReadUnknownVoltage(x, bridge.Unknown);
+    const double v_drv = EvaluateSmoothTransition(bridge.Transition, m_LastEvalTime);
+    return (v_out - v_drv) / bridge.OutputResistance;
 }
 
 /**
- * @brief   Returns zero small-signal AC current for the discrete digital engine.
- * @param[in] terminal  Unused terminal index.
+ * @brief   Calculates small-signal AC current entering a D2A output driver terminal.
+ * @param[in] terminal  D2A bridge index returned by `FindElementOutputTerminal()`.
  * @param[in] x_dc      Unused DC vector.
- * @param[in] x_ac      Unused AC vector.
+ * @param[in] x_ac      Complex AC solution vector.
  * @param[in] omega     Unused angular frequency.
- * @return  Zero complex current.
+ * @return  Complex current phasor entering the output node.
  */
-std::complex<double> DigitalEngineDevice::AcTerminalCurrent(const int /*terminal*/,
+std::complex<double> DigitalEngineDevice::AcTerminalCurrent(const int terminal,
                                                             const std::vector<double> & /*x_dc*/,
-                                                            const std::vector<std::complex<double>> & /*x_ac*/,
+                                                            const std::vector<std::complex<double>> &x_ac,
                                                             const double /*omega*/) const {
-    return {0.0, 0.0};
+    if (terminal < 0 || static_cast<std::size_t>(terminal) >= m_TrialD2A.size()) {
+        return {0.0, 0.0};
+    }
+    const DigitalToAnalogBridge &bridge = m_TrialD2A[static_cast<std::size_t>(terminal)];
+    if (bridge.Unknown < 0 || static_cast<std::size_t>(bridge.Unknown) >= x_ac.size()) {
+        return {0.0, 0.0};
+    }
+    return x_ac[static_cast<std::size_t>(bridge.Unknown)] / bridge.OutputResistance;
 }
 
 /**
@@ -181,6 +196,7 @@ void DigitalEngineDevice::AcceptStep(const std::vector<double> &x) {
         bridge.LastVoltage = ReadUnknownVoltage(x, bridge.Unknown);
     }
     m_CommittedTime = m_TrialScheduler.CurrentTime();
+    m_LastEvalTime = m_CommittedTime;
     m_CommittedScheduler.RestoreSnapshot(m_TrialScheduler.CaptureSnapshot());
     m_CommittedA2D = m_TrialA2D;
     m_CommittedD2A = m_TrialD2A;
@@ -194,6 +210,7 @@ void DigitalEngineDevice::AcceptStep(const std::vector<double> &x) {
  * @brief   Discards all trial events and sequential mutations from a rejected transient step.
  */
 void DigitalEngineDevice::RejectStep() {
+    m_LastEvalTime = m_CommittedTime;
     m_TrialScheduler.RestoreSnapshot(m_CommittedScheduler.CaptureSnapshot());
     m_TrialA2D = m_CommittedA2D;
     m_TrialD2A = m_CommittedD2A;
@@ -271,6 +288,21 @@ bool DigitalEngineDevice::HasHitLoopGuard() const {
     return m_TrialScheduler.HasHitLoopGuard();
 }
 
+/**
+ * @brief   Returns the terminal index corresponding to an element's output D2A driver bridge.
+ * @param[in] element_index  Zero-based element index in constructor `specs` order.
+ * @param[in] output_index   Zero-based output pin index of that element.
+ * @return  Bridge terminal index for `TerminalCurrent()`, or `-1` when unmapped or grounded.
+ */
+int DigitalEngineDevice::FindElementOutputTerminal(const std::size_t element_index,
+                                                   const std::size_t output_index) const {
+    if (element_index >= m_Elements.size() || output_index >= m_Elements[element_index].Outputs.size()) {
+        return -1;
+    }
+    const DigitalNetId net = m_Elements[element_index].Outputs[output_index];
+    return net < m_NetD2AIndex.size() ? m_NetD2AIndex[net] : -1;
+}
+
 DigitalNetId DigitalEngineDevice::RegisterUnknownNet(const int unknown,
                                                      std::vector<int> &unknown_to_net,
                                                      std::vector<int> &net_to_unknown,
@@ -321,6 +353,7 @@ void DigitalEngineDevice::BuildBridges(const std::vector<CompiledDigitalElementS
 void DigitalEngineDevice::InitializeState() {
     m_HasCommittedStart = false;
     m_CommittedTime = 0.0;
+    m_LastEvalTime = 0.0;
     m_CommittedA2D = m_InitialA2D;
     m_CommittedD2A = m_InitialD2A;
     m_CommittedElements = m_InitialElementStates;
