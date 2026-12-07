@@ -50,6 +50,7 @@ std::expected<CompiledCircuit, std::string> CircuitCompiler::Compile(CircuitDesc
         std::visit([this](auto &spec) { Lower(spec); }, element);
     }
 
+    BuildDigitalEngine();
     MaterializeNodeDirectives();
     BindBehavioralCurrents();
     BindControlBranches();
@@ -255,6 +256,28 @@ void CircuitCompiler::InstallSource(const std::string &name,
         m_Errors.push_back(std::format("{}: another source of the circuit has the same name", name));
     }
     RegisterElement(name, device);
+}
+
+void CircuitCompiler::BuildDigitalEngine() {
+    if (m_DigitalElements.empty()) {
+        return;
+    }
+    auto owned = std::make_unique<DigitalEngineDevice>(m_DigitalElements);
+    DigitalEngineDevice *engine = owned.get();
+    AddDevice(std::move(owned));
+    for (std::size_t i = 0; i < m_DigitalElements.size(); ++i) {
+        const CompiledDigitalElementSpec &elem = m_DigitalElements[i];
+        if (elem.Kind == DigitalElementKind::GATE && elem.OutputUnknowns.size() == 1) {
+            const int terminal = engine->FindElementOutputTerminal(i, 0);
+            if (terminal >= 0) {
+                m_Compiled.ElementsByName[elem.Name] = engine;
+                AddCurrentReadout(elem.Name, {{engine, terminal}});
+                continue;
+            }
+        }
+        RegisterElementAlias(elem.Name, engine);
+    }
+    m_DigitalElements.clear();
 }
 
 void CircuitCompiler::MaterializeNodeDirectives() {

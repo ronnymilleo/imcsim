@@ -225,6 +225,41 @@ void CircuitCompiler::Lower(const DFlipFlopSpec &spec) {
     CompileDFlipFlop(*this, spec);
 }
 
+void CircuitCompiler::Lower(const DigitalDFlipFlopSpec &spec) {
+    std::vector<int> inputs = {MapNode(spec.D), MapNode(spec.Clk)};
+    inputs.push_back(spec.Set ? MapNode(*spec.Set) : -1);
+    inputs.push_back(spec.Reset ? MapNode(*spec.Reset) : -1);
+    m_DigitalElements.push_back({.Kind = DigitalElementKind::D_FLIP_FLOP,
+                                 .GateType = LogicGateType::AND,
+                                 .InputUnknowns = std::move(inputs),
+                                 .OutputUnknowns = {MapNode(spec.Q), MapNode(spec.QBar)},
+                                 .Params = spec.Params,
+                                 .Name = spec.Name});
+}
+
+void CircuitCompiler::Lower(const DigitalGateSpec &spec) {
+    std::vector<int> inputs;
+    inputs.reserve(spec.Inputs.size());
+    for (const NodeId node : spec.Inputs) {
+        inputs.push_back(MapNode(node));
+    }
+    m_DigitalElements.push_back({.Kind = DigitalElementKind::GATE,
+                                 .GateType = spec.Type,
+                                 .InputUnknowns = std::move(inputs),
+                                 .OutputUnknowns = {MapNode(spec.Out)},
+                                 .Params = spec.Params,
+                                 .Name = spec.Name});
+}
+
+void CircuitCompiler::Lower(const DigitalSRLatchSpec &spec) {
+    m_DigitalElements.push_back({.Kind = DigitalElementKind::SR_LATCH,
+                                 .GateType = LogicGateType::AND,
+                                 .InputUnknowns = {MapNode(spec.Set), MapNode(spec.Reset)},
+                                 .OutputUnknowns = {MapNode(spec.Q), MapNode(spec.QBar)},
+                                 .Params = spec.Params,
+                                 .Name = spec.Name});
+}
+
 void CircuitCompiler::Lower(const DiodeSpec &spec) {
     const DiodeParameters params = ScaleByArea(spec.Params, spec.Area);
     const int ua = MapNode(spec.Anode);

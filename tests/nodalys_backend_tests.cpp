@@ -748,6 +748,15 @@ TEST_CASE("The Nodalys backend computes digital truth tables directly", "[nodaly
     // Row 3: 11 -> Sum = 0, Carry = 1
     CHECK(table.Rows[3].OutputVoltages[0] < 0.5);
     CHECK(table.Rows[3].OutputVoltages[1] > 4.5);
+
+    // Event-driven gates hold exact 0 V low outputs and zero small-signal DC transfer gain
+    const Core::OperatingPointRun op = Core::RunOperatingPoint(circuit);
+    REQUIRE(op.Result.has_value());
+    CHECK_THAT(op.Result->NodeVoltages[4], WithinAbs(0.0, 1e-12));
+
+    const Core::TransferFunctionRun tf = Core::RunTransferFunction(circuit, {.OutputNode = 4, .InputSource = "V1"});
+    REQUIRE(tf.Result.has_value());
+    CHECK_THAT(tf.Result->Gain, WithinAbs(0.0, 1e-12));
 }
 
 TEST_CASE("NodalysBackend supports harmonic balance and blocks hysteretic switches", "[nodalys][hb]") {

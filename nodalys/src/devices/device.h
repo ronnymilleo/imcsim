@@ -230,6 +230,19 @@ public:
     }
 
     /**
+     * @brief   Returns an earlier missed breakpoint inside `(step_start, step_end)` if a step jumped past an
+     *          analog-triggered switching crossing, or `+inf` when no step refinement is needed.
+     * @param[in] step_start  Start time of the attempted step in seconds.
+     * @param[in] step_end    End time of the attempted step in seconds.
+     * @return  Refined breakpoint time inside `(step_start, step_end)`, or positive infinity.
+     */
+    [[nodiscard]] virtual double MissedBreakpoint(double step_start, double step_end) const {
+        (void)step_start;
+        (void)step_end;
+        return std::numeric_limits<double>::infinity();
+    }
+
+    /**
      * @brief   Returns the largest internal time step this device permits for a run ending at `stop_time`, or infinity
      *          when unconstrained.
      * @param[in] stop_time  Configured transient stop time in seconds.

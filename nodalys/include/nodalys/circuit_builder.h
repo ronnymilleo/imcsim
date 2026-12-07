@@ -263,6 +263,30 @@ public:
                                  std::optional<NodeId> set = std::nullopt,
                                  std::optional<NodeId> reset = std::nullopt);
 
+    // Event-Driven Digital Logic
+    CircuitBuilder &AddDigitalGate(std::string name,
+                                   LogicGateType type,
+                                   NodeId out,
+                                   std::vector<NodeId> inputs,
+                                   const DigitalGateParameters &params = {});
+    CircuitBuilder &
+    AddDigitalInverter(std::string name, NodeId out, NodeId in, const DigitalGateParameters &params = {});
+    CircuitBuilder &AddDigitalBuffer(std::string name, NodeId out, NodeId in, const DigitalGateParameters &params = {});
+    CircuitBuilder &AddDigitalSRLatch(std::string name,
+                                      NodeId q,
+                                      NodeId q_bar,
+                                      NodeId set,
+                                      NodeId reset,
+                                      const DigitalGateParameters &params = {});
+    CircuitBuilder &AddDigitalDFlipFlop(std::string name,
+                                        NodeId q,
+                                        NodeId q_bar,
+                                        NodeId d,
+                                        NodeId clk,
+                                        const DigitalGateParameters &params = {},
+                                        std::optional<NodeId> set = std::nullopt,
+                                        std::optional<NodeId> reset = std::nullopt);
+
     // Initial Conditions
     CircuitBuilder &SetInitialVoltage(NodeId node, double voltage);
     CircuitBuilder &SetNodeset(NodeId node, double voltage);
