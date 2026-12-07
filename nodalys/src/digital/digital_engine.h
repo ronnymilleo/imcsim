@@ -25,6 +25,7 @@ namespace Nodalys {
 struct CompiledDigitalElementSpec {
     DigitalElementKind Kind = DigitalElementKind::GATE;
     LogicGateType GateType = LogicGateType::AND;
+    bool ActiveLowEnable = false;
     std::vector<int> InputUnknowns;
     std::vector<int> OutputUnknowns;
     DigitalGateParameters Params;
@@ -95,10 +96,6 @@ private:
     double m_TrialFirstCrossingTime = std::numeric_limits<double>::infinity();
     double m_TrialMinEdgeDuration = 1e-9;
 
-    DigitalNetId RegisterUnknownNet(int unknown,
-                                    std::vector<int> &unknown_to_net,
-                                    std::vector<int> &net_to_unknown,
-                                    std::vector<bool> &net_is_driven);
     void BuildBridges(const std::vector<CompiledDigitalElementSpec> &specs,
                       const std::vector<int> &net_to_unknown,
                       const std::vector<bool> &net_is_driven);

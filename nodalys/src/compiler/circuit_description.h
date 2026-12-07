@@ -140,6 +140,16 @@ struct DigitalSRLatchSpec {
     DigitalGateParameters Params;
 };
 
+/// Specification for a tri-state event-driven digital buffer with active-high or active-low enable.
+struct DigitalTriStateSpec {
+    std::string Name;
+    NodeId Out = 0;
+    NodeId In = 0;
+    NodeId Enable = 0;
+    bool ActiveLowEnable = false;
+    DigitalGateParameters Params;
+};
+
 /// Specification for an \f$I^2 t\f$ thermal fuse.
 struct FuseSpec {
     std::string Name;
@@ -335,6 +345,7 @@ struct CircuitDescription {
                                      DigitalDFlipFlopSpec,
                                      DigitalGateSpec,
                                      DigitalSRLatchSpec,
+                                     DigitalTriStateSpec,
                                      DiodeSpec,
                                      FuseSpec,
                                      IdealOpAmpSpec,

@@ -19,10 +19,11 @@ namespace Nodalys {
  * @brief   Behavioral class of an event-driven digital element.
  */
 enum class DigitalElementKind {
-    GATE,        ///< Multi-input combinational IEEE-1364 four-value gate.
-    SR_LATCH,    ///< Active-high cross-coupled NOR set-reset latch.
-    D_FLIP_FLOP, ///< Rising-edge D flip-flop with optional active-high async Set and Reset.
-    CALLBACK     ///< User- or HDL-provided state evaluation callback for co-simulation extensions.
+    GATE,             ///< Multi-input combinational IEEE-1364 four-value gate.
+    SR_LATCH,         ///< Active-high cross-coupled NOR set-reset latch.
+    D_FLIP_FLOP,      ///< Rising-edge D flip-flop with optional active-high async Set and Reset.
+    TRI_STATE_BUFFER, ///< Digital buffer gated by active-high or active-low output enable.
+    CALLBACK          ///< User- or HDL-provided state evaluation callback for co-simulation extensions.
 };
 
 /**
@@ -46,6 +47,8 @@ struct DigitalElement {
     std::string Name;
     DigitalElementKind Kind = DigitalElementKind::GATE;
     LogicGateType GateType = LogicGateType::AND;
+    bool ActiveLowEnable = false;
+    DigitalOutputMode OutputMode = DigitalOutputMode::PUSH_PULL;
     std::vector<DigitalNetId> Inputs;
     std::vector<DigitalNetId> Outputs;
     double PropagationDelay = 1e-9;
@@ -55,6 +58,7 @@ struct DigitalElement {
 // Combinational & Element Evaluation
 [[nodiscard]] DigitalLevel InvertDigitalLevel(DigitalLevel level);
 [[nodiscard]] DigitalLevel EvaluateCombinationalGate(LogicGateType gate_type, const std::vector<DigitalLevel> &inputs);
+[[nodiscard]] DigitalLevel ApplyOutputMode(DigitalLevel level, DigitalOutputMode mode);
 [[nodiscard]] std::vector<DigitalLevel>
 EvaluateElementDc(const DigitalElement &element, const std::vector<DigitalLevel> &inputs, DigitalElementState &state);
 [[nodiscard]] std::vector<DigitalLevel> EvaluateElementTransient(const DigitalElement &element,

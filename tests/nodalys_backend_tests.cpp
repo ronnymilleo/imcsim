@@ -1395,3 +1395,44 @@ TEST_CASE("A model parameter of a block kept as SPICE text that Nodalys does not
     CHECK(run.Messages.front().Text.contains("CJS"));
     CHECK_FALSE(run.Messages.front().FromErrorStream);
 }
+
+TEST_CASE("An open-drain logic gate releases to an external 12 V pull-up on high and sinks current on low",
+          "[nodalys]") {
+    Core::LogicInput input;
+    input.SetName("IN1");
+    input.SetHigh(false); // 0 V -> NOT gate output is logical HIGH -> HIGH_Z
+    Core::VCC supply12;
+    supply12.SetName("V12");
+    supply12.SetValue(12.0);
+    Core::Resistor pullup;
+    pullup.SetName("R1");
+    pullup.SetValue(1000.0);
+    Core::LogicPart gate(Core::ComponentType::NOT);
+    gate.SetName("U1");
+    gate.SetParameters({.LogicLevel = 5.0, .PropagationDelay = 10e-9, .OutputMode = Core::LogicOutputMode::OPEN_DRAIN});
+    Core::Ground ground;
+
+    Core::Circuit circuit;
+    circuit.Add(input, {1});
+    circuit.Add(supply12, {2});
+    circuit.Add(pullup, {2, 3});
+    circuit.Add(gate, {1, 3});
+    circuit.Add(ground, {0});
+
+    Core::NodalysBackend backend;
+    const Core::OperatingPointRun released = backend.RunOperatingPoint(circuit, std::nullopt);
+    REQUIRE(released.Result.has_value());
+    CHECK_THAT(released.Result->NodeVoltages[3], WithinRel(12.0, 1e-4));
+
+    // Set input HIGH -> NOT gate output is LOW -> sinks the 12 V pull-up through its 50 Ohm pull-down
+    Core::Circuit sinking_circuit;
+    input.SetHigh(true);
+    sinking_circuit.Add(input, {1});
+    sinking_circuit.Add(supply12, {2});
+    sinking_circuit.Add(pullup, {2, 3});
+    sinking_circuit.Add(gate, {1, 3});
+    sinking_circuit.Add(ground, {0});
+    const Core::OperatingPointRun sinking = backend.RunOperatingPoint(sinking_circuit, std::nullopt);
+    REQUIRE(sinking.Result.has_value());
+    CHECK_THAT(sinking.Result->NodeVoltages[3], WithinRel(12.0 * 50.0 / 1050.0, 1e-4));
+}

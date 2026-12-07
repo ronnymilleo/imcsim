@@ -272,6 +272,12 @@ public:
     CircuitBuilder &
     AddDigitalInverter(std::string name, NodeId out, NodeId in, const DigitalGateParameters &params = {});
     CircuitBuilder &AddDigitalBuffer(std::string name, NodeId out, NodeId in, const DigitalGateParameters &params = {});
+    CircuitBuilder &AddDigitalTriStateBuffer(std::string name,
+                                             NodeId out,
+                                             NodeId in,
+                                             NodeId enable,
+                                             bool active_low_enable = false,
+                                             const DigitalGateParameters &params = {});
     CircuitBuilder &AddDigitalSRLatch(std::string name,
                                       NodeId q,
                                       NodeId q_bar,

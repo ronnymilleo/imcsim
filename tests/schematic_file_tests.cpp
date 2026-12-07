@@ -1155,6 +1155,7 @@ TEST_CASE("Gates and flip-flops keep their logic family", "[schematic_file]") {
     CHECK(nand.GetName() == "U1");
     CHECK(nand.GetParameters().LogicLevel == 3.3);
     CHECK(nand.GetParameters().PropagationDelay == 2e-9);
+    CHECK(nand.GetParameters().OutputMode == Core::LogicOutputMode::PUSH_PULL);
     const auto &flip_flop = static_cast<const Core::LogicPart &>(loaded.Elements[1]->GetComponent());
     CHECK(flip_flop.GetType() == Core::ComponentType::JK_FLIP_FLOP);
     // Left out of the file, the figures are those a new part starts with
@@ -1165,6 +1166,29 @@ TEST_CASE("Gates and flip-flops keep their logic family", "[schematic_file]") {
     const GUI::LoadedSchematic skipped = LoadOrFail(Document(no_level, ""));
     CHECK(skipped.Elements.empty());
     CHECK(skipped.Warnings.size() == 1);
+}
+
+TEST_CASE("Logic parts keep an open-drain output mode and omit the push-pull default", "[schematic_file]") {
+    std::vector<std::unique_ptr<GUI::UIElement>> elements;
+    elements.push_back(GUI::CreateElement(Core::ComponentType::NOT, {4, 4}, GUI::Rotation::R0));
+    auto &gate = static_cast<Core::LogicPart &>(elements.back()->GetComponent());
+    gate.SetName("U1");
+    gate.SetParameters({.LogicLevel = 5.0, .PropagationDelay = 10e-9, .OutputMode = Core::LogicOutputMode::OPEN_DRAIN});
+
+    const std::string saved = GUI::SaveSchematic(elements, {}, {}, {});
+    CHECK(saved.contains("\"output_mode\": \"open_drain\""));
+    const GUI::LoadedSchematic loaded = LoadOrFail(saved);
+    REQUIRE(loaded.Elements.size() == 1);
+    const auto &reloaded = static_cast<const Core::LogicPart &>(loaded.Elements[0]->GetComponent());
+    CHECK(reloaded.GetParameters().OutputMode == Core::LogicOutputMode::OPEN_DRAIN);
+
+    for (const char *bad : {"123", "\"totem_pole\""}) {
+        const std::string element =
+            std::string(R"({"type": "Not", "x": 1, "y": 1, "rotation": 0, "name": "U1", "output_mode": )") + bad + "}";
+        const GUI::LoadedSchematic invalid = LoadOrFail(Document(element, ""));
+        CHECK(invalid.Elements.empty());
+        CHECK(invalid.Warnings.size() == 1);
+    }
 }
 
 TEST_CASE("A gate keeps its number of inputs, and a file without one has two", "[schematic_file]") {
