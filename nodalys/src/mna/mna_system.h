@@ -30,6 +30,7 @@
 
 #include "nodalys/types.h"
 #include <complex>
+#include <cstdint>
 #include <memory>
 #include <vector>
 
@@ -135,6 +136,8 @@ public:
     int NodeIndex(int node) const;
     int BranchIndex(int ordinal) const;
     int GetNodeUnknownCount() const;
+    std::uint64_t GetRealSymbolicAnalysisCount() const;
+    std::uint64_t GetAcSymbolicAnalysisCount() const;
     [[nodiscard]] double Entry(int row, int col) const;
 
     /**
