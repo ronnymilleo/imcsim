@@ -126,6 +126,35 @@ Nodalys::MosfetParameters ToNodalys(const MOSFETParameters &parameters) {
 }
 
 /**
+ * @brief   Turns a power VDMOS MOSFET part's parameters into those Nodalys's native VDMOS device takes.
+ * @param[in] parameters  Parameters of the VDMOS part.
+ * @return  Equivalent Nodalys VDMOS parameters with scaled transconductance and intrinsic body diode.
+ */
+Nodalys::VdmosParameters ToNodalysVdmos(const MOSFETParameters &parameters) {
+    Nodalys::VdmosParameters figures{
+        .ThresholdVoltage = parameters.ThresholdVoltage,
+        .Transconductance = parameters.Transconductance * (parameters.Width / parameters.Length),
+        .ChannelModulation = parameters.ChannelModulation,
+        .DrainResistance = parameters.DrainResistance,
+        .SourceResistance = parameters.SourceResistance,
+        .GateResistance = parameters.GateResistance,
+        .GateSourceCapacitance = parameters.GateSourceCapacitance,
+        .GateDrainMinCapacitance = parameters.GateDrainMinCapacitance,
+        .GateDrainMaxCapacitance = parameters.GateDrainMaxCapacitance,
+        .MillerShapeA = parameters.MillerShapeA,
+    };
+    Nodalys::DiodeParameters &body = figures.BodyDiode;
+    body.SaturationCurrent = parameters.BodySaturationCurrent;
+    body.EmissionCoefficient = parameters.BodyEmissionCoefficient;
+    body.SeriesResistance = parameters.BodySeriesResistance;
+    body.JunctionCapacitance = parameters.BodyJunctionCapacitance;
+    body.JunctionPotential = parameters.BodyJunctionPotential;
+    body.GradingCoefficient = parameters.BodyGradingCoefficient;
+    body.TransitTime = parameters.BodyTransitTime;
+    return figures;
+}
+
+/**
  * @brief   The sine of an AC source, which starts at phase 0 as the netlist of imcsim writes it.
  * @param[in] parameters  Waveform of the source.
  * @return  The same sine for Nodalys.
@@ -351,6 +380,29 @@ Nodalys::SParameterBlockParameters ToNodalys(const TouchstoneData &data) {
         table.Points.push_back({.FrequencyHz = point.FrequencyHz, .Matrix = point.Matrix});
     }
     return table;
+}
+
+/**
+ * @brief   Turns an op-amp macromodel specification set into Nodalys's Boyle op-amp parameters.
+ * @param[in] parameters  Op-amp datasheet specifications.
+ * @return  Equivalent Nodalys Boyle macromodel parameters.
+ */
+Nodalys::BoyleOpAmpParameters ToNodalys(const OpAmpParameters &parameters) {
+    return {
+        .IsPnpInput = parameters.InputStage == OpAmpInputStage::PNP,
+        .OpenLoopGainDecibels = parameters.OpenLoopGainDecibels,
+        .GainBandwidth = parameters.GainBandwidth,
+        .SlewRateVoltsPerMicrosecond = parameters.SlewRate,
+        .PhaseMarginDegrees = parameters.PhaseMarginDegrees,
+        .InputBiasCurrent = parameters.InputBiasCurrent,
+        .CommonModeRejectionDecibels = parameters.CommonModeRejectionDecibels,
+        .OutputResistance = parameters.OutputResistance,
+        .ShortCircuitCurrent = parameters.ShortCircuitCurrent,
+        .PositiveHeadroom = parameters.PositiveHeadroom,
+        .NegativeHeadroom = parameters.NegativeHeadroom,
+        .SupplyCurrent = parameters.SupplyCurrent,
+        .InputOffsetVoltage = parameters.InputOffsetVoltage,
+    };
 }
 
 } // namespace Core

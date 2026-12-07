@@ -10,12 +10,14 @@
 #include "circuit/components/behavioral_source.h"
 #include "circuit/components/capacitor.h"
 #include "circuit/components/clock.h"
+#include "circuit/components/current_source.h"
 #include "circuit/components/diode.h"
 #include "circuit/components/fuse.h"
 #include "circuit/components/ground.h"
 #include "circuit/components/inductor.h"
 #include "circuit/components/logic_input.h"
 #include "circuit/components/logic_part.h"
+#include "circuit/components/mosfet.h"
 #include "circuit/components/potentiometer.h"
 #include "circuit/components/resistor.h"
 #include "circuit/components/subcircuit.h"
@@ -1435,4 +1437,178 @@ TEST_CASE("An open-drain logic gate releases to an external 12 V pull-up on high
     const Core::OperatingPointRun sinking = backend.RunOperatingPoint(sinking_circuit, std::nullopt);
     REQUIRE(sinking.Result.has_value());
     CHECK_THAT(sinking.Result->NodeVoltages[3], WithinRel(12.0 * 50.0 / 1050.0, 1e-4));
+}
+
+TEST_CASE("Logic-level and power VDMOS presets conduct with low RDS(on) and block below VGS(th)", "[nodalys][vdmos]") {
+    Core::NodalysBackend backend;
+
+    // Logic-level NMOS presets (5 V gate drive switches a 12 V / 10 Ohm load cleanly)
+    for (const char *name : {"2N7002", "BSS138", "AO3400", "IRLZ44N"}) {
+        CAPTURE(name);
+        const auto run_with_gate = [&](const double vgs) {
+            Core::VCC vdd;
+            vdd.SetName("VDD");
+            vdd.SetValue(12.0);
+            Core::Resistor rload;
+            rload.SetName("RL");
+            rload.SetValue(10.0);
+            Core::VoltageSource vgate;
+            vgate.SetName("VG");
+            vgate.SetValue(vgs);
+            Core::MOSFET nmos(Core::ComponentType::NMOS);
+            nmos.SetName("M1");
+            nmos.SetModel(*Core::FindMOSFETModel(Core::ComponentType::NMOS, name));
+            Core::Ground ground;
+
+            Core::Circuit circuit;
+            circuit.Add(vdd, {1});
+            circuit.Add(rload, {1, 2});
+            circuit.Add(vgate, {3, 0});
+            circuit.Add(nmos, {2, 3, 0});
+            circuit.Add(ground, {0});
+            const Core::OperatingPointRun run = backend.RunOperatingPoint(circuit, std::nullopt);
+            REQUIRE(run.Result.has_value());
+            return run.Result->NodeVoltages[2];
+        };
+        // Off below VTO (0.5 V) -> drain stays at 12 V; on at 5 V -> power parts drop below 0.1 V
+        CHECK_THAT(run_with_gate(0.5), WithinRel(12.0, 1e-4));
+        const double v_drain_on = run_with_gate(5.0);
+        CHECK(v_drain_on < 3.0);
+        if (std::string_view(name) == "AO3400" || std::string_view(name) == "IRLZ44N") {
+            CHECK(v_drain_on < 0.08);
+        }
+    }
+
+    // Logic-level and power PMOS high-side presets (source at 12 V, load to ground)
+    for (const char *name : {"BSS84", "AO3401", "IRF9Z34N"}) {
+        CAPTURE(name);
+        const auto run_with_gate = [&](const double vgate) {
+            Core::VCC vdd;
+            vdd.SetName("VDD");
+            vdd.SetValue(12.0);
+            Core::Resistor rload;
+            rload.SetName("RL");
+            rload.SetValue(10.0);
+            Core::VoltageSource vg;
+            vg.SetName("VG");
+            vg.SetValue(vgate);
+            Core::MOSFET pmos(Core::ComponentType::PMOS);
+            pmos.SetName("M1");
+            pmos.SetModel(*Core::FindMOSFETModel(Core::ComponentType::PMOS, name));
+            Core::Ground ground;
+
+            Core::Circuit circuit;
+            circuit.Add(vdd, {1});
+            circuit.Add(pmos, {2, 3, 1});
+            circuit.Add(vg, {3, 0});
+            circuit.Add(rload, {2, 0});
+            circuit.Add(ground, {0});
+            const Core::OperatingPointRun run = backend.RunOperatingPoint(circuit, std::nullopt);
+            REQUIRE(run.Result.has_value());
+            return run.Result->NodeVoltages[2];
+        };
+        // VGS = 0 V (gate at 12 V) keeps PMOS off; gate pulled to 0 V turns it on cleanly
+        CHECK_THAT(run_with_gate(12.0), WithinAbs(0.0, 1e-4));
+        const double v_load_on = run_with_gate(0.0);
+        CHECK(v_load_on > 7.5);
+        if (std::string_view(name) == "AO3401" || std::string_view(name) == "IRF9Z34N") {
+            CHECK(v_load_on > 11.7);
+        }
+    }
+}
+
+TEST_CASE("VDMOS presets exhibit gate charge Miller delay and intrinsic body diode conduction", "[nodalys][vdmos]") {
+    Core::NodalysBackend backend;
+
+    // 1) Nonlinear Miller CGD slows drain turn-on through a 1 kOhm gate drive resistor compared with 0 F capacitances
+    const auto measure_mid_drain = [&](const bool with_caps) {
+        Core::VCC vdd;
+        vdd.SetName("VDD");
+        vdd.SetValue(12.0);
+        Core::Resistor rload;
+        rload.SetName("RL");
+        rload.SetValue(24.0);
+        Core::Resistor rgate;
+        rgate.SetName("RG");
+        rgate.SetValue(1000.0);
+        Core::VoltageSource vdrive;
+        vdrive.SetName("V1");
+        vdrive.SetSourceType(Core::Source::SourceType::PULSE);
+        vdrive.SetPulse(Core::PulseParameters{.Low = 0.0,
+                                              .High = 5.0,
+                                              .Delay = 100e-9,
+                                              .RiseTime = 10e-9,
+                                              .FallTime = 10e-9,
+                                              .Width = 5e-6,
+                                              .Period = 10e-6});
+        Core::MOSFET nmos(Core::ComponentType::NMOS);
+        nmos.SetName("M1");
+        nmos.SetModel(*Core::FindMOSFETModel(Core::ComponentType::NMOS, "IRLZ44N"));
+        if (!with_caps) {
+            Core::MOSFETParameters nocap = nmos.GetParameters();
+            nocap.GateSourceCapacitance = 0.0;
+            nocap.GateDrainMinCapacitance = 0.0;
+            nocap.GateDrainMaxCapacitance = 0.0;
+            nmos.SetCustomParameters(nocap);
+        }
+        Core::Ground ground;
+
+        Core::Circuit circuit;
+        circuit.Add(vdd, {1});
+        circuit.Add(rload, {1, 2});
+        circuit.Add(vdrive, {4, 0});
+        circuit.Add(rgate, {4, 3});
+        circuit.Add(nmos, {2, 3, 0});
+        circuit.Add(ground, {0});
+        const Core::TransientRun run =
+            backend.RunTransient(circuit, {.StopTime = 350e-9, .TimeStep = 5e-9}, std::nullopt, {});
+        REQUIRE(run.Result.has_value());
+        return run.Result->NodeVoltages[2].back();
+    };
+    // At t = 350 ns (250 ns after gate step), zero-cap IRLZ44N is fully on while full-cap is slowed by Cgs + Miller Cgd
+    CHECK(measure_mid_drain(false) < 0.05);
+    CHECK(measure_mid_drain(true) > measure_mid_drain(false) + 0.1);
+
+    // 2) Body diode conducts reverse drain current even with gate shorted to source (VGS = 0)
+    {
+        Core::CurrentSource irev;
+        irev.SetName("I1");
+        irev.SetValue(1.0); // Pull 1 A out of drain (node 1) into source (node 0) to forward-bias body diode
+        Core::MOSFET nmos(Core::ComponentType::NMOS);
+        nmos.SetName("M1");
+        const Core::MOSFETModel *irlz = Core::FindMOSFETModel(Core::ComponentType::NMOS, "IRLZ44N");
+        REQUIRE(irlz != nullptr);
+        nmos.SetModel(*irlz);
+        Core::Ground ground;
+
+        Core::Circuit circuit;
+        circuit.Add(irev, {1, 0});
+        circuit.Add(nmos, {1, 0, 0});
+        circuit.Add(ground, {0});
+        const Core::OperatingPointRun run = backend.RunOperatingPoint(circuit, std::nullopt);
+        REQUIRE(run.Result.has_value());
+        // Source-to-drain forward body diode drop clamps drain around -0.7 V..-0.9 V
+        CHECK(run.Result->NodeVoltages[1] < -0.5);
+        CHECK(run.Result->NodeVoltages[1] > -1.2);
+    }
+    {
+        Core::CurrentSource irev;
+        irev.SetName("I1");
+        irev.SetValue(1.0); // Push 1 A from source (node 0) into drain (node 1) for PMOS body diode
+        Core::MOSFET pmos(Core::ComponentType::PMOS);
+        pmos.SetName("M1");
+        const Core::MOSFETModel *ao3401 = Core::FindMOSFETModel(Core::ComponentType::PMOS, "AO3401");
+        REQUIRE(ao3401 != nullptr);
+        pmos.SetModel(*ao3401);
+        Core::Ground ground;
+
+        Core::Circuit circuit;
+        circuit.Add(irev, {0, 1});
+        circuit.Add(pmos, {1, 0, 0});
+        circuit.Add(ground, {0});
+        const Core::OperatingPointRun run = backend.RunOperatingPoint(circuit, std::nullopt);
+        REQUIRE(run.Result.has_value());
+        CHECK(run.Result->NodeVoltages[1] > 0.5);
+        CHECK(run.Result->NodeVoltages[1] < 1.2);
+    }
 }

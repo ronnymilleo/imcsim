@@ -661,8 +661,8 @@ TEST_CASE("Transistors have the Q or M prefix, a model and no value", "[componen
         CHECK_FALSE(mosfet.HasValue());
         CHECK(mosfet.GetModel() == Core::GetMOSFETModels(type).data());
     }
-    CHECK(Core::GetMOSFETModels(Core::ComponentType::NMOS).size() == 3);
-    CHECK(Core::GetMOSFETModels(Core::ComponentType::PMOS).size() == 2);
+    CHECK(Core::GetMOSFETModels(Core::ComponentType::NMOS).size() == 7);
+    CHECK(Core::GetMOSFETModels(Core::ComponentType::PMOS).size() == 5);
     CHECK_FALSE(Core::IsBJT(Core::ComponentType::NMOS));
     CHECK_FALSE(Core::IsMOSFET(Core::ComponentType::NPN));
 }
@@ -686,6 +686,20 @@ TEST_CASE("Transistor models are found by name for their own part only", "[compo
     }
     CHECK(Core::FindBJTModel(Core::ComponentType::PNP, "2N3904") == nullptr);
     CHECK(Core::FindMOSFETModel(Core::ComponentType::PMOS, "2N7000") == nullptr);
+    for (const char *name : {"2N7002", "BSS138", "AO3400", "IRLZ44N"}) {
+        CAPTURE(name);
+        const Core::MOSFETModel *model = Core::FindMOSFETModel(Core::ComponentType::NMOS, name);
+        REQUIRE(model != nullptr);
+        CHECK(model->Parameters.IsVdmos);
+        CHECK(Core::MOSFET::IsValidParameters(model->Parameters));
+    }
+    for (const char *name : {"BSS84", "AO3401", "IRF9Z34N"}) {
+        CAPTURE(name);
+        const Core::MOSFETModel *model = Core::FindMOSFETModel(Core::ComponentType::PMOS, name);
+        REQUIRE(model != nullptr);
+        CHECK(model->Parameters.IsVdmos);
+        CHECK(Core::MOSFET::IsValidParameters(model->Parameters));
+    }
 }
 
 TEST_CASE("Custom transistors start from their model and keep their edits", "[component]") {
@@ -739,6 +753,11 @@ TEST_CASE("Custom transistor parameters must be in the range ngspice simulates",
     CHECK_FALSE(mosfet.IsValidParameters({.BodyJunctionPotential = 0.0}));
     CHECK_FALSE(mosfet.IsValidParameters({.BodyGradingCoefficient = 0.95}));
     CHECK_FALSE(mosfet.IsValidParameters({.BodyTransitTime = -1e-9}));
+    CHECK_FALSE(mosfet.IsValidParameters({.GateResistance = -1.0}));
+    CHECK_FALSE(mosfet.IsValidParameters({.GateSourceCapacitance = -1e-12}));
+    CHECK_FALSE(mosfet.IsValidParameters({.GateDrainMinCapacitance = -1e-12}));
+    CHECK_FALSE(mosfet.IsValidParameters({.GateDrainMinCapacitance = 50e-12, .GateDrainMaxCapacitance = 10e-12}));
+    CHECK_FALSE(mosfet.IsValidParameters({.MillerShapeA = 0.0}));
 }
 
 TEST_CASE("Only the body diode figures set away from their default are listed as missing from level 1", "[component]") {

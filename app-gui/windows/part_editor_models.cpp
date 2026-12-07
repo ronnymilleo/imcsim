@@ -78,6 +78,11 @@ constexpr auto MOSFET_FIELDS = std::to_array<ParameterField<Core::MOSFETParamete
     {"VGS max", &Core::MOSFETParameters::MaxGateSourceVoltage, "V"},
     {"ID max", &Core::MOSFETParameters::MaxDrainCurrent, "A"},
     {"P max", &Core::MOSFETParameters::MaxPower, "W"},
+    {"RG", &Core::MOSFETParameters::GateResistance, "Ohm"},
+    {"CGS", &Core::MOSFETParameters::GateSourceCapacitance, "F"},
+    {"CGDMIN", &Core::MOSFETParameters::GateDrainMinCapacitance, "F"},
+    {"CGDMAX", &Core::MOSFETParameters::GateDrainMaxCapacitance, "F"},
+    {"A", &Core::MOSFETParameters::MillerShapeA, "1/V"},
 });
 
 constexpr auto IGBT_FIELDS = std::to_array<ParameterField<Core::IGBTParameters>>({
@@ -321,10 +326,18 @@ void DrawMOSFET(Core::MOSFET &mosfet, ModelFields &fields, Schematic &schematic)
         schematic.MarkModified();
     }
     if (mosfet.IsCustom()) {
+        Core::MOSFETParameters parameters = mosfet.GetParameters();
+        if (ImGui::Checkbox("VDMOS model (Nodalys)", &parameters.IsVdmos)) {
+            mosfet.SetCustomParameters(parameters);
+            schematic.MarkModified();
+        }
         ImGui::TextDisabled("Level 1: ID = KP/2 W/L (VGS - VTO)^2; VTO is negative for PMOS");
+        ImGui::TextDisabled("VDMOS uses RG, CGS, CGDMIN, CGDMAX and A on Nodalys; ngspice runs level 1 with a warning");
         ImGui::TextDisabled("The body diode runs on both engines, but N, RB and TT on Nodalys only; ngspice warns "
                             "when they are set");
         ImGui::TextDisabled("The max ratings are checked after each simulation");
+    } else if (mosfet.GetParameters().IsVdmos) {
+        ImGui::TextDisabled("Power VDMOS runs natively on Nodalys; ngspice runs a level 1 approximation");
     }
 }
 

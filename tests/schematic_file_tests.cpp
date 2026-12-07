@@ -437,6 +437,48 @@ TEST_CASE("Transistors keep their model or custom parameters", "[schematic_file]
     CHECK(nmos_copy.GetParameters().BodyTransitTime == 80e-9);
     CHECK(nmos_copy.GetParameters().MaxPower == 1.5);
     CHECK(nmos_copy.GetParameters().Transconductance == parameters.Transconductance);
+    CHECK_FALSE(nmos_copy.GetParameters().IsVdmos);
+
+    // Ready VDMOS presets and custom VDMOS parameters survive save/reload
+    std::vector<std::unique_ptr<GUI::UIElement>> vdmos_elements;
+    vdmos_elements.push_back(GUI::CreateElement(Core::ComponentType::NMOS, {0, 0}, GUI::Rotation::R0));
+    auto &irlz = static_cast<Core::MOSFET &>(vdmos_elements.back()->GetComponent());
+    irlz.SetName("M1");
+    irlz.SetModel(*Core::FindMOSFETModel(Core::ComponentType::NMOS, "IRLZ44N"));
+    vdmos_elements.push_back(GUI::CreateElement(Core::ComponentType::PMOS, {6, 0}, GUI::Rotation::R0));
+    auto &ao_p = static_cast<Core::MOSFET &>(vdmos_elements.back()->GetComponent());
+    ao_p.SetName("M2");
+    ao_p.SetModel(*Core::FindMOSFETModel(Core::ComponentType::PMOS, "AO3401"));
+    vdmos_elements.push_back(GUI::CreateElement(Core::ComponentType::NMOS, {12, 0}, GUI::Rotation::R0));
+    auto &custom_vdmos = static_cast<Core::MOSFET &>(vdmos_elements.back()->GetComponent());
+    custom_vdmos.SetName("M3");
+    custom_vdmos.SetModel(*Core::FindMOSFETModel(Core::ComponentType::NMOS, "2N7002"));
+    custom_vdmos.SetCustom();
+    Core::MOSFETParameters custom_params = custom_vdmos.GetParameters();
+    custom_params.GateResistance = 15.0;
+    custom_params.GateSourceCapacitance = 33e-12;
+    custom_params.GateDrainMinCapacitance = 4e-12;
+    custom_params.GateDrainMaxCapacitance = 40e-12;
+    custom_params.MillerShapeA = 1.25;
+    custom_vdmos.SetCustomParameters(custom_params);
+
+    const GUI::LoadedSchematic vdmos_loaded = LoadOrFail(GUI::SaveSchematic(vdmos_elements, {}, {}, {}));
+    CHECK(vdmos_loaded.Warnings.empty());
+    REQUIRE(vdmos_loaded.Elements.size() == 3);
+    const auto &irlz_copy = static_cast<const Core::MOSFET &>(vdmos_loaded.Elements[0]->GetComponent());
+    CHECK(std::string_view(irlz_copy.GetModelName()) == "IRLZ44N");
+    CHECK(irlz_copy.GetParameters().IsVdmos);
+    const auto &ao_copy = static_cast<const Core::MOSFET &>(vdmos_loaded.Elements[1]->GetComponent());
+    CHECK(std::string_view(ao_copy.GetModelName()) == "AO3401");
+    CHECK(ao_copy.GetParameters().IsVdmos);
+    const auto &custom_copy = static_cast<const Core::MOSFET &>(vdmos_loaded.Elements[2]->GetComponent());
+    CHECK(custom_copy.IsCustom());
+    CHECK(custom_copy.GetParameters().IsVdmos);
+    CHECK(custom_copy.GetParameters().GateResistance == 15.0);
+    CHECK(custom_copy.GetParameters().GateSourceCapacitance == 33e-12);
+    CHECK(custom_copy.GetParameters().GateDrainMinCapacitance == 4e-12);
+    CHECK(custom_copy.GetParameters().GateDrainMaxCapacitance == 40e-12);
+    CHECK(custom_copy.GetParameters().MillerShapeA == 1.25);
 }
 
 TEST_CASE("Transistors with an unknown model or bad parameters are skipped", "[schematic_file]") {

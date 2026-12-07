@@ -36,7 +36,7 @@ flowchart TD
     app_core_circuit[circuit]
     app_core_simulation[simulation]
     app_core_backends[backends]
-    app_core_backends -->|87| app_core_circuit
+    app_core_backends -->|88| app_core_circuit
     app_core_backends -->|55| app_core_simulation
     app_core_backends -->|5| app_core_spice
     app_core_circuit -->|13| app_core_spice

@@ -26,7 +26,7 @@ namespace GUI {
 struct ModelFields {
     std::array<ValueField, 11> Diode;
     std::array<ValueField, 16> BJT;
-    std::array<ValueField, 20> MOSFET;
+    std::array<ValueField, 25> MOSFET;
     std::array<ValueField, 15> IGBT;
     std::array<ValueField, 12> OpAmp;
 };

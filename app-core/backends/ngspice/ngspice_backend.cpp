@@ -67,7 +67,15 @@ std::vector<SimulatorMessage> FindBodyDiodeWarnings(const Circuit &circuit) {
         if (mosfet.HasLibraryModel()) {
             continue;
         }
-        const std::vector<std::string_view> names = ListBodyDiodeFiguresWithoutLevel1(mosfet.GetParameters());
+        const MOSFETParameters &parameters = mosfet.GetParameters();
+        if (parameters.IsVdmos) {
+            warnings.push_back(
+                {.Text = std::format("Warning: ngspice approximates VDMOS {} as a level 1 MOSFET without RG and "
+                                     "nonlinear Miller CGD; switch the simulator backend to Nodalys for native VDMOS",
+                                     mosfet.GetName()),
+                 .FromErrorStream = true});
+        }
+        const std::vector<std::string_view> names = ListBodyDiodeFiguresWithoutLevel1(parameters);
         if (names.empty()) {
             continue;
         }
