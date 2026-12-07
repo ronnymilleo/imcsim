@@ -198,12 +198,14 @@ const ElementReader *FindElementReader(const DeckLine &line) {
         {'F', ListTwoNodes, ReadCccs},
         {'B', ListBehavioralNodes, ReadBehavioral},
         {'D', ListTwoNodes, ReadDiode},
+        {'J', ListThreeNodes, ReadJfet},
         {'Q', ListThreeNodes, ReadBjt},
-        {'M', ListFourNodes, ReadMosfet},
+        {'M', ListMosfetNodes, ReadMosfet},
         {'S', ListFourNodes, ReadSwitch},
         {'T', ListFourNodes, ReadTransmissionLine},
         {'U', ListGateNodes, ReadLogicGate},
         {'X', ListInstanceNodes, SkipInstance},
+        {'Z', ListThreeNodes, ReadMesfet},
     });
     const auto reader =
         std::ranges::find(ELEMENT_READERS, GetElementLetter(line.Tokens.front()), &ElementReader::Letter);

@@ -181,6 +181,26 @@ public:
     CircuitBuilder &
     AddThyristor(std::string name, NodeId anode, NodeId cathode, NodeId gate, const ThyristorParameters &params);
     CircuitBuilder &AddDiac(std::string name, NodeId mt2, NodeId mt1, const DiacParameters &params);
+    CircuitBuilder &AddJfet(std::string name,
+                            NodeId drain,
+                            NodeId gate,
+                            NodeId source,
+                            bool is_pjf,
+                            const JfetParameters &params,
+                            double area = 1.0);
+    CircuitBuilder &AddMesfet(std::string name,
+                              NodeId drain,
+                              NodeId gate,
+                              NodeId source,
+                              bool is_pmf,
+                              const MesfetParameters &params,
+                              double area = 1.0);
+    CircuitBuilder &AddVdmos(std::string name,
+                             NodeId drain,
+                             NodeId gate,
+                             NodeId source,
+                             bool is_p_channel,
+                             const VdmosParameters &params);
 
     // Switches
     CircuitBuilder &AddSwitch(std::string name,

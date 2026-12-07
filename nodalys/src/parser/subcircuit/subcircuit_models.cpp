@@ -43,7 +43,13 @@ std::expected<TextModel, std::string> ParseTextModel(const TextScope &scope, con
     }
     for (const std::string &token : card->Assignments) {
         const std::size_t equals = token.find('=');
-        if (equals == std::string::npos || equals == 0) {
+        if (equals == std::string::npos) {
+            if (ApplyModelPolarityFlag(model.Card, token)) {
+                continue;
+            }
+            return std::unexpected(std::format("the model parameter '{}' is not written as NAME=VALUE", token));
+        }
+        if (equals == 0) {
             return std::unexpected(std::format("the model parameter '{}' is not written as NAME=VALUE", token));
         }
         const auto value = scope.Evaluate(std::string_view(token).substr(equals + 1));

@@ -25,8 +25,11 @@ FindElementOptionValue(const std::vector<std::string> &tokens, std::size_t first
 // Semiconductors and switches
 [[nodiscard]] std::expected<void, std::string> ReadDiode(DeckContext &context, const DeckLine &line);
 [[nodiscard]] std::expected<void, std::string> ReadBjt(DeckContext &context, const DeckLine &line);
+[[nodiscard]] std::expected<void, std::string> ReadJfet(DeckContext &context, const DeckLine &line);
+[[nodiscard]] std::expected<void, std::string> ReadMesfet(DeckContext &context, const DeckLine &line);
 [[nodiscard]] std::expected<void, std::string> ReadMosfet(DeckContext &context, const DeckLine &line);
 [[nodiscard]] std::expected<void, std::string> ReadSwitch(DeckContext &context, const DeckLine &line);
+[[nodiscard]] std::vector<std::string> ListMosfetNodes(const DeckLine &line);
 
 // Logic gates
 [[nodiscard]] std::vector<std::string> ListGateNodes(const DeckLine &line);

@@ -29,6 +29,12 @@ struct ParsedModel {
         BJT_PNP,
         MOSFET_NMOS,
         MOSFET_PMOS,
+        JFET_N,
+        JFET_P,
+        MESFET_N,
+        MESFET_P,
+        VDMOS_N,
+        VDMOS_P,
         SWITCH
     };
     ModelKind Kind = ModelKind::DIODE;
@@ -60,12 +66,16 @@ struct BuiltParameters {
 // Cards
 [[nodiscard]] std::optional<ModelCardWords> SplitModelCard(const std::vector<std::string> &tokens);
 [[nodiscard]] std::optional<ParsedModel::ModelKind> FindModelKind(std::string_view type);
+bool ApplyModelPolarityFlag(ParsedModel &model, std::string_view token);
 
 // Device parameters
 BuiltParameters<DiodeParameters> BuildDiodeParameters(const ParsedModel &model);
 BuiltParameters<BjtParameters> BuildBjtParameters(const ParsedModel &model);
+BuiltParameters<JfetParameters> BuildJfetParameters(const ParsedModel &model);
+BuiltParameters<MesfetParameters> BuildMesfetParameters(const ParsedModel &model);
 BuiltParameters<MosfetParameters> BuildMosfetParameters(const ParsedModel &model);
 BuiltParameters<SwitchParameters> BuildSwitchParameters(const ParsedModel &model);
+BuiltParameters<VdmosParameters> BuildVdmosParameters(const ParsedModel &model);
 
 // Ignored parameters
 std::string ListIgnoredParameters(const ParsedModel &model, const std::set<std::string> &read_keys);

@@ -105,7 +105,9 @@ private:
     void Lower(IndependentSourceSpec &spec);
     void Lower(const InductorSpec &spec);
     void Lower(const InitialVoltageSpec &spec);
+    void Lower(const JfetSpec &spec);
     void Lower(const LogicGateSpec &spec);
+    void Lower(const MesfetSpec &spec);
     void Lower(const MosfetSpec &spec);
     void Lower(const NodesetSpec &spec);
     void Lower(const PotentiometerSpec &spec);
@@ -118,6 +120,7 @@ private:
     void Lower(const TransmissionLineSpec &spec);
     void Lower(const VccsSpec &spec);
     void Lower(const VcvsSpec &spec);
+    void Lower(const VdmosSpec &spec);
 
     // Finalization helpers
     void InstallSource(const std::string &name, std::unique_ptr<IndependentSourceDevice> source, SourceSpec spec);
