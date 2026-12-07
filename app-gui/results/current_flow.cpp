@@ -32,6 +32,9 @@ std::optional<double> FindCurrent(const std::vector<Core::ComponentCurrent> &cur
 std::vector<WireCurrent> SplitWires(const std::vector<UIWire> &wires, const std::vector<GridPoint> &points) {
     std::vector<WireCurrent> pieces;
     for (const UIWire &wire : wires) {
+        if (wire.IsBus()) {
+            continue;
+        }
         std::vector<GridPoint> stops = {wire.GetStart(), wire.GetEnd()};
         for (const GridPoint point : points) {
             if (wire.PassesThrough(point)) {
@@ -160,8 +163,10 @@ TerminalLoads CollectTerminalLoads(const std::vector<std::unique_ptr<UIElement>>
  */
 WireGraph BuildWireGraph(const std::vector<UIWire> &wires, std::vector<GridPoint> points) {
     for (const UIWire &wire : wires) {
-        points.push_back(wire.GetStart());
-        points.push_back(wire.GetEnd());
+        if (!wire.IsBus()) {
+            points.push_back(wire.GetStart());
+            points.push_back(wire.GetEnd());
+        }
     }
     WireGraph graph{.Pieces = SplitWires(wires, points), .PiecesAt = {}};
     for (std::size_t index = 0; index < graph.Pieces.size(); ++index) {

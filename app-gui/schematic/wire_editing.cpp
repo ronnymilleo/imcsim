@@ -31,9 +31,12 @@ std::optional<GridPoint> FindMovedTerminal(const GridPoint point,
     return std::nullopt;
 }
 
-void AddSegment(std::vector<UIWire> &wires, const GridPoint start, const GridPoint end) {
+void AddSegment(std::vector<UIWire> &wires,
+                const GridPoint start,
+                const GridPoint end,
+                const WireKind kind = WireKind::SIGNAL) {
     if (start != end) {
-        wires.emplace_back(start, end);
+        wires.emplace_back(start, end, kind);
     }
 }
 
@@ -41,10 +44,14 @@ void AddSegment(std::vector<UIWire> &wires, const GridPoint start, const GridPoi
  * @brief   The leg that reaches the terminal keeps the direction of the original wire, so it still enters the terminal
  *          the same way; the bend goes next to the fixed end.
  */
-void AddBentWire(std::vector<UIWire> &wires, const GridPoint fixed, const GridPoint moved, const bool was_horizontal) {
+void AddBentWire(std::vector<UIWire> &wires,
+                 const GridPoint fixed,
+                 const GridPoint moved,
+                 const bool was_horizontal,
+                 const WireKind kind = WireKind::SIGNAL) {
     const GridPoint corner = was_horizontal ? GridPoint{fixed.X, moved.Y} : GridPoint{moved.X, fixed.Y};
-    AddSegment(wires, fixed, corner);
-    AddSegment(wires, corner, moved);
+    AddSegment(wires, fixed, corner, kind);
+    AddSegment(wires, corner, moved, kind);
 }
 
 int CountWireEnds(const std::vector<UIWire> &wires, const GridPoint point) {
@@ -67,10 +74,15 @@ bool CanMergeAt(const std::vector<UIWire> &wires,
                 const GridPoint point,
                 const UIWire &first,
                 const UIWire &second) {
+    if (first.GetKind() != second.GetKind()) {
+        return false;
+    }
     if (std::ranges::contains(terminals, point) || CountWireEnds(wires, point) != 2) {
         return false;
     }
-    if (std::ranges::any_of(wires, [point](const UIWire &wire) { return wire.PassesThrough(point); })) {
+    if (std::ranges::any_of(wires, [point, kind = first.GetKind()](const UIWire &wire) {
+            return wire.GetKind() == kind && wire.PassesThrough(point);
+        })) {
         return false;
     }
     const GridPoint before = OtherEnd(first, point);
@@ -86,14 +98,18 @@ bool CanMergeAt(const std::vector<UIWire> &wires,
 }
 
 bool IsSameWire(const UIWire &first, const UIWire &second) {
-    return (first.GetStart() == second.GetStart() && first.GetEnd() == second.GetEnd())
-        || (first.GetStart() == second.GetEnd() && first.GetEnd() == second.GetStart());
+    return first.GetKind() == second.GetKind()
+        && ((first.GetStart() == second.GetStart() && first.GetEnd() == second.GetEnd())
+            || (first.GetStart() == second.GetEnd() && first.GetEnd() == second.GetStart()));
 }
 
 /**
  * @brief   Two wires on the same line that share some length, not just a point.
  */
 bool Overlaps(const UIWire &first, const UIWire &second) {
+    if (first.GetKind() != second.GetKind()) {
+        return false;
+    }
     const bool horizontal = IsHorizontal(first);
     if (horizontal != IsHorizontal(second)) {
         return false;
@@ -116,7 +132,9 @@ bool TryMergeOnce(std::vector<UIWire> &wires, const std::vector<GridPoint> &term
                 if (!shares_point || !CanMergeAt(wires, terminals, point, wires[first], wires[second])) {
                     continue;
                 }
-                const UIWire merged(OtherEnd(wires[first], point), OtherEnd(wires[second], point));
+                const UIWire merged(OtherEnd(wires[first], point),
+                                    OtherEnd(wires[second], point),
+                                    wires[first].GetKind());
                 wires.erase(wires.begin() + static_cast<std::ptrdiff_t>(second));
                 wires[first] = merged;
                 return true;
@@ -181,15 +199,16 @@ void AddConnectors(std::vector<UIWire> &result,
                    const PointTransform &transform) {
     for (const GridPoint end : {carried.GetStart(), carried.GetEnd()}) {
         const bool on_fixed_part = std::ranges::contains(fixed_terminals, end);
-        const bool on_staying_wire =
-            std::ranges::any_of(staying, [end](const UIWire &other) { return other.PassesThrough(end); });
+        const bool on_staying_wire = std::ranges::any_of(staying, [end, kind = carried.GetKind()](const UIWire &other) {
+            return other.GetKind() == kind && other.PassesThrough(end);
+        });
         if (on_fixed_part || on_staying_wire) {
-            AddBentWire(result, end, transform.Apply(end), IsHorizontal(shifted));
+            AddBentWire(result, end, transform.Apply(end), IsHorizontal(shifted), carried.GetKind());
         }
     }
     for (const GridPoint terminal : fixed_terminals) {
         if (carried.PassesThrough(terminal)) {
-            AddBentWire(result, terminal, transform.Apply(terminal), IsHorizontal(shifted));
+            AddBentWire(result, terminal, transform.Apply(terminal), IsHorizontal(shifted), carried.GetKind());
         }
     }
 }
@@ -237,11 +256,11 @@ std::vector<UIWire> FollowTerminals(const std::vector<UIWire> &wires,
         const GridPoint end = moved_end.value_or(wire.GetEnd());
 
         if (IsStraight(start, end)) {
-            AddSegment(result, start, end);
+            AddSegment(result, start, end, wire.GetKind());
         } else if (moved_end) {
-            AddBentWire(result, start, end, IsHorizontal(wire));
+            AddBentWire(result, start, end, IsHorizontal(wire), wire.GetKind());
         } else {
-            AddBentWire(result, end, start, IsHorizontal(wire));
+            AddBentWire(result, end, start, IsHorizontal(wire), wire.GetKind());
         }
     }
     return result;
@@ -291,7 +310,7 @@ MovedWires MoveGroup(const std::vector<UIWire> &wires,
 
     std::vector<UIWire> moved;
     for (const UIWire &wire : split.Carried) {
-        const UIWire shifted(transform.Apply(wire.GetStart()), transform.Apply(wire.GetEnd()));
+        const UIWire shifted(transform.Apply(wire.GetStart()), transform.Apply(wire.GetEnd()), wire.GetKind());
         moved.push_back(shifted);
         AddConnectors(result, wire, shifted, split.Staying, terminals.Fixed, transform);
     }

@@ -133,11 +133,26 @@ void PartEditor::LoadFields(const Core::Component &component) {
  * @brief   What there is to edit when no single part is selected: how many items are, or a hint.
  */
 void PartEditor::DrawSelectionSummary() {
-    const std::size_t count = m_Schematic->GetSelection().Elements.size() + m_Schematic->GetSelection().Wires.size();
+    const Selection &selection = m_Schematic->GetSelection();
+    const std::size_t count = selection.Elements.size() + selection.Wires.size();
     if (count > 1) {
         ImGui::TextUnformatted(std::format("{} items selected", count).c_str());
-    } else if (count == 1) {
-        ImGui::TextUnformatted("Wire");
+    } else if (selection.Wires.size() == 1) {
+        const std::size_t wire_index = *selection.Wires.begin();
+        if (m_Schematic->GetWires()[wire_index].IsBus()) {
+            ImGui::TextUnformatted("Bus wire");
+            const Connectivity &connectivity = m_Schematic->GetConnectivity();
+            if (const std::optional<std::size_t> trunk = connectivity.FindBusTrunk(wire_index)) {
+                const BusTrunkInfo &info = connectivity.GetBusTrunks()[*trunk];
+                if (!info.DisplayName.empty()) {
+                    ImGui::TextDisabled("Bus: %s (%zu nets)", info.DisplayName.c_str(), info.Members.size());
+                } else if (!info.Members.empty()) {
+                    ImGui::TextDisabled("%zu nets", info.Members.size());
+                }
+            }
+        } else {
+            ImGui::TextUnformatted("Wire");
+        }
     } else {
         ImGui::TextDisabled("Select a component to edit it");
     }
@@ -172,6 +187,10 @@ void PartEditor::DrawFields(Core::Component &component) {
     const Core::ComponentType type = component.GetType();
     if (type == Core::ComponentType::NET_LABEL || Core::IsSubcircuitPin(type)) {
         DrawNetLabel(static_cast<Core::NetLabel &>(component), m_Blocks, *m_Schematic);
+        return;
+    }
+    if (type == Core::ComponentType::BUS_TAP) {
+        DrawBusTap(static_cast<Core::BusTap &>(component), m_Blocks, *m_Schematic);
         return;
     }
     if (type == Core::ComponentType::SUBCIRCUIT) {

@@ -49,9 +49,12 @@ std::optional<std::string> DescribeMode(const EditorMode &mode) {
                            GetPartName(placing->Type));
     }
     if (const auto *wiring = std::get_if<WiringMode>(&mode)) {
-        return wiring->Start ? "Wire: click to bend, a terminal or the same point twice to end, F flip the bend, Esc "
-                               "to stop"
-                             : "Wire: click to start, Esc or right click to stop";
+        const char *label = wiring->Kind == WireKind::BUS ? "Bus" : "Wire";
+        return wiring->Start
+                 ? std::format("{}: click to bend, a terminal or the same point twice to end, F flip the bend, Esc "
+                               "to stop",
+                               label)
+                 : std::format("{}: click to start, Esc or right click to stop", label);
     }
     if (std::holds_alternative<ProbingMode>(mode)) {
         return "Probe: click a wire for its voltage or a part for its current, Esc or right click to stop";
@@ -167,7 +170,7 @@ ClickWire(WiringMode &mode, const GridPoint cursor, const bool is_vertical_first
     }
     const GridPoint corner = FindWireCorner(start, cursor, is_vertical_first);
     mode.Start = is_on_terminal ? std::nullopt : std::optional(cursor);
-    return {UIWire(start, corner), UIWire(corner, cursor)};
+    return {UIWire(start, corner, mode.Kind), UIWire(corner, cursor, mode.Kind)};
 }
 
 /**

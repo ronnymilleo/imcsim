@@ -97,6 +97,11 @@ void LoadBlockFields(BlockFields &fields, const Core::Component &component, cons
         fields.Net.fill('\0');
         net.copy(fields.Net.data(), fields.Net.size() - 1);
     }
+    if (component.GetType() == Core::ComponentType::BUS_TAP) {
+        const std::string &member = static_cast<const Core::BusTap &>(component).GetMember();
+        fields.Net.fill('\0');
+        member.copy(fields.Net.data(), fields.Net.size() - 1);
+    }
     if (component.GetType() == Core::ComponentType::SUBCIRCUIT) {
         LoadInstanceFields(fields, static_cast<const Core::SubcircuitInstance &>(component), schematic);
     }
@@ -118,7 +123,7 @@ void DrawNetLabel(Core::NetLabel &label, BlockFields &fields, Schematic &schemat
     const std::string typed = fields.Net.data();
     const bool valid =
         typed.empty()
-        || (is_pin ? Core::SubcircuitInstance::IsValidIdentifier(typed) : Core::NetLabel::IsValidNet(typed));
+        || (is_pin ? Core::SubcircuitInstance::IsValidIdentifier(typed) : Core::NetLabel::IsValidLabel(typed));
     if (changed && valid && typed != label.GetNet()) {
         label.SetNet(typed);
         schematic.MarkModified();
@@ -127,12 +132,39 @@ void DrawNetLabel(Core::NetLabel &label, BlockFields &fields, Schematic &schemat
         ImGui::TextColored(GetErrorTextColor(),
                            "%s",
                            is_pin ? "Use a letter or _, then letters, digits or _"
-                                  : "1 to 32 letters, digits, _, - or .");
+                                  : "Use a net name (1..32 chars) or bus vector such as Q[0..7]");
     } else if (is_pin) {
         ImGui::TextDisabled("The arrow points from the block's edge into the circuit; turn it to pick the edge");
         DrawPortSettings(static_cast<Core::SubcircuitPinMarker &>(label), fields.PortReference, schematic);
     } else {
-        ImGui::TextDisabled("Labels with the same name are one net; 0 and GND are ground, VCC is the supplies");
+        ImGui::TextDisabled(
+            "Labels with the same name share a net; use Q[0..7] on a bus wire to declare a physical vector bus");
+    }
+}
+
+/**
+ * @brief   Edits the bit or slice selector of a bus tap; valid selectors apply immediately.
+ * @param[in,out] tap        Bus tap being edited.
+ * @param[in,out] fields     Text buffer holding the selector.
+ * @param[in,out] schematic  Marked modified when the selector changes.
+ */
+void DrawBusTap(Core::BusTap &tap, BlockFields &fields, Schematic &schematic) {
+    DrawFieldLabel("Tap");
+    if (std::exchange(fields.IsNetFocusRequested, false)) {
+        ImGui::SetKeyboardFocusHere();
+    }
+    const bool changed = ImGui::InputText("##tap", fields.Net.data(), fields.Net.size());
+    const std::string typed = fields.Net.data();
+    const bool valid = typed.empty() || Core::BusTap::IsValidMember(typed);
+    if (changed && valid && typed != tap.GetMember()) {
+        tap.SetMember(typed);
+        schematic.MarkModified();
+    }
+    if (!valid) {
+        ImGui::TextColored(GetErrorTextColor(), "Use a bit index (3), slice (0..3), or member net (Q[3])");
+    } else {
+        ImGui::TextDisabled(
+            "Attach the square end to a bus wire; enter 3, 0..3, COL[3], or COL[0..3] to tap a signal or sub-bus");
     }
 }
 

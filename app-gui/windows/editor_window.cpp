@@ -616,13 +616,19 @@ bool EditorWindow::RunModeCommand(const EditorCommand command) {
         SetMode(SelectingMode{});
         return true;
     case EditorCommand::START_WIRING:
-        SetMode(WiringMode{});
+        SetMode(WiringMode{.Kind = WireKind::SIGNAL});
+        return true;
+    case EditorCommand::START_BUS_WIRING:
+        SetMode(WiringMode{.Kind = WireKind::BUS});
         return true;
     case EditorCommand::START_PROBING:
         SetMode(ProbingMode{});
         return true;
     case EditorCommand::PLACE_NET_LABEL:
         SetMode(PlacingMode{.Type = Core::ComponentType::NET_LABEL});
+        return true;
+    case EditorCommand::PLACE_BUS_TAP:
+        SetMode(PlacingMode{.Type = Core::ComponentType::BUS_TAP});
         return true;
     case EditorCommand::FIT:
         m_View.RequestFit();

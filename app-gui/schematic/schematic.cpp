@@ -151,16 +151,17 @@ void Schematic::AddElement(std::unique_ptr<UIElement> element) {
 }
 
 /**
- * @brief   Adds a wire segment.
+ * @brief   Adds a wire or physical bus segment.
  * @param[in] start  First end.
  * @param[in] end    Second end; when it equals start, nothing is added.
+ * @param[in] kind   Single-net signal wire or multi-bit physical bus wire.
  * @note    Zero-length segments appear when an L-shaped bend lands on one of its ends.
  */
-void Schematic::AddWire(const GridPoint start, const GridPoint end) {
+void Schematic::AddWire(const GridPoint start, const GridPoint end, const WireKind kind) {
     if (start == end) {
         return;
     }
-    m_Wires.emplace_back(start, end);
+    m_Wires.emplace_back(start, end, kind);
     MarkModified();
 }
 

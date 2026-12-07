@@ -47,8 +47,10 @@ enum class EditorCommand {
     // Modes
     START_SELECTING,
     START_WIRING,
+    START_BUS_WIRING,
     START_PROBING,
     PLACE_NET_LABEL,
+    PLACE_BUS_TAP,
     // View
     FIT,
     // Blocks

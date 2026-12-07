@@ -31,6 +31,7 @@ public:
     void SetNet(std::string net);
 
     static bool IsValidNet(std::string_view net);
+    static bool IsValidLabel(std::string_view text);
     static std::string NormalizeNet(std::string_view net);
 
 protected:

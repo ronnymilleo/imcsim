@@ -83,10 +83,14 @@ std::string DescribeWireProblem(const WireProblem problem,
 nlohmann::json WriteWires(const std::vector<UIWire> &wires) {
     nlohmann::json list = nlohmann::json::array();
     for (const UIWire &wire : wires) {
-        list.push_back({
+        nlohmann::json entry = {
             {"start", {wire.GetStart().X, wire.GetStart().Y}},
             {"end", {wire.GetEnd().X, wire.GetEnd().Y}},
-        });
+        };
+        if (wire.IsBus()) {
+            entry["kind"] = "bus";
+        }
+        list.push_back(std::move(entry));
     }
     return list;
 }
@@ -116,9 +120,18 @@ void ReadWires(const nlohmann::json &object,
             warnings.push_back(DescribeWireProblem(WireProblem::MISSING_ENDS, wording, index + 1, {}, {}));
             continue;
         }
+        WireKind kind = WireKind::SIGNAL;
+        if (const auto kind_it = wire.find("kind"); kind_it != wire.end()) {
+            if (kind_it->is_string() && *kind_it == "bus") {
+                kind = WireKind::BUS;
+            } else if (!kind_it->is_string() || *kind_it != "wire") {
+                warnings.push_back(
+                    std::format("Wire {} has an unknown kind and was loaded as a signal wire", index + 1));
+            }
+        }
         const WireProblem problem = ClassifyWire(*start, *end);
         if (problem == WireProblem::NONE) {
-            wires.emplace_back(*start, *end);
+            wires.emplace_back(*start, *end, kind);
         } else {
             warnings.push_back(DescribeWireProblem(problem, wording, index + 1, *start, *end));
         }

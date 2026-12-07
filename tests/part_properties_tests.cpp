@@ -21,6 +21,7 @@ std::unique_ptr<GUI::UIElement> Make(const Core::ComponentType type) {
 TEST_CASE("Every part but ground has something to edit", "[part_properties]") {
     for (const Core::ComponentType type : {Core::ComponentType::RESISTOR,
                                            Core::ComponentType::NET_LABEL,
+                                           Core::ComponentType::BUS_TAP,
                                            Core::ComponentType::SUBCIRCUIT,
                                            Core::ComponentType::RELAY,
                                            Core::ComponentType::CLOCK,

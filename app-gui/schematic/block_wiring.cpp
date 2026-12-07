@@ -168,7 +168,7 @@ std::vector<UIWire> CutAtBox(const std::vector<UIWire> &wires,
         } else if (is_start_inside == is_end_inside || !IsOnWire(wire, point)) {
             kept.push_back(wire);
         } else if (const GridPoint outside = is_start_inside ? wire.GetEnd() : wire.GetStart(); outside != point) {
-            kept.emplace_back(outside, point);
+            kept.emplace_back(outside, point, wire.GetKind());
         }
     }
     return kept;

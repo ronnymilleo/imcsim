@@ -174,11 +174,18 @@ std::optional<EditorMode> DrawToolButtons(const EditorMode &mode) {
                   .Tooltip = NameWithShortcut("Select", EditorCommand::START_SELECTING)})) {
         picked = SelectingMode{};
     }
+    const auto *wiring = std::get_if<WiringMode>(&mode);
     if (row.Draw({.Id = "##wire",
                   .Icon = ToolIcon::WIRE,
-                  .IsActive = std::holds_alternative<WiringMode>(mode),
+                  .IsActive = wiring != nullptr && wiring->Kind == WireKind::SIGNAL,
                   .Tooltip = NameWithShortcut("Wire", EditorCommand::START_WIRING)})) {
-        picked = WiringMode{};
+        picked = WiringMode{.Kind = WireKind::SIGNAL};
+    }
+    if (row.Draw({.Id = "##bus",
+                  .Icon = ToolIcon::BUS,
+                  .IsActive = wiring != nullptr && wiring->Kind == WireKind::BUS,
+                  .Tooltip = NameWithShortcut("Bus wire", EditorCommand::START_BUS_WIRING)})) {
+        picked = WiringMode{.Kind = WireKind::BUS};
     }
     if (row.Draw(
             {.Id = "##probe",
