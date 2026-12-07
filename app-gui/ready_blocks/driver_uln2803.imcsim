@@ -1,0 +1,3007 @@
+{
+ "format": "imcsim-schematic",
+ "version": 1,
+ "elements": [
+  {
+   "type": "Subcircuit",
+   "definition": "DRIVER_ULN2803",
+   "name": "X1",
+   "rotation": 0,
+   "x": 0,
+   "y": 0
+  }
+ ],
+ "wires": [],
+ "subcircuits": [
+  {
+   "name": "DRIVER_ULN2803",
+   "parameters": [],
+   "pins": [
+    {
+     "name": "IN0",
+     "point": [
+      0,
+      -16
+     ]
+    },
+    {
+     "name": "IN1",
+     "point": [
+      0,
+      -12
+     ]
+    },
+    {
+     "name": "IN2",
+     "point": [
+      0,
+      -8
+     ]
+    },
+    {
+     "name": "IN3",
+     "point": [
+      0,
+      -4
+     ]
+    },
+    {
+     "name": "IN4",
+     "point": [
+      0,
+      0
+     ]
+    },
+    {
+     "name": "IN5",
+     "point": [
+      0,
+      4
+     ]
+    },
+    {
+     "name": "IN6",
+     "point": [
+      0,
+      8
+     ]
+    },
+    {
+     "name": "IN7",
+     "point": [
+      0,
+      12
+     ]
+    },
+    {
+     "name": "COM",
+     "point": [
+      0,
+      16
+     ]
+    },
+    {
+     "name": "OUT0",
+     "point": [
+      110,
+      -14
+     ]
+    },
+    {
+     "name": "OUT1",
+     "point": [
+      110,
+      -10
+     ]
+    },
+    {
+     "name": "OUT2",
+     "point": [
+      110,
+      -6
+     ]
+    },
+    {
+     "name": "OUT3",
+     "point": [
+      110,
+      -2
+     ]
+    },
+    {
+     "name": "OUT4",
+     "point": [
+      110,
+      2
+     ]
+    },
+    {
+     "name": "OUT5",
+     "point": [
+      110,
+      6
+     ]
+    },
+    {
+     "name": "OUT6",
+     "point": [
+      110,
+      10
+     ]
+    },
+    {
+     "name": "OUT7",
+     "point": [
+      110,
+      14
+     ]
+    }
+   ],
+   "elements": [
+    {
+     "type": "Pin",
+     "name": "",
+     "x": 0,
+     "y": -16,
+     "rotation": 0,
+     "net": "IN0"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 1,
+     "y": -16,
+     "rotation": 0,
+     "net": "IN0"
+    },
+    {
+     "type": "Pin",
+     "name": "",
+     "x": 0,
+     "y": -12,
+     "rotation": 0,
+     "net": "IN1"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 1,
+     "y": -12,
+     "rotation": 0,
+     "net": "IN1"
+    },
+    {
+     "type": "Pin",
+     "name": "",
+     "x": 0,
+     "y": -8,
+     "rotation": 0,
+     "net": "IN2"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 1,
+     "y": -8,
+     "rotation": 0,
+     "net": "IN2"
+    },
+    {
+     "type": "Pin",
+     "name": "",
+     "x": 0,
+     "y": -4,
+     "rotation": 0,
+     "net": "IN3"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 1,
+     "y": -4,
+     "rotation": 0,
+     "net": "IN3"
+    },
+    {
+     "type": "Pin",
+     "name": "",
+     "x": 0,
+     "y": 0,
+     "rotation": 0,
+     "net": "IN4"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 1,
+     "y": 0,
+     "rotation": 0,
+     "net": "IN4"
+    },
+    {
+     "type": "Pin",
+     "name": "",
+     "x": 0,
+     "y": 4,
+     "rotation": 0,
+     "net": "IN5"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 1,
+     "y": 4,
+     "rotation": 0,
+     "net": "IN5"
+    },
+    {
+     "type": "Pin",
+     "name": "",
+     "x": 0,
+     "y": 8,
+     "rotation": 0,
+     "net": "IN6"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 1,
+     "y": 8,
+     "rotation": 0,
+     "net": "IN6"
+    },
+    {
+     "type": "Pin",
+     "name": "",
+     "x": 0,
+     "y": 12,
+     "rotation": 0,
+     "net": "IN7"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 1,
+     "y": 12,
+     "rotation": 0,
+     "net": "IN7"
+    },
+    {
+     "type": "Pin",
+     "name": "",
+     "x": 0,
+     "y": 16,
+     "rotation": 0,
+     "net": "COM"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 1,
+     "y": 16,
+     "rotation": 0,
+     "net": "COM"
+    },
+    {
+     "type": "Pin",
+     "name": "",
+     "x": 110,
+     "y": -14,
+     "rotation": 180,
+     "net": "OUT0"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 109,
+     "y": -14,
+     "rotation": 0,
+     "net": "OUT0"
+    },
+    {
+     "type": "Pin",
+     "name": "",
+     "x": 110,
+     "y": -10,
+     "rotation": 180,
+     "net": "OUT1"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 109,
+     "y": -10,
+     "rotation": 0,
+     "net": "OUT1"
+    },
+    {
+     "type": "Pin",
+     "name": "",
+     "x": 110,
+     "y": -6,
+     "rotation": 180,
+     "net": "OUT2"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 109,
+     "y": -6,
+     "rotation": 0,
+     "net": "OUT2"
+    },
+    {
+     "type": "Pin",
+     "name": "",
+     "x": 110,
+     "y": -2,
+     "rotation": 180,
+     "net": "OUT3"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 109,
+     "y": -2,
+     "rotation": 0,
+     "net": "OUT3"
+    },
+    {
+     "type": "Pin",
+     "name": "",
+     "x": 110,
+     "y": 2,
+     "rotation": 180,
+     "net": "OUT4"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 109,
+     "y": 2,
+     "rotation": 0,
+     "net": "OUT4"
+    },
+    {
+     "type": "Pin",
+     "name": "",
+     "x": 110,
+     "y": 6,
+     "rotation": 180,
+     "net": "OUT5"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 109,
+     "y": 6,
+     "rotation": 0,
+     "net": "OUT5"
+    },
+    {
+     "type": "Pin",
+     "name": "",
+     "x": 110,
+     "y": 10,
+     "rotation": 180,
+     "net": "OUT6"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 109,
+     "y": 10,
+     "rotation": 0,
+     "net": "OUT6"
+    },
+    {
+     "type": "Pin",
+     "name": "",
+     "x": 110,
+     "y": 14,
+     "rotation": 180,
+     "net": "OUT7"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 109,
+     "y": 14,
+     "rotation": 0,
+     "net": "OUT7"
+    },
+    {
+     "type": "Resistor",
+     "name": "R1",
+     "x": 18,
+     "y": -20,
+     "rotation": 0,
+     "value": 2700.0
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 15,
+     "y": -20,
+     "rotation": 0,
+     "net": "IN0"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 21,
+     "y": -20,
+     "rotation": 0,
+     "net": "B1_0"
+    },
+    {
+     "type": "NPN",
+     "name": "Q1",
+     "x": 34,
+     "y": -20,
+     "rotation": 0,
+     "model": "2N2222A"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 36,
+     "y": -22,
+     "rotation": 0,
+     "net": "OUT0"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 31,
+     "y": -20,
+     "rotation": 0,
+     "net": "B1_0"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 36,
+     "y": -18,
+     "rotation": 0,
+     "net": "B2_0"
+    },
+    {
+     "type": "Resistor",
+     "name": "R2",
+     "x": 50,
+     "y": -20,
+     "rotation": 0,
+     "value": 7200.0
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 47,
+     "y": -20,
+     "rotation": 0,
+     "net": "B1_0"
+    },
+    {
+     "type": "Ground",
+     "name": "",
+     "x": 53,
+     "y": -20,
+     "rotation": 0
+    },
+    {
+     "type": "NPN",
+     "name": "Q2",
+     "x": 66,
+     "y": -20,
+     "rotation": 0,
+     "model": "2N2222A"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 68,
+     "y": -22,
+     "rotation": 0,
+     "net": "OUT0"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 63,
+     "y": -20,
+     "rotation": 0,
+     "net": "B2_0"
+    },
+    {
+     "type": "Ground",
+     "name": "",
+     "x": 68,
+     "y": -18,
+     "rotation": 0
+    },
+    {
+     "type": "Resistor",
+     "name": "R3",
+     "x": 82,
+     "y": -20,
+     "rotation": 0,
+     "value": 3000.0
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 79,
+     "y": -20,
+     "rotation": 0,
+     "net": "B2_0"
+    },
+    {
+     "type": "Ground",
+     "name": "",
+     "x": 85,
+     "y": -20,
+     "rotation": 0
+    },
+    {
+     "type": "Diode",
+     "name": "D1",
+     "x": 96,
+     "y": -20,
+     "rotation": 0,
+     "model": "1N4148"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 93,
+     "y": -20,
+     "rotation": 0,
+     "net": "OUT0"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 99,
+     "y": -20,
+     "rotation": 0,
+     "net": "COM"
+    },
+    {
+     "type": "Resistor",
+     "name": "R4",
+     "x": 18,
+     "y": -6,
+     "rotation": 0,
+     "value": 2700.0
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 15,
+     "y": -6,
+     "rotation": 0,
+     "net": "IN1"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 21,
+     "y": -6,
+     "rotation": 0,
+     "net": "B1_1"
+    },
+    {
+     "type": "NPN",
+     "name": "Q3",
+     "x": 34,
+     "y": -6,
+     "rotation": 0,
+     "model": "2N2222A"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 36,
+     "y": -8,
+     "rotation": 0,
+     "net": "OUT1"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 31,
+     "y": -6,
+     "rotation": 0,
+     "net": "B1_1"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 36,
+     "y": -4,
+     "rotation": 0,
+     "net": "B2_1"
+    },
+    {
+     "type": "Resistor",
+     "name": "R5",
+     "x": 50,
+     "y": -6,
+     "rotation": 0,
+     "value": 7200.0
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 47,
+     "y": -6,
+     "rotation": 0,
+     "net": "B1_1"
+    },
+    {
+     "type": "Ground",
+     "name": "",
+     "x": 53,
+     "y": -6,
+     "rotation": 0
+    },
+    {
+     "type": "NPN",
+     "name": "Q4",
+     "x": 66,
+     "y": -6,
+     "rotation": 0,
+     "model": "2N2222A"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 68,
+     "y": -8,
+     "rotation": 0,
+     "net": "OUT1"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 63,
+     "y": -6,
+     "rotation": 0,
+     "net": "B2_1"
+    },
+    {
+     "type": "Ground",
+     "name": "",
+     "x": 68,
+     "y": -4,
+     "rotation": 0
+    },
+    {
+     "type": "Resistor",
+     "name": "R6",
+     "x": 82,
+     "y": -6,
+     "rotation": 0,
+     "value": 3000.0
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 79,
+     "y": -6,
+     "rotation": 0,
+     "net": "B2_1"
+    },
+    {
+     "type": "Ground",
+     "name": "",
+     "x": 85,
+     "y": -6,
+     "rotation": 0
+    },
+    {
+     "type": "Diode",
+     "name": "D2",
+     "x": 96,
+     "y": -6,
+     "rotation": 0,
+     "model": "1N4148"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 93,
+     "y": -6,
+     "rotation": 0,
+     "net": "OUT1"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 99,
+     "y": -6,
+     "rotation": 0,
+     "net": "COM"
+    },
+    {
+     "type": "Resistor",
+     "name": "R7",
+     "x": 18,
+     "y": 8,
+     "rotation": 0,
+     "value": 2700.0
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 15,
+     "y": 8,
+     "rotation": 0,
+     "net": "IN2"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 21,
+     "y": 8,
+     "rotation": 0,
+     "net": "B1_2"
+    },
+    {
+     "type": "NPN",
+     "name": "Q5",
+     "x": 34,
+     "y": 8,
+     "rotation": 0,
+     "model": "2N2222A"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 36,
+     "y": 6,
+     "rotation": 0,
+     "net": "OUT2"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 31,
+     "y": 8,
+     "rotation": 0,
+     "net": "B1_2"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 36,
+     "y": 10,
+     "rotation": 0,
+     "net": "B2_2"
+    },
+    {
+     "type": "Resistor",
+     "name": "R8",
+     "x": 50,
+     "y": 8,
+     "rotation": 0,
+     "value": 7200.0
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 47,
+     "y": 8,
+     "rotation": 0,
+     "net": "B1_2"
+    },
+    {
+     "type": "Ground",
+     "name": "",
+     "x": 53,
+     "y": 8,
+     "rotation": 0
+    },
+    {
+     "type": "NPN",
+     "name": "Q6",
+     "x": 66,
+     "y": 8,
+     "rotation": 0,
+     "model": "2N2222A"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 68,
+     "y": 6,
+     "rotation": 0,
+     "net": "OUT2"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 63,
+     "y": 8,
+     "rotation": 0,
+     "net": "B2_2"
+    },
+    {
+     "type": "Ground",
+     "name": "",
+     "x": 68,
+     "y": 10,
+     "rotation": 0
+    },
+    {
+     "type": "Resistor",
+     "name": "R9",
+     "x": 82,
+     "y": 8,
+     "rotation": 0,
+     "value": 3000.0
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 79,
+     "y": 8,
+     "rotation": 0,
+     "net": "B2_2"
+    },
+    {
+     "type": "Ground",
+     "name": "",
+     "x": 85,
+     "y": 8,
+     "rotation": 0
+    },
+    {
+     "type": "Diode",
+     "name": "D3",
+     "x": 96,
+     "y": 8,
+     "rotation": 0,
+     "model": "1N4148"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 93,
+     "y": 8,
+     "rotation": 0,
+     "net": "OUT2"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 99,
+     "y": 8,
+     "rotation": 0,
+     "net": "COM"
+    },
+    {
+     "type": "Resistor",
+     "name": "R10",
+     "x": 18,
+     "y": 22,
+     "rotation": 0,
+     "value": 2700.0
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 15,
+     "y": 22,
+     "rotation": 0,
+     "net": "IN3"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 21,
+     "y": 22,
+     "rotation": 0,
+     "net": "B1_3"
+    },
+    {
+     "type": "NPN",
+     "name": "Q7",
+     "x": 34,
+     "y": 22,
+     "rotation": 0,
+     "model": "2N2222A"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 36,
+     "y": 20,
+     "rotation": 0,
+     "net": "OUT3"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 31,
+     "y": 22,
+     "rotation": 0,
+     "net": "B1_3"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 36,
+     "y": 24,
+     "rotation": 0,
+     "net": "B2_3"
+    },
+    {
+     "type": "Resistor",
+     "name": "R11",
+     "x": 50,
+     "y": 22,
+     "rotation": 0,
+     "value": 7200.0
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 47,
+     "y": 22,
+     "rotation": 0,
+     "net": "B1_3"
+    },
+    {
+     "type": "Ground",
+     "name": "",
+     "x": 53,
+     "y": 22,
+     "rotation": 0
+    },
+    {
+     "type": "NPN",
+     "name": "Q8",
+     "x": 66,
+     "y": 22,
+     "rotation": 0,
+     "model": "2N2222A"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 68,
+     "y": 20,
+     "rotation": 0,
+     "net": "OUT3"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 63,
+     "y": 22,
+     "rotation": 0,
+     "net": "B2_3"
+    },
+    {
+     "type": "Ground",
+     "name": "",
+     "x": 68,
+     "y": 24,
+     "rotation": 0
+    },
+    {
+     "type": "Resistor",
+     "name": "R12",
+     "x": 82,
+     "y": 22,
+     "rotation": 0,
+     "value": 3000.0
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 79,
+     "y": 22,
+     "rotation": 0,
+     "net": "B2_3"
+    },
+    {
+     "type": "Ground",
+     "name": "",
+     "x": 85,
+     "y": 22,
+     "rotation": 0
+    },
+    {
+     "type": "Diode",
+     "name": "D4",
+     "x": 96,
+     "y": 22,
+     "rotation": 0,
+     "model": "1N4148"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 93,
+     "y": 22,
+     "rotation": 0,
+     "net": "OUT3"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 99,
+     "y": 22,
+     "rotation": 0,
+     "net": "COM"
+    },
+    {
+     "type": "Resistor",
+     "name": "R13",
+     "x": 18,
+     "y": 36,
+     "rotation": 0,
+     "value": 2700.0
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 15,
+     "y": 36,
+     "rotation": 0,
+     "net": "IN4"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 21,
+     "y": 36,
+     "rotation": 0,
+     "net": "B1_4"
+    },
+    {
+     "type": "NPN",
+     "name": "Q9",
+     "x": 34,
+     "y": 36,
+     "rotation": 0,
+     "model": "2N2222A"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 36,
+     "y": 34,
+     "rotation": 0,
+     "net": "OUT4"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 31,
+     "y": 36,
+     "rotation": 0,
+     "net": "B1_4"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 36,
+     "y": 38,
+     "rotation": 0,
+     "net": "B2_4"
+    },
+    {
+     "type": "Resistor",
+     "name": "R14",
+     "x": 50,
+     "y": 36,
+     "rotation": 0,
+     "value": 7200.0
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 47,
+     "y": 36,
+     "rotation": 0,
+     "net": "B1_4"
+    },
+    {
+     "type": "Ground",
+     "name": "",
+     "x": 53,
+     "y": 36,
+     "rotation": 0
+    },
+    {
+     "type": "NPN",
+     "name": "Q10",
+     "x": 66,
+     "y": 36,
+     "rotation": 0,
+     "model": "2N2222A"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 68,
+     "y": 34,
+     "rotation": 0,
+     "net": "OUT4"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 63,
+     "y": 36,
+     "rotation": 0,
+     "net": "B2_4"
+    },
+    {
+     "type": "Ground",
+     "name": "",
+     "x": 68,
+     "y": 38,
+     "rotation": 0
+    },
+    {
+     "type": "Resistor",
+     "name": "R15",
+     "x": 82,
+     "y": 36,
+     "rotation": 0,
+     "value": 3000.0
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 79,
+     "y": 36,
+     "rotation": 0,
+     "net": "B2_4"
+    },
+    {
+     "type": "Ground",
+     "name": "",
+     "x": 85,
+     "y": 36,
+     "rotation": 0
+    },
+    {
+     "type": "Diode",
+     "name": "D5",
+     "x": 96,
+     "y": 36,
+     "rotation": 0,
+     "model": "1N4148"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 93,
+     "y": 36,
+     "rotation": 0,
+     "net": "OUT4"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 99,
+     "y": 36,
+     "rotation": 0,
+     "net": "COM"
+    },
+    {
+     "type": "Resistor",
+     "name": "R16",
+     "x": 18,
+     "y": 50,
+     "rotation": 0,
+     "value": 2700.0
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 15,
+     "y": 50,
+     "rotation": 0,
+     "net": "IN5"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 21,
+     "y": 50,
+     "rotation": 0,
+     "net": "B1_5"
+    },
+    {
+     "type": "NPN",
+     "name": "Q11",
+     "x": 34,
+     "y": 50,
+     "rotation": 0,
+     "model": "2N2222A"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 36,
+     "y": 48,
+     "rotation": 0,
+     "net": "OUT5"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 31,
+     "y": 50,
+     "rotation": 0,
+     "net": "B1_5"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 36,
+     "y": 52,
+     "rotation": 0,
+     "net": "B2_5"
+    },
+    {
+     "type": "Resistor",
+     "name": "R17",
+     "x": 50,
+     "y": 50,
+     "rotation": 0,
+     "value": 7200.0
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 47,
+     "y": 50,
+     "rotation": 0,
+     "net": "B1_5"
+    },
+    {
+     "type": "Ground",
+     "name": "",
+     "x": 53,
+     "y": 50,
+     "rotation": 0
+    },
+    {
+     "type": "NPN",
+     "name": "Q12",
+     "x": 66,
+     "y": 50,
+     "rotation": 0,
+     "model": "2N2222A"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 68,
+     "y": 48,
+     "rotation": 0,
+     "net": "OUT5"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 63,
+     "y": 50,
+     "rotation": 0,
+     "net": "B2_5"
+    },
+    {
+     "type": "Ground",
+     "name": "",
+     "x": 68,
+     "y": 52,
+     "rotation": 0
+    },
+    {
+     "type": "Resistor",
+     "name": "R18",
+     "x": 82,
+     "y": 50,
+     "rotation": 0,
+     "value": 3000.0
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 79,
+     "y": 50,
+     "rotation": 0,
+     "net": "B2_5"
+    },
+    {
+     "type": "Ground",
+     "name": "",
+     "x": 85,
+     "y": 50,
+     "rotation": 0
+    },
+    {
+     "type": "Diode",
+     "name": "D6",
+     "x": 96,
+     "y": 50,
+     "rotation": 0,
+     "model": "1N4148"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 93,
+     "y": 50,
+     "rotation": 0,
+     "net": "OUT5"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 99,
+     "y": 50,
+     "rotation": 0,
+     "net": "COM"
+    },
+    {
+     "type": "Resistor",
+     "name": "R19",
+     "x": 18,
+     "y": 64,
+     "rotation": 0,
+     "value": 2700.0
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 15,
+     "y": 64,
+     "rotation": 0,
+     "net": "IN6"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 21,
+     "y": 64,
+     "rotation": 0,
+     "net": "B1_6"
+    },
+    {
+     "type": "NPN",
+     "name": "Q13",
+     "x": 34,
+     "y": 64,
+     "rotation": 0,
+     "model": "2N2222A"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 36,
+     "y": 62,
+     "rotation": 0,
+     "net": "OUT6"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 31,
+     "y": 64,
+     "rotation": 0,
+     "net": "B1_6"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 36,
+     "y": 66,
+     "rotation": 0,
+     "net": "B2_6"
+    },
+    {
+     "type": "Resistor",
+     "name": "R20",
+     "x": 50,
+     "y": 64,
+     "rotation": 0,
+     "value": 7200.0
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 47,
+     "y": 64,
+     "rotation": 0,
+     "net": "B1_6"
+    },
+    {
+     "type": "Ground",
+     "name": "",
+     "x": 53,
+     "y": 64,
+     "rotation": 0
+    },
+    {
+     "type": "NPN",
+     "name": "Q14",
+     "x": 66,
+     "y": 64,
+     "rotation": 0,
+     "model": "2N2222A"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 68,
+     "y": 62,
+     "rotation": 0,
+     "net": "OUT6"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 63,
+     "y": 64,
+     "rotation": 0,
+     "net": "B2_6"
+    },
+    {
+     "type": "Ground",
+     "name": "",
+     "x": 68,
+     "y": 66,
+     "rotation": 0
+    },
+    {
+     "type": "Resistor",
+     "name": "R21",
+     "x": 82,
+     "y": 64,
+     "rotation": 0,
+     "value": 3000.0
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 79,
+     "y": 64,
+     "rotation": 0,
+     "net": "B2_6"
+    },
+    {
+     "type": "Ground",
+     "name": "",
+     "x": 85,
+     "y": 64,
+     "rotation": 0
+    },
+    {
+     "type": "Diode",
+     "name": "D7",
+     "x": 96,
+     "y": 64,
+     "rotation": 0,
+     "model": "1N4148"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 93,
+     "y": 64,
+     "rotation": 0,
+     "net": "OUT6"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 99,
+     "y": 64,
+     "rotation": 0,
+     "net": "COM"
+    },
+    {
+     "type": "Resistor",
+     "name": "R22",
+     "x": 18,
+     "y": 78,
+     "rotation": 0,
+     "value": 2700.0
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 15,
+     "y": 78,
+     "rotation": 0,
+     "net": "IN7"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 21,
+     "y": 78,
+     "rotation": 0,
+     "net": "B1_7"
+    },
+    {
+     "type": "NPN",
+     "name": "Q15",
+     "x": 34,
+     "y": 78,
+     "rotation": 0,
+     "model": "2N2222A"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 36,
+     "y": 76,
+     "rotation": 0,
+     "net": "OUT7"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 31,
+     "y": 78,
+     "rotation": 0,
+     "net": "B1_7"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 36,
+     "y": 80,
+     "rotation": 0,
+     "net": "B2_7"
+    },
+    {
+     "type": "Resistor",
+     "name": "R23",
+     "x": 50,
+     "y": 78,
+     "rotation": 0,
+     "value": 7200.0
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 47,
+     "y": 78,
+     "rotation": 0,
+     "net": "B1_7"
+    },
+    {
+     "type": "Ground",
+     "name": "",
+     "x": 53,
+     "y": 78,
+     "rotation": 0
+    },
+    {
+     "type": "NPN",
+     "name": "Q16",
+     "x": 66,
+     "y": 78,
+     "rotation": 0,
+     "model": "2N2222A"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 68,
+     "y": 76,
+     "rotation": 0,
+     "net": "OUT7"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 63,
+     "y": 78,
+     "rotation": 0,
+     "net": "B2_7"
+    },
+    {
+     "type": "Ground",
+     "name": "",
+     "x": 68,
+     "y": 80,
+     "rotation": 0
+    },
+    {
+     "type": "Resistor",
+     "name": "R24",
+     "x": 82,
+     "y": 78,
+     "rotation": 0,
+     "value": 3000.0
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 79,
+     "y": 78,
+     "rotation": 0,
+     "net": "B2_7"
+    },
+    {
+     "type": "Ground",
+     "name": "",
+     "x": 85,
+     "y": 78,
+     "rotation": 0
+    },
+    {
+     "type": "Diode",
+     "name": "D8",
+     "x": 96,
+     "y": 78,
+     "rotation": 0,
+     "model": "1N4148"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 93,
+     "y": 78,
+     "rotation": 0,
+     "net": "OUT7"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 99,
+     "y": 78,
+     "rotation": 0,
+     "net": "COM"
+    },
+    {
+     "type": "Resistor",
+     "name": "R25",
+     "x": 18,
+     "y": 92,
+     "rotation": 0,
+     "value": 1000000.0
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 15,
+     "y": 92,
+     "rotation": 0,
+     "net": "COM"
+    },
+    {
+     "type": "Ground",
+     "name": "",
+     "x": 21,
+     "y": 92,
+     "rotation": 0
+    }
+   ],
+   "wires": [
+    {
+     "start": [
+      0,
+      -16
+     ],
+     "end": [
+      1,
+      -16
+     ]
+    },
+    {
+     "start": [
+      0,
+      -12
+     ],
+     "end": [
+      1,
+      -12
+     ]
+    },
+    {
+     "start": [
+      0,
+      -8
+     ],
+     "end": [
+      1,
+      -8
+     ]
+    },
+    {
+     "start": [
+      0,
+      -4
+     ],
+     "end": [
+      1,
+      -4
+     ]
+    },
+    {
+     "start": [
+      0,
+      0
+     ],
+     "end": [
+      1,
+      0
+     ]
+    },
+    {
+     "start": [
+      0,
+      4
+     ],
+     "end": [
+      1,
+      4
+     ]
+    },
+    {
+     "start": [
+      0,
+      8
+     ],
+     "end": [
+      1,
+      8
+     ]
+    },
+    {
+     "start": [
+      0,
+      12
+     ],
+     "end": [
+      1,
+      12
+     ]
+    },
+    {
+     "start": [
+      0,
+      16
+     ],
+     "end": [
+      1,
+      16
+     ]
+    },
+    {
+     "start": [
+      110,
+      -14
+     ],
+     "end": [
+      109,
+      -14
+     ]
+    },
+    {
+     "start": [
+      110,
+      -10
+     ],
+     "end": [
+      109,
+      -10
+     ]
+    },
+    {
+     "start": [
+      110,
+      -6
+     ],
+     "end": [
+      109,
+      -6
+     ]
+    },
+    {
+     "start": [
+      110,
+      -2
+     ],
+     "end": [
+      109,
+      -2
+     ]
+    },
+    {
+     "start": [
+      110,
+      2
+     ],
+     "end": [
+      109,
+      2
+     ]
+    },
+    {
+     "start": [
+      110,
+      6
+     ],
+     "end": [
+      109,
+      6
+     ]
+    },
+    {
+     "start": [
+      110,
+      10
+     ],
+     "end": [
+      109,
+      10
+     ]
+    },
+    {
+     "start": [
+      110,
+      14
+     ],
+     "end": [
+      109,
+      14
+     ]
+    },
+    {
+     "start": [
+      16,
+      -20
+     ],
+     "end": [
+      15,
+      -20
+     ]
+    },
+    {
+     "start": [
+      20,
+      -20
+     ],
+     "end": [
+      21,
+      -20
+     ]
+    },
+    {
+     "start": [
+      35,
+      -22
+     ],
+     "end": [
+      36,
+      -22
+     ]
+    },
+    {
+     "start": [
+      32,
+      -20
+     ],
+     "end": [
+      31,
+      -20
+     ]
+    },
+    {
+     "start": [
+      35,
+      -18
+     ],
+     "end": [
+      36,
+      -18
+     ]
+    },
+    {
+     "start": [
+      48,
+      -20
+     ],
+     "end": [
+      47,
+      -20
+     ]
+    },
+    {
+     "start": [
+      52,
+      -20
+     ],
+     "end": [
+      53,
+      -20
+     ]
+    },
+    {
+     "start": [
+      67,
+      -22
+     ],
+     "end": [
+      68,
+      -22
+     ]
+    },
+    {
+     "start": [
+      64,
+      -20
+     ],
+     "end": [
+      63,
+      -20
+     ]
+    },
+    {
+     "start": [
+      67,
+      -18
+     ],
+     "end": [
+      68,
+      -18
+     ]
+    },
+    {
+     "start": [
+      80,
+      -20
+     ],
+     "end": [
+      79,
+      -20
+     ]
+    },
+    {
+     "start": [
+      84,
+      -20
+     ],
+     "end": [
+      85,
+      -20
+     ]
+    },
+    {
+     "start": [
+      94,
+      -20
+     ],
+     "end": [
+      93,
+      -20
+     ]
+    },
+    {
+     "start": [
+      98,
+      -20
+     ],
+     "end": [
+      99,
+      -20
+     ]
+    },
+    {
+     "start": [
+      16,
+      -6
+     ],
+     "end": [
+      15,
+      -6
+     ]
+    },
+    {
+     "start": [
+      20,
+      -6
+     ],
+     "end": [
+      21,
+      -6
+     ]
+    },
+    {
+     "start": [
+      35,
+      -8
+     ],
+     "end": [
+      36,
+      -8
+     ]
+    },
+    {
+     "start": [
+      32,
+      -6
+     ],
+     "end": [
+      31,
+      -6
+     ]
+    },
+    {
+     "start": [
+      35,
+      -4
+     ],
+     "end": [
+      36,
+      -4
+     ]
+    },
+    {
+     "start": [
+      48,
+      -6
+     ],
+     "end": [
+      47,
+      -6
+     ]
+    },
+    {
+     "start": [
+      52,
+      -6
+     ],
+     "end": [
+      53,
+      -6
+     ]
+    },
+    {
+     "start": [
+      67,
+      -8
+     ],
+     "end": [
+      68,
+      -8
+     ]
+    },
+    {
+     "start": [
+      64,
+      -6
+     ],
+     "end": [
+      63,
+      -6
+     ]
+    },
+    {
+     "start": [
+      67,
+      -4
+     ],
+     "end": [
+      68,
+      -4
+     ]
+    },
+    {
+     "start": [
+      80,
+      -6
+     ],
+     "end": [
+      79,
+      -6
+     ]
+    },
+    {
+     "start": [
+      84,
+      -6
+     ],
+     "end": [
+      85,
+      -6
+     ]
+    },
+    {
+     "start": [
+      94,
+      -6
+     ],
+     "end": [
+      93,
+      -6
+     ]
+    },
+    {
+     "start": [
+      98,
+      -6
+     ],
+     "end": [
+      99,
+      -6
+     ]
+    },
+    {
+     "start": [
+      16,
+      8
+     ],
+     "end": [
+      15,
+      8
+     ]
+    },
+    {
+     "start": [
+      20,
+      8
+     ],
+     "end": [
+      21,
+      8
+     ]
+    },
+    {
+     "start": [
+      35,
+      6
+     ],
+     "end": [
+      36,
+      6
+     ]
+    },
+    {
+     "start": [
+      32,
+      8
+     ],
+     "end": [
+      31,
+      8
+     ]
+    },
+    {
+     "start": [
+      35,
+      10
+     ],
+     "end": [
+      36,
+      10
+     ]
+    },
+    {
+     "start": [
+      48,
+      8
+     ],
+     "end": [
+      47,
+      8
+     ]
+    },
+    {
+     "start": [
+      52,
+      8
+     ],
+     "end": [
+      53,
+      8
+     ]
+    },
+    {
+     "start": [
+      67,
+      6
+     ],
+     "end": [
+      68,
+      6
+     ]
+    },
+    {
+     "start": [
+      64,
+      8
+     ],
+     "end": [
+      63,
+      8
+     ]
+    },
+    {
+     "start": [
+      67,
+      10
+     ],
+     "end": [
+      68,
+      10
+     ]
+    },
+    {
+     "start": [
+      80,
+      8
+     ],
+     "end": [
+      79,
+      8
+     ]
+    },
+    {
+     "start": [
+      84,
+      8
+     ],
+     "end": [
+      85,
+      8
+     ]
+    },
+    {
+     "start": [
+      94,
+      8
+     ],
+     "end": [
+      93,
+      8
+     ]
+    },
+    {
+     "start": [
+      98,
+      8
+     ],
+     "end": [
+      99,
+      8
+     ]
+    },
+    {
+     "start": [
+      16,
+      22
+     ],
+     "end": [
+      15,
+      22
+     ]
+    },
+    {
+     "start": [
+      20,
+      22
+     ],
+     "end": [
+      21,
+      22
+     ]
+    },
+    {
+     "start": [
+      35,
+      20
+     ],
+     "end": [
+      36,
+      20
+     ]
+    },
+    {
+     "start": [
+      32,
+      22
+     ],
+     "end": [
+      31,
+      22
+     ]
+    },
+    {
+     "start": [
+      35,
+      24
+     ],
+     "end": [
+      36,
+      24
+     ]
+    },
+    {
+     "start": [
+      48,
+      22
+     ],
+     "end": [
+      47,
+      22
+     ]
+    },
+    {
+     "start": [
+      52,
+      22
+     ],
+     "end": [
+      53,
+      22
+     ]
+    },
+    {
+     "start": [
+      67,
+      20
+     ],
+     "end": [
+      68,
+      20
+     ]
+    },
+    {
+     "start": [
+      64,
+      22
+     ],
+     "end": [
+      63,
+      22
+     ]
+    },
+    {
+     "start": [
+      67,
+      24
+     ],
+     "end": [
+      68,
+      24
+     ]
+    },
+    {
+     "start": [
+      80,
+      22
+     ],
+     "end": [
+      79,
+      22
+     ]
+    },
+    {
+     "start": [
+      84,
+      22
+     ],
+     "end": [
+      85,
+      22
+     ]
+    },
+    {
+     "start": [
+      94,
+      22
+     ],
+     "end": [
+      93,
+      22
+     ]
+    },
+    {
+     "start": [
+      98,
+      22
+     ],
+     "end": [
+      99,
+      22
+     ]
+    },
+    {
+     "start": [
+      16,
+      36
+     ],
+     "end": [
+      15,
+      36
+     ]
+    },
+    {
+     "start": [
+      20,
+      36
+     ],
+     "end": [
+      21,
+      36
+     ]
+    },
+    {
+     "start": [
+      35,
+      34
+     ],
+     "end": [
+      36,
+      34
+     ]
+    },
+    {
+     "start": [
+      32,
+      36
+     ],
+     "end": [
+      31,
+      36
+     ]
+    },
+    {
+     "start": [
+      35,
+      38
+     ],
+     "end": [
+      36,
+      38
+     ]
+    },
+    {
+     "start": [
+      48,
+      36
+     ],
+     "end": [
+      47,
+      36
+     ]
+    },
+    {
+     "start": [
+      52,
+      36
+     ],
+     "end": [
+      53,
+      36
+     ]
+    },
+    {
+     "start": [
+      67,
+      34
+     ],
+     "end": [
+      68,
+      34
+     ]
+    },
+    {
+     "start": [
+      64,
+      36
+     ],
+     "end": [
+      63,
+      36
+     ]
+    },
+    {
+     "start": [
+      67,
+      38
+     ],
+     "end": [
+      68,
+      38
+     ]
+    },
+    {
+     "start": [
+      80,
+      36
+     ],
+     "end": [
+      79,
+      36
+     ]
+    },
+    {
+     "start": [
+      84,
+      36
+     ],
+     "end": [
+      85,
+      36
+     ]
+    },
+    {
+     "start": [
+      94,
+      36
+     ],
+     "end": [
+      93,
+      36
+     ]
+    },
+    {
+     "start": [
+      98,
+      36
+     ],
+     "end": [
+      99,
+      36
+     ]
+    },
+    {
+     "start": [
+      16,
+      50
+     ],
+     "end": [
+      15,
+      50
+     ]
+    },
+    {
+     "start": [
+      20,
+      50
+     ],
+     "end": [
+      21,
+      50
+     ]
+    },
+    {
+     "start": [
+      35,
+      48
+     ],
+     "end": [
+      36,
+      48
+     ]
+    },
+    {
+     "start": [
+      32,
+      50
+     ],
+     "end": [
+      31,
+      50
+     ]
+    },
+    {
+     "start": [
+      35,
+      52
+     ],
+     "end": [
+      36,
+      52
+     ]
+    },
+    {
+     "start": [
+      48,
+      50
+     ],
+     "end": [
+      47,
+      50
+     ]
+    },
+    {
+     "start": [
+      52,
+      50
+     ],
+     "end": [
+      53,
+      50
+     ]
+    },
+    {
+     "start": [
+      67,
+      48
+     ],
+     "end": [
+      68,
+      48
+     ]
+    },
+    {
+     "start": [
+      64,
+      50
+     ],
+     "end": [
+      63,
+      50
+     ]
+    },
+    {
+     "start": [
+      67,
+      52
+     ],
+     "end": [
+      68,
+      52
+     ]
+    },
+    {
+     "start": [
+      80,
+      50
+     ],
+     "end": [
+      79,
+      50
+     ]
+    },
+    {
+     "start": [
+      84,
+      50
+     ],
+     "end": [
+      85,
+      50
+     ]
+    },
+    {
+     "start": [
+      94,
+      50
+     ],
+     "end": [
+      93,
+      50
+     ]
+    },
+    {
+     "start": [
+      98,
+      50
+     ],
+     "end": [
+      99,
+      50
+     ]
+    },
+    {
+     "start": [
+      16,
+      64
+     ],
+     "end": [
+      15,
+      64
+     ]
+    },
+    {
+     "start": [
+      20,
+      64
+     ],
+     "end": [
+      21,
+      64
+     ]
+    },
+    {
+     "start": [
+      35,
+      62
+     ],
+     "end": [
+      36,
+      62
+     ]
+    },
+    {
+     "start": [
+      32,
+      64
+     ],
+     "end": [
+      31,
+      64
+     ]
+    },
+    {
+     "start": [
+      35,
+      66
+     ],
+     "end": [
+      36,
+      66
+     ]
+    },
+    {
+     "start": [
+      48,
+      64
+     ],
+     "end": [
+      47,
+      64
+     ]
+    },
+    {
+     "start": [
+      52,
+      64
+     ],
+     "end": [
+      53,
+      64
+     ]
+    },
+    {
+     "start": [
+      67,
+      62
+     ],
+     "end": [
+      68,
+      62
+     ]
+    },
+    {
+     "start": [
+      64,
+      64
+     ],
+     "end": [
+      63,
+      64
+     ]
+    },
+    {
+     "start": [
+      67,
+      66
+     ],
+     "end": [
+      68,
+      66
+     ]
+    },
+    {
+     "start": [
+      80,
+      64
+     ],
+     "end": [
+      79,
+      64
+     ]
+    },
+    {
+     "start": [
+      84,
+      64
+     ],
+     "end": [
+      85,
+      64
+     ]
+    },
+    {
+     "start": [
+      94,
+      64
+     ],
+     "end": [
+      93,
+      64
+     ]
+    },
+    {
+     "start": [
+      98,
+      64
+     ],
+     "end": [
+      99,
+      64
+     ]
+    },
+    {
+     "start": [
+      16,
+      78
+     ],
+     "end": [
+      15,
+      78
+     ]
+    },
+    {
+     "start": [
+      20,
+      78
+     ],
+     "end": [
+      21,
+      78
+     ]
+    },
+    {
+     "start": [
+      35,
+      76
+     ],
+     "end": [
+      36,
+      76
+     ]
+    },
+    {
+     "start": [
+      32,
+      78
+     ],
+     "end": [
+      31,
+      78
+     ]
+    },
+    {
+     "start": [
+      35,
+      80
+     ],
+     "end": [
+      36,
+      80
+     ]
+    },
+    {
+     "start": [
+      48,
+      78
+     ],
+     "end": [
+      47,
+      78
+     ]
+    },
+    {
+     "start": [
+      52,
+      78
+     ],
+     "end": [
+      53,
+      78
+     ]
+    },
+    {
+     "start": [
+      67,
+      76
+     ],
+     "end": [
+      68,
+      76
+     ]
+    },
+    {
+     "start": [
+      64,
+      78
+     ],
+     "end": [
+      63,
+      78
+     ]
+    },
+    {
+     "start": [
+      67,
+      80
+     ],
+     "end": [
+      68,
+      80
+     ]
+    },
+    {
+     "start": [
+      80,
+      78
+     ],
+     "end": [
+      79,
+      78
+     ]
+    },
+    {
+     "start": [
+      84,
+      78
+     ],
+     "end": [
+      85,
+      78
+     ]
+    },
+    {
+     "start": [
+      94,
+      78
+     ],
+     "end": [
+      93,
+      78
+     ]
+    },
+    {
+     "start": [
+      98,
+      78
+     ],
+     "end": [
+      99,
+      78
+     ]
+    },
+    {
+     "start": [
+      16,
+      92
+     ],
+     "end": [
+      15,
+      92
+     ]
+    },
+    {
+     "start": [
+      20,
+      92
+     ],
+     "end": [
+      21,
+      92
+     ]
+    }
+   ]
+  }
+ ]
+}

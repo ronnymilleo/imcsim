@@ -5,6 +5,7 @@
 
 #include "circuit/components/clock.h"
 #include "circuit/components/logic_input.h"
+#include "circuit/components/mosfet.h"
 #include "circuit/components/net_label.h"
 #include "circuit/components/resistor.h"
 #include "circuit/components/source.h"
@@ -111,6 +112,41 @@ void DrivePwl(Bench &bench, const std::string &pin, const Core::PWLParameters &p
     const GUI::GridPoint neg = source->GetTerminals()[1];
     bench.Schematic.AddElement(GUI::CreateElement(Core::ComponentType::GROUND, neg, GUI::Rotation::R0));
     Connect(bench, std::move(source), pin);
+}
+
+void DriveDc(Bench &bench, const std::string &pin, const double volts) {
+    const int x = static_cast<int>(10 * bench.DriverCount++);
+    auto source = GUI::CreateElement(Core::ComponentType::VOLTAGE_SOURCE, {x, DRIVER_ROW}, GUI::Rotation::R0);
+    auto &vsrc = static_cast<Core::VoltageSource &>(source->GetComponent());
+    vsrc.SetSourceType(Core::Source::SourceType::DC);
+    vsrc.SetValue(volts);
+    const GUI::GridPoint neg = source->GetTerminals()[1];
+    bench.Schematic.AddElement(GUI::CreateElement(Core::ComponentType::GROUND, neg, GUI::Rotation::R0));
+    Connect(bench, std::move(source), pin);
+}
+
+void ConnectGround(Bench &bench, const std::string &pin) {
+    bench.Schematic.AddElement(GUI::CreateElement(Core::ComponentType::GROUND, bench.Pins.at(pin), GUI::Rotation::R0));
+}
+
+void AttachGroundLoad(Bench &bench, const std::string &pin, const double ohms) {
+    const int x = static_cast<int>(10 * bench.DriverCount++);
+    auto resistor = GUI::CreateElement(Core::ComponentType::RESISTOR, {x, DRIVER_ROW - 12}, GUI::Rotation::R0);
+    resistor->GetComponent().SetValue(ohms);
+    const GUI::GridPoint r0 = resistor->GetTerminals()[0];
+    const GUI::GridPoint r1 = resistor->GetTerminals()[1];
+    bench.Schematic.AddElement(std::move(resistor));
+    bench.Schematic.AddElement(GUI::CreateElement(Core::ComponentType::GROUND, r1, GUI::Rotation::R0));
+    const std::string net = std::format("LOAD_{}", pin);
+    for (const GUI::GridPoint pt : {r0, bench.Pins.at(pin)}) {
+        bench.Schematic.AddElement(GUI::CreateElement(Core::ComponentType::NET_LABEL, pt, GUI::Rotation::R0));
+        static_cast<Core::NetLabel &>(bench.Schematic.GetElements().back()->GetComponent()).SetNet(net);
+    }
+}
+
+void AttachNet(Bench &bench, const GUI::GridPoint point, const std::string_view net) {
+    bench.Schematic.AddElement(GUI::CreateElement(Core::ComponentType::NET_LABEL, point, GUI::Rotation::R0));
+    static_cast<Core::NetLabel &>(bench.Schematic.GetElements().back()->GetComponent()).SetNet(std::string(net));
 }
 
 void AttachBiasResistor(Bench &bench, const std::string &pin, const double supply_volts, const double ohms) {
@@ -233,6 +269,11 @@ TEST_CASE("Every ready block reads as one instance of its definition, with input
         {"74HC595 8-bit shift register", {"Q0", "Q1", "Q2", "Q3", "Q4", "Q5", "Q6", "Q7", "Q7S"}},
         {"TPIC6B595 power shift register",
          {"DRAIN0", "DRAIN1", "DRAIN2", "DRAIN3", "DRAIN4", "DRAIN5", "DRAIN6", "DRAIN7", "Q7S"}},
+        {"Low-side MOSFET gate driver", {"OUT"}},
+        {"Half-bridge MOSFET gate driver", {"HO", "LO"}},
+        {"ULN2803 8-channel Darlington driver", {"OUT0", "OUT1", "OUT2", "OUT3", "OUT4", "OUT5", "OUT6", "OUT7"}},
+        {"Octal NMOS VDMOS array", {"D0", "D1", "D2", "D3", "D4", "D5", "D6", "D7"}},
+        {"Quad PMOS VDMOS array", {"D0", "D1", "D2", "D3"}},
     };
     REQUIRE(GUI::GetReadyBlocks().size() == outputs.size());
     for (const GUI::ReadyBlock &block : GUI::GetReadyBlocks()) {
@@ -270,6 +311,10 @@ TEST_CASE("The part search finds the ready blocks by their titles", "[ready_bloc
     CHECK(GUI::FindReadyBlocks("74hc595").size() == 1);
     CHECK(GUI::FindReadyBlocks("tpic").size() == 1);
     CHECK(GUI::FindReadyBlocks("595").size() == 2);
+    CHECK(GUI::FindReadyBlocks("gate driver").size() == 2);
+    CHECK(GUI::FindReadyBlocks("half bridge").size() == 1);
+    CHECK(GUI::FindReadyBlocks("uln2803").size() == 1);
+    CHECK(GUI::FindReadyBlocks("vdmos array").size() == 2);
     CHECK(GUI::FindReadyBlocks("resistor").empty());
 }
 
@@ -618,4 +663,227 @@ TEST_CASE("Two cascaded 74HC595 ready blocks shift 16 bits through Q7S under Nod
     CHECK(read_pin2("Q0") < 0.2);
     CHECK(read_pin2("Q1") > 4.5);
     CHECK(read_pin2("Q2") < 0.2);
+}
+
+TEST_CASE("The low-side MOSFET gate driver drives IRLZ44N with peak gate current and EN gating under Nodalys",
+          "[ready_blocks][nodalys]") {
+    const TestSupport::NodalysInUse nodalys;
+    Bench bench;
+    Place(bench, "Low-side MOSFET gate driver");
+    DriveDc(bench, "VDD", 10.0);
+    DrivePwl(bench, "IN", {.Points = {{0.0, 0.0}, {1.0e-6, 0.0}, {1.01e-6, 5.0}, {6.0e-6, 5.0}}});
+    DrivePwl(bench, "EN", {.Points = {{0.0, 5.0}, {3.99e-6, 5.0}, {4.0e-6, 0.0}, {6.0e-6, 0.0}}});
+
+    // Gate sense resistor (1 Ohm) into IRLZ44N VDMOS switching a 24 V / 24 Ohm drain load
+    auto r_gate = GUI::CreateElement(Core::ComponentType::RESISTOR, {200, 0}, GUI::Rotation::R0);
+    r_gate->GetComponent().SetValue(1.0);
+    const GUI::GridPoint rg0 = r_gate->GetTerminals()[0];
+    const GUI::GridPoint rg1 = r_gate->GetTerminals()[1];
+    bench.Schematic.AddElement(std::move(r_gate));
+    AttachNet(bench, bench.Pins.at("OUT"), "GATE_OUT");
+    AttachNet(bench, rg0, "GATE_OUT");
+
+    auto mosfet = GUI::CreateElement(Core::ComponentType::NMOS, {212, 0}, GUI::Rotation::R0);
+    const Core::MOSFETModel *irlz = Core::FindMOSFETModel(Core::ComponentType::NMOS, "IRLZ44N");
+    REQUIRE(irlz != nullptr);
+    static_cast<Core::MOSFET &>(mosfet->GetComponent()).SetModel(*irlz);
+    const GUI::GridPoint drain = mosfet->GetTerminals()[0];
+    const GUI::GridPoint gate = mosfet->GetTerminals()[1];
+    const GUI::GridPoint source = mosfet->GetTerminals()[2];
+    bench.Schematic.AddElement(std::move(mosfet));
+    AttachNet(bench, rg1, "MOS_GATE");
+    AttachNet(bench, gate, "MOS_GATE");
+    bench.Schematic.AddElement(GUI::CreateElement(Core::ComponentType::GROUND, source, GUI::Rotation::R0));
+
+    auto r_load = GUI::CreateElement(Core::ComponentType::RESISTOR, {212, -20}, GUI::Rotation::R0);
+    r_load->GetComponent().SetValue(24.0);
+    const GUI::GridPoint rl0 = r_load->GetTerminals()[0];
+    const GUI::GridPoint rl1 = r_load->GetTerminals()[1];
+    bench.Schematic.AddElement(std::move(r_load));
+    AttachNet(bench, rl0, "VBUS_24");
+    AttachNet(bench, rl1, "MOS_DRAIN");
+    AttachNet(bench, drain, "MOS_DRAIN");
+
+    auto vbus = GUI::CreateElement(Core::ComponentType::VOLTAGE_SOURCE, {230, -20}, GUI::Rotation::R0);
+    vbus->GetComponent().SetValue(24.0);
+    AttachNet(bench, vbus->GetTerminals()[0], "VBUS_24");
+    bench.Schematic.AddElement(
+        GUI::CreateElement(Core::ComponentType::GROUND, vbus->GetTerminals()[1], GUI::Rotation::R0));
+    bench.Schematic.AddElement(std::move(vbus));
+
+    const Core::Circuit circuit = bench.Schematic.GetCircuit();
+    REQUIRE_FALSE(Core::CheckCircuit(circuit).has_value());
+    const Core::TransientRun run = Core::RunTransient(circuit, {.StopTime = 5.0e-6, .TimeStep = 10e-9});
+    REQUIRE(run.Result.has_value());
+
+    // Initially off: gate low, drain at 24 V
+    CHECK(SamplePinAt(bench, *run.Result, "OUT", 0.5e-6) < 0.2);
+    const std::optional<int> drain_node = bench.Schematic.GetConnectivity().GetNode(drain);
+    const std::optional<int> gate_node = bench.Schematic.GetConnectivity().GetNode(gate);
+    REQUIRE(drain_node);
+    REQUIRE(gate_node);
+    const auto sample_node = [&](const int node, const double t) {
+        const auto &volts = run.Result->NodeVoltages[static_cast<std::size_t>(node)];
+        std::size_t best = 0;
+        double best_err = std::abs(run.Result->Times[0] - t);
+        for (std::size_t i = 1; i < run.Result->Times.size(); ++i) {
+            if (const double err = std::abs(run.Result->Times[i] - t); err < best_err) {
+                best_err = err;
+                best = i;
+            }
+        }
+        return volts[best];
+    };
+    CHECK(sample_node(*drain_node, 0.5e-6) > 23.5);
+
+    // Peak gate drive current through R_gate during charging exceeds 0.5 A and stays under 2.5 A
+    double peak_gate_amps = 0.0;
+    const std::optional<int> out_node = bench.Schematic.GetConnectivity().GetNode(bench.Pins.at("OUT"));
+    REQUIRE(out_node);
+    for (std::size_t i = 0; i < run.Result->Times.size(); ++i) {
+        if (run.Result->Times[i] >= 0.9e-6 && run.Result->Times[i] <= 2.0e-6) {
+            const double i_gate = (run.Result->NodeVoltages[static_cast<std::size_t>(*out_node)][i]
+                                   - run.Result->NodeVoltages[static_cast<std::size_t>(*gate_node)][i])
+                                / 1.0;
+            peak_gate_amps = std::max(peak_gate_amps, i_gate);
+        }
+    }
+    CHECK(peak_gate_amps > 0.5);
+    CHECK(peak_gate_amps < 2.5);
+
+    // Steady ON with IN = 5 V, EN = 5 V: OUT near 10 V, IRLZ44N pulls drain near 0 V
+    CHECK(SamplePinAt(bench, *run.Result, "OUT", 3.0e-6) > 9.5);
+    CHECK(sample_node(*drain_node, 3.0e-6) < 0.25);
+
+    // EN pulled low at 4 us forces OUT back to 0 V and turns IRLZ44N off
+    CHECK(SamplePinAt(bench, *run.Result, "OUT", 4.8e-6) < 0.2);
+    CHECK(sample_node(*drain_node, 4.8e-6) > 23.5);
+}
+
+TEST_CASE("The half-bridge gate driver enforces dead-time and shoot-through interlock under Nodalys",
+          "[ready_blocks][nodalys]") {
+    const TestSupport::NodalysInUse nodalys;
+    Bench bench;
+    Place(bench, "Half-bridge MOSFET gate driver");
+    DriveDc(bench, "VCC", 12.0);
+    DriveDc(bench, "EN", 5.0);
+    DriveDc(bench, "VS", 12.0);
+    DriveDc(bench, "VB", 24.0);
+    // Low-side ON [0..1 us], swap to High-side ON at 1.0 us, then both HIGH (shoot-through) at [3.0..4.0 us]
+    DrivePwl(bench,
+             "LIN",
+             {.Points = {{0.0, 5.0}, {0.99e-6, 5.0}, {1.0e-6, 0.0}, {2.99e-6, 0.0}, {3.0e-6, 5.0}, {4.0e-6, 5.0}}});
+    DrivePwl(bench, "HIN", {.Points = {{0.0, 0.0}, {0.99e-6, 0.0}, {1.0e-6, 5.0}, {4.0e-6, 5.0}}});
+
+    const Core::Circuit circuit = bench.Schematic.GetCircuit();
+    REQUIRE_FALSE(Core::CheckCircuit(circuit).has_value());
+    const Core::TransientRun run = Core::RunTransient(circuit, {.StopTime = 3.8e-6, .TimeStep = 10e-9});
+    REQUIRE(run.Result.has_value());
+
+    // Low-side active at 0.5 us: LO near 12 V, HO held at VS (12 V)
+    CHECK(SamplePinAt(bench, *run.Result, "LO", 0.5e-6) > 11.5);
+    CHECK_THAT(SamplePinAt(bench, *run.Result, "HO", 0.5e-6) - SamplePinAt(bench, *run.Result, "VS", 0.5e-6),
+               Catch::Matchers::WithinAbs(0.0, 0.2));
+
+    // Inside dead-time window (1.10 us): LO already pulled low while HO has not risen yet
+    CHECK(SamplePinAt(bench, *run.Result, "LO", 1.10e-6) < 0.5);
+    CHECK(SamplePinAt(bench, *run.Result, "HO", 1.10e-6) - SamplePinAt(bench, *run.Result, "VS", 1.10e-6) < 0.5);
+
+    // After dead-time (2.0 us): HO driven to VB (24 V = VS + 12 V), LO stays low
+    CHECK(SamplePinAt(bench, *run.Result, "HO", 2.0e-6) - SamplePinAt(bench, *run.Result, "VS", 2.0e-6) > 11.5);
+    CHECK(SamplePinAt(bench, *run.Result, "LO", 2.0e-6) < 0.2);
+
+    // Shoot-through interlock (HIN = LIN = 5 V at 3.5 us): both outputs forced off
+    CHECK(SamplePinAt(bench, *run.Result, "LO", 3.5e-6) < 0.2);
+    CHECK_THAT(SamplePinAt(bench, *run.Result, "HO", 3.5e-6) - SamplePinAt(bench, *run.Result, "VS", 3.5e-6),
+               Catch::Matchers::WithinAbs(0.0, 0.2));
+}
+
+TEST_CASE("The ULN2803 Darlington driver sinks 12 V loads and clamps inductive overshoot to COM under Nodalys",
+          "[ready_blocks][nodalys]") {
+    const TestSupport::NodalysInUse nodalys;
+    Bench bench;
+    Place(bench, "ULN2803 8-channel Darlington driver");
+    DriveDc(bench, "COM", 12.0);
+    DriveLogic(bench, "IN0", true);
+    DriveLogic(bench, "IN1", false);
+    AttachBiasResistor(bench, "OUT0", 12.0, 220.0);
+    AttachBiasResistor(bench, "OUT1", 12.0, 220.0);
+    // Drive OUT2 through 100 Ohm from 16 V with IN2 off to verify clamp diode to COM (12 V)
+    DriveLogic(bench, "IN2", false);
+    AttachBiasResistor(bench, "OUT2", 16.0, 100.0);
+
+    const Core::Circuit circuit = bench.Schematic.GetCircuit();
+    REQUIRE_FALSE(Core::CheckCircuit(circuit).has_value());
+    const Core::OperatingPointRun run = Core::RunOperatingPoint(circuit);
+    REQUIRE(run.Result.has_value());
+
+    const auto read_pin = [&](const std::string &pin) {
+        const std::optional<int> node = bench.Schematic.GetConnectivity().GetNode(bench.Pins.at(pin));
+        REQUIRE(node);
+        return run.Result->NodeVoltages[static_cast<std::size_t>(*node)];
+    };
+    const double v_out0 = read_pin("OUT0");
+    CHECK(v_out0 > 0.5);
+    CHECK(v_out0 < 1.3);
+    CHECK(read_pin("OUT1") > 11.8);
+    const double v_out2 = read_pin("OUT2");
+    CHECK(v_out2 > 12.5);
+    CHECK(v_out2 < 13.5);
+}
+
+TEST_CASE("The octal NMOS and quad PMOS VDMOS arrays switch multiple load channels under Nodalys",
+          "[ready_blocks][nodalys]") {
+    const TestSupport::NodalysInUse nodalys;
+    SECTION("Octal NMOS VDMOS array sinks low-side channels") {
+        Bench bench;
+        Place(bench, "Octal NMOS VDMOS array");
+        ConnectGround(bench, "SRC");
+        DriveLogic(bench, "G0", true);
+        DriveLogic(bench, "G1", false);
+        AttachBiasResistor(bench, "D0", 12.0, 100.0);
+        AttachBiasResistor(bench, "D1", 12.0, 100.0);
+        // Leave G7 undriven to verify internal 100 kOhm pull-down keeps D7 off
+        AttachBiasResistor(bench, "D7", 12.0, 100.0);
+
+        const Core::Circuit circuit = bench.Schematic.GetCircuit();
+        REQUIRE_FALSE(Core::CheckCircuit(circuit).has_value());
+        const Core::OperatingPointRun run = Core::RunOperatingPoint(circuit);
+        REQUIRE(run.Result.has_value());
+
+        const auto read_pin = [&](const std::string &pin) {
+            const std::optional<int> node = bench.Schematic.GetConnectivity().GetNode(bench.Pins.at(pin));
+            REQUIRE(node);
+            return run.Result->NodeVoltages[static_cast<std::size_t>(*node)];
+        };
+        CHECK(read_pin("D0") < 0.1);
+        CHECK(read_pin("D1") > 11.8);
+        CHECK(read_pin("D7") > 11.8);
+    }
+
+    SECTION("Quad PMOS VDMOS array sources high-side channels") {
+        Bench bench;
+        Place(bench, "Quad PMOS VDMOS array");
+        DriveDc(bench, "SRC", 12.0);
+        DriveDc(bench, "G0", 0.0);
+        DriveDc(bench, "G1", 12.0);
+        AttachGroundLoad(bench, "D0", 100.0);
+        AttachGroundLoad(bench, "D1", 100.0);
+        // Leave G3 undriven to verify internal 100 kOhm pull-up to SRC keeps D3 off
+        AttachGroundLoad(bench, "D3", 100.0);
+
+        const Core::Circuit circuit = bench.Schematic.GetCircuit();
+        REQUIRE_FALSE(Core::CheckCircuit(circuit).has_value());
+        const Core::OperatingPointRun run = Core::RunOperatingPoint(circuit);
+        REQUIRE(run.Result.has_value());
+
+        const auto read_pin = [&](const std::string &pin) {
+            const std::optional<int> node = bench.Schematic.GetConnectivity().GetNode(bench.Pins.at(pin));
+            REQUIRE(node);
+            return run.Result->NodeVoltages[static_cast<std::size_t>(*node)];
+        };
+        CHECK(read_pin("D0") > 11.8);
+        CHECK(read_pin("D1") < 0.1);
+        CHECK(read_pin("D3") < 0.1);
+    }
 }
