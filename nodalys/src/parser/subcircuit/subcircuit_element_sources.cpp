@@ -178,6 +178,38 @@ SplitTableControl(const std::string_view after_table) {
     return std::pair{control, rest};
 }
 
+bool IsTableTokenSeparator(const char character) {
+    return IsTableDelimiter(character) || character == '(' || character == ')';
+}
+
+bool AdvanceTableGrouping(const char character, bool &is_quoted, int &brace_depth) {
+    if (character == '\'') {
+        is_quoted = !is_quoted;
+        return true;
+    }
+    if (!is_quoted && character == '{') {
+        ++brace_depth;
+        return true;
+    }
+    if (!is_quoted && character == '}' && brace_depth > 0) {
+        --brace_depth;
+        return true;
+    }
+    return is_quoted || brace_depth > 0;
+}
+
+std::size_t FindTableTokenEnd(const std::string_view text, std::size_t index) {
+    int brace_depth = 0;
+    bool is_quoted = false;
+    while (index < text.size()) {
+        if (!AdvanceTableGrouping(text[index], is_quoted, brace_depth) && IsTableTokenSeparator(text[index])) {
+            break;
+        }
+        ++index;
+    }
+    return index;
+}
+
 /**
  * @brief   Splits the `(x0, y0) (x1, y1) ...` coordinates while keeping braced or quoted `{param}` tokens intact.
  */
@@ -185,29 +217,14 @@ std::vector<std::string_view> TokenizeTableNumbers(const std::string_view text) 
     std::vector<std::string_view> tokens;
     std::size_t index = 0;
     while (index < text.size()) {
-        const auto is_sep = [](const char ch) { return IsTableDelimiter(ch) || ch == '(' || ch == ')'; };
-        while (index < text.size() && is_sep(text[index])) {
+        while (index < text.size() && IsTableTokenSeparator(text[index])) {
             ++index;
         }
-        const std::size_t start = index;
-        int brace_depth = 0;
-        bool is_quoted = false;
-        while (index < text.size()) {
-            const char ch = text[index];
-            if (ch == '\'') {
-                is_quoted = !is_quoted;
-            } else if (!is_quoted && ch == '{') {
-                ++brace_depth;
-            } else if (!is_quoted && ch == '}' && brace_depth > 0) {
-                --brace_depth;
-            } else if (!is_quoted && brace_depth == 0 && is_sep(ch)) {
-                break;
-            }
-            ++index;
+        const std::size_t end = FindTableTokenEnd(text, index);
+        if (end > index) {
+            tokens.push_back(text.substr(index, end - index));
         }
-        if (index > start) {
-            tokens.push_back(text.substr(start, index - start));
-        }
+        index = end;
     }
     return tokens;
 }
