@@ -15,12 +15,15 @@
 #include "devices/passive/switch_device.h"
 #include "devices/passive/transmission_line_device.h"
 #include "devices/sources/controlled_sources.h"
+#include "devices/sources/laplace_device.h"
+#include "devices/sources/z_domain_device.h"
 #include <algorithm>
 #include <cmath>
 #include <complex>
 #include <cstddef>
 #include <format>
 #include <memory>
+#include <numeric>
 #include <optional>
 #include <string>
 #include <utility>
@@ -101,6 +104,49 @@ std::optional<std::string> CheckSParameterBlock(const SParameterBlockSpec &spec)
         previous_hz = point.FrequencyHz;
     }
     return std::nullopt;
+}
+
+bool IsFiniteVector(const std::vector<double> &values) {
+    return std::ranges::all_of(values, [](const double value) { return std::isfinite(value); });
+}
+
+void TrimTrailingZeros(std::vector<double> &coeffs, const std::size_t min_size = 0) {
+    while (coeffs.size() > min_size && coeffs.back() == 0.0) {
+        coeffs.pop_back();
+    }
+}
+
+std::expected<LaplaceSourceParameters, std::string> NormalizeLaplaceParameters(LaplaceSourceParameters params) {
+    if (!IsFiniteVector(params.Numerator) || !IsFiniteVector(params.Denominator)) {
+        return std::unexpected("transfer function coefficients must be finite numbers");
+    }
+    TrimTrailingZeros(params.Denominator);
+    if (params.Denominator.empty()) {
+        return std::unexpected("transfer function denominator must have at least one non-zero coefficient");
+    }
+    TrimTrailingZeros(params.Numerator);
+    if (params.Numerator.size() > params.Denominator.size()) {
+        return std::unexpected(
+            std::format("transfer function is improper (numerator degree {} exceeds denominator degree {})",
+                        params.Numerator.size() - 1,
+                        params.Denominator.size() - 1));
+    }
+    return params;
+}
+
+std::expected<ZDomainSourceParameters, std::string> NormalizeZDomainParameters(ZDomainSourceParameters params) {
+    if (!IsFinitePositive(params.SampleRateHz)) {
+        return std::unexpected("Z-domain sample rate must be finite and positive");
+    }
+    if (!IsFiniteVector(params.Numerator) || !IsFiniteVector(params.Denominator)) {
+        return std::unexpected("Z-domain transfer function coefficients must be finite numbers");
+    }
+    if (params.Denominator.empty() || params.Denominator.front() == 0.0) {
+        return std::unexpected("Z-domain denominator must be non-empty with a non-zero leading coefficient a0");
+    }
+    TrimTrailingZeros(params.Numerator);
+    TrimTrailingZeros(params.Denominator, 1);
+    return params;
 }
 
 } // namespace
@@ -289,6 +335,40 @@ void CircuitCompiler::Lower(const InitialVoltageSpec &spec) {
     }
 }
 
+void CircuitCompiler::Lower(const LaplaceSourceSpec &spec) {
+    const std::expected<LaplaceSourceParameters, std::string> normalized = NormalizeLaplaceParameters(spec.Params);
+    if (!normalized) {
+        m_Errors.push_back(std::format("{}: {}", spec.Name, normalized.error()));
+        return;
+    }
+    const int out_pos = MapNode(spec.OutPos);
+    const int out_neg = MapNode(spec.OutNeg);
+    const int ctrl_pos = MapNode(spec.CtrlPos);
+    const int ctrl_neg = MapNode(spec.CtrlNeg);
+    const std::size_t order = normalized->Denominator.size() - 1;
+    std::vector<int> state_unknowns;
+    state_unknowns.reserve(order);
+    if (order > 0) {
+        MarkDynamic(out_pos);
+        MarkDynamic(out_neg);
+    }
+    for (std::size_t k = 0; k < order; ++k) {
+        const int state = AllocateBranch();
+        MarkDynamic(state);
+        state_unknowns.push_back(state);
+    }
+    const int output_branch = spec.IsVoltage ? AllocateBranch() : -1;
+    Device *dev = AddDevice(std::make_unique<LaplaceSourceDevice>(out_pos,
+                                                                  out_neg,
+                                                                  ctrl_pos,
+                                                                  ctrl_neg,
+                                                                  output_branch,
+                                                                  std::move(state_unknowns),
+                                                                  spec.IsVoltage,
+                                                                  *normalized));
+    RegisterElement(spec.Name, dev);
+}
+
 void CircuitCompiler::Lower(const LogicGateSpec &spec) {
     std::vector<int> u_inputs;
     u_inputs.reserve(spec.Inputs.size());
@@ -394,6 +474,25 @@ void CircuitCompiler::Lower(const VcvsSpec &spec) {
                                                          MapNode(spec.CtrlNeg),
                                                          branch,
                                                          spec.Gain));
+    RegisterElement(spec.Name, dev);
+}
+
+void CircuitCompiler::Lower(const ZDomainSourceSpec &spec) {
+    const std::expected<ZDomainSourceParameters, std::string> normalized = NormalizeZDomainParameters(spec.Params);
+    if (!normalized) {
+        m_Errors.push_back(std::format("{}: {}", spec.Name, normalized.error()));
+        return;
+    }
+    const double den_sum = std::accumulate(normalized->Denominator.begin(), normalized->Denominator.end(), 0.0);
+    const bool needs_branch = spec.IsVoltage || std::fabs(den_sum) == 0.0;
+    const int output_branch = needs_branch ? AllocateBranch() : -1;
+    Device *dev = AddDevice(std::make_unique<ZDomainSourceDevice>(MapNode(spec.OutPos),
+                                                                  MapNode(spec.OutNeg),
+                                                                  MapNode(spec.CtrlPos),
+                                                                  MapNode(spec.CtrlNeg),
+                                                                  output_branch,
+                                                                  spec.IsVoltage,
+                                                                  *normalized));
     RegisterElement(spec.Name, dev);
 }
 
