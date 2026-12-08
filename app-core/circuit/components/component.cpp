@@ -346,7 +346,6 @@ constexpr auto COMPONENT_TRAITS = std::to_array<ComponentTraits>({
         .Family = ComponentFamily::NETWORK_DATA,
     },
     {
-    {
         .Type = ComponentType::LAPLACE_BLOCK,
         .TypeName = "LaplaceBlock",
         .NamePrefix = "HS",
