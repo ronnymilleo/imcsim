@@ -117,6 +117,24 @@ ElementResult ReadInductor(DeckContext &context, const DeckLine &line) {
 }
 
 /**
+ * @brief   K<name> <L1> <L2> [<L3> ...] <k>.
+ */
+ElementResult ReadMutualInductance(DeckContext &context, const DeckLine &line) {
+    constexpr std::size_t MIN_TOKENS = 4;
+    const std::vector<std::string> &tokens = line.Tokens;
+    if (tokens.size() < MIN_TOKENS) {
+        return std::unexpected(std::format("Malformed mutual inductance: '{}'", line.Text));
+    }
+    const std::optional<double> coupling_k = ParseSpiceNumber(tokens.back());
+    if (!coupling_k) {
+        return std::unexpected(std::format("Invalid mutual inductance coupling value '{}'", tokens.back()));
+    }
+    std::vector<std::string> inductors(tokens.begin() + 1, tokens.end() - 1);
+    context.Builder.AddMutualInductance(tokens.front(), std::move(inductors), *coupling_k);
+    return {};
+}
+
+/**
  * @brief   T<name> <p1+> <p1-> <p2+> <p2-> Z0=<ohms> (TD=<sec> | F=<hz> [NL=<wavelengths>])
  *          [RDC=<ohms>] [RSKIN=<ohms>] [GDC=<siemens>] [TAND=<val>] [FREF=<hz>].
  */
@@ -283,6 +301,10 @@ std::vector<std::string> ListFourNodes(const DeckLine &line) {
     return ListFirstNodes(line.Tokens, 4);
 }
 
+std::vector<std::string> ListNoNodes(const DeckLine & /*line*/) {
+    return {};
+}
+
 std::vector<std::string> ListSwitchOrSParameterNodes(const DeckLine &line) {
     if (const std::optional<std::size_t> file_index = FindFileOptionIndex(line.Tokens)) {
         return {line.Tokens.begin() + FIRST_NODE, line.Tokens.begin() + static_cast<std::ptrdiff_t>(*file_index)};
@@ -304,6 +326,7 @@ const ElementReader *FindElementReader(const DeckLine &line) {
         {'R', ListTwoNodes, ReadResistor},
         {'C', ListTwoNodes, ReadCapacitor},
         {'L', ListTwoNodes, ReadInductor},
+        {'K', ListNoNodes, ReadMutualInductance},
         {'V', ListTwoNodes, ReadSource},
         {'I', ListTwoNodes, ReadSource},
         {'P', ListTwoNodes, ReadPort},

@@ -1,6 +1,6 @@
 /**
  * @file    passive_devices.cpp
- * @brief   Linear passive MNA devices: resistors, capacitors, inductors, and coupled inductors.
+ * @brief   Linear passive MNA devices: resistors, capacitors, and inductors.
  */
 
 #include "devices/passive/passive_devices.h"
@@ -131,104 +131,6 @@ std::complex<double> CapacitorDevice::AcSensitivityDerivative(const AcAdjointVie
 
 std::unique_ptr<Device> CapacitorDevice::Clone() const {
     return std::make_unique<CapacitorDevice>(*this);
-}
-
-// ============================================================================
-// CoupledInductorDevice (Transformer windings)
-// ============================================================================
-// Constitutive equations:
-//   v1 = L1 * di1/dt + M * di2/dt
-//   v2 = M  * di1/dt + L2 * di2/dt
-// With the fluxes phi1 = L1*i1 + M*i2 and phi2 = M*i1 + L2*i2, v = dphi/dt discretizes (integration.cpp) as
-//   v1(t+h) - a*L1*i1(t+h) - a*M*i2(t+h) = b1
-//   v2(t+h) - a*M*i1(t+h) - a*L2*i2(t+h) = b2
-// where a and b are the coefficient and the offset of the integration method, b taken from the history of each flux.
-// ============================================================================
-
-/**
- * @brief   Constructs a pair of magnetically coupled inductors (transformer windings).
- * @param[in] primary_a             Primary dotted terminal MNA node index.
- * @param[in] primary_b             Primary return terminal MNA node index.
- * @param[in] secondary_a           Secondary dotted terminal MNA node index.
- * @param[in] secondary_b           Secondary return terminal MNA node index.
- * @param[in] branch1               Primary winding branch-current unknown index.
- * @param[in] branch2               Secondary winding branch-current unknown index.
- * @param[in] primary_inductance    Primary self-inductance \f$L_1\f$ in Henries.
- * @param[in] secondary_inductance  Secondary self-inductance \f$L_2\f$ in Henries.
- * @param[in] mutual                Mutual inductance \f$M = k\sqrt{L_1 L_2}\f$ in Henries.
- */
-CoupledInductorDevice::CoupledInductorDevice(const int primary_a,
-                                             const int primary_b,
-                                             const int secondary_a,
-                                             const int secondary_b,
-                                             const int branch1,
-                                             const int branch2,
-                                             const double primary_inductance,
-                                             const double secondary_inductance,
-                                             const double mutual)
-    : m_PrimaryA(primary_a), m_PrimaryB(primary_b), m_SecondaryA(secondary_a), m_SecondaryB(secondary_b),
-      m_Branch1(branch1), m_Branch2(branch2), m_L1(primary_inductance), m_L2(secondary_inductance), m_M(mutual) {
-}
-
-void CoupledInductorDevice::Stamp(MnaSystem &sys, const std::vector<double> &, const TimeContext &time) {
-    sys.AddA(m_PrimaryA, m_Branch1, 1.0);
-    sys.AddA(m_PrimaryB, m_Branch1, -1.0);
-    sys.AddA(m_SecondaryA, m_Branch2, 1.0);
-    sys.AddA(m_SecondaryB, m_Branch2, -1.0);
-    sys.AddA(m_Branch1, m_PrimaryA, 1.0);
-    sys.AddA(m_Branch1, m_PrimaryB, -1.0);
-    sys.AddA(m_Branch2, m_SecondaryA, 1.0);
-    sys.AddA(m_Branch2, m_SecondaryB, -1.0);
-    if (time.IsTransient) {
-        const Companion first = MakeCompanion(m_History1, time);
-        const Companion second = MakeCompanion(m_History2, time);
-        const double scale = first.Coefficient;
-        sys.AddA(m_Branch1, m_Branch1, -scale * m_L1);
-        sys.AddA(m_Branch1, m_Branch2, -scale * m_M);
-        sys.AddRhs(m_Branch1, first.Offset);
-        sys.AddA(m_Branch2, m_Branch1, -scale * m_M);
-        sys.AddA(m_Branch2, m_Branch2, -scale * m_L2);
-        sys.AddRhs(m_Branch2, second.Offset);
-    }
-}
-
-void CoupledInductorDevice::StampAc(MnaSystem &reactive, const std::vector<double> & /*x_dc*/) const {
-    reactive.AddA(m_Branch1, m_Branch1, -m_L1);
-    reactive.AddA(m_Branch1, m_Branch2, -m_M);
-    reactive.AddA(m_Branch2, m_Branch1, -m_M);
-    reactive.AddA(m_Branch2, m_Branch2, -m_L2);
-}
-
-double CoupledInductorDevice::TerminalCurrent(const int terminal, const std::vector<double> &x) const {
-    const int branch = terminal == 0 ? m_Branch1 : m_Branch2;
-    return x[static_cast<std::size_t>(branch)];
-}
-
-std::complex<double> CoupledInductorDevice::AcTerminalCurrent(const int terminal,
-                                                              const std::vector<double> & /*x_dc*/,
-                                                              const std::vector<std::complex<double>> &x_ac,
-                                                              const double /*omega*/) const {
-    const int branch = terminal == 0 ? m_Branch1 : m_Branch2;
-    return x_ac[static_cast<std::size_t>(branch)];
-}
-
-void CoupledInductorDevice::AcceptStep(const std::vector<double> &x) {
-    const double current1 = x[static_cast<std::size_t>(m_Branch1)];
-    const double current2 = x[static_cast<std::size_t>(m_Branch2)];
-    m_History1 = AdvanceHistory(m_History1, m_L1 * current1 + m_M * current2, BranchVoltage(x, m_PrimaryA, m_PrimaryB));
-    m_History2 =
-        AdvanceHistory(m_History2, m_M * current1 + m_L2 * current2, BranchVoltage(x, m_SecondaryA, m_SecondaryB));
-    m_SavedHistory1 = m_History1;
-    m_SavedHistory2 = m_History2;
-}
-
-void CoupledInductorDevice::RejectStep() {
-    m_History1 = m_SavedHistory1;
-    m_History2 = m_SavedHistory2;
-}
-
-std::unique_ptr<Device> CoupledInductorDevice::Clone() const {
-    return std::make_unique<CoupledInductorDevice>(*this);
 }
 
 // ============================================================================

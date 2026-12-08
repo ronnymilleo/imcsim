@@ -75,8 +75,17 @@ private:
         std::function<void(int)> Bind;
     };
 
+    /// Inductor deferred until mutual-coupling groups are resolved into standalone or coupled devices.
+    struct PendingInductor {
+        InductorSpec Spec;
+        std::size_t CurrentIndex = 0;
+    };
+
     std::vector<PendingCurrent> m_PendingCurrents;
     std::vector<PendingControl> m_PendingControls;
+    std::vector<PendingInductor> m_Inductors;
+    std::map<std::string, std::size_t, CaseInsensitiveLess> m_InductorIndices;
+    std::vector<MutualInductanceSpec> m_MutualCouplings;
     std::vector<CapacitorDevice *> m_Capacitors;
     std::vector<std::string> m_Errors;
     std::vector<bool> m_IsNodeUnknown;
@@ -110,6 +119,7 @@ private:
     void Lower(const LogicGateSpec &spec);
     void Lower(const MesfetSpec &spec);
     void Lower(const MosfetSpec &spec);
+    void Lower(const MutualInductanceSpec &spec);
     void Lower(const NodesetSpec &spec);
     void Lower(const PotentiometerSpec &spec);
     void Lower(const RelaySpec &spec);
@@ -126,6 +136,9 @@ private:
     // Finalization helpers
     void InstallSource(const std::string &name, std::unique_ptr<IndependentSourceDevice> source, SourceSpec spec);
     void BuildDigitalEngine();
+    void BuildInductors();
+    void EmitStandaloneInductor(const PendingInductor &inductor);
+    void EmitCoupledInductor(const std::vector<std::size_t> &component, std::vector<double> inductance_matrix);
     void MaterializeNodeDirectives();
     void BindBehavioralCurrents();
     void BindControlBranches();
