@@ -31,7 +31,8 @@ constexpr auto PARAMETER_ONLY_TYPES = std::to_array({Core::ComponentType::V_SWIT
                                                      Core::ComponentType::LAPLACE_BLOCK,
                                                      Core::ComponentType::Z_DOMAIN_BLOCK,
                                                      Core::ComponentType::CLOCK,
-                                                     Core::ComponentType::LOGIC_INPUT});
+                                                     Core::ComponentType::LOGIC_INPUT,
+                                                     Core::ComponentType::RF_BLOCK});
 
 /**
  * @brief   Whether the part is set by its parameters alone: the types above, the logic parts and the logic displays.
@@ -70,6 +71,7 @@ bool HasPropertyFields(const Core::Component &component) {
                                                        Core::ComponentType::BEHAVIORAL_CURRENT,
                                                        Core::ComponentType::LAPLACE_BLOCK,
                                                        Core::ComponentType::Z_DOMAIN_BLOCK,
+                                                       Core::ComponentType::RF_BLOCK,
                                                        Core::ComponentType::LOOP_PROBE});
     return std::ranges::contains(OTHER_TYPES, type);
 }

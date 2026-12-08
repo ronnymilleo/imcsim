@@ -16,6 +16,7 @@
 #include "circuit/components/igbt.h"
 #include "circuit/components/mosfet.h"
 #include "circuit/components/op_amp.h"
+#include "circuit/components/rf_block.h"
 #include "circuit/components/source.h"
 #include "circuit/components/thyristor.h"
 #include "circuit/components/touchstone_block.h"
@@ -58,6 +59,9 @@ Nodalys::TransmissionLineParameters ToNodalys(double impedance_ohms, const Trans
 
 // Touchstone blocks
 Nodalys::SParameterBlockParameters ToNodalys(const TouchstoneData &data);
+
+// RF IC blocks
+Nodalys::RfBlockParameters ToNodalys(const RfBlockParameters &parameters);
 
 // Op-amps
 Nodalys::BoyleOpAmpParameters ToNodalys(const OpAmpParameters &parameters);

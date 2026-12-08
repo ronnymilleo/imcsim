@@ -127,6 +127,7 @@ void PartEditor::LoadFields(const Core::Component &component) {
     LoadElectromechanicalFields(m_Electromechanical, component);
     LoadTouchstoneFields(m_Touchstone);
     LoadTransferFunctionFields(m_TransferFunction, component);
+    LoadRfBlockFields(m_RfBlock, component);
     m_LoadedSelection = m_Schematic->GetSelectionVersion();
 }
 
@@ -299,6 +300,8 @@ bool PartEditor::DrawSettingPart(Core::Component &component) {
         DrawTouchstoneBlock(static_cast<Core::TouchstoneBlock &>(component), m_Touchstone, *m_Schematic);
     } else if (Core::IsTransferFunctionBlock(type)) {
         DrawTransferFunctionBlock(component, m_TransferFunction, *m_Schematic);
+    } else if (type == Core::ComponentType::RF_BLOCK) {
+        DrawRfBlock(static_cast<Core::RfBlock &>(component), m_RfBlock, *m_Schematic);
     } else if (type == Core::ComponentType::LOOP_PROBE) {
         ImGui::PushTextWrapPos(0.0f);
         ImGui::TextDisabled("0 V series probe for Loop stability (.stb); keeps DC bias and loading unchanged in all "

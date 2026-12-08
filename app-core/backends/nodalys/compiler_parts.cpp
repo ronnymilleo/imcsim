@@ -23,6 +23,7 @@
 #include "circuit/components/op_amp.h"
 #include "circuit/components/potentiometer.h"
 #include "circuit/components/relay.h"
+#include "circuit/components/rf_block.h"
 #include "circuit/components/source.h"
 #include "circuit/components/switch.h"
 #include "circuit/components/thyristor.h"
@@ -456,6 +457,16 @@ void AddTouchstoneBlock(Nodalys::CircuitBuilder &builder, const EntryContext &en
     const auto &block = static_cast<const TouchstoneBlock &>(entry.Part);
     std::vector<int> port_nodes(entry.Nodes.begin(), entry.Nodes.end() - 1);
     builder.AddSParameterBlock(entry.Name, std::move(port_nodes), entry.Nodes.back(), ToNodalys(block.GetData()));
+}
+
+/**
+ * @brief   Adds a behavioral unilateral three-terminal RF IC block (`IN`, `OUT`, `REF`) to `builder`.
+ * @param[in,out] builder  Nodalys circuit builder receiving the RF block.
+ * @param[in]     entry    Resolved block entry and three terminal nodes (`IN`, `OUT`, `REF`).
+ */
+void AddRfBlock(Nodalys::CircuitBuilder &builder, const EntryContext &entry) {
+    const auto &block = static_cast<const RfBlock &>(entry.Part);
+    builder.AddRfBlock(entry.Name, entry.Nodes[0], entry.Nodes[1], entry.Nodes[2], ToNodalys(block.GetParameters()));
 }
 
 /**

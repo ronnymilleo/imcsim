@@ -6,9 +6,13 @@
 #include "windows/link_budget_window.h"
 
 #include "base/theme.h"
+#include "imgui.h"
+#include "schematic/connectivity.h"
+#include "schematic/schematic.h"
 #include "spice/spice_value.h"
 #include "windows/rf_chain_table.h"
 #include <array>
+#include <format>
 #include <optional>
 #include <utility>
 #include <variant>
@@ -114,8 +118,10 @@ void DrawBudget(const Core::LinkBudget &budget) {
 
 /**
  * @brief   Creates the window, closed, with an example receiver chain and a link at 2.4 GHz over 1 km.
+ * @param[in] schematic  Active schematic used by "Import from schematic", or null in standalone tests.
  */
-LinkBudgetWindow::LinkBudgetWindow() : AppWindow("Link Budget", true), m_Stages(MakeExampleChain()) {
+LinkBudgetWindow::LinkBudgetWindow(Schematic *const schematic)
+    : AppWindow("Link Budget", true), m_Schematic(schematic), m_Stages(MakeExampleChain()) {
     SetInitialSize(INITIAL_SIZE);
     SetOpen(false);
     LoadPathFields();
@@ -136,19 +142,84 @@ std::span<const Core::RfStage> LinkBudgetWindow::GetStages() const {
  */
 void LinkBudgetWindow::SetStages(std::vector<Core::RfStage> stages) {
     m_Stages = std::move(stages);
+    m_ImportedSupplyCurrentAmps.reset();
+    m_ImportedLoPhaseNoiseDbcHz.reset();
+    m_ImportedLoPhaseNoiseOffsetHz.reset();
+    m_ImportMessage.clear();
+}
+
+/**
+ * @brief   Imports RF IC blocks from the connected schematic in signal order into the chain editor.
+ * @return  True when at least one RF IC block was found and imported; false otherwise.
+ */
+bool LinkBudgetWindow::ImportFromSchematic() {
+    if (m_Schematic == nullptr) {
+        m_ImportMessage = "No schematic is open";
+        return false;
+    }
+    const Core::Circuit circuit = GUI::BuildCircuit(m_Schematic->GetElements(), m_Schematic->GetConnectivity());
+    Core::SchematicRfChain chain = Core::CollectRfChain(circuit);
+    if (chain.Stages.empty()) {
+        m_ImportMessage = "No RF IC blocks found in the schematic";
+        return false;
+    }
+    m_Stages = std::move(chain.Stages);
+    m_ImportedSupplyCurrentAmps = chain.TotalSupplyCurrentAmps;
+    m_ImportedLoPhaseNoiseDbcHz = chain.WorstLoPhaseNoiseDbcHz;
+    m_ImportedLoPhaseNoiseOffsetHz = chain.WorstLoPhaseNoiseOffsetHz;
+    m_ImportMessage.clear();
+    return true;
+}
+
+/**
+ * @brief   Returns the total quiescent DC supply current of the stages last imported from the schematic.
+ * @return  Total supply current in Amperes, or none when the chain was not imported from a schematic.
+ */
+std::optional<double> LinkBudgetWindow::GetImportedSupplyCurrentAmps() const {
+    return m_ImportedSupplyCurrentAmps;
+}
+
+/**
+ * @brief   Returns the worst (highest) LO phase noise among stages last imported from the schematic.
+ * @return  Worst LO phase noise in dBc/Hz, or none when no imported stage specifies LO phase noise.
+ */
+std::optional<double> LinkBudgetWindow::GetImportedLoPhaseNoiseDbcHz() const {
+    return m_ImportedLoPhaseNoiseDbcHz;
 }
 
 void LinkBudgetWindow::Draw() {
     ImGui::SeparatorText("RF chain");
+    if (m_Schematic != nullptr) {
+        if (ImGui::Button("Import from schematic")) {
+            ImportFromSchematic();
+        }
+        if (!m_ImportMessage.empty()) {
+            ImGui::SameLine();
+            ImGui::TextColored(GetWarningTextColor(), "%s", m_ImportMessage.c_str());
+        }
+    }
     // The cascade is worked out after the edit, so the table never shows a stage that just left
     if (const std::optional<StageEdit> edit = DrawStageEditor(m_Stages)) {
         ApplyStageEdit(m_Stages, *edit);
+        m_ImportedSupplyCurrentAmps.reset();
+        m_ImportedLoPhaseNoiseDbcHz.reset();
+        m_ImportedLoPhaseNoiseOffsetHz.reset();
     }
     const std::expected<Core::Cascade, std::string> cascade = Core::ComputeCascade(m_Stages);
     if (cascade) {
         DrawCascadeTable(m_Stages, *cascade);
     } else {
         ImGui::TextColored(GetErrorTextColor(), "%s", cascade.error().c_str());
+    }
+    if (m_ImportedSupplyCurrentAmps) {
+        std::string summary = std::format("Imported RF summary: total supply current {}A",
+                                          Core::FormatValue(*m_ImportedSupplyCurrentAmps));
+        if (m_ImportedLoPhaseNoiseDbcHz && m_ImportedLoPhaseNoiseOffsetHz) {
+            summary += std::format(", worst LO phase noise {} dBc/Hz at {}Hz",
+                                   Core::FormatFixed(*m_ImportedLoPhaseNoiseDbcHz, DECIBEL_DECIMALS),
+                                   Core::FormatValue(*m_ImportedLoPhaseNoiseOffsetHz));
+        }
+        ImGui::TextUnformatted(summary.c_str());
     }
     ImGui::TextDisabled("Each row is the chain from its input up to that stage; the shares tell which stage sets the "
                         "noise and the IP3, the largest highlighted");

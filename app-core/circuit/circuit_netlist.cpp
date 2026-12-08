@@ -23,6 +23,7 @@
 #include "circuit/components/op_amp.h"
 #include "circuit/components/potentiometer.h"
 #include "circuit/components/relay.h"
+#include "circuit/components/rf_block.h"
 #include "circuit/components/source.h"
 #include "circuit/components/subcircuit.h"
 #include "circuit/components/switch.h"
@@ -606,6 +607,19 @@ std::string FormatTransferFunctionBlock(const Component &component, const std::v
                        FormatCoefficientList(block.GetDenominator()));
 }
 
+std::string FormatRfBlock(const RfBlock &block, const std::vector<int> &nodes) {
+    const RfBlockParameters &params = block.GetParameters();
+    return std::format("* {} {} {} {} RF block: G={}dB NF={}dB Zin={} Zout={}: simulated by Nodalys only\n",
+                       block.GetName(),
+                       nodes[0],
+                       nodes[1],
+                       nodes[2],
+                       params.GainDecibels,
+                       params.NoiseFigureDecibels,
+                       params.InputImpedanceOhms,
+                       params.OutputImpedanceOhms);
+}
+
 /**
  * @brief   Resistors, reactive parts, potentiometers and switches, which write a plain value or a fixed resistance.
  */
@@ -723,6 +737,8 @@ FormatPart(const Circuit &circuit, const Component &component, const std::vector
         return FormatTouchstoneBlock(static_cast<const TouchstoneBlock &>(component), nodes);
     case ComponentFamily::TRANSFER_FUNCTION:
         return FormatTransferFunctionBlock(component, nodes);
+    case ComponentFamily::RF_BLOCK:
+        return FormatRfBlock(static_cast<const RfBlock &>(component), nodes);
     case ComponentFamily::AMPLIFIER:
         return FormatOpAmpPart(static_cast<const OpAmp &>(component), nodes, extras);
     case ComponentFamily::BLOCK:

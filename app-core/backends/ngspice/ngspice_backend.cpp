@@ -427,7 +427,10 @@ const BackendCapabilities &NgspiceBackend::GetCapabilities() const {
                                   "the simulator backend to Nodalys"},
                                  {ComponentType::Z_DOMAIN_BLOCK,
                                   "Z-domain H(z) transfer-function blocks are simulated natively by Nodalys; switch "
-                                  "the simulator backend to Nodalys"}},
+                                  "the simulator backend to Nodalys"},
+                                 {ComponentType::RF_BLOCK,
+                                  "RF IC blocks are simulated natively by Nodalys; switch the simulator backend to "
+                                  "Nodalys"}},
             .UnsupportedPartsByAnalysis = {},
             .UnsupportedWithNodesets = {{AnalysisKind::TRANSFER_FUNCTION,
                                          "ngspice crashes in a transfer function when the circuit has a nodeset, and "

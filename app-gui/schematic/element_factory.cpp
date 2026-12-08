@@ -31,6 +31,7 @@
 #include "ui_elements/ui_op_amp.h"
 #include "ui_elements/ui_potentiometer.h"
 #include "ui_elements/ui_resistor.h"
+#include "ui_elements/ui_rf_block.h"
 #include "ui_elements/ui_seven_segment.h"
 #include "ui_elements/ui_subcircuit.h"
 #include "ui_elements/ui_subcircuit_pin.h"
@@ -118,6 +119,7 @@ constexpr auto PARTS = std::to_array<PartInfo>({
     {Core::ComponentType::TOUCHSTONE_TWO_PORT, "Touchstone two-port (.s2p)"},
     {Core::ComponentType::LAPLACE_BLOCK, "Laplace block H(s)"},
     {Core::ComponentType::Z_DOMAIN_BLOCK, "Z-domain block H(z)"},
+    {Core::ComponentType::RF_BLOCK, "RF IC block"},
     {Core::ComponentType::AND, "AND gate"},
     {Core::ComponentType::OR, "OR gate"},
     {Core::ComponentType::NOT, "NOT gate (inverter)"},
@@ -196,6 +198,7 @@ constexpr auto ELEMENT_FACTORIES = std::to_array<ElementFactory>({
     {.Type = Core::ComponentType::TOUCHSTONE_TWO_PORT, .Create = &MakeElement<UITouchstoneBlock>},
     {.Type = Core::ComponentType::LAPLACE_BLOCK, .Create = &MakeElement<UITransferFunctionBlock>},
     {.Type = Core::ComponentType::Z_DOMAIN_BLOCK, .Create = &MakeElement<UITransferFunctionBlock>},
+    {.Type = Core::ComponentType::RF_BLOCK, .Create = &MakeElement<UIRfBlock>},
     {.Type = Core::ComponentType::AND, .Create = &MakeElement<UIGate>},
     {.Type = Core::ComponentType::OR, .Create = &MakeElement<UIGate>},
     {.Type = Core::ComponentType::NOT, .Create = &MakeElement<UIGate>},

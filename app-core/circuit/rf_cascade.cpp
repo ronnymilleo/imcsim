@@ -5,10 +5,18 @@
 
 #include "circuit/rf_cascade.h"
 
+#include "circuit/circuit.h"
+#include "circuit/components/component.h"
+#include "circuit/components/rf_block.h"
 #include "circuit/decibels.h"
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <format>
+#include <functional>
+#include <queue>
+#include <unordered_map>
+#include <unordered_set>
 #include <utility>
 
 namespace Core {
@@ -161,6 +169,111 @@ StageShares GetShares(const StageTerms &terms, const LinearChain &chain) {
             .Compression = GetShare(terms.Compression, chain.InverseCompression)};
 }
 
+struct RfBlockEntry {
+    const RfBlock *Block = nullptr;
+    int InNode = 0;
+    int OutNode = 0;
+};
+
+void AddUndirectedSignalEdge(std::unordered_map<int, std::vector<int>> &adjacency, const int node_a, const int node_b) {
+    if (node_a <= 0 || node_b <= 0 || node_a == node_b) {
+        return;
+    }
+    adjacency[node_a].push_back(node_b);
+    adjacency[node_b].push_back(node_a);
+}
+
+std::unordered_map<int, std::vector<int>> BuildSignalAdjacency(const Circuit &circuit) {
+    std::unordered_map<int, std::vector<int>> adjacency;
+    for (const CircuitEntry &entry : circuit.GetEntries()) {
+        const ComponentType type = entry.Part->GetType();
+        if ((type == ComponentType::RESISTOR || type == ComponentType::CAPACITOR || type == ComponentType::INDUCTOR
+             || type == ComponentType::SWITCH || type == ComponentType::PUSH_BUTTON || type == ComponentType::V_SWITCH
+             || type == ComponentType::FUSE || type == ComponentType::LOOP_PROBE
+             || type == ComponentType::TOUCHSTONE_TWO_PORT)
+            && entry.Nodes.size() >= 2) {
+            AddUndirectedSignalEdge(adjacency, entry.Nodes[0], entry.Nodes[1]);
+        } else if (type == ComponentType::TRANSMISSION_LINE && entry.Nodes.size() >= 3) {
+            AddUndirectedSignalEdge(adjacency, entry.Nodes[0], entry.Nodes[2]);
+        }
+    }
+    return adjacency;
+}
+
+std::vector<std::size_t> OrderRfBlocksInSignalOrder(const std::vector<RfBlockEntry> &blocks, const Circuit &circuit) {
+    const std::size_t count = blocks.size();
+    if (count <= 1) {
+        return count == 1 ? std::vector<std::size_t>{0} : std::vector<std::size_t>{};
+    }
+
+    const std::unordered_map<int, std::vector<int>> adjacency = BuildSignalAdjacency(circuit);
+    std::unordered_map<int, std::vector<std::size_t>> blocks_at_input;
+    for (std::size_t index = 0; index < count; ++index) {
+        if (blocks[index].InNode > 0) {
+            blocks_at_input[blocks[index].InNode].push_back(index);
+        }
+    }
+
+    std::vector<std::vector<std::size_t>> outgoing(count);
+    std::vector<std::size_t> indegree(count, 0);
+    for (std::size_t source = 0; source < count; ++source) {
+        if (blocks[source].OutNode <= 0) {
+            continue;
+        }
+        std::unordered_set<int> visited;
+        std::queue<int> frontier;
+        std::unordered_set<std::size_t> seen_targets;
+        visited.insert(blocks[source].OutNode);
+        frontier.push(blocks[source].OutNode);
+        while (!frontier.empty()) {
+            const int node = frontier.front();
+            frontier.pop();
+            if (const auto target_it = blocks_at_input.find(node); target_it != blocks_at_input.end()) {
+                for (const std::size_t target : target_it->second) {
+                    if (target != source && seen_targets.insert(target).second) {
+                        outgoing[source].push_back(target);
+                        ++indegree[target];
+                    }
+                }
+            }
+            if (const auto edge_it = adjacency.find(node); edge_it != adjacency.end()) {
+                for (const int next : edge_it->second) {
+                    if (visited.insert(next).second) {
+                        frontier.push(next);
+                    }
+                }
+            }
+        }
+    }
+
+    std::priority_queue<std::size_t, std::vector<std::size_t>, std::greater<>> ready;
+    for (std::size_t index = 0; index < count; ++index) {
+        if (indegree[index] == 0) {
+            ready.push(index);
+        }
+    }
+    std::vector<std::size_t> order;
+    std::vector<bool> emitted(count, false);
+    order.reserve(count);
+    while (!ready.empty()) {
+        const std::size_t current = ready.top();
+        ready.pop();
+        emitted[current] = true;
+        order.push_back(current);
+        for (const std::size_t next : outgoing[current]) {
+            if (--indegree[next] == 0) {
+                ready.push(next);
+            }
+        }
+    }
+    for (std::size_t index = 0; index < count; ++index) {
+        if (!emitted[index]) {
+            order.push_back(index);
+        }
+    }
+    return order;
+}
+
 } // namespace
 
 /**
@@ -212,6 +325,58 @@ std::expected<Cascade, std::string> ComputeCascade(const std::span<const RfStage
     }
     cascade.Total = DescribeChain(chain);
     return cascade;
+}
+
+/**
+ * @brief   Converts an RF IC schematic component into a system-level RF cascade stage.
+ * @param[in] block  RF IC block component with datasheet fields.
+ * @return  Stage descriptor with input-referred P1dB and IIP3 when set.
+ */
+RfStage ToRfStage(const RfBlock &block) {
+    const RfBlockParameters &params = block.GetParameters();
+    const auto refer_input = [](const std::optional<double> &power_dbm) -> std::optional<ReferredPower> {
+        if (!power_dbm) {
+            return std::nullopt;
+        }
+        return ReferredPower{.PowerDbm = *power_dbm, .Reference = PowerReference::INPUT};
+    };
+    return {.Name = block.GetName().empty() ? std::string(block.GetTypeName()) : block.GetName(),
+            .Kind = RfStageKind::AMPLIFIER,
+            .GainDecibels = params.GainDecibels,
+            .NoiseFigureDecibels = params.NoiseFigureDecibels,
+            .ThirdOrderIntercept = refer_input(params.InputIip3Dbm),
+            .CompressionPoint = refer_input(params.InputP1dBDbm)};
+}
+
+/**
+ * @brief   Extracts every RF IC block in `circuit` in signal order and sums supply current and worst LO phase noise.
+ * @param[in] circuit  Compiled schematic topology containing RF IC blocks and interconnecting passives.
+ * @return  Ordered cascade stages together with total DC supply current and worst (highest) LO phase noise.
+ */
+SchematicRfChain CollectRfChain(const Circuit &circuit) {
+    std::vector<RfBlockEntry> blocks;
+    for (const CircuitEntry &entry : circuit.GetEntries()) {
+        if (entry.Part->GetType() != ComponentType::RF_BLOCK || entry.Nodes.size() < 2) {
+            continue;
+        }
+        blocks.push_back(
+            {.Block = static_cast<const RfBlock *>(entry.Part), .InNode = entry.Nodes[0], .OutNode = entry.Nodes[1]});
+    }
+    const std::vector<std::size_t> order = OrderRfBlocksInSignalOrder(blocks, circuit);
+    SchematicRfChain chain;
+    chain.Stages.reserve(order.size());
+    for (const std::size_t index : order) {
+        const RfBlock &block = *blocks[index].Block;
+        const RfBlockParameters &params = block.GetParameters();
+        chain.Stages.push_back(ToRfStage(block));
+        chain.TotalSupplyCurrentAmps += params.SupplyCurrentAmps;
+        if (params.LoPhaseNoiseDbcHz
+            && (!chain.WorstLoPhaseNoiseDbcHz || *params.LoPhaseNoiseDbcHz > *chain.WorstLoPhaseNoiseDbcHz)) {
+            chain.WorstLoPhaseNoiseDbcHz = params.LoPhaseNoiseDbcHz;
+            chain.WorstLoPhaseNoiseOffsetHz = params.LoPhaseNoiseOffsetHz;
+        }
+    }
+    return chain;
 }
 
 } // namespace Core
