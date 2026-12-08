@@ -8,6 +8,7 @@
 #include "nodalys/expression.h"
 #include "parser/sources/source_line.h"
 #include "parser/sources/source_waveforms.h"
+#include "parser/sources/transfer_function_sources.h"
 #include "parser/syntax/expression_references.h"
 #include "parser/syntax/spice_text.h"
 #include "text/spice_number.h"
@@ -158,16 +159,50 @@ SourceWords ReadSourceWords(const std::vector<std::string> &tokens) {
     return words;
 }
 
+std::optional<ElementResult>
+TryReadTransferControlled(DeckContext &context, const DeckLine &line, const bool is_voltage) {
+    const std::vector<std::string> &tokens = line.Tokens;
+    const bool is_laplace_2node = tokens.size() > 3 && ToUpper(tokens[3]).starts_with("LAPLACE");
+    const bool is_laplace_4node = tokens.size() > 5 && ToUpper(tokens[5]).starts_with("LAPLACE");
+    if (is_laplace_2node || is_laplace_4node) {
+        return AddLaplaceSource(
+            context.Builder,
+            tokens.front(),
+            is_voltage,
+            line.Text,
+            [&context](const std::string_view node) { return context.Nodes.Resolve(node); },
+            ParameterLookup{},
+            [](const std::string_view source) -> std::expected<std::string, std::string> {
+                return std::string(source);
+            });
+    }
+    if (tokens.size() > 5 && ToUpper(tokens[5]) == "ZDOMAIN") {
+        return AddZDomainSource(
+            context.Builder,
+            tokens.front(),
+            is_voltage,
+            tokens,
+            FIRST_NODE,
+            [&context](const std::string_view node) { return context.Nodes.Resolve(node); },
+            ParameterLookup{});
+    }
+    return std::nullopt;
+}
+
 /**
- * @brief   E or G lines: <name> <pos> <neg> <ctrl_pos> <ctrl_neg> <value>.
+ * @brief   E or G lines: <name> <pos> <neg> <ctrl_pos> <ctrl_neg> <value>, LAPLACE, or ZDOMAIN.
  */
 ElementResult ReadVoltageControlled(DeckContext &context,
                                     const DeckLine &line,
+                                    const bool is_voltage,
                                     const std::string_view kind,
                                     const std::string_view quantity,
                                     const VoltageControlledAdder add) {
-    constexpr std::size_t VALUE_INDEX = 5;
+    if (const std::optional<ElementResult> transfer = TryReadTransferControlled(context, line, is_voltage)) {
+        return *transfer;
+    }
     const std::vector<std::string> &tokens = line.Tokens;
+    constexpr std::size_t VALUE_INDEX = 5;
     if (tokens.size() <= VALUE_INDEX) {
         return std::unexpected(std::format("Malformed {}: '{}'", kind, line.Text));
     }
@@ -281,7 +316,7 @@ std::expected<void, std::string> ReadPort(DeckContext &context, const DeckLine &
  * @return  Empty expected on success, or a parse error message.
  */
 std::expected<void, std::string> ReadVcvs(DeckContext &context, const DeckLine &line) {
-    return ReadVoltageControlled(context, line, "VCVS", "gain", &CircuitBuilder::AddVcvs);
+    return ReadVoltageControlled(context, line, true, "VCVS", "gain", &CircuitBuilder::AddVcvs);
 }
 
 /**
@@ -291,7 +326,7 @@ std::expected<void, std::string> ReadVcvs(DeckContext &context, const DeckLine &
  * @return  Empty expected on success, or a parse error message.
  */
 std::expected<void, std::string> ReadVccs(DeckContext &context, const DeckLine &line) {
-    return ReadVoltageControlled(context, line, "VCCS", "transconductance", &CircuitBuilder::AddVccs);
+    return ReadVoltageControlled(context, line, false, "VCCS", "transconductance", &CircuitBuilder::AddVccs);
 }
 
 /**

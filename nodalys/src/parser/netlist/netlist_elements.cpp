@@ -11,6 +11,7 @@
 #include "parser/syntax/element_arguments.h"
 #include "parser/syntax/spice_text.h"
 #include "parser/syntax/touchstone_parser.h"
+#include "parser/syntax/transfer_function_parser.h"
 #include "text/spice_number.h"
 #include "text/text_case.h"
 
@@ -301,6 +302,13 @@ std::vector<std::string> ListFourNodes(const DeckLine &line) {
     return ListFirstNodes(line.Tokens, 4);
 }
 
+std::vector<std::string> ListControlledNodes(const DeckLine &line) {
+    if (line.Tokens.size() > 3 && ToUpper(line.Tokens[3]).starts_with("LAPLACE")) {
+        return ListLaplaceElementNodes(line.Text);
+    }
+    return ListFourNodes(line);
+}
+
 std::vector<std::string> ListNoNodes(const DeckLine & /*line*/) {
     return {};
 }
@@ -330,8 +338,8 @@ const ElementReader *FindElementReader(const DeckLine &line) {
         {'V', ListTwoNodes, ReadSource},
         {'I', ListTwoNodes, ReadSource},
         {'P', ListTwoNodes, ReadPort},
-        {'E', ListFourNodes, ReadVcvs},
-        {'G', ListFourNodes, ReadVccs},
+        {'E', ListControlledNodes, ReadVcvs},
+        {'G', ListControlledNodes, ReadVccs},
         {'H', ListTwoNodes, ReadCcvs},
         {'F', ListTwoNodes, ReadCccs},
         {'B', ListBehavioralNodes, ReadBehavioral},
