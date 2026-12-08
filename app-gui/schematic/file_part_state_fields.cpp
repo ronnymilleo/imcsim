@@ -14,10 +14,13 @@
 #include "circuit/components/subcircuit.h"
 #include "circuit/components/subcircuit_pin.h"
 #include "circuit/components/switch.h"
+#include "circuit/components/transfer_function_block.h"
 #include "nlohmann/json.hpp"
 #include "schematic/file_json.h"
 #include <array>
+#include <cmath>
 #include <optional>
+#include <vector>
 
 namespace GUI {
 
@@ -238,6 +241,105 @@ std::expected<void, std::string> ReadLogicInputState(const nlohmann::json &objec
     return {};
 }
 
+std::expected<bool, std::string> ReadNumberArray(const nlohmann::json &object,
+                                                 const char *key,
+                                                 std::vector<double> &target,
+                                                 const std::string_view error_text) {
+    if (!object.contains(key)) {
+        return false;
+    }
+    const nlohmann::json &entry = object.at(key);
+    if (!entry.is_array() || entry.empty()) {
+        return std::unexpected(std::string(error_text));
+    }
+    std::vector<double> values;
+    values.reserve(entry.size());
+    for (const nlohmann::json &item : entry) {
+        if (!item.is_number()) {
+            return std::unexpected(std::string(error_text));
+        }
+        const double value = item.get<double>();
+        if (!std::isfinite(value)) {
+            return std::unexpected(std::string(error_text));
+        }
+        values.push_back(value);
+    }
+    target = std::move(values);
+    return true;
+}
+
+/**
+ * @brief   Writes numerator, denominator, and (for Z-domain) sample rate of a transfer-function block.
+ */
+void WriteTransferFunctionFields(const Core::Component &component, nlohmann::json &object) {
+    if (component.GetType() == Core::ComponentType::LAPLACE_BLOCK) {
+        const auto &block = static_cast<const Core::LaplaceBlock &>(component);
+        object["numerator"] = block.GetNumerator();
+        object["denominator"] = block.GetDenominator();
+        return;
+    }
+    if (component.GetType() == Core::ComponentType::Z_DOMAIN_BLOCK) {
+        const auto &block = static_cast<const Core::ZDomainBlock &>(component);
+        object["numerator"] = block.GetNumerator();
+        object["denominator"] = block.GetDenominator();
+        object["sample_rate_hz"] = block.GetSampleRateHz();
+    }
+}
+
+std::expected<void, std::string> ReadTransferFunctionFields(const nlohmann::json &object, Core::Component &component) {
+    const Core::ComponentType type = component.GetType();
+    if (!Core::IsTransferFunctionBlock(type)) {
+        return {};
+    }
+    if (type == Core::ComponentType::LAPLACE_BLOCK) {
+        auto &block = static_cast<Core::LaplaceBlock &>(component);
+        std::vector<double> numerator = block.GetNumerator();
+        std::vector<double> denominator = block.GetDenominator();
+        const auto read_num = ReadNumberArray(object, "numerator", numerator, "has invalid numerator coefficients");
+        if (!read_num) {
+            return std::unexpected(read_num.error());
+        }
+        const auto read_den =
+            ReadNumberArray(object, "denominator", denominator, "has invalid denominator coefficients");
+        if (!read_den) {
+            return std::unexpected(read_den.error());
+        }
+        if (!Core::LaplaceBlock::IsValidTransferFunction(numerator, denominator)) {
+            return std::unexpected("has an improper or invalid Laplace transfer function");
+        }
+        block.SetNumerator(std::move(numerator));
+        block.SetDenominator(std::move(denominator));
+        return {};
+    }
+    auto &block = static_cast<Core::ZDomainBlock &>(component);
+    std::vector<double> numerator = block.GetNumerator();
+    std::vector<double> denominator = block.GetDenominator();
+    double sample_rate = block.GetSampleRateHz();
+    const auto read_num = ReadNumberArray(object, "numerator", numerator, "has invalid numerator coefficients");
+    if (!read_num) {
+        return std::unexpected(read_num.error());
+    }
+    const auto read_den = ReadNumberArray(object, "denominator", denominator, "has invalid denominator coefficients");
+    if (!read_den) {
+        return std::unexpected(read_den.error());
+    }
+    const auto read_fs = ReadOptionalNumber(object,
+                                            "sample_rate_hz",
+                                            sample_rate,
+                                            "has a sample rate that is not a positive number",
+                                            [](const double value) { return std::isfinite(value) && value > 0.0; });
+    if (!read_fs) {
+        return std::unexpected(read_fs.error());
+    }
+    if (!Core::ZDomainBlock::IsValidTransferFunction(numerator, denominator, sample_rate)) {
+        return std::unexpected("has an invalid Z-domain transfer function");
+    }
+    block.SetNumerator(std::move(numerator));
+    block.SetDenominator(std::move(denominator));
+    block.SetSampleRateHz(sample_rate);
+    return {};
+}
+
 /**
  * @struct  StateCodec
  * @brief   The functions that write and read one piece of state, side by side so a key is never added to one only.
@@ -256,6 +358,7 @@ constexpr auto STATE_CODECS = std::to_array<StateCodec>({
     {&WriteSwitchState, &ReadSwitchState},
     {&WriteWiper, &ReadWiper},
     {&WriteLogicInputState, &ReadLogicInputState},
+    {&WriteTransferFunctionFields, &ReadTransferFunctionFields},
 });
 
 } // namespace

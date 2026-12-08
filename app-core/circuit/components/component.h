@@ -56,6 +56,8 @@ enum class ComponentType {
     TRANSMISSION_LINE,
     TOUCHSTONE_ONE_PORT,
     TOUCHSTONE_TWO_PORT,
+    LAPLACE_BLOCK,
+    Z_DOMAIN_BLOCK,
     AND,
     OR,
     NOT,
@@ -103,6 +105,7 @@ enum class ComponentFamily {
     TRANSFORMER,       ///< The transformer, which couples two windings.
     TRANSMISSION_LINE, ///< The two-port TEM transmission line.
     NETWORK_DATA,      ///< Touchstone blocks: linear one-ports and two-ports given by measured S-parameters.
+    TRANSFER_FUNCTION, ///< Continuous-time Laplace H(s) and discrete-time Z-domain H(z) transfer-function blocks.
     AMPLIFIER,         ///< The op-amp.
     BLOCK,             ///< Subcircuit instances: a block with a circuit of its own inside.
     LOGIC_GATE,        ///< Logic gates and the buffer.

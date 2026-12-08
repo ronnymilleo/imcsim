@@ -13,6 +13,7 @@
 #include "circuit/components/diode.h"
 #include "circuit/components/logic_part.h"
 #include "circuit/components/switch.h"
+#include "circuit/components/transfer_function_block.h"
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -82,6 +83,9 @@ std::vector<CurrentProbe> GetCurrentProbes(const Component &component) {
         || type == ComponentType::V_SWITCH || type == ComponentType::FUSE || type == ComponentType::DIAC
         || type == ComponentType::OP_AMP) {
         return {{0, ""}};
+    }
+    if (IsTransferFunctionBlock(type)) {
+        return {{2, ""}};
     }
     if (IsLogicGate(type)) {
         return {{static_cast<const LogicPart &>(component).GetInputCount(), ""}};

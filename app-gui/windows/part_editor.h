@@ -11,6 +11,7 @@
 #include "schematic/preferences.h"
 #include "schematic/schematic.h"
 #include "windows/part_editor_blocks.h"
+#include "windows/part_editor_dependent_sources.h"
 #include "windows/part_editor_electromechanical.h"
 #include "windows/part_editor_logic.h"
 #include "windows/part_editor_models.h"
@@ -69,6 +70,7 @@ private:
     LogicFields m_Logic;
     BlockFields m_Blocks;
     TouchstoneFields m_Touchstone;
+    TransferFunctionFields m_TransferFunction;
     std::string m_ExpressionText; ///< The expression of a behavioral source being typed, kept while it does not parse.
     /// Parameters of the block being edited, which a resistor, capacitor or inductor can take its value from.
     std::vector<std::string> m_BlockParameters;

@@ -346,6 +346,22 @@ constexpr auto COMPONENT_TRAITS = std::to_array<ComponentTraits>({
         .Family = ComponentFamily::NETWORK_DATA,
     },
     {
+        .Type = ComponentType::LAPLACE_BLOCK,
+        .TypeName = "LaplaceBlock",
+        .NamePrefix = "HS",
+        .Unit = "",
+        .AcceptedValues = ValueRule::NONE,
+        .Family = ComponentFamily::TRANSFER_FUNCTION,
+    },
+    {
+        .Type = ComponentType::Z_DOMAIN_BLOCK,
+        .TypeName = "ZDomainBlock",
+        .NamePrefix = "HZ",
+        .Unit = "",
+        .AcceptedValues = ValueRule::NONE,
+        .Family = ComponentFamily::TRANSFER_FUNCTION,
+    },
+    {
         .Type = ComponentType::AND,
         .TypeName = "And",
         .NamePrefix = "U",
