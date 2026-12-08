@@ -16,6 +16,7 @@
 #include "devices/passive/transmission_line_device.h"
 #include "devices/sources/controlled_sources.h"
 #include "devices/sources/laplace_device.h"
+#include "devices/sources/rf_block_device.h"
 #include "devices/sources/z_domain_device.h"
 #include <algorithm>
 #include <cmath>
@@ -147,6 +148,42 @@ std::expected<ZDomainSourceParameters, std::string> NormalizeZDomainParameters(Z
     TrimTrailingZeros(params.Numerator);
     TrimTrailingZeros(params.Denominator, 1);
     return params;
+}
+
+/**
+ * @brief   Checks the datasheet parameters of an RF IC block before building its device.
+ * @param[in] p  Parameters of the RF block.
+ * @return  What is wrong, or nothing when the block can be simulated.
+ */
+std::optional<std::string> CheckRfBlock(const RfBlockParameters &p) {
+    if (!std::isfinite(p.GainDecibels) || !std::isfinite(std::pow(10.0, p.GainDecibels / 10.0))) {
+        return "gain must be a finite number";
+    }
+    if (!IsFiniteNonNegative(p.NoiseFigureDecibels) || !std::isfinite(std::pow(10.0, p.NoiseFigureDecibels / 10.0))) {
+        return "noise figure must be finite and non-negative";
+    }
+    if (!IsFinitePositive(p.InputImpedanceOhms)) {
+        return "input impedance must be positive";
+    }
+    if (!IsFinitePositive(p.OutputImpedanceOhms)) {
+        return "output impedance must be positive";
+    }
+    if (p.InputP1dBDbm && (!std::isfinite(*p.InputP1dBDbm) || !std::isfinite(std::pow(10.0, *p.InputP1dBDbm / 10.0)))) {
+        return "input P1dB must be finite when set";
+    }
+    if (p.InputIip3Dbm && (!std::isfinite(*p.InputIip3Dbm) || !std::isfinite(std::pow(10.0, *p.InputIip3Dbm / 10.0)))) {
+        return "input IIP3 must be finite when set";
+    }
+    if (p.LoPhaseNoiseDbcHz && !std::isfinite(*p.LoPhaseNoiseDbcHz)) {
+        return "LO phase noise must be finite when set";
+    }
+    if (!IsFinitePositive(p.LoPhaseNoiseOffsetHz)) {
+        return "LO phase noise offset frequency must be positive";
+    }
+    if (!IsFiniteNonNegative(p.SupplyCurrentAmps)) {
+        return "supply current must be non-negative";
+    }
+    return std::nullopt;
 }
 
 } // namespace
@@ -397,6 +434,21 @@ void CircuitCompiler::Lower(const ResistorSpec &spec) {
     Device *dev = AddDevice(std::make_unique<ResistorDevice>(MapNode(spec.N1), MapNode(spec.N2), spec.Resistance));
     RegisterElement(spec.Name, dev);
     m_Compiled.NoiseGroups.push_back({spec.Name, {dev}});
+}
+
+void CircuitCompiler::Lower(const RfBlockSpec &spec) {
+    if (const std::optional<std::string> problem = CheckRfBlock(spec.Params)) {
+        m_Errors.push_back(std::format("{}: {}", spec.Name, *problem));
+        return;
+    }
+    Device *dev = AddDevice(std::make_unique<RfBlockDevice>(MapNode(spec.InNode),
+                                                            MapNode(spec.OutNode),
+                                                            MapNode(spec.RefNode),
+                                                            spec.Params));
+    RegisterElementAlias(spec.Name, dev);
+    AddCurrentReadout(spec.Name + ".IN", {{dev, 0}});
+    AddCurrentReadout(spec.Name + ".OUT", {{dev, 1}});
+    AddNoiseGroup(spec.Name, {dev});
 }
 
 void CircuitCompiler::Lower(const SParameterBlockSpec &spec) {

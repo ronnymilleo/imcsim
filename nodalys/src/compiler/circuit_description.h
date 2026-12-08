@@ -304,6 +304,15 @@ struct ResistorSpec {
     double Resistance = 0.0;
 };
 
+/// Specification for a behavioral unilateral two-port RF IC block.
+struct RfBlockSpec {
+    std::string Name;
+    NodeId InNode = 0;
+    NodeId OutNode = 0;
+    NodeId RefNode = 0;
+    RfBlockParameters Params;
+};
+
 /// Specification for a linear N-port given by a table of scattering matrices, every port referred to one node.
 struct SParameterBlockSpec {
     std::string Name;
@@ -432,6 +441,7 @@ struct CircuitDescription {
                                      PotentiometerSpec,
                                      RelaySpec,
                                      ResistorSpec,
+                                     RfBlockSpec,
                                      SParameterBlockSpec,
                                      SwitchSpec,
                                      ThyristorSpec,
