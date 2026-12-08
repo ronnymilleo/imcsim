@@ -18,22 +18,25 @@ concurrency:
 # The Linux jobs run in an archlinux container, the distribution the project is developed on: Ubuntu runners
 # lack CMake 4.3. The image is pinned to the dated base tag of its month, so a rebuild of "latest" cannot break the
 # CI overnight; bump it on purpose (the tag to pick is on hub.docker.com, "base-YYYYMMDD.N.NNNNNN") and keep in mind
-# that pacman -Syu below still updates the packages at run time, so the pin fixes the base image only SDL3 comes from its vendor submodule; its build dependencies are those of the Arch sdl3 package
-# (makedepends, without the audio ones), since SDL fails to configure when an X11 extension it enables is missing.
-# The tests never open a GPU
+# that pacman -Syu below still updates the packages at run time, so the pin fixes the base image only. SDL3 comes from
+# its vendor submodule; its build dependencies are those of the Arch sdl3 package (makedepends, without the audio ones),
+# since SDL fails to configure when an X11 extension it enables is missing. The tests never open a GPU
 env:
   PACKAGES: >-
     git cmake ninja gcc clang python pkgconf ngspice ccache
     libxcursor libxi libxfixes libxinerama libxrandr libxss libxtst libxkbcommon wayland wayland-protocols libdecor mesa
-  # Compiled objects are kept between runs, so a push only recompiles what changed
-  CCACHE_MAXSIZE: 500M
+  # Test-only and coverage-merge jobs download prebuilt binaries and do not need compilers, X11 headers, or clang
+  RUNTIME_PACKAGES: git python ngspice gcc curl tar
+  # Compiled objects are kept between runs, so a push only recompiles what changed; 2G avoids thrashing a Debug build
+  CCACHE_MAXSIZE: 2G
+  CCACHE_COMPRESS: "true"
+  CCACHE_SLOPPINESS: pch_defines,time_macros,include_file_mtime
   COMPILER_LAUNCHER: -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
-  # Every test case is a process of its own and ngspice is global only within one, so the tests run side by side; the
-  # runners have 3 or 4 cores
-  CTEST_PARALLEL_LEVEL: 4
+  # Disabling SDL's precompiled headers avoids ~315 uncacheable C compilations per Linux run
+  DISABLE_PCH: -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON
 
 jobs:
-  linux:
+  linux-build:
     runs-on: ubuntu-latest
     container: archlinux:base-20261122.0.629543
     steps:
@@ -62,7 +65,9 @@ jobs:
           restore-keys: ccache-debug-
 
       - name: Configure
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTS=ON -DENABLE_COVERAGE=ON $COMPILER_LAUNCHER
+        run: >-
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTS=ON -DENABLE_COVERAGE=ON
+          $COMPILER_LAUNCHER $DISABLE_PCH
 
       - name: Build
         run: cmake --build build
@@ -72,8 +77,94 @@ jobs:
       - name: Check formatting
         run: git diff --exit-code -- '*.cpp' '*.h'
 
-      - name: Run tests
-        run: ctest --test-dir build --output-on-failure
+      - name: Compiler cache statistics
+        run: ccache --show-stats
+
+      - name: Upload test binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-coverage-bins
+          path: |
+            out/debug/bin/nodalys-tests
+            out/debug/bin/imcsim-tests
+            out/debug/bin/nodalys
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Upload gcov notes
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-coverage-gcno
+          path: build/**/*.gcno
+          retention-days: 1
+          if-no-files-found: error
+
+  linux-tests:
+    needs: linux-build
+    runs-on: ubuntu-latest
+    container: archlinux:base-20261122.0.629543
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [nodalys, core-backends, examples, gui]
+    steps:
+      - name: Install runtime dependencies
+        run: pacman -Syu --noconfirm --needed $RUNTIME_PACKAGES
+
+      - name: Check out the repository
+        uses: actions/checkout@v7
+
+      - name: Download test binaries
+        uses: actions/download-artifact@v4
+        with:
+          name: linux-coverage-bins
+          path: out/debug/bin
+
+      - name: Mark binaries executable
+        run: chmod +x out/debug/bin/*
+
+      # Workers write .gcda under distinct GCOV_PREFIX trees and merge locally before upload
+      - name: Run ${{ matrix.suite }} suite
+        run: >-
+          python tools/run_test_suite.py --suite ${{ matrix.suite }} --bin-dir out/debug/bin
+          --gcov-build-dir "$GITHUB_WORKSPACE/build" --gcov-out gcda-out
+
+      - name: Upload shard coverage data
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-coverage-gcda-${{ matrix.suite }}
+          path: gcda-out
+          retention-days: 1
+          if-no-files-found: error
+
+  linux-coverage:
+    needs: [linux-build, linux-tests]
+    runs-on: ubuntu-latest
+    container: archlinux:base-20261122.0.629543
+    steps:
+      - name: Install coverage tools
+        run: pacman -Syu --noconfirm --needed $RUNTIME_PACKAGES
+
+      - name: Check out the repository
+        uses: actions/checkout@v7
+
+      - name: Trust the workspace
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Download gcov notes
+        uses: actions/download-artifact@v4
+        with:
+          name: linux-coverage-gcno
+          path: build
+
+      - name: Download shard coverage data
+        uses: actions/download-artifact@v4
+        with:
+          pattern: linux-coverage-gcda-*
+          path: gcda-shards
+
+      - name: Merge shard coverage counters
+        run: python tools/merge_coverage.py --build-dir build --gcda-roots gcda-shards
 
       # gcov also reports the system headers that the sources instantiate (the standard library templates), named
       # after their path with the slashes replaced by #; they are not project code, so they would drag the result down.
@@ -88,9 +179,6 @@ jobs:
           curl -sL https://coveralls.io/coveralls-linux.tar.gz | tar -xz && ./coveralls
         env:
           COVERALLS_REPO_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Compiler cache statistics
-        run: ccache --show-stats
 
   # Each library is one static library, so the compiler accepts an include between any two folders; this check is what
   # keeps the folders in layers. It needs no build: it reads the include lines, so it is quick and runs beside the rest
@@ -123,11 +211,15 @@ jobs:
       - name: Check Doxygen warnings and documentation rules
         run: python tools/doxygen_check.py
 
-  # clang-tidy takes longer than the build and the tests together, so it runs beside them; it needs a build for the
-  # compile database and the generated headers, which the compiler cache of its own makes quick
+  # clang-tidy only needs compile_commands.json and CMake-configured headers, so configuring without building skips a
+  # redundant full compilation and sharding keeps full-repo coverage fast across runners
   linux-naming:
     runs-on: ubuntu-latest
     container: archlinux:base-20261122.0.629543
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2]
     steps:
       - name: Install build dependencies
         run: pacman -Syu --noconfirm --needed $PACKAGES
@@ -137,29 +229,13 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Locate the compiler cache
-        run: echo "CCACHE_DIR=$GITHUB_WORKSPACE/.ccache" >> "$GITHUB_ENV"
-
-      - name: Restore the compiler cache
-        uses: actions/cache@v6
-        with:
-          path: .ccache
-          key: ccache-naming-${{ github.sha }}
-          restore-keys: ccache-naming-
-
       - name: Configure
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTS=ON $COMPILER_LAUNCHER
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTS=ON $DISABLE_PCH
 
-      - name: Build
-        run: cmake --build build
+      - name: Check naming (shard ${{ matrix.shard }})
+        run: python tools/run_clang_tidy_shard.py --build-dir build --shard-index ${{ matrix.shard }} --shard-count 3
 
-      # One clang-tidy per core, on the sources of the project only (the vendor libraries are in the database too)
-      - name: Check naming
-        run: >-
-          run-clang-tidy -p build -quiet -j "$(nproc)" -warnings-as-errors='*'
-          '/(app-core|app-gui|nodalys|tests)/|/main\.cpp$'
-
-  linux-sanitizers:
+  linux-sanitizers-build:
     runs-on: ubuntu-latest
     container: archlinux:base-20261122.0.629543
     steps:
@@ -183,19 +259,57 @@ jobs:
 
       - name: Configure with AddressSanitizer and UndefinedBehaviorSanitizer
         run: >-
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTS=ON $COMPILER_LAUNCHER
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTS=ON $COMPILER_LAUNCHER $DISABLE_PCH
           -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined"
           -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
 
       - name: Build
         run: cmake --build build
 
-      - name: Run tests
-        run: ctest --test-dir build --output-on-failure
+      - name: Compiler cache statistics
+        run: ccache --show-stats
+
+      - name: Upload sanitizer test binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-sanitizers-bins
+          path: |
+            out/debug/bin/nodalys-tests
+            out/debug/bin/imcsim-tests
+            out/debug/bin/nodalys
+          retention-days: 1
+          if-no-files-found: error
+
+  linux-sanitizers-tests:
+    needs: linux-sanitizers-build
+    runs-on: ubuntu-latest
+    container: archlinux:base-20261122.0.629543
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [nodalys, core-backends, examples, gui]
+    steps:
+      - name: Install runtime dependencies
+        run: pacman -Syu --noconfirm --needed $RUNTIME_PACKAGES
+
+      - name: Check out the repository
+        uses: actions/checkout@v7
+
+      - name: Download sanitizer test binaries
+        uses: actions/download-artifact@v4
+        with:
+          name: linux-sanitizers-bins
+          path: out/debug/bin
+
+      - name: Mark binaries executable
+        run: chmod +x out/debug/bin/*
+
+      - name: Run ${{ matrix.suite }} suite under ASan and UBSan
+        run: python tools/run_test_suite.py --suite ${{ matrix.suite }} --bin-dir out/debug/bin
 
   # The simulations run on a worker thread, so a data race between it and the interface shows up here. ThreadSanitizer
   # cannot be combined with AddressSanitizer, which is why this is a job of its own
-  linux-thread-sanitizer:
+  linux-thread-sanitizer-build:
     runs-on: ubuntu-latest
     # ThreadSanitizer cannot map its shadow memory under the ASLR entropy of current runner kernels, so it restarts the
     # program with ASLR off, which Docker's default seccomp profile forbids (the personality call)
@@ -223,21 +337,64 @@ jobs:
 
       - name: Configure with ThreadSanitizer
         run: >-
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTS=ON $COMPILER_LAUNCHER
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTS=ON $COMPILER_LAUNCHER $DISABLE_PCH
           -DCMAKE_CXX_FLAGS="-fsanitize=thread -fno-omit-frame-pointer"
           -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=thread"
 
       - name: Build
         run: cmake --build build
 
-      - name: Run tests
-        run: ctest --test-dir build --output-on-failure
+      - name: Compiler cache statistics
+        run: ccache --show-stats
+
+      - name: Upload ThreadSanitizer test binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-tsan-bins
+          path: |
+            out/debug/bin/nodalys-tests
+            out/debug/bin/imcsim-tests
+            out/debug/bin/nodalys
+          retention-days: 1
+          if-no-files-found: error
+
+  linux-thread-sanitizer-tests:
+    needs: linux-thread-sanitizer-build
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:base-20261122.0.629543
+      options: --security-opt seccomp=unconfined
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [nodalys, imcsim]
+    steps:
+      - name: Install runtime dependencies
+        run: pacman -Syu --noconfirm --needed $RUNTIME_PACKAGES
+
+      - name: Check out the repository
+        uses: actions/checkout@v7
+
+      - name: Download ThreadSanitizer test binaries
+        uses: actions/download-artifact@v4
+        with:
+          name: linux-tsan-bins
+          path: out/debug/bin
+
+      - name: Mark binaries executable
+        run: chmod +x out/debug/bin/*
+
+      - name: Run ${{ matrix.suite }} suite under TSan
+        run: python tools/run_test_suite.py --suite ${{ matrix.suite }} --bin-dir out/debug/bin
 
   windows:
     # windows-latest is the Windows Server 2025 image with Visual Studio 2026, and comes with CMake 4.4 and
     # Ninja; SDL3 comes from its vendor submodule and ngspice from vendor/ngspice-windows, and the build copies the
     # DLLs next to the binaries
     runs-on: windows-latest
+    env:
+      SCCACHE_DIR: ${{ github.workspace }}\.sccache
+      SCCACHE_CACHE_SIZE: 2G
     steps:
       - name: Check out the repository
         uses: actions/checkout@v7
@@ -248,29 +405,38 @@ jobs:
       - name: Set up the MSVC environment
         uses: ilammy/msvc-dev-cmd@v1
 
-      # sccache keeps the compiled objects in the GitHub cache, as ccache does for the Linux jobs
-      - name: Set up the compiler cache
+      - name: Set up sccache
         uses: mozilla-actions/sccache-action@v0.0.9
+
+      # Store sccache in a single GitHub cache archive instead of SCCACHE_GHA_ENABLED per-object entries, which would
+      # create thousands of tiny caches and evict Linux/macOS compiler caches under the 10 GB repository quota
+      - name: Restore the compiler cache
+        uses: actions/cache@v6
+        with:
+          path: .sccache
+          key: sccache-windows-${{ github.sha }}
+          restore-keys: sccache-windows-
 
       # sccache cannot cache objects whose debug information goes to a shared PDB (/Zi), so it is embedded (/Z7)
       - name: Configure
         run: >-
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTS=ON
           -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
-          -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded
-        env:
-          SCCACHE_GHA_ENABLED: "true"
+          -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON
 
       - name: Build
         run: cmake --build build
-        env:
-          SCCACHE_GHA_ENABLED: "true"
 
       - name: Compiler cache statistics
         run: sccache --show-stats
 
+      # Stop the background sccache daemon so no open handles block actions/cache archiving
+      - name: Stop sccache server
+        shell: bash
+        run: sccache --stop-server || true
+
       - name: Run tests
-        run: ctest --test-dir build --output-on-failure
+        run: python tools/run_test_suite.py --suite all --bin-dir out/debug/bin
 
   macos:
     # macos-26 is an Apple silicon image with Xcode 26, whose SDK the macOS 26 deployment target of the project needs.
@@ -296,7 +462,7 @@ jobs:
           restore-keys: ccache-macos-
 
       - name: Configure
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTS=ON $COMPILER_LAUNCHER
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTS=ON $COMPILER_LAUNCHER $DISABLE_PCH
 
       - name: Build
         run: cmake --build build
@@ -305,4 +471,4 @@ jobs:
         run: ccache --show-stats
 
       - name: Run tests
-        run: ctest --test-dir build --output-on-failure
+        run: python3 tools/run_test_suite.py --suite all --bin-dir out/debug/bin
