@@ -10,18 +10,26 @@
 #include "parser/subcircuit/subcircuit_lines.h"
 #include "parser/syntax/element_arguments.h"
 #include "parser/syntax/spice_text.h"
+#include "parser/syntax/touchstone_parser.h"
 #include "text/spice_number.h"
+#include "text/text_case.h"
 
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <filesystem>
 #include <format>
+#include <fstream>
 #include <optional>
+#include <sstream>
 #include <string_view>
 
 namespace Nodalys {
 
 namespace {
+
+/// Prefix of the option token that selects a Touchstone S-parameter block on an `S` element line.
+constexpr std::string_view TOUCHSTONE_FILE_PREFIX = "FILE=";
 
 /// Where the nodes of an element start, after its name.
 constexpr std::size_t FIRST_NODE = 1;
@@ -144,6 +152,106 @@ ElementResult ReadTransmissionLine(DeckContext &context, const DeckLine &line) {
     return {};
 }
 
+std::optional<std::size_t> FindFileOptionIndex(const std::vector<std::string> &tokens) {
+    for (std::size_t index = FIRST_NODE; index < tokens.size(); ++index) {
+        if (ToUpper(tokens[index]).starts_with(TOUCHSTONE_FILE_PREFIX)) {
+            return index;
+        }
+    }
+    return std::nullopt;
+}
+
+std::string ExtractTouchstonePath(const std::string_view token) {
+    std::string_view value = TrimSpaces(token.substr(TOUCHSTONE_FILE_PREFIX.size()));
+    if (value.size() >= 2
+        && ((value.front() == '"' && value.back() == '"') || (value.front() == '\'' && value.back() == '\''))) {
+        value = value.substr(1, value.size() - 2);
+    }
+    return std::string(value);
+}
+
+std::expected<std::string, std::string> ReadTouchstoneFile(const std::filesystem::path &path,
+                                                           const std::string_view name) {
+    std::ifstream file(path, std::ios::in | std::ios::binary);
+    if (!file) {
+        return std::unexpected(std::format("{}: cannot open Touchstone file '{}'", name, path.string()));
+    }
+    std::ostringstream contents;
+    contents << file.rdbuf();
+    if (file.bad()) {
+        return std::unexpected(std::format("{}: failed while reading Touchstone file '{}'", name, path.string()));
+    }
+    return contents.str();
+}
+
+std::expected<SParameterBlockParameters, std::string> LoadTouchstoneParameters(const DeckContext &context,
+                                                                               const std::string_view name,
+                                                                               const std::string_view raw_path,
+                                                                               const int port_count) {
+    if (raw_path.empty()) {
+        return std::unexpected(std::format("{}: FILE= path is empty", name));
+    }
+    const std::optional<int> file_ports = GetTouchstoneFilePortCount(raw_path);
+    if (!file_ports) {
+        return std::unexpected(std::format("{}: '{}' must have a .sNp Touchstone extension", name, raw_path));
+    }
+    if (*file_ports != port_count) {
+        return std::unexpected(std::format("{}: '{}' is a {}-port Touchstone file, but {} port node(s) were given",
+                                           name,
+                                           raw_path,
+                                           *file_ports,
+                                           port_count));
+    }
+    std::filesystem::path resolved_path(raw_path);
+    if (resolved_path.is_relative() && !context.BaseDirectory.empty()) {
+        resolved_path = context.BaseDirectory / resolved_path;
+    }
+    const std::expected<std::string, std::string> text = ReadTouchstoneFile(resolved_path, name);
+    if (!text) {
+        return std::unexpected(text.error());
+    }
+    std::expected<SParameterBlockParameters, std::string> params = ParseTouchstone(*text, *file_ports);
+    if (!params) {
+        return std::unexpected(std::format("{}: {}: {}", name, raw_path, params.error()));
+    }
+    return params;
+}
+
+/**
+ * @brief   S<name> <p1> [<p2> ... <pN>] <ref> FILE=<path>.
+ */
+ElementResult ReadSParameterBlock(DeckContext &context, const DeckLine &line, const std::size_t file_index) {
+    const std::vector<std::string> &tokens = line.Tokens;
+    if (file_index + 1 < tokens.size()) {
+        return std::unexpected(
+            std::format("Unexpected argument '{}' on S-parameter block '{}'", tokens[file_index + 1], tokens.front()));
+    }
+    if (file_index < FIRST_NODE + 2) {
+        return std::unexpected(std::format("Malformed S-parameter block: '{}'", line.Text));
+    }
+    const int port_count = static_cast<int>(file_index - FIRST_NODE - 1);
+    std::expected<SParameterBlockParameters, std::string> params =
+        LoadTouchstoneParameters(context, tokens.front(), ExtractTouchstonePath(tokens[file_index]), port_count);
+    if (!params) {
+        return std::unexpected(params.error());
+    }
+    std::vector<NodeId> port_nodes;
+    port_nodes.reserve(static_cast<std::size_t>(port_count));
+    for (std::size_t index = FIRST_NODE; index < file_index - 1; ++index) {
+        port_nodes.push_back(context.Nodes.Resolve(tokens[index]));
+    }
+    const NodeId ref_node = context.Nodes.Resolve(tokens[file_index - 1]);
+    context.Builder.AddSParameterBlock(tokens.front(), std::move(port_nodes), ref_node, std::move(*params));
+    return {};
+}
+
+ElementResult ReadSwitchOrSParameter(DeckContext &context, const DeckLine &line) {
+    if (const std::optional<std::size_t> file_index = FindFileOptionIndex(line.Tokens)) {
+        return ReadSParameterBlock(context, line, *file_index);
+    }
+    return ReadSwitch(context, line);
+}
+
 /**
  * @brief   X lines are placed before the other lines are read, since the directives may name their nodes.
  */
@@ -175,6 +283,13 @@ std::vector<std::string> ListFourNodes(const DeckLine &line) {
     return ListFirstNodes(line.Tokens, 4);
 }
 
+std::vector<std::string> ListSwitchOrSParameterNodes(const DeckLine &line) {
+    if (const std::optional<std::size_t> file_index = FindFileOptionIndex(line.Tokens)) {
+        return {line.Tokens.begin() + FIRST_NODE, line.Tokens.begin() + static_cast<std::ptrdiff_t>(*file_index)};
+    }
+    return ListFourNodes(line);
+}
+
 std::vector<std::string> ListInstanceNodes(const DeckLine &line) {
     const std::optional<InstanceLine> instance = SplitInstanceLine(line.Tokens);
     return instance ? instance->NodeNames : std::vector<std::string>{};
@@ -201,7 +316,7 @@ const ElementReader *FindElementReader(const DeckLine &line) {
         {'J', ListThreeNodes, ReadJfet},
         {'Q', ListThreeNodes, ReadBjt},
         {'M', ListMosfetNodes, ReadMosfet},
-        {'S', ListFourNodes, ReadSwitch},
+        {'S', ListSwitchOrSParameterNodes, ReadSwitchOrSParameter},
         {'T', ListFourNodes, ReadTransmissionLine},
         {'U', ListGateNodes, ReadLogicGate},
         {'X', ListInstanceNodes, SkipInstance},

@@ -88,10 +88,13 @@ std::expected<void, std::string> ReadCircuitLines(DeckContext &context) {
  *          directives and elements are read in order. The settings of .options and .temp apply once all of them
  *          are read, since they may follow the analyses they change. A netlist with no analysis gets an operating
  *          point.
- * @param[in] netlist_text  The netlist, title line first.
+ * @param[in] netlist_text    The netlist, title line first.
+ * @param[in] base_directory  Directory used to resolve relative external file paths, or empty for the working
+ * directory.
  * @return  The circuit, its analyses, options and diagnostics; the reason the netlist cannot be read otherwise.
  */
-std::expected<ParsedNetlist, std::string> ParseNetlist(const std::string_view netlist_text) {
+std::expected<ParsedNetlist, std::string> ParseNetlist(const std::string_view netlist_text,
+                                                       const std::filesystem::path &base_directory) {
     std::expected<Deck, std::string> deck = ReadDeck(netlist_text);
     if (!deck) {
         return std::unexpected(deck.error());
@@ -107,7 +110,8 @@ std::expected<ParsedNetlist, std::string> ParseNetlist(const std::string_view ne
                         .Nodes = nodes,
                         .Lines = *deck,
                         .BlockSources = {},
-                        .Settings = {}};
+                        .Settings = {},
+                        .BaseDirectory = base_directory};
     if (auto placed = PlaceSubcircuitInstances(context); !placed) {
         return std::unexpected(placed.error());
     }
