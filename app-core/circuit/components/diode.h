@@ -15,6 +15,9 @@
 
 namespace Core {
 
+/// The largest grading coefficient M of a junction that ngspice accepts.
+inline constexpr double MAX_GRADING_COEFFICIENT = 0.9;
+
 /**
  * @struct  DiodeParameters
  * @brief   Parameters of the SPICE diode model (IS, N, RS, BV, IBV, CJO, VJ, M, TT) and its ratings, in SI units.
@@ -25,8 +28,7 @@ struct DiodeParameters {
     double SaturationCurrent = 1e-14;
     double EmissionCoefficient = 1.0;
     double SeriesResistance = 0.0;
-    /// For a Zener, the voltage it regulates at.
-    double BreakdownVoltage = 100.0;
+    double BreakdownVoltage = 100.0; ///< For a Zener, the voltage it regulates at.
     double BreakdownCurrent = 1e-3;
     double JunctionCapacitance = 0.0;
     double JunctionPotential = 1.0;

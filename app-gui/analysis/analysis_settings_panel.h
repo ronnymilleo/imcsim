@@ -53,14 +53,14 @@ private:
     ValueField m_TimeStep;
     ValueField m_LiveSeconds;
     FrequencyRangeFields m_ACSweepRange;
-    /// Start, stop and step of the swept DC sweep range.
-    std::array<ValueField, 3> m_SweptFields;
-    /// Start, stop and step of the stepped DC sweep range.
-    std::array<ValueField, 3> m_SteppedFields;
+    std::array<ValueField, 3> m_SweptFields;   ///< Start, stop and step of the swept DC sweep range.
+    std::array<ValueField, 3> m_SteppedFields; ///< Start, stop and step of the stepped DC sweep range.
     FrequencyRangeFields m_NoiseRange;
     FrequencyRangeFields m_ACSensitivityRange;
     FrequencyRangeFields m_SParameterRange;
     ValueField m_HBFundamental;
+    ValueField m_HBSecondTone;
+    FrequencyRangeFields m_LoopStabilityRange;
     ValueField m_RelativeTolerance;
     ValueField m_CurrentTolerance;
     ValueField m_VoltageTolerance;
@@ -92,6 +92,10 @@ private:
     void DrawACSensitivityInputs(SimulationSettings &settings, const Core::Circuit &circuit);
     void DrawTruthTableSettings(SimulationSettings &settings);
     void DrawHarmonicBalanceSettings(SimulationSettings &settings);
+    void DrawSecondToneSettings(Core::HarmonicBalanceSettings &settings);
+    void DrawPowerSweepSettings(Core::HarmonicBalanceSettings &settings);
+    void DrawLoadPullSettings(Core::HarmonicBalanceSettings &settings);
+    void DrawLoopStabilitySettings(SimulationSettings &settings);
     void DrawSolverSettings(Core::SolverOptions &options);
     void LoadSolverFields(const Core::SolverOptions &options);
 };

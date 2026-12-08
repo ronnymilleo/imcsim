@@ -28,7 +28,9 @@ namespace Nodalys {
  *          release, the device recovers for `ThyristorParameters::TurnOffTime`: while that window runs, a forward
  *          voltage that rises back past the on-state threshold re-fires it, which is the commutation failure of a
  *          forced-commutated circuit; a voltage already above the threshold when the device releases does not, so
- *          the natural commutation of a rectifier still lands.
+ *          the natural commutation of a rectifier still lands. With
+ *          `ThyristorParameters::HoldingCurrentTemperatureCoefficient` set, the holding current follows the
+ *          temperature of the run.
  *
  *          With `ThyristorParameters::IsBidirectional` the device is a TRIAC: the on-state line and the gate junction
  *          mirror about zero, so it conducts and blocks both ways and the gate fires it in all four quadrants, while
@@ -63,6 +65,7 @@ public:
     void RejectStep() override;
     bool HasSwitched() const override;
     double NextBreakpoint(double time) const override;
+    void SetTemperature(const ThermalConditions &thermal) override;
 
     [[nodiscard]] DeviceRoles GetRoles() override { return {.Nonlinear = this, .Transient = this}; }
 
@@ -88,6 +91,9 @@ private:
     int m_Cathode;
     int m_Gate;
     ThyristorParameters m_Parameters;
+    /// Holding current at the temperature of the run, which the release and the commutation prediction read; the
+    /// given \f$I_H\f$ itself at the nominal temperature or with no temperature coefficient.
+    double m_HoldingCurrent = 0.0;
     bool m_IsConducting = false;
     bool m_SavedIsConducting = false;
     /// True while the stamps are those of a transient step, whose end the accepted history moves to.

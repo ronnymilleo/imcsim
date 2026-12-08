@@ -23,7 +23,7 @@
    - Algorithms: Transposed complex adjoint solver $\mathbf{Y}(j\omega)^T \lambda = \mathbf{e}_{\text{out}}$, thermal ($4k_BTR, \frac{8}{3}k_BTg_m$) and shot ($2qI$) noise spectral densities, SPICE3f5 log-log power-law integration (`Nintegrate`), and hierarchical component noise grouping.
    - Benchmark tables: **Analytical Golden vs. `ngspice` vs. `Nodalys`**.
 7. **[Small-Signal S-Parameter Analysis (`.sp`)](./s_parameters.md)**
-   - Algorithms: Multiport power wave formulation, Norton port excitation ($I_{s,j} = 2\sqrt{G_j}$), single-LU multi-RHS factorization, and derived RF figures of merit (Return Loss, Insertion Loss, VSWR, Input Impedance, Touchstone export).
+   - Algorithms: Multiport power wave formulation, Norton port excitation ($I_{s,j} = 2\sqrt{G_j}$), single-LU multi-RHS factorization, derived RF figures of merit (Return Loss, Insertion Loss, VSWR, Input Impedance, Touchstone export), and the noise parameters of a two-port ($NF$, $F_{\min}$, $R_n$, $\Gamma_{\text{opt}}$ at $T_0 = 290$ K) from the Hillbrand-Russer correlation matrices of the port noise.
    - Benchmark tables: **Analytical Golden vs. `ngspice` vs. `Nodalys`**.
 8. **[Small-Signal Pole-Zero Analysis (`.pz`)](./pz_analysis.md)**
    - Algorithms: Generalized eigenvalue problem $(\mathbf{G}, -\mathbf{C})$ and Rosenbrock system pencil $(\mathbf{A}_z, -\mathbf{B}_z)$ via the Moler-Stewart QZ algorithm, finite root filtering, natural frequency $\omega_0$, quality factor $Q$, and damping ratio $\zeta$.
@@ -53,13 +53,20 @@
 14. **[Transmission Lines (`TL` / `T` element)](./transmission_line.md)**
     - Algorithms: voltage-scaled even/odd telegrapher MNA equations free of half-wave singularities, $\sqrt{f}$ skin-effect and $\omega C \tan\delta$ dielectric dispersion across `.ac`, `.sp`, `.noise`, `.sens ... ac`, and `.hb`, Bosma passive two-port thermal noise, and Bergeron characteristic wave propagation with corner breakpoints in `.tran`.
 
-15. **[Thyristor Device (SCR)](./thyristor_device.md)**
+15. **[S-Parameter Blocks (Touchstone data)](./s_parameter_block.md)**
+    - Algorithms: the wave form $(I - S) v - Z_0 (I + S) i = 0$ that holds for a through, a short and an open, magnitude and unwrapped-phase interpolation with held edges, the real part of the first point at DC, Bosma noise $kT(I - SS^H)$, and the refusal of transient and pole-zero.
+
+16. **[Thyristor Device (SCR)](./thyristor_device.md)**
     - Algorithms: a latching switch fired by gate current or forward breakover and held on by its anode current, the on-state datasheet line $V_0 + R_T I$ stamped as a conductance with a threshold source, and the natural commutation predicted as a transient breakpoint.
     - Benchmarks: the half-wave controlled rectifier average against $V_m(1+\cos\alpha)/(2\pi)$ and the turn-off against the holding-current crossing.
 
-16. **[IGBT Device](./igbt_device.md)**
+17. **[IGBT Device](./igbt_device.md)**
     - Algorithms: the smooth minimum of the saturated channel $K/2\,v_{ov}^2$ and the on-state line $V_0 + R_{CE} I_C$, the constant capacitances of the datasheet around it, a tail current as a first-order lag on the conduction, and Newton limiting of the collector at the knee (`DEVlimvds` and `pnjlim` style).
     - Verification: the on-state line, the Miller plateau, the tail charge $\alpha I \tau$ and the convergence of the operating point across supplies, loads and gate drives.
+
+18. **[MOSFET Device (level 1, body diode)](./mosfet_device.md)**
+    - Algorithms: the Shichman-Hodges square law with the source and drain swapped for a reversed channel, and a body diode that is a diode device of its own inside the MOSFET, with its saturation current, emission coefficient, series resistance, junction capacitance and transit time.
+    - Verification: the default level 1 junction, the drop of the series resistance, the reverse recovery charge $T_T I_F$ of a hard turn-off and the temperature law of the diode.
 
 ---
 
@@ -78,11 +85,11 @@
 │   │   ├── netlist_parser.h           SPICE netlist parser and ParseSpiceNumber
 │   │   ├── subcircuit_text.h          SPICE-text .subckt expander API
 │   │   ├── exporters.h                CSV, JSON, SPICE Raw, and Touchstone exporters
-│   │   └── logic_bridge.h             Discrete-to-analog Verilog co-simulation bridge
+│   │   └── logic_bridge.h             Logic level conversion helpers, groundwork for co-simulation
 │   └── src/
 │       ├── api/                       CircuitBuilder implementation and Circuit internals
 │       ├── analyses/                  Solvers: .op, .dc, .tran, .ac, .tf, .noise, .sp, .pz, .sens (DC and AC), .hb
-│       ├── bridge/                    LogicBridge: Verilog discrete-to-analog co-simulation
+│       ├── bridge/                    Logic level conversion helpers (no co-simulation yet)
 │       ├── cli/                       Standalone CLI binary entry point (`nodalys`)
 │       ├── compiler/                  CircuitDescription, CircuitCompiler, macromodels, and CompiledCircuit
 │       ├── devices/                   Passive, source, semiconductor, fuse, switch, and smooth logic models
@@ -116,7 +123,7 @@
 | `src/devices/` | Device models: linear passives, independent/controlled/behavioral sources, hysteretic switches, relays, transformers, fuses, ideal & Boyle op-amps, nonlinear semiconductors (Shockley diode, Gummel-Poon BJT, Shichman-Hodges Level-1 MOSFET), and smooth continuous logic gates. |
 | `src/expression/` | The language of the behavioral source: a recursive-descent parser to a flat program, forward-mode automatic differentiation, and the value and partial derivatives of every operator and function ([`behavioral_source.md`](./behavioral_source.md)). |
 | `src/analyses/` | Complete numerical solvers for DC Operating Point, DC Sweep (1D/2D), Time-Domain Transient, AC Small-Signal Sweep, DC Transfer Function, AC Adjoint Noise, Multiport S-Parameters, Pole-Zero, DC and AC Sensitivity, and Harmonic Balance. |
-| `src/bridge/` | `LogicBridge` translating discrete event-driven logic levels (`0`, `1`, `X`, `Z`) into continuous analog waveforms with realistic slew rates and configurable supply rails. |
+| `src/bridge/` | Groundwork for a future co-simulation bridge: conversion between voltages and logic levels (`0`, `1`, `X`, `Z`) against the rails of the smooth logic parameters, a $C^\infty$ `tanh` ramp between two voltages, and a `CoSimPin` descriptor. No device, transient hook or Verilog engine uses them yet. |
 | `src/parser/` & `src/export/` | SPICE netlist syntax parser supporting engineering scales (`1k`, `100n`, `4.7u`), the expansion of a subcircuit kept as SPICE text, which the `X` lines of a netlist use too (`subcircuit_*.cpp`, `netlist_subcircuits.cpp`, [`subcircuit_text.md`](./subcircuit_text.md)) and multi-format simulation result export (CSV, JSON, SPICE Raw, Touchstone). |
 | `src/cli/` | Standalone CLI tool (`nodalys`) processing netlists from files or `stdin` with command-line options (`--analysis`, `--format`, `--output`). |
 
@@ -161,12 +168,12 @@
 | **Behavioral Sources** | `B` element | ✅ | ✅ **Ready** | An expression of node voltages, currents and time with exact derivatives for Newton, the operators and functions of `ngspice`; what `ngspice` reads and `Nodalys` does not (`limit`, the random functions, `hertz`) is refused by name before the run ([`behavioral_source.md`](./behavioral_source.md)). |
 | **Fuses** | `imcsim_fuse` subcircuit | ✅ | ✅ **Ready** | Native device with a thermal state and a latch, with the blow time of `ngspice` within 3 % ([`fuse_device.md`](./fuse_device.md)). |
 | **Controlled Sources** | VCVS, VCCS, CCCS, CCVS | ✅ | ✅ **Ready** | Stamped into linear MNA system; zero-voltage current probes handled natively. |
-| **Semiconductors** | Diode, Zener, LED, BJT (NPN/PNP), MOSFET (NMOS/PMOS) | ✅ | ✅ **Ready** | Shockley diode, Gummel-Poon BJT, Shichman-Hodges Level-1 MOSFET with charge depletion/diffusion. |
+| **Semiconductors** | Diode, Zener, LED, BJT (NPN/PNP), MOSFET (NMOS/PMOS) | ✅ | ✅ **Ready** | Shockley diode, Gummel-Poon BJT, Shichman-Hodges Level-1 MOSFET with charge depletion/diffusion, and a body diode with series resistance, junction capacitance and reverse recovery ([`mosfet_device.md`](./mosfet_device.md)). |
 | **IGBT** | N-channel IGBT, optional co-packaged diode | ❌ | ✅ **Ready** | Native device from datasheet figures: channel and on-state line, constant capacitances, turn-off tail ([`igbt_device.md`](./igbt_device.md)). |
 | **Macromodels** | Ideal Op-Amp, Boyle Op-Amp (LTC AN48) | ✅ | ✅ **Ready** | Real datasheet-level macromodel with CMRR, slew rate, finite gain-bandwidth, and output clamp. |
 | **Continuous Logic ($C^\infty$)** | NOT, BUFFER, AND, NAND, OR, NOR, XOR, XNOR, Schmitt Trigger | ✅ (`digital.cm`) | ✅ **Ready** | Hyperbolic tangent smooth macromodels with inertial delay RC filtering and Thevenin output stages. |
 | **Sequential Logic** | D Flip-Flop, SR Latch, SR Flip-Flop, T Flip-Flop, JK Flip-Flop | ✅ (`digital.cm`) | ✅ **Ready** | Cross-coupled multi-stage implementations with Newton-Raphson voltage change damping; the D flip-flop is the classic 7474 six-gate form, whose active-high asynchronous set and reset (`CircuitBuilder::AddDFlipFlop()`) override the clock. |
-| **Co-Simulation Bridge** | Verilog discrete-to-analog converter | ❌ | ✅ **Ready** | Converts discrete HDL levels (`0`, `1`, `X`, `Z`) to continuous analog ramps with slew limiting. |
+| **Co-Simulation Bridge** | Verilog discrete-to-analog converter | ❌ | Planned *(groundwork only)* | Only the level conversion helpers and a smooth ramp exist in `src/bridge/`; the event-driven digital engine with analog bridges and the Verilog module hook that would use them are not written yet. |
 
 ---
 
@@ -258,7 +265,6 @@ Measured on one development machine with `./out/release/bin/imcsim-tests "[.benc
 | :--- | :--- |
 | **Loop Gain / Stability** (`.stb`, Tian) | Phase and gain margin of a feedback loop without breaking it, over the existing AC solver; it fits the op-amp and regulator circuits `imcsim` is used for. |
 | **Worst-Case (EVA) and RSS Tolerance** | The DC sensitivities times the tolerances `imcsim` already keeps: instant bounds beside Monte Carlo. |
-| **2-Port RF Noise Figure** (`NF`, `Fmin`, `Rn`, `Sopt`) | Extends the existing S-parameter and two-port stability views with small-signal RF noise figures (`donoise`). |
 
 #### Phase 3 — Extending Harmonic Balance and Sensitivity
 

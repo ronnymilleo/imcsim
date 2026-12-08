@@ -29,20 +29,22 @@ struct PartitionedCircuit {
 };
 
 // Validation
+[[nodiscard]] std::optional<std::string>
+FindSharpEdgeWarning(const CompiledCircuit &compiled, const HarmonicBalanceConfig &config, std::size_t sample_count);
 [[nodiscard]] std::expected<std::size_t, std::string>
 ValidateAndResolveSampleCount(const HarmonicBalanceConfig &config);
 [[nodiscard]] std::expected<void, std::string> ValidateDevices(const CompiledCircuit &compiled,
                                                                const HarmonicBalanceConfig &config);
 [[nodiscard]] std::expected<void, std::string>
-ValidateSystemSize(int unknown_count, int harmonics, std::vector<std::string> &warnings);
-[[nodiscard]] std::optional<std::string>
-FindSharpEdgeWarning(const CompiledCircuit &compiled, const HarmonicBalanceConfig &config, std::size_t sample_count);
+ValidateSystemSize(int unknown_count, std::size_t harmonics, std::vector<std::string> &warnings);
 
 // Partition
 PartitionedCircuit PartitionDevices(const CompiledCircuit &compiled);
 
 // Linear part and excitation
-void AssembleLinearAndExcitation(HbWorkspace &ws, const PartitionedCircuit &partitioned, double period);
+void AssembleLinearAndExcitation(HbWorkspace &ws,
+                                 const PartitionedCircuit &partitioned,
+                                 const HarmonicBalanceConfig &config);
 
 } // namespace Nodalys
 

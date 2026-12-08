@@ -318,4 +318,23 @@ std::string ExportRaw(const HarmonicBalanceResult &result, std::string_view titl
     return text;
 }
 
+/**
+ * @brief   Writes a loop stability (.stb) result as complex loop gain across frequency.
+ * @param[in] result  Result to write.
+ * @param[in] title   Title of the simulation, written in the header.
+ * @return  The text of the rawfile.
+ */
+std::string ExportRaw(const LoopStabilityResult &result, std::string_view title) {
+    RawPlot plot("Loop Stability Analysis", true);
+    plot.AddVariable("frequency", "frequency");
+    plot.AddVariable("loop_gain", "gain");
+
+    for (std::size_t pt = 0; pt < result.Frequencies.size(); ++pt) {
+        plot.BeginPoint();
+        plot.AddComplex({result.Frequencies[pt], 0.0});
+        plot.AddComplex(SampleAt(result.LoopGain, pt));
+    }
+    return plot.ToText(title);
+}
+
 } // namespace Nodalys

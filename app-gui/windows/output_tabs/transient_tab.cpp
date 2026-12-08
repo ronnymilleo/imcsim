@@ -5,6 +5,7 @@
 
 #include "windows/output_tabs/transient_tab.h"
 
+#include "analysis/run_status.h"
 #include "base/node_colors.h"
 #include "base/theme.h"
 #include "imgui_internal.h"
@@ -19,6 +20,7 @@
 #include "windows/output_tabs/plot_widgets.h"
 #include "windows/output_tabs/statistics_widgets.h"
 #include "windows/output_tabs/step_widgets.h"
+#include "windows/speed_selector.h"
 #include <algorithm>
 #include <array>
 #include <expected>
@@ -82,9 +84,10 @@ TransientTab::TransientTab(Schematic &schematic,
 
 /**
  * @brief   Draws the tab: the step picker of a stepped run, the plots and the statistics.
- * @param[in] frame  The window of the transient and its math channels, worked out for this frame.
+ * @param[in]     frame     The window of the transient and its math channels, worked out for this frame.
+ * @param[in,out] exporter  Plot exporter used by the stepped-run CSV export button, or null when unavailable.
  */
-void TransientTab::Draw(const FrameResults &frame) {
+void TransientTab::Draw(const FrameResults &frame, PlotExporter *exporter) {
     if (!frame.TransientWindow) {
         ImGui::TextDisabled("No transient for the current circuit; pick it beside Run in the editor");
         return;
@@ -111,11 +114,11 @@ void TransientTab::Draw(const FrameResults &frame) {
                 DrawPlots(shown, frame.TransientMath, frame.StepWindows, layout);
             }
             ImGui::EndChild();
-            if (has_playback) {
-                DrawPlaybackBar(m_Playback, shown.Times.front(), shown.Times.back());
+            if (has_playback && DrawPlaybackBar(m_Playback, shown.Times.front(), shown.Times.back())) {
+                m_Controls.SetSpeedMultiplier(m_Playback.Speed);
             }
         },
-        [&] { DrawStatistics(*frame.TransientWindow, frame.TransientMath, layout); });
+        [&] { DrawStatistics(*frame.TransientWindow, frame.TransientMath, layout, exporter); });
 }
 
 /**
@@ -217,13 +220,17 @@ void TransientTab::DrawLiveRunControls(const Core::Transient &transient) {
     if (ImGui::Button("Discard")) {
         m_Controls.DiscardLive();
     }
+    ImGui::SameLine();
+    if (DrawSpeedSelector("##live_tab_speed", m_Playback.Speed, "Live simulation speed")) {
+        m_Controls.SetSpeedMultiplier(m_Playback.Speed);
+    }
     ImGui::EndDisabled();
     ImGui::SameLine();
-    ImGui::TextDisabled("%s",
-                        std::format("{}, simulated up to {}s",
-                                    is_paused ? "Live, paused" : "Live",
-                                    Core::FormatValue(transient.Times.back()))
-                            .c_str());
+    ImGui::TextDisabled("%s", is_paused ? "Live, paused, simulated up to " : "Live, simulated up to ");
+    ImGui::SameLine(0.0f, 0.0f);
+    ImGui::PushFont(GetMonospaceFont(), 0.0f);
+    ImGui::TextDisabled("%s", FormatLiveTime(transient.Times.back()).c_str());
+    ImGui::PopFont();
 }
 
 /**
@@ -525,7 +532,8 @@ void TransientTab::KeepVisibleTime() {
  */
 void TransientTab::DrawStatistics(const Core::Transient &transient,
                                   const std::vector<MathTrace> &math,
-                                  const LaneLayout &layout) {
+                                  const LaneLayout &layout,
+                                  PlotExporter *exporter) {
     const PlotCursors &cursors = m_Cursors;
     const CursorReadings cursor_readings =
         ReadCursors(cursors, "s", {ReadCursorDifference(cursors, "s"), ReadCursorFrequency(cursors)});
@@ -547,15 +555,23 @@ void TransientTab::DrawStatistics(const Core::Transient &transient,
     });
     if (traces.empty()) {
         ImGui::TextDisabled("Measure a trace to see its statistics");
-        return;
+    } else {
+        std::vector<MeasuredTrace> measured;
+        for (const PlottedTrace &trace : traces) {
+            measured.push_back({.Values = *trace.Values, .Unit = trace.Unit});
+        }
+        const std::vector<StatisticsRow> rows = BuildTransientStatistics(transient.Times,
+                                                                         measured,
+                                                                         MeasuredSpan(cursors, m_View),
+                                                                         GetShownCursors(cursors));
+        DrawTraceTable("trace_statistics", traces, rows, cursor_readings);
     }
-    std::vector<MeasuredTrace> measured;
-    for (const PlottedTrace &trace : traces) {
-        measured.push_back({.Values = *trace.Values, .Unit = trace.Unit});
+    if (const auto &steps = m_Results.GetTransientSteps()) {
+        if (const std::optional<std::size_t> picked =
+                m_StepMeasures.DrawTransient(*steps, m_Results.GetTransientVersion(), m_Schematic, exporter)) {
+            m_Results.SelectTransientStep(*picked);
+        }
     }
-    const std::vector<StatisticsRow> rows =
-        BuildTransientStatistics(transient.Times, measured, MeasuredSpan(cursors, m_View), GetShownCursors(cursors));
-    DrawTraceTable("trace_statistics", traces, rows, cursor_readings);
 }
 
 /**

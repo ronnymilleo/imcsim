@@ -66,10 +66,22 @@ constexpr auto MOSFET_KEYS = std::to_array<ParameterKey<Core::MOSFETParameters>>
     {"cgdo", &Core::MOSFETParameters::GateDrainOverlap},
     {"w", &Core::MOSFETParameters::Width},
     {"l", &Core::MOSFETParameters::Length},
+    {"is", &Core::MOSFETParameters::BodySaturationCurrent},
+    {"n", &Core::MOSFETParameters::BodyEmissionCoefficient},
+    {"rb", &Core::MOSFETParameters::BodySeriesResistance},
+    {"cjo", &Core::MOSFETParameters::BodyJunctionCapacitance},
+    {"vj", &Core::MOSFETParameters::BodyJunctionPotential},
+    {"m", &Core::MOSFETParameters::BodyGradingCoefficient},
+    {"tt", &Core::MOSFETParameters::BodyTransitTime},
     {"vdsmax", &Core::MOSFETParameters::MaxDrainSourceVoltage},
     {"vgsmax", &Core::MOSFETParameters::MaxGateSourceVoltage},
     {"idmax", &Core::MOSFETParameters::MaxDrainCurrent},
     {"pmax", &Core::MOSFETParameters::MaxPower},
+    {"rg", &Core::MOSFETParameters::GateResistance},
+    {"cgs", &Core::MOSFETParameters::GateSourceCapacitance},
+    {"cgdmin", &Core::MOSFETParameters::GateDrainMinCapacitance},
+    {"cgdmax", &Core::MOSFETParameters::GateDrainMaxCapacitance},
+    {"a", &Core::MOSFETParameters::MillerShapeA},
 });
 
 constexpr auto IGBT_KEYS = std::to_array<ParameterKey<Core::IGBTParameters>>({
@@ -216,6 +228,43 @@ std::expected<void, std::string> ReadModel(const nlohmann::json &object, Core::C
     return ReadCustomModel<Codec>(object, component);
 }
 
+/**
+ * @brief   Writes the model of a MOSFET, adding the VDMOS flag when custom parameters select Nodalys VDMOS.
+ */
+void WriteMOSFETModel(const Core::Component &component, nlohmann::json &object) {
+    WriteModel<MOSFET_MODELS>(component, object);
+    const auto &mosfet = static_cast<const Core::MOSFET &>(component);
+    if (mosfet.IsCustom() && mosfet.GetParameters().IsVdmos) {
+        object["parameters"]["vdmos"] = true;
+    }
+}
+
+/**
+ * @brief   Reads the model of a MOSFET, keeping custom VDMOS enabled when `"vdmos": true` is stored.
+ */
+std::expected<void, std::string> ReadMOSFETModel(const nlohmann::json &object, Core::Component &component) {
+    if (const auto read = ReadModel<MOSFET_MODELS>(object, component); !read) {
+        return read;
+    }
+    auto &mosfet = static_cast<Core::MOSFET &>(component);
+    const auto parameters_object = object.find("parameters");
+    if (!mosfet.IsCustom() || parameters_object == object.end()) {
+        return {};
+    }
+    bool is_vdmos = false;
+    const auto vdmos_read =
+        ReadOptionalBool(*parameters_object, "vdmos", is_vdmos, "has a vdmos flag that is not true or false");
+    if (!vdmos_read) {
+        return std::unexpected(vdmos_read.error());
+    }
+    if (*vdmos_read) {
+        Core::MOSFETParameters parameters = mosfet.GetParameters();
+        parameters.IsVdmos = is_vdmos;
+        mosfet.SetCustomParameters(parameters);
+    }
+    return {};
+}
+
 // Op-amp, which also has an input stage and an ideal bandwidth
 
 /**
@@ -299,7 +348,7 @@ struct ModelFieldCodec {
 constexpr auto MODEL_CODECS = std::to_array<ModelFieldCodec>({
     {&Core::IsDiode, &WriteModel<DIODE_MODELS>, &ReadModel<DIODE_MODELS>},
     {&Core::IsBJT, &WriteModel<BJT_MODELS>, &ReadModel<BJT_MODELS>},
-    {&Core::IsMOSFET, &WriteModel<MOSFET_MODELS>, &ReadModel<MOSFET_MODELS>},
+    {&Core::IsMOSFET, &WriteMOSFETModel, &ReadMOSFETModel},
     {&Core::IsIGBT, &WriteModel<IGBT_MODELS>, &ReadModel<IGBT_MODELS>},
     {&IsOpAmp, &WriteOpAmpModel, &ReadOpAmpModel},
 });

@@ -32,6 +32,20 @@ constexpr auto READY_BLOCKS = std::to_array<ReadyBlock>({
         .FileName = "shift_register_4bit.imcsim",
     },
     {
+        .Title = "74HC595 8-bit shift register",
+        .Name = "SHIFT_REGISTER_74HC595",
+        .Description = "8-bit serial-in parallel-out shift register with storage latch, active-low SRCLR_N, "
+                       "tri-state OE_N, and push-pull Q7S cascade output (Nodalys). Its logic level is 5 V.",
+        .FileName = "shift_register_74hc595.imcsim",
+    },
+    {
+        .Title = "TPIC6B595 power shift register",
+        .Name = "SHIFT_REGISTER_TPIC6B595",
+        .Description = "8-bit power logic shift register with storage latch, active-low SRCLR_N, active-low G_N "
+                       "enable, open-drain VDMOS sink outputs DRAIN0..DRAIN7, and Q7S cascade (Nodalys).",
+        .FileName = "shift_register_tpic6b595.imcsim",
+    },
+    {
         .Title = "4-to-1 multiplexer",
         .Name = "MUX_4TO1",
         .Description = "Y follows the input among D0 to D3 that S1 S0 select in binary. Its logic level is 5 V.",
@@ -71,6 +85,42 @@ constexpr auto READY_BLOCKS = std::to_array<ReadyBlock>({
         .Description = "Lights the segments a to g of a display for the digit D3..D0 reads in binary, 0 to 9; codes "
                        "past 9 leave every segment off. Its logic level is 5 V.",
         .FileName = "bcd_to_7seg.imcsim",
+    },
+    {
+        .Title = "Low-side MOSFET gate driver",
+        .Name = "GATE_DRIVER_LOWSIDE",
+        .Description = "Non-inverting low-side push-pull MOSFET gate driver (~2 A peak from 10 V VDD) with EN and "
+                       "break-before-make dead-time (Nodalys).",
+        .FileName = "gate_driver_lowside.imcsim",
+    },
+    {
+        .Title = "Half-bridge MOSFET gate driver",
+        .Name = "GATE_DRIVER_HALF_BRIDGE",
+        .Description = "High-side and low-side half-bridge MOSFET gate driver with floating VB/VS high-side stage, "
+                       "shoot-through interlock, and ~200 ns dead-time (Nodalys).",
+        .FileName = "gate_driver_half_bridge.imcsim",
+    },
+    {
+        .Title = "ULN2803 8-channel Darlington driver",
+        .Name = "DRIVER_ULN2803",
+        .Description =
+            "8-channel NPN Darlington low-side sink array (5 V inputs, 2.7 kOhm base resistors, freewheeling "
+            "clamp diodes to COM).",
+        .FileName = "driver_uln2803.imcsim",
+    },
+    {
+        .Title = "Octal NMOS VDMOS array",
+        .Name = "MOSFET_ARRAY_NMOS_8CH",
+        .Description = "8-channel logic-level N-channel VDMOS array (AO3400, 30 V, ~27 mOhm) with shared SRC and "
+                       "100 kOhm gate pull-downs (Nodalys).",
+        .FileName = "mosfet_array_nmos_8ch.imcsim",
+    },
+    {
+        .Title = "Quad PMOS VDMOS array",
+        .Name = "MOSFET_ARRAY_PMOS_4CH",
+        .Description = "4-channel logic-level P-channel VDMOS high-side array (AO3401, 30 V, ~50 mOhm) with shared "
+                       "SRC and 100 kOhm gate pull-ups (Nodalys).",
+        .FileName = "mosfet_array_pmos_4ch.imcsim",
     },
 });
 

@@ -5,6 +5,7 @@
 
 #include "circuit/components/net_label.h"
 
+#include "circuit/bus_net.h"
 #include "spice/spice_text.h"
 
 #include <algorithm>
@@ -68,7 +69,19 @@ void NetLabel::SetNet(std::string net) {
  * @return  True for 1 to 32 letters, digits, underscores, hyphens and dots, so the name is safe as a SPICE node.
  */
 bool NetLabel::IsValidNet(const std::string_view net) {
-    return !net.empty() && net.size() <= MAX_NET_LENGTH && std::ranges::all_of(net, IsNetCharacter);
+    if (net.empty() || net.size() > MAX_NET_LENGTH) {
+        return false;
+    }
+    return std::ranges::all_of(net, IsNetCharacter) || ParseIndexedNet(net).has_value();
+}
+
+/**
+ * @brief   Tells whether a text can name a single net label or a physical bus label.
+ * @param[in] text  Candidate label text.
+ * @return  True for any valid scalar net or valid bus vector specification such as `Q[0..7]`.
+ */
+bool NetLabel::IsValidLabel(const std::string_view text) {
+    return IsValidNet(text) || IsBusSpec(text);
 }
 
 /**

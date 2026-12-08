@@ -1,6 +1,7 @@
 /**
  * @file    nodalys.cpp
- * @brief   Public entry point forwarding simulation requests to internal solvers.
+ * @brief   Single-include umbrella header for the Nodalys simulation engine.
+ * @details Implements the top-level simulation entry points forwarding requests to the internal solvers.
  */
 
 #include "nodalys/nodalys.h"
@@ -225,6 +226,65 @@ std::expected<HarmonicBalanceResult, std::string> ComputeHarmonicBalance(const C
         return std::unexpected(run.error());
     }
     return ComputeHarmonicBalance(*run, config, options, messages);
+}
+
+/**
+ * @brief   Sweeps the available input power of a two-port through a harmonic balance at each power (`.hb` power sweep).
+ * @param[in]  circuit   Immutable compiled circuit to simulate.
+ * @param[in]  config    The balance, the ports and the range of input powers.
+ * @param[in]  options   Newton-Raphson tolerances and convergence controls.
+ * @param[out] messages  Optional sink for diagnostic messages.
+ * @return  The large-signal response at each power and the 1 dB compression point on success, or an error message.
+ */
+std::expected<PowerSweepResult, std::string>
+ComputeHarmonicBalancePowerSweep(const Circuit &circuit,
+                                 const PowerSweepConfig &config,
+                                 const ConvergenceOptions &options,
+                                 std::vector<DiagnosticMessage> *messages) {
+    std::expected<CompiledCircuit, std::string> run = CircuitAccess::CloneForRun(circuit);
+    if (!run) {
+        return std::unexpected(run.error());
+    }
+    return ComputeHarmonicBalancePowerSweep(*run, config, options, messages);
+}
+
+/**
+ * @brief   Steps the load of port 2 of a two-port over a grid of the Smith chart and solves a harmonic balance at each
+ *          load, with port 1 driven at a fixed available power (`.hb` load-pull).
+ * @param[in]  circuit   Immutable compiled circuit to simulate.
+ * @param[in]  config    The balance, the ports, the input power and the grid of loads.
+ * @param[in]  options   Newton-Raphson tolerances and convergence controls.
+ * @param[out] messages  Optional sink for diagnostic messages.
+ * @return  The output power, gain and efficiency at each load that converged on success, or an error message.
+ */
+std::expected<LoadPullResult, std::string> ComputeHarmonicBalanceLoadPull(const Circuit &circuit,
+                                                                          const LoadPullConfig &config,
+                                                                          const ConvergenceOptions &options,
+                                                                          std::vector<DiagnosticMessage> *messages) {
+    std::expected<CompiledCircuit, std::string> run = CircuitAccess::CloneForRun(circuit);
+    if (!run) {
+        return std::unexpected(run.error());
+    }
+    return ComputeHarmonicBalanceLoadPull(*run, config, options, messages);
+}
+
+/**
+ * @brief   Computes bilateral small-signal loop gain and stability margins (`.stb`) across frequency.
+ * @param[in]  circuit   Immutable compiled circuit to simulate.
+ * @param[in]  config    Loop probe 0 V voltage source and frequency sweep settings.
+ * @param[in]  options   Newton-Raphson tolerances used for the closed-loop DC bias solve.
+ * @param[out] messages  Optional sink for diagnostic messages.
+ * @return  Complex loop gain, unwrapped phase, crossover frequencies, and margins on success, or an error message.
+ */
+std::expected<LoopStabilityResult, std::string> ComputeLoopStability(const Circuit &circuit,
+                                                                     const LoopStabilityConfig &config,
+                                                                     const ConvergenceOptions &options,
+                                                                     std::vector<DiagnosticMessage> *messages) {
+    std::expected<CompiledCircuit, std::string> run = CircuitAccess::CloneForRun(circuit);
+    if (!run) {
+        return std::unexpected(run.error());
+    }
+    return ComputeLoopStability(*run, config, options, messages);
 }
 
 } // namespace Nodalys

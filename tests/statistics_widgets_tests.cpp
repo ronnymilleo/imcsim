@@ -4,6 +4,7 @@
  */
 
 #include "plots/statistics_table.h"
+#include "results/measure_format.h"
 #include "windows/output_tabs/statistics_widgets.h"
 
 #include <catch2/catch_test_macros.hpp>

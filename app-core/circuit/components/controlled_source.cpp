@@ -5,6 +5,8 @@
 
 #include "circuit/components/controlled_source.h"
 
+#include <algorithm>
+#include <array>
 #include <memory>
 #include <utility>
 
@@ -12,67 +14,29 @@ namespace Core {
 
 namespace {
 
+/// Gain of any kind the table does not list.
+constexpr double FALLBACK_GAIN = 1.0;
+
 /**
- * @brief   Gains that give round outputs from typical controlling values: 1 V or 1 mA in, 10 V, 1 mA, 10 mA or 1 V out.
+ * @struct  ControlledSourceGain
+ * @brief   The gain a kind of controlled source starts with.
  */
+struct ControlledSourceGain {
+    ComponentType Type;
+    double Gain;
+};
+
+/// Gains that give round outputs from typical controlling values: 1 V or 1 mA in, 10 V, 1 mA, 10 mA or 1 V out.
+constexpr auto CONTROLLED_SOURCE_GAINS = std::to_array<ControlledSourceGain>({
+    {.Type = ComponentType::VCVS, .Gain = 10.0},
+    {.Type = ComponentType::CCCS, .Gain = 10.0},
+    {.Type = ComponentType::VCCS, .Gain = 1e-3},
+    {.Type = ComponentType::CCVS, .Gain = 1e3},
+});
+
 double DefaultGain(const ComponentType type) {
-    switch (type) {
-    case ComponentType::VCVS:
-    case ComponentType::CCCS:
-        return 10.0;
-    case ComponentType::VCCS:
-        return 1e-3;
-    case ComponentType::CCVS:
-        return 1e3;
-    case ComponentType::BEHAVIORAL_VOLTAGE:
-    case ComponentType::BEHAVIORAL_CURRENT:
-    case ComponentType::RESISTOR:
-    case ComponentType::CAPACITOR:
-    case ComponentType::INDUCTOR:
-    case ComponentType::GROUND:
-    case ComponentType::NET_LABEL:
-    case ComponentType::INITIAL_VOLTAGE:
-    case ComponentType::NODESET:
-    case ComponentType::PIN:
-    case ComponentType::LOGIC_OUTPUT:
-    case ComponentType::SEVEN_SEGMENT:
-    case ComponentType::VCC:
-    case ComponentType::VOLTAGE_SOURCE:
-    case ComponentType::CURRENT_SOURCE:
-    case ComponentType::DIODE:
-    case ComponentType::ZENER_DIODE:
-    case ComponentType::LED:
-    case ComponentType::NPN:
-    case ComponentType::PNP:
-    case ComponentType::NMOS:
-    case ComponentType::PMOS:
-    case ComponentType::OP_AMP:
-    case ComponentType::POTENTIOMETER:
-    case ComponentType::SWITCH:
-    case ComponentType::PUSH_BUTTON:
-    case ComponentType::V_SWITCH:
-    case ComponentType::RELAY:
-    case ComponentType::FUSE:
-    case ComponentType::TRANSFORMER:
-    case ComponentType::TRANSMISSION_LINE:
-    case ComponentType::AND:
-    case ComponentType::OR:
-    case ComponentType::NOT:
-    case ComponentType::NAND:
-    case ComponentType::NOR:
-    case ComponentType::XOR:
-    case ComponentType::XNOR:
-    case ComponentType::BUFFER:
-    case ComponentType::D_FLIP_FLOP:
-    case ComponentType::JK_FLIP_FLOP:
-    case ComponentType::T_FLIP_FLOP:
-    case ComponentType::SR_FLIP_FLOP:
-    case ComponentType::SUBCIRCUIT:
-    case ComponentType::CLOCK:
-    case ComponentType::LOGIC_INPUT:
-        break;
-    }
-    return 1.0;
+    const auto found = std::ranges::find(CONTROLLED_SOURCE_GAINS, type, &ControlledSourceGain::Type);
+    return found != CONTROLLED_SOURCE_GAINS.end() ? found->Gain : FALLBACK_GAIN;
 }
 
 } // namespace

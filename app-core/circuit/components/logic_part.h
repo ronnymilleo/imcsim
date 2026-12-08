@@ -24,6 +24,15 @@ inline constexpr int MIN_LOGIC_INPUTS = 2;
 inline constexpr int MAX_LOGIC_INPUTS = 8;
 
 /**
+ * @enum    LogicOutputMode
+ * @brief   Electrical output stage of a logic gate or flip-flop.
+ */
+enum class LogicOutputMode {
+    PUSH_PULL, ///< Active totem-pole driver sourcing the logic level and sinking 0 V.
+    OPEN_DRAIN ///< Pulls low actively and releases to high impedance when logically high.
+};
+
+/**
  * @struct  LogicParameters
  * @brief   The logic family of a gate or flip-flop.
  * @details A voltage at or above 70% of the logic level reads as 1 and at or below 30% as 0, in between is
@@ -32,6 +41,7 @@ inline constexpr int MAX_LOGIC_INPUTS = 8;
 struct LogicParameters {
     double LogicLevel = 5.0;
     double PropagationDelay = 10e-9;
+    LogicOutputMode OutputMode = LogicOutputMode::PUSH_PULL;
 };
 
 /**

@@ -32,6 +32,7 @@
 #include "simulation/monte_carlo.h"
 #include "simulation/simulation_backend.h"
 #include "simulation/simulator.h"
+#include "simulation/two_tone_measures.h"
 #include "test_printers.h"
 #include <algorithm>
 #include <array>
@@ -159,9 +160,12 @@ TEST_CASE("Every example either runs on Nodalys or is flagged unsupported", "[ex
         }
 
         const GUI::SimulationSettings &settings = schematic.GetSimulationSettings();
-        const Core::TransientRun transient = nodalys.RunTransient(circuit, settings.Transient, std::nullopt, {});
-        INFO((transient.Result ? std::string{} : transient.Result.error()));
-        CHECK(transient.Result.has_value());
+        // A part with no time response, such as a Touchstone block, is refused before a transient starts
+        if (!Core::FindUnsupported(nodalys, circuit, Core::AnalysisKind::TRANSIENT)) {
+            const Core::TransientRun transient = nodalys.RunTransient(circuit, settings.Transient, std::nullopt, {});
+            INFO((transient.Result ? std::string{} : transient.Result.error()));
+            CHECK(transient.Result.has_value());
+        }
 
         if (settings.Selected == GUI::Analysis::DC_SWEEP) {
             const Core::DCSweepRun dc_sweep = nodalys.RunDCSweep(
@@ -1706,6 +1710,80 @@ TEST_CASE("The harmonic balance example finds a rectified DC level with harmonic
     CHECK(balance.Warnings.empty());
 }
 
+TEST_CASE("The power sweep example compresses by 1 dB and reports its efficiency", "[examples][power_sweep]") {
+    GUI::Schematic schematic;
+    OpenExample("hb_power_sweep_amplifier.imcsim", schematic);
+    const GUI::SimulationSettings &settings = schematic.GetSimulationSettings();
+    REQUIRE(settings.Selected == GUI::Analysis::HARMONIC_BALANCE);
+    REQUIRE(settings.HarmonicBalance.PowerSweep.IsEnabled);
+
+    const TestSupport::NodalysInUse nodalys;
+    const Core::PowerSweepRun run =
+        Core::RunHarmonicBalancePowerSweep(schematic.GetCircuit(), settings.HarmonicBalance);
+    if (!run.Result) {
+        FAIL(run.Result.error());
+    }
+    const Core::PowerSweep &sweep = *run.Result;
+    CHECK(sweep.IsComplete);
+    CHECK(sweep.Warnings.empty());
+    REQUIRE(sweep.Points.size() == 41);
+    // Small signal, the 12 Ohm emitter resistor sets the gain: 50 Ohm / (12 + 0.7) Ohm of the collector load over the
+    // emitter, about 4, times 2 x 0.75 from the 158 Ohm input against the 50 Ohm source, is S21 = 5.9, 15.4 dB; the
+    // finite beta takes a little off. The stage inverts
+    const Core::PowerSweepPoint &small_signal = sweep.Points.front();
+    CHECK_THAT(small_signal.GainDecibels, Catch::Matchers::WithinAbs(15.28, 0.05));
+    CHECK(std::abs(small_signal.PhaseDegrees) > 170.0);
+    // The 3 V supply feeds about 40 mA through the choke and 4 mA through the divider
+    CHECK(small_signal.SupplyPowerWatts > 0.12);
+    CHECK(small_signal.SupplyPowerWatts < 0.16);
+    // The 40 mA swing into 50 Ohm is a peak of 2 V, 40 mW or 16 dBm, where the output saturates
+    REQUIRE(sweep.OneDecibelCompression.has_value());
+    CHECK_THAT(sweep.OneDecibelCompression->InputPowerDbm, Catch::Matchers::WithinAbs(2.1, 0.3));
+    CHECK_THAT(sweep.OneDecibelCompression->OutputPowerDbm, Catch::Matchers::WithinAbs(16.4, 0.3));
+    double peak_efficiency = 0.0;
+    for (const Core::PowerSweepPoint &point : sweep.Points) {
+        REQUIRE(point.PowerAddedEfficiencyPercent.has_value());
+        peak_efficiency = std::max(peak_efficiency, *point.PowerAddedEfficiencyPercent);
+    }
+    // A class-A stage fed through a choke converts at most half of its DC power
+    INFO(peak_efficiency);
+    CHECK(peak_efficiency > 25.0);
+    CHECK(peak_efficiency < 50.0);
+}
+
+TEST_CASE("The load-pull example finds the loads of the most output power and of the best efficiency",
+          "[examples][load_pull]") {
+    GUI::Schematic schematic;
+    OpenExample("hb_load_pull_amplifier.imcsim", schematic);
+    const GUI::SimulationSettings &settings = schematic.GetSimulationSettings();
+    REQUIRE(settings.Selected == GUI::Analysis::HARMONIC_BALANCE);
+    REQUIRE(settings.HarmonicBalance.LoadPull.IsEnabled);
+    REQUIRE_FALSE(settings.HarmonicBalance.PowerSweep.IsEnabled);
+
+    const TestSupport::NodalysInUse nodalys;
+    const Core::LoadPullRun run = Core::RunHarmonicBalanceLoadPull(schematic.GetCircuit(), settings.HarmonicBalance);
+    if (!run.Result) {
+        FAIL(run.Result.error());
+    }
+    const Core::LoadPull &load_pull = *run.Result;
+    CHECK(load_pull.IsComplete);
+    CHECK(load_pull.Warnings.empty());
+    // 15 loads across the diameter keep the 149 inside the disc, and every one converges from a neighbour
+    REQUIRE(load_pull.Points.size() == 149);
+    const auto best_power = std::ranges::max_element(load_pull.Points, {}, &Core::LoadPullPoint::OutputPowerDbm);
+    const auto best_efficiency = std::ranges::max_element(load_pull.Points, {}, [](const Core::LoadPullPoint &point) {
+        return point.PowerAddedEfficiencyPercent.value_or(0.0);
+    });
+    // The 40 mA swing into 50 Ohm gives about 16.8 dBm, as in the power sweep; a higher load lets the collector swing
+    // further for the same current, so the efficiency peaks there, above what the 50 Ohm load gives
+    CHECK_THAT(best_power->OutputPowerDbm, Catch::Matchers::WithinAbs(16.8, 0.3));
+    CHECK_THAT(best_power->LoadImpedance.real(), Catch::Matchers::WithinAbs(50.0, 15.0));
+    REQUIRE(best_efficiency->PowerAddedEfficiencyPercent.has_value());
+    CHECK(*best_efficiency->PowerAddedEfficiencyPercent > 38.0);
+    CHECK(*best_efficiency->PowerAddedEfficiencyPercent < 50.0);
+    CHECK(best_efficiency->LoadImpedance.real() > 80.0);
+}
+
 TEST_CASE("The stability example is potentially unstable up to about 290 MHz, with K and MSG as worked by hand",
           "[examples][s_parameters]") {
     GUI::Schematic schematic;
@@ -1875,4 +1953,85 @@ TEST_CASE("The quarter-wave transformer example matches the 200 Ohm load to 50 O
 
     REQUIRE_THAT(spar.Frequencies[74], Catch::Matchers::WithinRel(750e6, 1e-6));
     CHECK(std::abs(spar.Get(74, 1, 1)) < 1e-6);
+}
+
+TEST_CASE("The measured filter example reads its Touchstone block back at the points of the file",
+          "[examples][s_parameters][touchstone_block]") {
+    const TestSupport::NodalysInUse nodalys;
+    GUI::Schematic schematic;
+    OpenExample("touchstone_measured_low_pass.imcsim", schematic);
+    const GUI::SimulationSettings &settings = schematic.GetSimulationSettings();
+    REQUIRE(settings.Selected == GUI::Analysis::S_PARAMETERS);
+
+    const Core::SParametersRun run = Core::RunSParameters(schematic.GetCircuit(), settings.SParameters);
+    if (!run.Result) {
+        FAIL(run.Result.error());
+    }
+    const Core::SParameters &spar = *run.Result;
+    REQUIRE(spar.GetPortCount() == 2);
+    REQUIRE(spar.Frequencies.size() == 201);
+
+    // 1 MHz is a point of the file, and the ports match its 50 Ohm, so the sweep gives the file back
+    REQUIRE_THAT(spar.Frequencies[100], Catch::Matchers::WithinRel(1e6, 1e-9));
+    CHECK_THAT(spar.Get(100, 2, 1).real(), Catch::Matchers::WithinAbs(-0.004273522, 1e-9));
+    CHECK_THAT(spar.Get(100, 2, 1).imag(), Catch::Matchers::WithinAbs(-0.989057504, 1e-9));
+    CHECK(std::abs(spar.Get(200, 2, 1)) < 0.003);
+}
+
+TEST_CASE("The Schottky diode mixer example converts the 1 MHz LO and 1.1 MHz RF down to a 100 kHz IF",
+          "[examples][hb]") {
+    const TestSupport::NodalysInUse nodalys;
+    GUI::Schematic schematic;
+    OpenExample("hb_diode_mixer.imcsim", schematic);
+    const GUI::SimulationSettings &settings = schematic.GetSimulationSettings();
+    REQUIRE(settings.Selected == GUI::Analysis::HARMONIC_BALANCE);
+    REQUIRE(settings.HarmonicBalance.SecondTone.IsEnabled);
+    CHECK(settings.HarmonicBalance.SecondTone.Truncation == Core::MixingTruncation::BOX);
+
+    const Core::HarmonicBalanceRun run = Core::RunHarmonicBalance(schematic.GetCircuit(), settings.HarmonicBalance);
+    if (!run.Result) {
+        FAIL(run.Result.error());
+    }
+    const Core::HarmonicBalance &hb = *run.Result;
+    CHECK(hb.Warnings.empty());
+    REQUIRE(hb.SecondToneFrequency.has_value());
+    CHECK_THAT(*hb.SecondToneFrequency, Catch::Matchers::WithinRel(1.1e6, 1e-9));
+    // Box (9, 3) keeps 2*9*3 + 9 + 3 = 66 positive products plus DC = 67 bins
+    REQUIRE(hb.Products.size() == 67);
+
+    const std::size_t mix_node = NodeAt(schematic, {12, 8});
+    const std::size_t if_node = NodeAt(schematic, {20, 8});
+    const auto bin_of = [&hb](const Core::MixingProduct product) {
+        const auto found = std::ranges::find(hb.Products, product);
+        REQUIRE(found != hb.Products.end());
+        return static_cast<std::size_t>(found - hb.Products.begin());
+    };
+    const std::size_t if_bin = bin_of({-1, 1});
+    const std::size_t lo_bin = bin_of({1, 0});
+    const std::size_t sum_bin = bin_of({1, 1});
+
+    CHECK_THAT(hb.Frequencies[if_bin], Catch::Matchers::WithinRel(100e3, 1e-9));
+    const double if_out = std::abs(hb.NodePhasors[if_node][if_bin]);
+    const double lo_mix = std::abs(hb.NodePhasors[mix_node][lo_bin]);
+    const double lo_out = std::abs(hb.NodePhasors[if_node][lo_bin]);
+    const double sum_out = std::abs(hb.NodePhasors[if_node][sum_bin]);
+
+    // The 100 kHz IF product is well above 15 mV, while the 159 kHz RC load cuts the 1 MHz LO and 2.1 MHz sum
+    INFO(std::format("IF = {} V, LO(mix) = {} V, LO(out) = {} V, sum(out) = {} V", if_out, lo_mix, lo_out, sum_out));
+    CHECK(if_out > 0.015);
+    CHECK(lo_out < 0.35 * lo_mix);
+    CHECK(sum_out < 0.25 * if_out);
+
+    const std::size_t rf_node = NodeAt(schematic, {4, 12});
+    const auto conv_gain = Core::ComputeMixerConversionGain(hb.NodePhasors[rf_node],
+                                                            hb.NodePhasors[if_node],
+                                                            hb.Frequencies,
+                                                            hb.Products,
+                                                            1,
+                                                            Core::ConversionSideband::DIFFERENCE);
+    REQUIRE(conv_gain.has_value());
+    CHECK_THAT(conv_gain->OutputFrequencyHertz, Catch::Matchers::WithinRel(100e3, 1e-9));
+    // Passive diode mixer experiences conversion loss (negative gain in dB), well within 20 dB of 0 dB
+    CHECK(conv_gain->VoltageGainDecibels < 0.0);
+    CHECK(conv_gain->VoltageGainDecibels > -20.0);
 }

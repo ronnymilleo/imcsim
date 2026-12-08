@@ -7,6 +7,7 @@
 #ifndef IMCSIM_OPERATING_POINT_TAB_H
 #define IMCSIM_OPERATING_POINT_TAB_H
 
+#include "plots/plot_exporter.h"
 #include "plots/trace_fit_state.h"
 #include "results/result_store.h"
 #include "schematic/schematic.h"
@@ -28,7 +29,7 @@ public:
     OperatingPointTab(Schematic &schematic, ResultStore &results);
 
     void Update();
-    void Draw();
+    void Draw(PlotExporter &exporter);
     const Core::DCSweep *GetStepSweep() const;
 
 private:
@@ -36,8 +37,7 @@ private:
     ResultStore &m_Results;
     /// The steps laid out as a sweep of the parameter, for a run stepped through a parameter.
     std::optional<Core::DCSweep> m_StepSweep;
-    /// The result version m_StepSweep was laid out from.
-    std::optional<std::size_t> m_SweptVersion;
+    std::optional<std::size_t> m_SweptVersion; ///< The result version m_StepSweep was laid out from.
     /// Changes whenever the values of m_StepSweep change, which picking another step does not do.
     std::size_t m_StepSweepVersion = 0;
     TraceFitState m_Fit;

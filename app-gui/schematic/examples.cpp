@@ -127,6 +127,18 @@ constexpr auto EXAMPLES = std::to_array<Example>({
         .FileName = "s_parameters_lc_low_pass.imcsim",
     },
     {
+        .Title = "Measured filter from a Touchstone file",
+        .Group = "Basics",
+        .Description =
+            "The LC low-pass of the example above as a network analyzer would give it: SNP1 is a Touchstone two-port "
+            "block holding the .s2p data of the filter with a little loss in its parts, 31 points from 100 kHz to "
+            "10 MHz, between the 50 Ohm ports IN and OUT. Switch the backend to Nodalys and run S-parameters: the "
+            "sweep of 100 points per decade reads the file between its points, interpolated in magnitude and phase, "
+            "and S21 falls from about -0.1 dB at 1 MHz to -54 dB at 10 MHz. Select SNP1 and load your own .s2p file "
+            "to put a measured part in a circuit.",
+        .FileName = "touchstone_measured_low_pass.imcsim",
+    },
+    {
         .Title = "Amplitude modulator from a behavioral source",
         .Group = "Basics",
         .Description =
@@ -174,6 +186,20 @@ constexpr auto EXAMPLES = std::to_array<Example>({
                        "fundamental of ripple and the harmonics beyond it, falling with their order, and the "
                        "diode current as narrow pulses.",
         .FileName = "harmonic_balance_rectifier.imcsim",
+    },
+    {
+        .Title = "Two-tone harmonic balance of a Schottky diode mixer",
+        .Group = "Diodes",
+        .Description =
+            "A 1 MHz, 1 V local oscillator (LO) and a 1.1 MHz, 100 mV RF signal combine through two 50 Ohm resistors "
+            "into a 1N5819 Schottky diode, and a 1k and 1n low-pass at 159 kHz keeps their 100 kHz difference (IF) "
+            "while attenuating the RF and LO carriers. The Harmonic balance analysis has Second tone on in Box mode "
+            "(9 harmonics of the strong LO and 3 of the weak RF, 66 mixing products); it runs on the Nodalys engine "
+            "only (Edit > Preferences > Simulation). Run it and read the Harmonic balance tab: the spectrum labels "
+            "each bar with (m1, m2), showing the (-1, 1) IF tone at 100 kHz on V(IF) alongside the attenuated LO "
+            "feedthrough (1, 0) and sum product (1, 1), while the Products table lists every spur in dBc and the "
+            "waveform window reconstructs one 10 us beat period.",
+        .FileName = "hb_diode_mixer.imcsim",
     },
     {
         .Title = "LED driver",
@@ -243,6 +269,35 @@ constexpr auto EXAMPLES = std::to_array<Example>({
             "operating "
             "point is defined.",
         .FileName = "stability_common_emitter.imcsim",
+    },
+    {
+        .Title = "Power sweep of a class-A amplifier",
+        .Group = "Transistors",
+        .Description =
+            "A 2N3904 class-A stage between two 50 Ohm ports: a 100u choke feeds the collector from 3 V, a 390 and "
+            "330 Ohm divider biases it at about 40 mA, and a 12 Ohm emitter resistor sets a gain of 15.3 dB. The "
+            "Harmonic balance analysis has Sweep the input power on, from -30 to 10 dBm at 1 MHz: port 1 (IN) is "
+            "driven and port 2 (OUT) is the load. It runs on the Nodalys engine only (Edit > Preferences > "
+            "Simulation). Run it and read the Harmonic balance tab: the output power rises dB for dB, then flattens "
+            "near 16.8 dBm, where the 40 mA swing into 50 Ohm runs out; the gain falls by 1 dB at 2.1 dBm in, 16.4 "
+            "dBm out, the diamond on the plot. The power-added efficiency peaks at 37 %, below the 50 % a class-A "
+            "stage fed through a choke can reach, and the phase of S21 stays near -176 degrees, moving by less than a "
+            "degree into compression. The two 10 MOhm resistors at the ports only give those nodes a DC path.",
+        .FileName = "hb_power_sweep_amplifier.imcsim",
+    },
+    {
+        .Title = "Load-pull of a class-A amplifier",
+        .Group = "Transistors",
+        .Description =
+            "The class-A stage of the power sweep example, driven at a fixed 5 dBm, a little past its 1 dB compression "
+            "point, while the load of port 2 steps over a grid of 15 by 15 points across the Smith chart, out to "
+            "|Gamma| = 0.9. The Harmonic balance analysis has Pull the load on; it runs on the Nodalys engine only "
+            "(Edit > Preferences > Simulation). Run it and read the Harmonic balance tab: the blue rings are the loads "
+            "1, 2 and 3 dB below the most output power, about 16.8 dBm into 50 Ohm, and the green rings those 5, 10 "
+            "and 20 points below the best power-added efficiency, about 41 % into near 106 - j33 Ohm: a higher load "
+            "lets the collector swing further for the same 40 mA, so less of the supply is lost in the transistor. "
+            "Hover over a load to read its impedance, output power, gain and efficiency.",
+        .FileName = "hb_load_pull_amplifier.imcsim",
     },
     {
         .Title = "Bias sensitivity of a common-emitter stage",
@@ -704,6 +759,17 @@ constexpr auto EXAMPLES = std::to_array<Example>({
             "feedback loop, the op-amp makes up for its drop: VOUT follows the positive half of the 1 V sine to the "
             "millivolt and stays at 0 V for the negative half. Double click the op-amp for its pins and text.",
         .FileName = "precision_rectifier.imcsim",
+    },
+    {
+        .Title = "Multiplexed LED cube driver slice",
+        .Group = "Blocks",
+        .Description =
+            "Two cascaded 74HC595 shift registers shift frame data through Q7S -> SER and drive physical "
+            "COL[0..3] and LAYER[0..1] buses to an octal N-channel VDMOS column sink array and a quad P-channel VDMOS "
+            "layer source array. Switching OE_N high during frame latching lets pull-up and pull-down resistors turn "
+            "off all VDMOS gates between layers, suppressing ghosting across the 2x4 LED matrix. Runs natively on "
+            "Nodalys: run the transient to compare layer rails, gate switching, and peak vs. average LED currents.",
+        .FileName = "led_cube_driver_slice.imcsim",
     },
 });
 

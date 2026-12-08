@@ -70,7 +70,7 @@ std::optional<MeasurementTarget> FindMeasurementTarget(const std::vector<std::un
         return MeasurementTarget{.Node = std::nullopt, .Current = currents[current]};
     }
     for (std::size_t index = wires.size(); index-- > 0;) {
-        if (!wires[index].IsNear(world_pos, wire_tolerance)) {
+        if (wires[index].IsBus() || !wires[index].IsNear(world_pos, wire_tolerance)) {
             continue;
         }
         const std::optional<int> node = connectivity.GetNode(wires[index].GetStart());
@@ -106,6 +106,15 @@ std::string GetMeasurementLabel(const MeasurementTarget &target, const Connectiv
         return GetVoltageLabel(connectivity, *target.Node);
     }
     return std::format("I({})", target.Current);
+}
+
+/**
+ * @brief   Finds what a measured column is measured on.
+ * @param[in] column  Measured column.
+ * @return  Its node voltage, or its current when it has one.
+ */
+MeasurementTarget GetColumnTarget(const MeasureColumn &column) {
+    return {.Node = column.Current.empty() ? std::optional(column.Node) : std::nullopt, .Current = column.Current};
 }
 
 /**

@@ -9,6 +9,8 @@
 #include "base/theme.h"
 #include "imgui.h"
 #include "implot.h"
+#include "results/measure_format.h"
+#include "results/measure_labels.h"
 #include "schematic/probing.h"
 #include "spice/spice_value.h"
 #include "windows/output_tabs/plot_widgets.h"
@@ -28,7 +30,10 @@ constexpr const char *NO_RESULT =
     "the parts a tolerance and run an operating point, a transient, an AC sweep or a DC sweep";
 
 std::string FormatMeasure(const std::optional<double> value, const char *unit) {
-    return value ? FormatQuantity(*value, unit) : std::string("-");
+    if (!value) {
+        return "-";
+    }
+    return FormatMeasureValue(*value, unit);
 }
 
 } // namespace
@@ -87,7 +92,7 @@ std::string MonteCarloTab::BuildCsv() const {
     }
     std::vector<std::string> labels;
     for (const MeasureColumn &column : table->Columns) {
-        labels.push_back(std::format("{} ({})", LabelColumn(column), GetMeasureUnit(column.Kind)));
+        labels.push_back(LabelMeasureHeader(column, m_Schematic.GetConnectivity()));
     }
     return WriteMonteCarloCsv(*table, labels);
 }
@@ -125,27 +130,13 @@ void MonteCarloTab::PickTrace(const MeasureColumn &column) {
     m_Kind = column.Kind;
 }
 
-std::string MonteCarloTab::LabelColumn(const MeasureColumn &column) const {
-    return std::format("{} {}", LabelTrace(column), GetMeasureName(column.Kind));
-}
-
-/**
- * @brief   Names the node or the current of a column, as the trace list does: V(OUT) or I(R1).
- */
-std::string MonteCarloTab::LabelTrace(const MeasureColumn &column) const {
-    if (!column.Current.empty()) {
-        return std::format("I({})", column.Current);
-    }
-    return GetVoltageLabel(m_Schematic.GetConnectivity(), column.Node);
-}
-
 /**
  * @brief   Two lists: the node or current, and the quantities measured on it.
  */
 void MonteCarloTab::DrawColumnPicker(const MonteCarloTable &table, std::size_t &column) {
     const MeasureColumn &shown = table.Columns[column];
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 8.0f);
-    if (ImGui::BeginCombo("##monte_carlo_node", LabelTrace(shown).c_str())) {
+    if (ImGui::BeginCombo("##monte_carlo_node", LabelMeasureTrace(shown, m_Schematic.GetConnectivity()).c_str())) {
         for (const int node : ListTableNodes(table)) {
             const bool is_shown = shown.Current.empty() && node == shown.Node;
             if (ImGui::Selectable(GetVoltageLabel(m_Schematic.GetConnectivity(), node).c_str(), is_shown)) {
@@ -197,7 +188,7 @@ void MonteCarloTab::DrawHistogram(const MonteCarloTable &table, const std::size_
         ImGui::TextDisabled("%s", DescribeUniformReading(table, column).c_str());
         return;
     }
-    const char *unit = GetMeasureUnit(table.Columns[column].Kind);
+    const char *unit = GetColumnUnit(table.Columns[column]);
     const Histogram histogram = BuildHistogram(samples, SuggestBinCount(samples.size()));
     const double width = (histogram.To - histogram.From) / static_cast<double>(histogram.Counts.size());
     std::vector<double> centers;
@@ -313,8 +304,7 @@ void MonteCarloTab::DrawRunTable(const MonteCarloTable &table, const std::size_t
                 ImGui::TextColored(GetErrorTextColor(), "Failed");
                 ImGui::SetItemTooltip("%s", entry.Error.c_str());
             } else {
-                const std::string text =
-                    FormatMeasure(entry.Measures[column], GetMeasureUnit(table.Columns[column].Kind));
+                const std::string text = FormatMeasure(entry.Measures[column], GetColumnUnit(table.Columns[column]));
                 ImGui::TextUnformatted(text.c_str());
             }
         }
@@ -327,8 +317,9 @@ void MonteCarloTab::DrawRunTable(const MonteCarloTable &table, const std::size_t
  *          the 1 % and 99 % percentiles.
  */
 void MonteCarloTab::DrawStatistics(const MonteCarloTable &table, const std::size_t column) {
-    const char *unit = GetMeasureUnit(table.Columns[column].Kind);
-    ImGui::TextDisabled("%s", LabelColumn(table.Columns[column]).c_str());
+    const char *unit = GetColumnUnit(table.Columns[column]);
+    const auto format_stat = [unit](const double value) { return FormatMeasureValue(value, unit); };
+    ImGui::TextDisabled("%s", LabelMeasureColumn(table.Columns[column], m_Schematic.GetConnectivity()).c_str());
     if (!BeginStatisticsTable("monte_carlo_statistics")) {
         return;
     }
@@ -336,12 +327,12 @@ void MonteCarloTab::DrawStatistics(const MonteCarloTable &table, const std::size
     const std::vector<double> samples = CollectMeasure(table, column);
     if (const std::optional<SampleStatistics> statistics = ComputeSampleStatistics(samples)) {
         DrawStatistic("Runs", std::to_string(statistics->Count));
-        DrawStatistic("Mean", FormatQuantity(statistics->Mean, unit));
-        DrawStatistic("Std. deviation", FormatQuantity(statistics->StandardDeviation, unit));
-        DrawStatistic("Minimum", FormatQuantity(statistics->Minimum, unit));
-        DrawStatistic("Maximum", FormatQuantity(statistics->Maximum, unit));
-        DrawStatistic("1 % percentile", FormatQuantity(statistics->Percentile1, unit));
-        DrawStatistic("99 % percentile", FormatQuantity(statistics->Percentile99, unit));
+        DrawStatistic("Mean", format_stat(statistics->Mean));
+        DrawStatistic("Std. deviation", format_stat(statistics->StandardDeviation));
+        DrawStatistic("Minimum", format_stat(statistics->Minimum));
+        DrawStatistic("Maximum", format_stat(statistics->Maximum));
+        DrawStatistic("1 % percentile", format_stat(statistics->Percentile1));
+        DrawStatistic("99 % percentile", format_stat(statistics->Percentile99));
     }
     ImGui::EndTable();
 }

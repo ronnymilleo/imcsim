@@ -7,218 +7,19 @@
 
 #include "plots/plot_export.h"
 
+#include "plots/plot_export_complex.h"
+#include "plots/plot_export_layout.h"
 #include "plots/plot_export_smith.h"
 #include "plots/plot_export_style.h"
-#include "plots/plot_ticks.h"
-#include "spice/spice_value.h"
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <format>
-#include <limits>
-#include <string_view>
 
 namespace GUI {
 
 namespace {
 
-/**
- * @struct  Prefix
- * @brief   An SI prefix and its factor, as Core::FormatValue() writes them.
- */
-struct Prefix {
-    std::string_view Text;
-    double Factor;
-};
-
-constexpr auto PREFIXES = std::to_array<Prefix>({
-    {"T", 1e12},
-    {"G", 1e9},
-    {"M", 1e6},
-    {"k", 1e3},
-    {"", 1.0},
-    {"m", 1e-3},
-    {"u", 1e-6},
-    {"n", 1e-9},
-    {"p", 1e-12},
-    {"f", 1e-15},
-});
-
-// region Ranges and ticks
-
-/**
- * @struct  ValueRange
- * @brief   The lowest and highest value an axis shows.
- */
-struct ValueRange {
-    double Low = 0.0;
-    double High = 1.0;
-};
-
-/**
- * @brief   A logarithmic axis maps decades to equal lengths.
- */
-double ToAxis(const double value, const bool logarithmic) {
-    return logarithmic ? std::log10(value) : value;
-}
-
-bool IsShownOnAxis(const double value, const bool logarithmic) {
-    return std::isfinite(value) && (!logarithmic || value > 0.0);
-}
-
-/**
- * @brief   A range with no width opens around its value, so a flat trace is drawn across the middle of the plot.
- */
-ValueRange Widen(const ValueRange range) {
-    if (range.High > range.Low) {
-        return range;
-    }
-    const double half_width = range.Low == 0.0 ? 1.0 : std::abs(range.Low) * 0.1;
-    return {range.Low - half_width, range.High + half_width};
-}
-
-ValueRange FindXRange(const ExportFigure &figure) {
-    if (figure.XRange) {
-        const double low = std::min(figure.XRange->From, figure.XRange->To);
-        const double high = std::max(figure.XRange->From, figure.XRange->To);
-        if (IsShownOnAxis(low, figure.XLogarithmic) && IsShownOnAxis(high, figure.XLogarithmic) && high > low) {
-            return {low, high};
-        }
-    }
-    ValueRange range{std::numeric_limits<double>::infinity(), -std::numeric_limits<double>::infinity()};
-    for (const double x : figure.Xs) {
-        if (IsShownOnAxis(x, figure.XLogarithmic)) {
-            range.Low = std::min(range.Low, x);
-            range.High = std::max(range.High, x);
-        }
-    }
-    if (!(range.Low <= range.High)) {
-        return figure.XLogarithmic ? ValueRange{1.0, 10.0} : ValueRange{0.0, 1.0};
-    }
-    if (figure.XLogarithmic && range.High <= range.Low) {
-        return {range.Low / 10.0, range.High * 10.0};
-    }
-    return Widen(range);
-}
-
-/**
- * @brief   Range of the samples of an axis whose X is shown, with some room above and below; a logarithmic axis pads by
- *          a share of its decades.
- */
-ValueRange
-FindYRange(const ExportFigure &figure, const ExportPanel &panel, const std::size_t axis, const ValueRange x_range) {
-    const bool logarithmic = panel.YAxes[axis].Logarithmic;
-    ValueRange range{std::numeric_limits<double>::infinity(), -std::numeric_limits<double>::infinity()};
-    for (const ExportSeries &series : panel.Series) {
-        if (series.Axis != axis) {
-            continue;
-        }
-        const std::size_t count = std::min(series.Values.size(), figure.Xs.size());
-        for (std::size_t index = 0; index < count; ++index) {
-            const double x = figure.Xs[index];
-            const double y = series.Values[index];
-            if (IsShownOnAxis(y, logarithmic) && x >= x_range.Low && x <= x_range.High) {
-                range.Low = std::min(range.Low, y);
-                range.High = std::max(range.High, y);
-            }
-        }
-    }
-    if (!(range.Low <= range.High)) {
-        return logarithmic ? ValueRange{1.0, 10.0} : ValueRange{0.0, 1.0};
-    }
-    if (logarithmic) {
-        const double low = std::log10(range.Low);
-        const double high = std::max(std::log10(range.High), low + 1.0);
-        const double padding = (high - low) * Y_PADDING;
-        return {std::pow(10.0, low - padding), std::pow(10.0, high + padding)};
-    }
-    range = Widen(range);
-    const double padding = (range.High - range.Low) * Y_PADDING;
-    return {range.Low - padding, range.High + padding};
-}
-
-/**
- * @brief   The largest prefix that keeps the biggest tick at 1 or more, so all ticks of an axis share it.
- */
-const Prefix &ChoosePrefix(const std::vector<double> &ticks) {
-    double largest = 0.0;
-    for (const double tick : ticks) {
-        largest = std::max(largest, std::abs(tick));
-    }
-    for (const Prefix &prefix : PREFIXES) {
-        if (largest >= prefix.Factor) {
-            return prefix;
-        }
-    }
-    return PREFIXES.back();
-}
-
-std::vector<std::string> FormatLinearTicks(const std::vector<double> &ticks, const ExportAxis &axis) {
-    const double step = ticks.size() >= 2 ? ticks[1] - ticks[0] : 1.0;
-    std::vector<std::string> labels;
-    if (!axis.UsesPrefixes) {
-        for (const double tick : ticks) {
-            labels.push_back(FormatTick(tick, step));
-        }
-        return labels;
-    }
-    const Prefix &prefix = ChoosePrefix(ticks);
-    for (const double tick : ticks) {
-        labels.push_back(
-            std::format("{}{}{}", FormatTick(tick / prefix.Factor, step / prefix.Factor), prefix.Text, axis.Unit));
-    }
-    return labels;
-}
-
-// endregion
-
 // region Layout
-
-/**
- * @struct  YAxisLayout
- * @brief   Range, scale, ticks and tick labels of one Y axis of a panel.
- */
-struct YAxisLayout {
-    ValueRange Range;
-    bool Logarithmic = false;
-    std::vector<double> Ticks;
-    std::vector<std::string> Labels;
-    double LabelWidth = 0.0;
-};
-
-/**
- * @struct  LegendEntry
- * @brief   A legend item and the row it is placed in.
- */
-struct LegendEntry {
-    const ExportSeries *Series;
-    std::size_t Row;
-    double Width;
-};
-
-/**
- * @struct  PanelLayout
- * @brief   Where a panel is drawn and what its axes and legend hold.
- */
-struct PanelLayout {
-    double Top = 0.0;
-    double HeaderHeight = 0.0;
-    double PlotHeight = 0.0;
-    std::vector<YAxisLayout> YAxes;
-    std::vector<LegendEntry> Legend;
-    std::size_t LegendRows = 0;
-};
-
-/**
- * @struct  AxisColumns
- * @brief   Horizontal room of the Y axes, shared by every panel so their axes line up.
- */
-struct AxisColumns {
-    /// Baseline of the name of the left axis, which reads bottom to top.
-    double LeftNameX = 0.0;
-    /// Width of each right axis, from the plot outwards.
-    std::vector<double> RightWidths;
-};
 
 /**
  * @struct  Frame
@@ -244,49 +45,6 @@ struct Frame {
         return Top + Height - (ToAxis(y, axis.Logarithmic) - low) / (high - low) * Height;
     }
 };
-
-/**
- * @brief   Places the legend entries in rows no wider than the space given, right-aligned later when drawn.
- */
-std::size_t
-PlaceLegend(const ExportPanel &panel, const double max_width, const double scale, std::vector<LegendEntry> &entries) {
-    std::size_t row = 0;
-    double row_width = 0.0;
-    for (const ExportSeries &series : panel.Series) {
-        if (series.LegendLabel.empty()) {
-            continue;
-        }
-        const double width = (LEGEND_SAMPLE + 6.0) * scale + EstimateTextWidth(series.LegendLabel, LEGEND_FONT * scale);
-        if (row_width > 0.0 && row_width + LEGEND_SPACING * scale + width > max_width) {
-            ++row;
-            row_width = 0.0;
-        }
-        row_width += (row_width > 0.0 ? LEGEND_SPACING * scale : 0.0) + width;
-        entries.push_back({&series, row, width});
-    }
-    return entries.empty() ? 0 : row + 1;
-}
-
-std::vector<double>
-FindXTicks(const ValueRange range, const bool logarithmic, const double plot_width, const double scale) {
-    const int count = std::clamp(static_cast<int>(plot_width / (110.0 * scale)), 3, 12);
-    return logarithmic ? FindDecadeTicks(range.Low, range.High, count) : FindNiceTicks(range.Low, range.High, count);
-}
-
-/**
- * @brief   Decades read with their prefix, as the values the user types ("1k", "10m"), followed by the unit.
- */
-std::vector<std::string> FormatDecadeTicks(const std::vector<double> &ticks, const ExportAxis &axis) {
-    std::vector<std::string> labels;
-    for (const double tick : ticks) {
-        labels.push_back(Core::FormatValue(tick) + axis.Unit);
-    }
-    return labels;
-}
-
-std::vector<std::string> FormatXTicks(const std::vector<double> &ticks, const ExportFigure &figure) {
-    return figure.XLogarithmic ? FormatDecadeTicks(ticks, figure.XAxis) : FormatLinearTicks(ticks, figure.XAxis);
-}
 
 // endregion
 
@@ -564,7 +322,35 @@ void DrawPanel(SvgWriter &svg,
     DrawLegend(svg, layout, frame, theme, style.Dark, scale);
 }
 
+/**
+ * @brief   Draws every panel where the layout placed it, and the name of the X axis under the last one.
+ */
+void DrawFigure(SvgWriter &svg, const ExportFigure &figure, const FigureLayout &layout, const ExportStyle &style) {
+    const ExportTheme &theme = style.Dark ? DARK_THEME : LIGHT_THEME;
+    const double scale = layout.Scale;
+    for (std::size_t index = 0; index < figure.Panels.size(); ++index) {
+        const PanelLayout &panel_layout = layout.Panels[index];
+        const Frame frame{.Left = layout.Left,
+                          .Top = panel_layout.Top + panel_layout.HeaderHeight,
+                          .Width = layout.PlotWidth,
+                          .Height = layout.PlotHeight,
+                          .X = layout.X,
+                          .XLogarithmic = figure.XLogarithmic};
+        DrawPanel(svg, figure, figure.Panels[index], panel_layout, frame, layout.Columns, style, scale);
+    }
+    svg.Text({layout.Left + layout.PlotWidth / 2.0, layout.Bottom + AXIS_NAME_FONT * scale * 1.1},
+             figure.XAxis.Name,
+             AXIS_NAME_FONT * scale,
+             theme.MutedText,
+             TextAnchor::MIDDLE);
+}
+
 // endregion
+
+bool IsValidExportSize(const ExportStyle &style) {
+    return style.Width >= MIN_EXPORT_SIZE && style.Height >= MIN_EXPORT_SIZE && style.Width <= MAX_EXPORT_SIZE
+        && style.Height <= MAX_EXPORT_SIZE;
+}
 
 } // namespace
 
@@ -578,115 +364,27 @@ void DrawPanel(SvgWriter &svg,
  *          samples (NaN) break the lines, and dense ones closer than half a pixel are merged.
  */
 std::expected<std::string, std::string> RenderSvg(const ExportFigure &figure, const ExportStyle &style) {
-    if (style.Width < MIN_EXPORT_SIZE || style.Height < MIN_EXPORT_SIZE || style.Width > MAX_EXPORT_SIZE
-        || style.Height > MAX_EXPORT_SIZE) {
+    if (!IsValidExportSize(style)) {
         return std::unexpected(
             std::format("Width and height must be between {} and {} pixels", MIN_EXPORT_SIZE, MAX_EXPORT_SIZE));
     }
     if (figure.Smith) {
-        if (figure.Smith->Traces.empty() && figure.Smith->Circles.empty()) {
-            return std::unexpected("There is nothing to export");
-        }
         return RenderSmith(*figure.Smith, style);
+    }
+    if (figure.ComplexPlane) {
+        return RenderComplexPlane(*figure.ComplexPlane, style);
     }
     if (figure.Panels.empty() || figure.Xs.empty()) {
         return std::unexpected("There is nothing to export");
     }
-
-    const auto width = static_cast<double>(style.Width);
-    const auto height = static_cast<double>(style.Height);
-    const double scale = std::clamp(std::min(width / DESIGN_WIDTH, height / DESIGN_HEIGHT), MIN_SCALE, MAX_SCALE);
-    const double outer = OUTER_MARGIN * scale;
-    const ValueRange x_range = FindXRange(figure);
-
-    // Heights: each panel has a header with its title and legend, and a row of X tick labels below; the last
-    // panel also has the name of the X axis. The plots share the rest equally
-    std::vector<PanelLayout> layouts(figure.Panels.size());
-    const double legend_row = LEGEND_FONT * scale * 1.6;
-    const double tick_row = (TICK_LENGTH + TICK_GAP) * scale + TICK_FONT * scale * 1.2;
-    const double axis_name_row = AXIS_NAME_FONT * scale * 1.8;
-    double fixed_height = 2.0 * outer + axis_name_row;
-    for (std::size_t index = 0; index < figure.Panels.size(); ++index) {
-        const ExportPanel &panel = figure.Panels[index];
-        PanelLayout &layout = layouts[index];
-        // The legend wraps before it reaches the title, or most of the width when there is none
-        const double title_width = panel.Title.empty() ? 0.0 : EstimateTextWidth(panel.Title, TITLE_FONT * scale);
-        layout.LegendRows = PlaceLegend(panel, (width - 2.0 * outer) * 0.75 - title_width, scale, layout.Legend);
-        const double title_height = panel.Title.empty() ? 0.0 : TITLE_FONT * scale * 1.6;
-        layout.HeaderHeight = std::max(title_height, static_cast<double>(layout.LegendRows) * legend_row) + 6.0 * scale;
-        fixed_height += layout.HeaderHeight + tick_row;
-    }
-    const double plot_height =
-        std::max(MIN_PLOT_SIZE * scale, (height - fixed_height) / static_cast<double>(figure.Panels.size()));
-
-    // Y axes, and from their tick labels the margins: the left axis on the left, the others outwards on the right
-    double left_label_width = 0.0;
-    AxisColumns columns;
-    std::vector<double> &right_widths = columns.RightWidths;
-    for (std::size_t index = 0; index < figure.Panels.size(); ++index) {
-        const ExportPanel &panel = figure.Panels[index];
-        PanelLayout &layout = layouts[index];
-        layout.PlotHeight = plot_height;
-        const int tick_count = std::clamp(static_cast<int>(plot_height / (60.0 * scale)), 2, 10);
-        for (std::size_t axis = 0; axis < panel.YAxes.size(); ++axis) {
-            const ExportAxis &export_axis = panel.YAxes[axis];
-            YAxisLayout axis_layout;
-            axis_layout.Range = export_axis.Range ? ValueRange{export_axis.Range->From, export_axis.Range->To}
-                                                  : FindYRange(figure, panel, axis, x_range);
-            axis_layout.Logarithmic = export_axis.Logarithmic;
-            if (export_axis.Ticks.empty() && export_axis.Logarithmic) {
-                axis_layout.Ticks = FindDecadeTicks(axis_layout.Range.Low, axis_layout.Range.High, tick_count);
-                axis_layout.Labels = FormatDecadeTicks(axis_layout.Ticks, export_axis);
-            } else if (export_axis.Ticks.empty()) {
-                axis_layout.Ticks = FindNiceTicks(axis_layout.Range.Low, axis_layout.Range.High, tick_count);
-                axis_layout.Labels = FormatLinearTicks(axis_layout.Ticks, export_axis);
-            }
-            for (const ExportTick &tick : export_axis.Ticks) {
-                axis_layout.Ticks.push_back(tick.Value);
-                axis_layout.Labels.push_back(tick.Label);
-            }
-            for (const std::string &label : axis_layout.Labels) {
-                axis_layout.LabelWidth = std::max(axis_layout.LabelWidth, EstimateTextWidth(label, TICK_FONT * scale));
-            }
-            if (axis == 0) {
-                left_label_width = std::max(left_label_width, axis_layout.LabelWidth);
-            } else {
-                const double axis_width =
-                    (TICK_LENGTH + 3.0 + TICK_GAP) * scale + axis_layout.LabelWidth + AXIS_NAME_FONT * scale * 1.4;
-                right_widths.resize(std::max(right_widths.size(), axis));
-                right_widths[axis - 1] = std::max(right_widths[axis - 1], axis_width);
-            }
-            layout.YAxes.push_back(std::move(axis_layout));
-        }
-    }
-    const double left =
-        outer + AXIS_NAME_FONT * scale * 1.4 + (TICK_LENGTH + 3.0 + TICK_GAP) * scale + left_label_width;
-    columns.LeftNameX = outer + AXIS_NAME_FONT * scale;
-    double right = outer;
-    for (const double axis_width : right_widths) {
-        right += axis_width;
-    }
-    // Room for half of the last X tick label when no axis is on the right
-    right = std::max(right, outer + 30.0 * scale);
-    const double plot_width = std::max(MIN_PLOT_SIZE * scale, width - left - right);
-
-    const ExportTheme &theme = style.Dark ? DARK_THEME : LIGHT_THEME;
+    const FigureLayout layout = LayOutFigure(figure, style);
     SvgWriter svg;
-    double top = outer;
-    Frame frame{left, 0.0, plot_width, plot_height, x_range, figure.XLogarithmic};
-    for (std::size_t index = 0; index < figure.Panels.size(); ++index) {
-        PanelLayout &layout = layouts[index];
-        layout.Top = top;
-        frame.Top = top + layout.HeaderHeight;
-        DrawPanel(svg, figure, figure.Panels[index], layout, frame, columns, style, scale);
-        top = frame.Top + plot_height + tick_row;
-    }
-    svg.Text({left + plot_width / 2.0, top + AXIS_NAME_FONT * scale * 1.1},
-             figure.XAxis.Name,
-             AXIS_NAME_FONT * scale,
-             theme.MutedText,
-             TextAnchor::MIDDLE);
-    return svg.Finish({0.0, 0.0}, width, height, theme.Background);
+    DrawFigure(svg, figure, layout, style);
+    const ExportTheme &theme = style.Dark ? DARK_THEME : LIGHT_THEME;
+    return svg.Finish({0.0, 0.0},
+                      static_cast<double>(style.Width),
+                      static_cast<double>(style.Height),
+                      theme.Background);
 }
 
 } // namespace GUI

@@ -24,12 +24,19 @@ struct KindName {
     ComponentType Kind;
 };
 
-/// The SPICE model types a part of imcsim can use; the others, such as VDMOS or switches, have no part to go on.
+/// The SPICE model types a part of imcsim can use; switches and other primitives without a part stay out.
 constexpr auto KINDS = std::to_array<KindName>({{"d", ComponentType::DIODE},
                                                 {"npn", ComponentType::NPN},
                                                 {"pnp", ComponentType::PNP},
                                                 {"nmos", ComponentType::NMOS},
                                                 {"pmos", ComponentType::PMOS}});
+
+struct ModelHeader {
+    std::size_t NameStart = 0;
+    std::size_t NameLength = 0;
+    std::string Type;
+    std::size_t AfterTypePosition = 0;
+};
 
 /// Prefix of the netlist name of a library model, which no ready model starts with.
 constexpr std::string_view SPICE_NAME_PREFIX = "LIB_";
@@ -67,15 +74,10 @@ std::optional<std::pair<std::size_t, std::size_t>> FindName(const std::string_vi
     return std::pair{start, position - start};
 }
 
-} // namespace
-
 /**
- * @brief   Reads a .model statement that a diode or a transistor can use.
- * @param[in] text  The statement, continuation lines included, such as ".model 2N3904 NPN(IS=6.734f BF=416.4 ...)".
- * @return  The model with its name, the family of parts it fits and the text as given; no value for any other text,
- *          and for a model type no part of imcsim takes, such as VDMOS.
+ * @brief   Reads the model name position, lowercase type token, and trailing parameter offset of a .model statement.
  */
-std::optional<LibraryModel> ReadLibraryModel(const std::string_view text) {
+std::optional<ModelHeader> ReadModelHeader(const std::string_view text) {
     const auto name = FindName(text);
     if (!name) {
         return std::nullopt;
@@ -88,17 +90,66 @@ std::optional<LibraryModel> ReadLibraryModel(const std::string_view text) {
     while (position < text.size() && std::isalpha(static_cast<unsigned char>(text[position])) != 0) {
         ++position;
     }
-    const std::string type = ToLower(text.substr(type_start, position - type_start));
-    const auto kind = std::ranges::find(KINDS, std::string_view(type), &KindName::SpiceType);
-    if (kind == KINDS.end()) {
+    if (position == type_start) {
         return std::nullopt;
+    }
+    return ModelHeader{.NameStart = name->first,
+                       .NameLength = name->second,
+                       .Type = ToLower(text.substr(type_start, position - type_start)),
+                       .AfterTypePosition = position};
+}
+
+/**
+ * @brief   Returns true when a VDMOS parameter list contains the bare PCHAN polarity flag.
+ */
+bool HasVdmosPchanFlag(const std::string_view after_type) {
+    auto is_separator = [](const char ch) { return IsSpace(ch) || ch == '(' || ch == ')' || ch == ',' || ch == '+'; };
+    std::size_t position = 0;
+    while (position < after_type.size()) {
+        while (position < after_type.size() && is_separator(after_type[position])) {
+            ++position;
+        }
+        const std::size_t start = position;
+        while (position < after_type.size() && !is_separator(after_type[position])) {
+            ++position;
+        }
+        if (position > start && ToLower(after_type.substr(start, position - start)) == "pchan") {
+            return true;
+        }
+    }
+    return false;
+}
+
+} // namespace
+
+/**
+ * @brief   Reads a .model statement that a diode or a transistor can use.
+ * @param[in] text  The statement, continuation lines included, such as ".model 2N3904 NPN(IS=6.734f BF=416.4 ...)".
+ * @return  The model with its name, the family of parts it fits and the text as given; no value for any other text,
+ *          or for a model type no part of imcsim takes, such as SW.
+ */
+std::optional<LibraryModel> ReadLibraryModel(const std::string_view text) {
+    const std::optional<ModelHeader> header = ReadModelHeader(text);
+    if (!header) {
+        return std::nullopt;
+    }
+    ComponentType resolved_kind = ComponentType::DIODE;
+    if (header->Type == "vdmos") {
+        resolved_kind =
+            HasVdmosPchanFlag(text.substr(header->AfterTypePosition)) ? ComponentType::PMOS : ComponentType::NMOS;
+    } else {
+        const auto found = std::ranges::find(KINDS, std::string_view(header->Type), &KindName::SpiceType);
+        if (found == KINDS.end()) {
+            return std::nullopt;
+        }
+        resolved_kind = found->Kind;
     }
     std::string model_text(text);
     if (!model_text.ends_with('\n')) {
         model_text += '\n';
     }
-    return LibraryModel{.Name = std::string(text.substr(name->first, name->second)),
-                        .Kind = kind->Kind,
+    return LibraryModel{.Name = std::string(text.substr(header->NameStart, header->NameLength)),
+                        .Kind = resolved_kind,
                         .Text = std::move(model_text)};
 }
 
@@ -134,6 +185,16 @@ const char *GetModelKindName(const ComponentType kind) {
     default:
         return "diode";
     }
+}
+
+/**
+ * @brief   Returns whether a library model uses the SPICE `VDMOS` model type rather than planar `NMOS`/`PMOS`.
+ * @param[in] model  Library model to inspect.
+ * @return  True when the model's `.model` statement specifies type `VDMOS` (case-insensitive).
+ */
+bool IsVdmosLibraryModel(const LibraryModel &model) {
+    const std::optional<ModelHeader> header = ReadModelHeader(model.Text);
+    return header.has_value() && header->Type == "vdmos";
 }
 
 /**

@@ -18,6 +18,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <numbers>
 #include <optional>
@@ -75,7 +76,9 @@ struct HalfWaveRectifier {
     }
 };
 
-/// The load voltage at the first time point at or after an instant.
+/**
+ * @brief   The load voltage at the first time point at or after an instant.
+ */
 double LoadVoltageAt(const Core::Transient &transient, const double time) {
     const auto point = std::ranges::lower_bound(transient.Times, time);
     REQUIRE(point != transient.Times.end());
@@ -110,7 +113,6 @@ double MeanLoadVoltage(const Core::Transient &transient) {
     return area / (to - from);
 }
 
-/// Runs the rectifier on the backend in use and returns its transient.
 const Core::Transient &RunRectifier(const Core::Circuit &circuit, Core::TransientRun &run) {
     run = Core::RunTransient(circuit, RECTIFIER_SETTINGS);
     REQUIRE(run.Result.has_value());
@@ -152,7 +154,9 @@ struct IdleOnMains {
     }
 };
 
-/// The largest load current over two mains periods on the backend in use.
+/**
+ * @brief   The largest load current over two mains periods on the backend in use.
+ */
 double PeakIdleCurrent(const Core::Circuit &circuit) {
     const Core::TransientRun run =
         Core::RunTransient(circuit, {.StopTime = 2.0 / MAINS_FREQUENCY, .TimeStep = 1.0 / MAINS_FREQUENCY / 200.0});
@@ -230,12 +234,13 @@ struct LatchedOnDC {
     }
 };
 
-/// True when some warning starts with the text, so a test can check one rating at a time.
+/**
+ * @brief   True when some warning starts with the text, so a test can check one rating at a time.
+ */
 bool HasWarning(const std::vector<std::string> &warnings, const std::string_view start) {
     return std::ranges::any_of(warnings, [&](const std::string &warning) { return warning.starts_with(start); });
 }
 
-/// True when some warning says a part exceeds a rating.
 bool HasRatingWarning(const std::vector<std::string> &warnings) {
     return std::ranges::any_of(warnings, [](const std::string &warning) { return warning.contains("exceeds its"); });
 }
@@ -263,6 +268,21 @@ TEST_CASE("A thyristor starts with the datasheet figures, and clones keep them",
     CHECK(part.GetParameters().CriticalDvDt == 2e6);
     CHECK(part.GetParameters().TurnOffTime == 60e-6);
     CHECK(Core::Thyristor::IsValidParameters(part.GetParameters()));
+}
+
+TEST_CASE("A thyristor keeps a temperature coefficient of its holding current of either sign, but not an infinite one",
+          "[thyristor]") {
+    Core::Thyristor part;
+    // Zero by default, so the holding current stays the figure given at the nominal temperature
+    CHECK(part.GetParameters().HoldingCurrentTemperatureCoefficient == 0.0);
+    part.SetParameters({.HoldingCurrentTemperatureCoefficient = -7e-3});
+    CHECK(part.GetParameters().HoldingCurrentTemperatureCoefficient == -7e-3);
+    CHECK(Core::Thyristor::IsValidParameters(part.GetParameters()));
+    CHECK(Core::Thyristor::IsValidParameters({.HoldingCurrentTemperatureCoefficient = 2e-3}));
+    CHECK_FALSE(Core::Thyristor::IsValidParameters(
+        {.HoldingCurrentTemperatureCoefficient = std::numeric_limits<double>::infinity()}));
+    CHECK_FALSE(Core::Thyristor::IsValidParameters(
+        {.HoldingCurrentTemperatureCoefficient = std::numeric_limits<double>::quiet_NaN()}));
 }
 
 TEST_CASE("A thyristor reports the currents of its anode, cathode and gate", "[thyristor]") {

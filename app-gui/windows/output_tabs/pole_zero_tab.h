@@ -6,6 +6,7 @@
 #ifndef IMCSIM_POLE_ZERO_TAB_H
 #define IMCSIM_POLE_ZERO_TAB_H
 
+#include "plots/plot_exporter.h"
 #include "results/result_store.h"
 #include "schematic/schematic.h"
 #include "simulation/simulation_results.h"
@@ -25,22 +26,19 @@ class PoleZeroTab {
 public:
     PoleZeroTab(Schematic &schematic, const ResultStore &results);
 
-    void Draw();
+    void Draw(PlotExporter &exporter);
 
 private:
     Schematic &m_Schematic;
     const ResultStore &m_Results;
-    /// Whether the axes are linear instead of symmetric logarithmic.
-    bool m_IsLinear = false;
-    /// The result the axes of the plot were fitted to.
-    std::size_t m_FittedVersion = 0;
-    /// The scale the limits of the plot were last set for.
-    bool m_FittedLinear = false;
+    bool m_IsLinear = false;         ///< Whether the axes are linear instead of symmetric logarithmic.
+    std::size_t m_FittedVersion = 0; ///< The result the axes of the plot were fitted to.
+    bool m_FittedLinear = false;     ///< The scale the limits of the plot were last set for.
 
     void DrawSummary(const Core::PoleZero &result);
     void DrawPlane(const Core::PoleZero &result);
     void SetupPlaneAxes(const Core::PoleZero &result, bool is_fitting);
-    void DrawTable(const Core::PoleZero &result);
+    void DrawTable(const Core::PoleZero &result, PlotExporter &exporter);
 };
 
 } // namespace GUI

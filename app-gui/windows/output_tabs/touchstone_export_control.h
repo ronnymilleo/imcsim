@@ -7,8 +7,8 @@
 #define IMCSIM_TOUCHSTONE_EXPORT_CONTROL_H
 
 #include "plots/plot_exporter.h"
-#include "plots/touchstone.h"
 #include "simulation/simulation_results.h"
+#include "simulation/touchstone_export.h"
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -27,9 +27,8 @@ public:
               const std::optional<std::filesystem::path> &schematic_path);
 
 private:
-    TouchstoneOptions m_Options;
-    /// Why the last Touchstone export could not be written, or empty.
-    std::string m_ExportError;
+    Core::TouchstoneOptions m_Options;
+    std::string m_ExportError; ///< Why the last Touchstone export could not be written, or empty.
 
     void DrawOptions();
     void Save(const Core::SParameters &result,

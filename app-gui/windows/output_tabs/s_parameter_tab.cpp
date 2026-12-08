@@ -9,6 +9,7 @@
 #include "base/theme.h"
 #include "imgui.h"
 #include "implot.h"
+#include "plots/noise_figure_view.h"
 #include "plots/stability_view.h"
 #include "results/two_port_metrics.h"
 #include "spice/spice_value.h"
@@ -81,6 +82,9 @@ void SParameterTab::Draw(PlotExporter &exporter) {
     case SParameterBody::SMITH:
         m_Smith.Draw(*result, m_Selections.Get(m_Quantity, view).ListShown(), m_Stability, m_IsFitting);
         break;
+    case SParameterBody::POLAR:
+        DrawPolar(*result, view);
+        break;
     case SParameterBody::MAGNITUDE_PHASE:
     default:
         DrawMagnitudePhase(*result, view);
@@ -106,8 +110,8 @@ bool SParameterTab::CanExport() const {
  * @brief   The figure of what the tab shows, for the export.
  * @param[in] is_table  True for the table, which lists the real and imaginary parts of S, Z or Y, or the factors and
  * the gain of the stability, whatever the plot shown; false for the image of the plot shown.
- * @return  The Smith chart, with the stability circles when they are shown, the magnitude and phase panels or the
- *          stability panels; or an empty figure without a result.
+ * @return  The Smith chart, with the stability and noise circles when they are shown, the magnitude and phase panels or
+ *          the stability panels, with the noise figure when the result has it; or an empty figure without a result.
  */
 ExportFigure SParameterTab::BuildFigure(const bool is_table) const {
     const std::optional<Core::SParameters> &result = m_Results.GetSParameters();
@@ -121,6 +125,9 @@ ExportFigure SParameterTab::BuildFigure(const bool is_table) const {
                         : BuildStabilityFigure(sweep, ExportRange{.From = m_View.From, .To = m_View.To});
     }
     const std::vector<SParameterEntry> entries = m_Selections.Get(m_Quantity, view).ListShown();
+    if (view == SParameterView::POLAR && !is_table) {
+        return BuildMatrixPolarFigure(*result, entries, m_Quantity);
+    }
     if (m_Quantity != SParameterQuantity::S) {
         return is_table ? BuildMatrixTableFigure(*result, entries, m_Quantity)
                         : BuildMatrixMagnitudePhaseFigure(*result,
@@ -128,10 +135,16 @@ ExportFigure SParameterTab::BuildFigure(const bool is_table) const {
                                                           ExportRange{.From = m_View.From, .To = m_View.To},
                                                           m_Quantity);
     }
-    if (view == SParameterView::SMITH && m_Smith.AreCirclesShown() && IsTwoPort(*result)) {
-        return BuildSmithFigureWithCircles(*result, entries, m_Stability.GetCircleFrequency());
+    if (view == SParameterView::SMITH) {
+        ExportFigure figure = m_Smith.AreCirclesShown() && IsTwoPort(*result)
+                                ? BuildSmithFigureWithCircles(*result, entries, m_Stability.GetCircleFrequency())
+                                : BuildSmithFigure(*result, entries);
+        if (m_Smith.AreNoiseCirclesShown(*result)) {
+            AddNoiseCircles(figure, *result, m_Stability.GetCircleFrequency());
+        }
+        return figure;
     }
-    if (is_table || view == SParameterView::SMITH) {
+    if (is_table) {
         return BuildSmithFigure(*result, entries);
     }
     return BuildMagnitudePhaseFigure(*result, entries, ExportRange{.From = m_View.From, .To = m_View.To});
@@ -161,7 +174,7 @@ void SParameterTab::StartResult(const Core::SParameters &result) {
  */
 SParameterView SParameterTab::GetDisplayedView(const Core::SParameters &result) const {
     if (m_Quantity != SParameterQuantity::S) {
-        return SParameterView::MAGNITUDE_PHASE;
+        return m_MatrixDisplay;
     }
     if (m_Display == SParameterView::STABILITY && !IsTwoPort(result)) {
         return SParameterView::SMITH;
@@ -187,7 +200,8 @@ void SParameterTab::DrawControls(const Core::SParameters &result, PlotExporter &
     if (view == SParameterView::SMITH) {
         m_Smith.DrawCircleControls(result, m_Stability);
     }
-    if (view == SParameterView::MAGNITUDE_PHASE && m_Quantity != SParameterQuantity::S) {
+    if ((view == SParameterView::MAGNITUDE_PHASE || view == SParameterView::POLAR)
+        && m_Quantity != SParameterQuantity::S) {
         const std::string absent = DescribeAbsentFrequencies(result, m_Quantity);
         if (!absent.empty() && !AreAllFrequenciesAbsent(result, m_Quantity)) {
             ShowWrapped(absent);
@@ -195,6 +209,11 @@ void SParameterTab::DrawControls(const Core::SParameters &result, PlotExporter &
     }
     if (view == SParameterView::STABILITY) {
         ShowWrapped(m_Stability.GetSummary());
+        if (!result.HasNoiseParameters()) {
+            ImGui::PushTextWrapPos(0.0f);
+            ImGui::TextDisabled("No noise figure: %s", DescribeUnavailableNoise().c_str());
+            ImGui::PopTextWrapPos();
+        }
     } else {
         DrawSelection(result, view);
     }
@@ -258,8 +277,24 @@ void SParameterTab::DrawViewChoice(const Core::SParameters &result, const SParam
         m_IsFitting = true;
     }
     ImGui::SameLine();
-    if (DrawChoice("Magnitude and phase", view == SParameterView::MAGNITUDE_PHASE, true, "") && is_s) {
-        m_Display = SParameterView::MAGNITUDE_PHASE;
+    if (DrawChoice("Polar",
+                   view == SParameterView::POLAR,
+                   true,
+                   "Magnitude and phase on concentric circles and 30-degree angle spokes")) {
+        if (is_s) {
+            m_Display = SParameterView::POLAR;
+        } else {
+            m_MatrixDisplay = SParameterView::POLAR;
+        }
+        m_IsFitting = true;
+    }
+    ImGui::SameLine();
+    if (DrawChoice("Magnitude and phase", view == SParameterView::MAGNITUDE_PHASE, true, "")) {
+        if (is_s) {
+            m_Display = SParameterView::MAGNITUDE_PHASE;
+        } else {
+            m_MatrixDisplay = SParameterView::MAGNITUDE_PHASE;
+        }
         m_IsFitting = true;
     }
     ImGui::SameLine();
@@ -301,6 +336,32 @@ void SParameterTab::DrawSelection(const Core::SParameters &result, const SParame
             }
         }
     }
+}
+
+void SParameterTab::DrawPolar(const Core::SParameters &result, const SParameterView view) {
+    const std::vector<SParameterEntry> entries = m_Selections.Get(m_Quantity, view).ListShown();
+    const std::string unit = GetQuantityUnit(m_Quantity);
+    std::vector<ComplexLocus> loci;
+    loci.reserve(entries.size());
+    for (std::size_t index = 0; index < entries.size(); ++index) {
+        const std::string name = GetMatrixEntryName(entries[index], m_Quantity);
+        loci.push_back({.Name = name,
+                        .LegendLabel = name,
+                        .Unit = unit,
+                        .Color = ImGui::GetColorU32(ToImVec4(GetEntryColor(index))),
+                        .IsDashed = false,
+                        .IsFaint = false,
+                        .Values = ListMatrixValues(result, entries[index], m_Quantity)});
+    }
+    m_Polar.Draw("##sp_polar",
+                 ComplexPlaneKind::POLAR,
+                 loci,
+                 false,
+                 true,
+                 m_IsFitting,
+                 [&](const std::size_t locus_index, const std::size_t sample_index) {
+                     return DescribeMatrixReadings(result, sample_index, {entries[locus_index]}, m_Quantity);
+                 });
 }
 
 /**

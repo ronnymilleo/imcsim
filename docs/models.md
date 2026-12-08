@@ -110,6 +110,7 @@ in these points:
   A MOSFET model of a level other than 1 is refused with the reason, and the harmonic balance also refuses
   voltage-controlled switches and relays.
 - A transmission line (`TL`) is simulated natively on Nodalys only; see Transmission lines below.
+- A Touchstone block (`SNP`) is simulated natively on Nodalys only; see Touchstone blocks below.
 - The transient lands a time point on every corner of a source waveform (each edge of a pulse or clock, each point of
   a piecewise linear source, the delays of the exponential and AM sources) and keeps it in the results, so a pulse
   narrower than the time step still shows; ngspice does the same with its breakpoints.
@@ -265,6 +266,10 @@ and terminal 3 the gate. The part has no value; you set the figures a datasheet 
   voltage re-applied inside the window fires it again, which is the commutation failure of a forced-commutated
   circuit. A voltage already applied when the device releases does not re-fire it, so the natural commutation of a
   rectifier still lands.
+- **IH temperature coefficient** (`IH tempco`, 0 = constant, in 1/K): the holding current given at the nominal
+  temperature (`TNOM` in the solver options) follows the temperature of the run as `IH * exp(tempco * (T - TNOM))`.
+  Datasheets show it falling as the device heats, roughly halving from 25 to 125 C, which about -7m/K reproduces; a
+  run stepped over temperature then releases a hot device at a lower current than a cold one.
 - **Ratings** (0 = not checked, the default): the repetitive peak off-state voltage `VDRM`, taken as `VRRM` too and
   checked on the peak either way; the on-state current **IT max**, the average forward current `IT(AV)`; the
   non-repetitive surge `ITSM`, checked on the peak of the anode current; and the `I2t` for fusing, checked on the
@@ -281,9 +286,10 @@ real device. Two diodes of a vanishing drop keep the pair's base current from le
 of a reverse-biased thyristor from finding a path through it to the anode, as the junctions of a real device block.
 `RG` and `RT` are parameters of the instance; the holding current, the trigger current and the on-state threshold
 emerge from the transistors, close to the figures of Nodalys. There is no breakover on ngspice: the pair blocks
-whatever forward voltage the circuit puts on it. Neither the critical `dv/dt` nor the turn-off time reach it: the
-emitter junctions of the pair have a fixed capacitance that softens the switching, the collector junctions have
-none, so a fast-rising anode voltage fires nothing, and it recovers its blocking as soon as the current releases.
+whatever forward voltage the circuit puts on it. Neither the critical `dv/dt`, the turn-off time nor the temperature
+coefficient of the holding current reach it: the emitter junctions of the pair have a fixed capacitance that softens
+the switching, the collector junctions have none, so a fast-rising anode voltage fires nothing, and it recovers its
+blocking as soon as the current releases.
 
 - **The engines agree on the rectification**: the half-wave controlled rectifier of the example, fired at 60 degrees
   into 100 Ohm, averages the same 2.2 V on both, its anode current matches within 1 %, and the bridge example
@@ -298,8 +304,10 @@ none, so a fast-rising anode voltage fires nothing, and it recovers its blocking
   of that step, as the displacement current drives it while the voltage moves. The recovery re-fires on a voltage
   that rises back past the on-state threshold, so a voltage already present at the release does not re-fire it;
   while the window runs the device has not regained its blocking, and the holding-current release waits for it to
-  close. There is no reverse recovery, no re-applied-voltage rating, and no temperature dependence of the holding
-  current.
+  close. There is no reverse recovery and no re-applied-voltage rating.
+- **The temperature coefficient of the holding current is Nodalys-only** too. It follows the temperature of the run,
+  not a junction temperature, so the device does not heat itself; the other figures do not move with temperature. On
+  ngspice the holding current of the pair moves only as far as the transistor models do.
 - Every run starts blocking, and the circuit fires it. In the small-signal analyses the state is frozen at the
   operating point; a harmonic balance and a pole-zero are refused with the reason, as they are for the hysteretic
   switch, since the roots through a blocking state are numerically meaningless.
@@ -325,9 +333,9 @@ it has no breakover, dv/dt firing or turn-off time.
   circuit with a TRIAC runs on the Gear integration, as one with a thyristor or a fuse does.
 - The same figures as the SCR set it, and the critical `dv/dt` and the turn-off time apply to the magnitudes: a
   fast voltage change of either sign fires a blocking TRIAC, and a voltage of either sign re-applied inside the
-  recovery window re-fires it. The other limits also apply: no separate latching
-  current, no reverse recovery and no temperature dependence. Every run starts blocking, and a harmonic balance and
-  a pole-zero are refused with the reason.
+  recovery window re-fires it, and the temperature coefficient scales its holding current as it does an SCR's. The
+  other limits also apply: no separate latching current, no reverse recovery and no self-heating. Every run starts
+  blocking, and a harmonic balance and a pole-zero are refused with the reason.
 - **Ratings** are those of the SCR, but the on-state current **IT max** is `IT(RMS)`, the time-weighted RMS of the MT2
   current over the run, since a current that flows both ways averages near zero; `VDRM`, `ITSM` and `I2t` read the
   magnitude, whichever way it flows.
@@ -444,6 +452,48 @@ port as `TL1.P1` and `TL1.P2` (with the return pins `1-` and `2-` carrying the o
 - Inside a block kept as SPICE text (or a netlist fed to the `nodalys` CLI), `T` lines are read with `Z0=` (or `ZO=`)
   and either `TD=` or `F=` with `NL=` (`TD = NL / F`, `NL` defaulting to `0.25`), plus optional `RDC=`, `RSKIN=`,
   `GDC=`, `TAND=` and `FREF=` (see [`nodalys/transmission_line.md`](nodalys/transmission_line.md)).
+
+## Touchstone blocks
+
+A Touchstone block (`SNP1`, `SNP2`...) is a linear one-port or two-port given by measured S-parameters, such as a filter,
+an antenna or an amplifier measured on a network analyzer. **Touchstone one-port (.s1p)** has port 1 on the left and
+the reference below; **Touchstone two-port (.s2p)** adds port 2 on the right. Both ports are referred to the reference
+terminal, as a Touchstone file is to ground. **Load .s1p file...** (or **.s2p**) in its properties reads a Touchstone
+version 1 file; the S-parameters are kept in the schematic, so the file is not needed afterwards, and its name is only
+shown under the symbol.
+
+What the file may hold:
+
+- The option line `# <unit> S <MA|DB|RI> R <Z0>`: the frequency unit (Hz, kHz, MHz or GHz), the number format
+  (magnitude and angle, decibels and angle, or real and imaginary parts) and the reference impedance, with the defaults
+  of the format (`# GHz S MA R 50`) for what it leaves out. Only the first option line counts. Files of Y-, Z-, H- or
+  G-parameters and Touchstone 2.0 keywords (`[Version]` and the like) are refused with the reason.
+- Comments after `!`, anywhere.
+- One frequency per point, increasing; a two-port lists S11 S21 S12 S22, as the format says. The noise parameters some
+  two-port files add after the S-parameters are skipped.
+- At most 100 000 frequencies.
+
+How the block is simulated (Nodalys only; ngspice has no element for measured data and refuses the part):
+
+- **Between the points of the file** each S-parameter is interpolated linearly in magnitude and in unwrapped phase
+  over frequency, so a delay keeps its magnitude between points, where interpolating the real and imaginary parts
+  would shrink it.
+- **Below the first point and above the last one** the edge values hold. This keeps the harmonic balance usable when
+  harmonics pass the end of the file, but the values out there are a guess: sweep within the file to read it.
+- **Operating point, DC sweep, transfer function and DC sensitivity** take the real part of the S-parameters of the
+  first point, which is the measured DC when the file starts at 0 Hz and otherwise the nearest real network: an entry
+  that has turned little keeps its magnitude, one near 90 degrees (the transmission of a DC block) falls toward zero.
+- **AC sweep, S-parameters, noise, AC sensitivity and harmonic balance** read the interpolated matrix at each frequency,
+  each harmonic in the harmonic balance. The block is stamped as `(I - S) v - Z0 (I + S) i = 0`, which holds for any
+  matrix, so an ideal through, a short or an open need no special case (the admittance or impedance matrix would not
+  exist for them).
+- **Noise**: the block adds the thermal noise of a passive network at the run temperature, with the noise waves of
+  correlation `k T (I - S S^H)` (Bosma); where measured data is slightly active, the block adds none.
+- **Transient and pole-zero refuse the block** before the run: a table of measured S-parameters has no time response
+  and no poles and zeros to place.
+
+A block with no file loaded yet is refused by every analysis, naming it. Currents are reported into each port as
+`SNP1.P1` and `SNP1.P2`; the reference carries their sum back.
 
 ## Logic gates and flip-flops
 
@@ -773,12 +823,30 @@ N- and P-channel MOSFETs use the SPICE level 1 model (`M`), the Shichman-Hodges 
 | RD, RS | drain and source resistances |
 | CGSO, CGDO | gate-source and gate-drain overlap capacitances |
 | W, L | channel width and length |
+| IS, N | saturation current and emission coefficient of the body diode |
+| RB | series resistance of the body diode |
+| CJO, VJ, M | zero-bias junction capacitance, junction potential and grading coefficient of the body diode |
+| TT | transit time of the body diode, which sets its reverse recovery |
 
 Ready models: 2N7000, BS170 and IRF540N (N-channel), BS250 and IRF9540N (P-channel).
 
 - The body is tied to the source, as in a discrete MOSFET, so there is no body effect.
-- The body diode is the level 1 drain-body junction with ngspice defaults: it conducts in reverse, but drops about
-  0.9 V at 30 A where an IRF540N drops about 1.3 V at 16 A, and has no reverse recovery.
+- The body diode runs from the source to the drain of an N-channel part (the other way for a P-channel one) and is
+  the diode of Nodalys with the figures above, so it behaves as a diode part with the same IS, N, RS, CJO, VJ, M and
+  TT would, without breakdown. Its defaults are the level 1 drain junction of ngspice (IS 10 fA, N 1, VJ 0.8 V, M 0.5,
+  nothing else), which the ready models keep: it conducts in reverse, but drops about 0.9 V at 30 A where an IRF540N
+  drops about 1.3 V at 16 A, and has no reverse recovery. RB adds its drop at high current, and TT stores the charge
+  TT x IF while it conducts IF, which a hard turn-off sweeps out as the reverse recovery charge.
+- **On ngspice, N, RB and TT are left out**: the level 1 model has a drain junction, which the netlist (and so the
+  Netlist window and the export) gives IS, CJO, VJ and M of the part as its IS, CBD, PB and MJ, the same figures in the
+  same units, but it has no emission coefficient, series resistance or transit time. When a part sets N, RB or TT away
+  from its default, a run on ngspice warns that it leaves them at the default; Nodalys simulates the whole body diode.
+  A library `.model` card may give the figures under these names, or under the level 1 names of the drain junction
+  (CBD for CJO, PB for VJ, MJ for M), and when a card has both, these win; ngspice reads such a card itself, and its
+  level 1 model takes IS, CBD, PB and MJ but not N, RB or TT.
+- When a stepped analysis steps the temperature, Nodalys moves the body diode by the temperature law of a diode
+  (EG 1.11 eV, XTI 3), whose forward drop stays within 2 mV of the level 1 junction of ngspice from -40 to 150 °C.
+  Like the level 1 junction of ngspice, it adds no noise. See [`nodalys/mosfet_device.md`](nodalys/mosfet_device.md).
 - Like transistors, the ratings (VDS, VGS, ID, P max) are checked after each simulation, except for a model imported
   from a library (see [Blocks and library models](#blocks-and-library-models)).
 - Not modeled: subthreshold conduction, velocity saturation and other short-channel effects, the nonlinear gate

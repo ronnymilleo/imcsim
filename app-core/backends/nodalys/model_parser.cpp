@@ -20,6 +20,9 @@ namespace Core {
 
 namespace {
 
+/// A parameter name of a card and the field it sets.
+using ParameterTarget = std::pair<const char *, double *>;
+
 bool IsSeparator(const char character) {
     return std::isspace(static_cast<unsigned char>(character)) != 0 || character == '+';
 }
@@ -118,6 +121,28 @@ std::expected<const LibraryModel *, std::string> FindModel(const Circuit &circui
     return model;
 }
 
+/**
+ * @brief   Sets each field whose parameter the card gives, in the order of the list, so a later name of the same field
+ *          wins over an earlier one.
+ * @return  Nothing, or the reason Nodalys cannot read a value.
+ */
+std::expected<void, std::string> ReadParameters(const LibraryModel &model,
+                                                const std::map<std::string, std::string> &values,
+                                                const std::vector<ParameterTarget> &targets) {
+    for (const auto &[key, target] : targets) {
+        const auto found = values.find(key);
+        if (found == values.end()) {
+            continue;
+        }
+        const auto number = Number(model, key, found->second);
+        if (!number) {
+            return std::unexpected(number.error());
+        }
+        *target = *number;
+    }
+    return {};
+}
+
 std::expected<void, std::string> CheckMosfetLevel(const LibraryModel &model,
                                                   const std::map<std::string, std::string> &values) {
     if (const auto level = values.find("LEVEL"); level != values.end()) {
@@ -135,8 +160,67 @@ std::expected<void, std::string> CheckMosfetLevel(const LibraryModel &model,
     return {};
 }
 
+/**
+ * @brief   The parameters of a level-1 MOSFET card and the fields they set.
+ * @details The body diode reads the names of a VDMOS card after the level-1 names of the drain junction, so the VDMOS
+ *          names win when a card has both.
+ */
+std::vector<ParameterTarget> ListMosfetTargets(MOSFETParameters &parameters) {
+    return {{"VTO", &parameters.ThresholdVoltage},
+            {"KP", &parameters.Transconductance},
+            {"LAMBDA", &parameters.ChannelModulation},
+            {"RD", &parameters.DrainResistance},
+            {"RS", &parameters.SourceResistance},
+            {"CGSO", &parameters.GateSourceOverlap},
+            {"CGDO", &parameters.GateDrainOverlap},
+            {"W", &parameters.Width},
+            {"L", &parameters.Length},
+            {"IS", &parameters.BodySaturationCurrent},
+            {"N", &parameters.BodyEmissionCoefficient},
+            {"RB", &parameters.BodySeriesResistance},
+            {"CBD", &parameters.BodyJunctionCapacitance},
+            {"CJO", &parameters.BodyJunctionCapacitance},
+            {"PB", &parameters.BodyJunctionPotential},
+            {"VJ", &parameters.BodyJunctionPotential},
+            {"MJ", &parameters.BodyGradingCoefficient},
+            {"M", &parameters.BodyGradingCoefficient},
+            {"TT", &parameters.BodyTransitTime}};
+}
+
+/**
+ * @brief   The parameters of a VDMOS power MOSFET card and the fields they set.
+ */
+std::vector<ParameterTarget> ListVdmosTargets(MOSFETParameters &parameters) {
+    return {{"VTO", &parameters.ThresholdVoltage},
+            {"KP", &parameters.Transconductance},
+            {"LAMBDA", &parameters.ChannelModulation},
+            {"RD", &parameters.DrainResistance},
+            {"RS", &parameters.SourceResistance},
+            {"RG", &parameters.GateResistance},
+            {"CGS", &parameters.GateSourceCapacitance},
+            {"CGDMIN", &parameters.GateDrainMinCapacitance},
+            {"CGDMAX", &parameters.GateDrainMaxCapacitance},
+            {"A", &parameters.MillerShapeA},
+            {"IS", &parameters.BodySaturationCurrent},
+            {"N", &parameters.BodyEmissionCoefficient},
+            {"RB", &parameters.BodySeriesResistance},
+            {"CBD", &parameters.BodyJunctionCapacitance},
+            {"CJO", &parameters.BodyJunctionCapacitance},
+            {"PB", &parameters.BodyJunctionPotential},
+            {"VJ", &parameters.BodyJunctionPotential},
+            {"MJ", &parameters.BodyGradingCoefficient},
+            {"M", &parameters.BodyGradingCoefficient},
+            {"TT", &parameters.BodyTransitTime}};
+}
+
 } // namespace
 
+/**
+ * @brief   Resolves the parameters a diode part simulates with: its own, or its library `.model` parsed for Nodalys.
+ * @param[in] circuit  Circuit that carries the library model the part names, when it names one.
+ * @param[in] diode    Diode, Zener diode, or LED part to resolve the parameters of.
+ * @return  The resolved parameters, or the reason its library model cannot be simulated by Nodalys.
+ */
 std::expected<DiodeParameters, std::string> ResolveParameters(const Circuit &circuit, const Diode &diode) {
     if (!diode.HasLibraryModel()) {
         return diode.GetParameters();
@@ -147,36 +231,29 @@ std::expected<DiodeParameters, std::string> ResolveParameters(const Circuit &cir
     }
     // Unset parameters keep the ngspice defaults, which DiodeParameters starts from
     DiodeParameters parameters;
-    const std::map<std::string, std::string> values = ParameterList((*model)->Text);
-    const auto set = [&](const char *key, double &target) -> std::expected<void, std::string> {
-        const auto found = values.find(key);
-        if (found == values.end()) {
-            return {};
-        }
-        const auto number = Number(**model, key, found->second);
-        if (!number) {
-            return std::unexpected(number.error());
-        }
-        target = *number;
-        return {};
-    };
-    for (const auto &[key, target] :
-         std::vector<std::pair<const char *, double *>>{{"IS", &parameters.SaturationCurrent},
-                                                        {"N", &parameters.EmissionCoefficient},
-                                                        {"RS", &parameters.SeriesResistance},
-                                                        {"CJO", &parameters.JunctionCapacitance},
-                                                        {"VJ", &parameters.JunctionPotential},
-                                                        {"M", &parameters.GradingCoefficient},
-                                                        {"TT", &parameters.TransitTime},
-                                                        {"BV", &parameters.BreakdownVoltage},
-                                                        {"IBV", &parameters.BreakdownCurrent}}) {
-        if (const auto error = set(key, *target); !error) {
-            return std::unexpected(error.error());
-        }
+    const auto read = ReadParameters(**model,
+                                     ParameterList((*model)->Text),
+                                     {{"IS", &parameters.SaturationCurrent},
+                                      {"N", &parameters.EmissionCoefficient},
+                                      {"RS", &parameters.SeriesResistance},
+                                      {"CJO", &parameters.JunctionCapacitance},
+                                      {"VJ", &parameters.JunctionPotential},
+                                      {"M", &parameters.GradingCoefficient},
+                                      {"TT", &parameters.TransitTime},
+                                      {"BV", &parameters.BreakdownVoltage},
+                                      {"IBV", &parameters.BreakdownCurrent}});
+    if (!read) {
+        return std::unexpected(read.error());
     }
     return parameters;
 }
 
+/**
+ * @brief   Resolves the parameters a BJT part simulates with: its own, or its library `.model` parsed for Nodalys.
+ * @param[in] circuit  Circuit that carries the library model the part names, when it names one.
+ * @param[in] bjt      NPN or PNP transistor part to resolve the parameters of.
+ * @return  The resolved Gummel-Poon parameters, or the reason its library model cannot be simulated by Nodalys.
+ */
 std::expected<BJTParameters, std::string> ResolveParameters(const Circuit &circuit, const BJT &bjt) {
     if (!bjt.HasLibraryModel()) {
         return bjt.GetParameters();
@@ -186,32 +263,34 @@ std::expected<BJTParameters, std::string> ResolveParameters(const Circuit &circu
         return std::unexpected(model.error());
     }
     BJTParameters parameters;
-    const std::map<std::string, std::string> values = ParameterList((*model)->Text);
-    for (const auto &[key, target] :
-         std::vector<std::pair<const char *, double *>>{{"IS", &parameters.SaturationCurrent},
-                                                        {"BF", &parameters.ForwardBeta},
-                                                        {"BR", &parameters.ReverseBeta},
-                                                        {"VAF", &parameters.EarlyVoltage},
-                                                        {"IKF", &parameters.ForwardKneeCurrent},
-                                                        {"ISE", &parameters.LeakageSaturationCurrent},
-                                                        {"NE", &parameters.LeakageEmissionCoefficient},
-                                                        {"RB", &parameters.BaseResistance},
-                                                        {"RC", &parameters.CollectorResistance},
-                                                        {"RE", &parameters.EmitterResistance},
-                                                        {"CJE", &parameters.EmitterCapacitance},
-                                                        {"CJC", &parameters.CollectorCapacitance},
-                                                        {"TF", &parameters.TransitTime}}) {
-        if (const auto found = values.find(key); found != values.end()) {
-            const auto number = Number(**model, key, found->second);
-            if (!number) {
-                return std::unexpected(number.error());
-            }
-            *target = *number;
-        }
+    const auto read = ReadParameters(**model,
+                                     ParameterList((*model)->Text),
+                                     {{"IS", &parameters.SaturationCurrent},
+                                      {"BF", &parameters.ForwardBeta},
+                                      {"BR", &parameters.ReverseBeta},
+                                      {"VAF", &parameters.EarlyVoltage},
+                                      {"IKF", &parameters.ForwardKneeCurrent},
+                                      {"ISE", &parameters.LeakageSaturationCurrent},
+                                      {"NE", &parameters.LeakageEmissionCoefficient},
+                                      {"RB", &parameters.BaseResistance},
+                                      {"RC", &parameters.CollectorResistance},
+                                      {"RE", &parameters.EmitterResistance},
+                                      {"CJE", &parameters.EmitterCapacitance},
+                                      {"CJC", &parameters.CollectorCapacitance},
+                                      {"TF", &parameters.TransitTime}});
+    if (!read) {
+        return std::unexpected(read.error());
     }
     return parameters;
 }
 
+/**
+ * @brief   Resolves the parameters a MOSFET part simulates with: its own, or its level-1 library `.model` parsed for
+ *          Nodalys.
+ * @param[in] circuit  Circuit that carries the library model the part names, when it names one.
+ * @param[in] mosfet   NMOS or PMOS transistor part to resolve the parameters of.
+ * @return  The resolved level-1 parameters, or an error when the model is missing, malformed, or not level 1.
+ */
 std::expected<MOSFETParameters, std::string> ResolveParameters(const Circuit &circuit, const MOSFET &mosfet) {
     if (!mosfet.HasLibraryModel()) {
         return mosfet.GetParameters();
@@ -224,24 +303,23 @@ std::expected<MOSFETParameters, std::string> ResolveParameters(const Circuit &ci
     if (const auto level_ok = CheckMosfetLevel(**model, values); !level_ok) {
         return std::unexpected(level_ok.error());
     }
+    if (IsVdmosLibraryModel(**model)) {
+        MOSFETParameters p{.ThresholdVoltage = (*model)->Kind == ComponentType::PMOS ? -2.0 : 2.0,
+                           .Transconductance = 1.0,
+                           .Width = 1.0,
+                           .Length = 1.0,
+                           .IsVdmos = true};
+        const auto read = ReadParameters(**model, values, ListVdmosTargets(p));
+        if (!read) {
+            return std::unexpected(read.error());
+        }
+        return p;
+    }
     // Without W= and L= on a library part, ngspice uses the model's size or its 100 micron instance defaults
     MOSFETParameters p{.Width = 100e-6, .Length = 100e-6};
-    for (const auto &[key, target] : std::vector<std::pair<const char *, double *>>{{"VTO", &p.ThresholdVoltage},
-                                                                                    {"KP", &p.Transconductance},
-                                                                                    {"LAMBDA", &p.ChannelModulation},
-                                                                                    {"RD", &p.DrainResistance},
-                                                                                    {"RS", &p.SourceResistance},
-                                                                                    {"CGSO", &p.GateSourceOverlap},
-                                                                                    {"CGDO", &p.GateDrainOverlap},
-                                                                                    {"W", &p.Width},
-                                                                                    {"L", &p.Length}}) {
-        if (const auto found = values.find(key); found != values.end()) {
-            const auto number = Number(**model, key, found->second);
-            if (!number) {
-                return std::unexpected(number.error());
-            }
-            *target = *number;
-        }
+    const auto read = ReadParameters(**model, values, ListMosfetTargets(p));
+    if (!read) {
+        return std::unexpected(read.error());
     }
     return p;
 }

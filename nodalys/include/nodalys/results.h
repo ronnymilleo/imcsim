@@ -6,6 +6,7 @@
 #ifndef NODALYS_RESULTS_H
 #define NODALYS_RESULTS_H
 
+#include "nodalys/large_signal_results.h"
 #include <algorithm>
 #include <cmath>
 #include <complex>
@@ -90,6 +91,21 @@ struct DcSweepCurve {
 };
 
 /**
+ * @struct  MixingProduct
+ * @brief   The orders of the two tones in a mixing product \f$m_1 f_1 + m_2 f_2\f$ of a two-tone harmonic balance.
+ */
+struct MixingProduct {
+    int Tone1Order = 0; ///< \f$m_1\f$.
+    int Tone2Order = 0; ///< \f$m_2\f$.
+
+    /**
+     * @brief   Compares two mixing products for equality.
+     * @return  True when both tone orders match.
+     */
+    bool operator==(const MixingProduct &) const = default;
+};
+
+/**
  * @struct  NoiseContribution
  * @brief   Individual component spectral noise density and integrated total RMS noise.
  */
@@ -97,6 +113,25 @@ struct NoiseContribution {
     std::string Name;
     std::vector<double> OutputDensities;
     double OutputTotal = 0.0;
+};
+
+/**
+ * @struct  TwoPortNoise
+ * @brief   The noise parameters of a two-port at one frequency, port 1 being the input and port 2 the output.
+ * @details The noise factor is referred to the standard noise temperature \f$T_0 = 290\f$ K of the source, as IEEE
+ *          defines it; the devices of the circuit make their noise at the temperature of the run. The noise figure at
+ *          any source reflection \f$\Gamma_s\f$, normalized to the reference impedance \f$Z_0\f$ of port 1, is
+ *          \f$F = F_{\min} + \frac{4 R_n}{Z_0} \frac{|\Gamma_s - \Gamma_{\text{opt}}|^2}{(1 - |\Gamma_s|^2)
+ *          |1 + \Gamma_{\text{opt}}|^2}\f$. A two-port with no noise source has \f$F = 1\f$ for every source, so its
+ *          \f$R_n\f$ is 0 and its \f$\Gamma_{\text{opt}}\f$ is 0 by convention.
+ */
+struct TwoPortNoise {
+    /// Noise figure with a source of the reference impedance of port 1, which reflects nothing, in decibels.
+    double NoiseFigureDecibels = 0.0;
+    double MinimumNoiseFigureDecibels = 0.0; ///< \f$F_{\min}\f$ in decibels, with the optimum source.
+    double NoiseResistanceOhms = 0.0;        ///< \f$R_n\f$, how fast the noise figure grows away from the optimum.
+    /// Source reflection that gives \f$F_{\min}\f$, normalized to the reference impedance of port 1.
+    std::complex<double> OptimumReflection;
 };
 
 // Analysis results
@@ -146,7 +181,10 @@ struct DcSweepResult {
  * @struct  HarmonicBalanceResult
  * @brief   Periodic steady-state Harmonic Balance (.hb) spectra, one-cycle waveforms, and diagnostics.
  * @details Phasors use peak amplitude convention: \f$x(t) = X_0 + \sum_{k=1}^{H} \text{Re}(X_k e^{j k \omega_0 t})\f$,
- *          where DC (\f$k = 0\f$) has zero imaginary part.
+ *          where DC (\f$k = 0\f$) has zero imaginary part. A two-tone balance lists its mixing products instead of
+ *          the harmonics, from DC up in frequency, each with \f$X\f$ and \f$(m_1, m_2)\f$ oriented to the positive
+ *          frequency \f$|m_1 f_1 + m_2 f_2|\f$, and reconstructs its waveforms over one beat period
+ *          \f$1 / |f_1 - f_2|\f$, which they need not repeat.
  */
 struct HarmonicBalanceResult {
     std::vector<double> Frequencies;
@@ -161,6 +199,32 @@ struct HarmonicBalanceResult {
     int Iterations = 0;
     /// Recovery strategy used when plain Newton did not converge ("", "source stepping", or "gmin stepping").
     std::string Strategy;
+    /// The mixing product of each frequency of a two-tone balance, `[frequency]`, or empty for one tone.
+    std::vector<MixingProduct> Products;
+};
+
+/**
+ * @struct  LoopStabilityResult
+ * @brief   Small-signal bilateral loop gain and stability margins (.stb) across frequency.
+ * @details `LoopGain` stores the complex return ratio \f$T(j\omega)\f$ under the negative-feedback sign convention
+ *          (\f$1 + T(j\omega) = 0\f$ at the stability boundary, critical Nyquist point \f$-1 + j0\f$).
+ */
+struct LoopStabilityResult {
+    std::string ProbeSource;
+    std::vector<double> Frequencies;
+    std::vector<std::complex<double>> LoopGain;
+    std::vector<double> MagnitudesDecibels;
+    std::vector<double> PhasesDegrees; ///< Unwrapped continuous phase in degrees.
+    /// Frequency where \f$|T(j\omega)|\f$ crosses 0 dB with the smallest phase margin, or empty when none occurs.
+    std::optional<double> UnityGainFrequency;
+    /// Phase margin \f$180^\circ + \angle T(j\omega_{\text{ugf}})\f$ in degrees at `UnityGainFrequency`, or empty.
+    std::optional<double> PhaseMarginDegrees;
+    /// Frequency where unwrapped \f$\angle T(j\omega)\f$ crosses \f$-180^\circ\f$ with the smallest gain margin, or
+    /// empty.
+    std::optional<double> PhaseCrossoverFrequency;
+    /// Gain margin \f$-20\log_{10}|T(j\omega_{180})|\f$ in dB at `PhaseCrossoverFrequency`, or empty.
+    std::optional<double> GainMarginDecibels;
+    std::vector<std::string> Warnings;
 };
 
 /**
@@ -217,6 +281,9 @@ struct SParameterResult {
     std::vector<std::optional<PortMatrix>> ImpedanceMatrices;
     /// Admittance matrix Y in siemens of each frequency, or none where no finite one exists.
     std::vector<std::optional<PortMatrix>> AdmittanceMatrices;
+    /// Noise parameters of a two-port at each frequency, or none where they do not exist (no admittance matrix, or
+    /// nothing reaches port 2 from port 1); empty for any other number of ports.
+    std::vector<std::optional<TwoPortNoise>> NoiseParameters;
     std::vector<std::string> Warnings; ///< Diagnostic warnings.
 
     /**
@@ -396,7 +463,8 @@ using SimulationResult = std::variant<OperatingPointResult,
                                       PoleZeroResult,
                                       SensitivityResult,
                                       AcSensitivityResult,
-                                      HarmonicBalanceResult>;
+                                      HarmonicBalanceResult,
+                                      LoopStabilityResult>;
 
 [[nodiscard]] double ComputeThd(std::span<const std::complex<double>> phasors);
 

@@ -42,10 +42,10 @@ TEST_CASE("The directives that read an output name its nodes", "[netlist_directi
 }
 
 TEST_CASE("An element of an unknown letter is noted and left out, and spaced options are read", "[netlist_elements]") {
-    const auto parsed = Nodalys::ParseNetlist("* unknown\nV1 1 0 1\nR1 1 0 1k\nJ1 1 0 2 jmod\n"
+    const auto parsed = Nodalys::ParseNetlist("* unknown\nV1 1 0 1\nR1 1 0 1k\nW1 1 0 V1 wmod\n"
                                               ".options reltol = 1e-4\n.op\n.end\n");
     REQUIRE(parsed.has_value());
     REQUIRE(parsed->Diagnostics.size() == 1);
-    CHECK(parsed->Diagnostics.front().Text == "Ignored unrecognized device line: 'J1 1 0 2 jmod'");
+    CHECK(parsed->Diagnostics.front().Text == "Ignored unrecognized device line: 'W1 1 0 V1 wmod'");
     CHECK(parsed->Options.RelTol == 1e-4);
 }

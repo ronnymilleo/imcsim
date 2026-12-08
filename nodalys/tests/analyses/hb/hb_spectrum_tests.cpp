@@ -8,6 +8,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
+#include <array>
 #include <complex>
 #include <vector>
 
@@ -35,12 +36,13 @@ TEST_CASE("Phasors and coefficients convert back and forth without loss", "[noda
 TEST_CASE("A constant entry stamps its value on the diagonal of the conversion block", "[nodalys][hb][spectrum]") {
     constexpr int HARMONICS = 2;
     constexpr std::size_t SIZE = 2 * HARMONICS + 1;
+    constexpr std::array<double, 3> OMEGAS = {0.0, 1000.0, 2000.0};
     // The spectrum of a constant g over the period has g at DC and nothing at the harmonics
     std::vector<std::complex<double>> spectrum(2 * HARMONICS + 1, {0.0, 0.0});
     spectrum[0] = {3.0, 0.0};
 
     Nodalys::DenseMatrix block(SIZE, SIZE);
-    Nodalys::StampConversionBlock(block, 0, 0, HARMONICS, 1000.0, spectrum, false);
+    Nodalys::StampConversionBlock(block, 0, 0, OMEGAS, spectrum, false);
 
     for (std::size_t row = 0; row < SIZE; ++row) {
         for (std::size_t col = 0; col < SIZE; ++col) {
@@ -49,21 +51,24 @@ TEST_CASE("A constant entry stamps its value on the diagonal of the conversion b
     }
 }
 
-TEST_CASE("A constant charge coefficient stamps the time derivative of the series", "[nodalys][hb][spectrum]") {
-    constexpr int HARMONICS = 1;
+TEST_CASE("A constant charge coefficient stamps the time derivative at each signed angular frequency",
+          "[nodalys][hb][spectrum]") {
+    constexpr int HARMONICS = 2;
     constexpr std::size_t SIZE = 2 * HARMONICS + 1;
-    constexpr double OMEGA0 = 100.0;
+    // Harmonic 1 has positive frequency and harmonic 2 has negative signed frequency from AFM
+    constexpr std::array<double, 3> OMEGAS = {0.0, 100.0, -250.0};
     std::vector<std::complex<double>> spectrum(2 * HARMONICS + 1, {0.0, 0.0});
     spectrum[0] = {2.0, 0.0};
 
     Nodalys::DenseMatrix block(SIZE, SIZE);
-    Nodalys::StampConversionBlock(block, 0, 0, HARMONICS, OMEGA0, spectrum, true);
+    Nodalys::StampConversionBlock(block, 0, 0, OMEGAS, spectrum, true);
 
     // d/dt of a cos(wt) + b sin(wt) is w b cos(wt) - w a sin(wt), scaled by the constant 2
-    CHECK_THAT(block.At(1, 2), WithinAbs(2.0 * OMEGA0, 1e-12));
-    CHECK_THAT(block.At(2, 1), WithinAbs(-2.0 * OMEGA0, 1e-12));
     CHECK_THAT(block.At(0, 0), WithinAbs(0.0, 1e-15));
-    CHECK_THAT(block.At(1, 1), WithinAbs(0.0, 1e-12));
+    CHECK_THAT(block.At(1, 2), WithinAbs(2.0 * OMEGAS[1], 1e-12));
+    CHECK_THAT(block.At(2, 1), WithinAbs(-2.0 * OMEGAS[1], 1e-12));
+    CHECK_THAT(block.At(3, 4), WithinAbs(2.0 * OMEGAS[2], 1e-12));
+    CHECK_THAT(block.At(4, 3), WithinAbs(-2.0 * OMEGAS[2], 1e-12));
 }
 
 } // namespace

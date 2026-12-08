@@ -35,10 +35,11 @@ enum class Analysis {
     POLE_ZERO,
     S_PARAMETERS,
     TRUTH_TABLE,
-    HARMONIC_BALANCE
+    HARMONIC_BALANCE,
+    LOOP_STABILITY
 };
 
-constexpr std::size_t ANALYSIS_COUNT = 11;
+constexpr std::size_t ANALYSIS_COUNT = 12;
 
 /// Every analysis, in the order of the enum, for the lists that show them all; built from the count, so a new analysis
 /// joins it.
@@ -91,8 +92,7 @@ struct SimulationSettings {
     double LiveSeconds = DEFAULT_LIVE_SECONDS;
     Core::ACSweepSettings ACSweep;
     Core::SweepRange SweptRange;
-    /// Keeps its values while stepping is off.
-    Core::SweepRange SteppedRange{.Start = 0.0, .Stop = 5.0, .Step = 1.0};
+    Core::SweepRange SteppedRange{.Start = 0.0, .Stop = 5.0, .Step = 1.0}; ///< Keeps its values while stepping is off.
     bool StepSource = false;
     Core::ACSweepSettings NoiseRange{.StartFrequency = 10.0, .StopFrequency = 100e3, .PointsPerDecade = 20};
     std::string NoiseSource;
@@ -113,6 +113,8 @@ struct SimulationSettings {
     std::vector<std::string> TruthTableInputs;
     /// Fundamental frequency, harmonic count and oversampling samples of the harmonic balance analysis.
     Core::HarmonicBalanceSettings HarmonicBalance;
+    /// Loop probe and logarithmic frequency sweep of the loop stability (.stb) analysis.
+    Core::LoopStabilitySettings LoopStability;
     /// Runs the transient, AC sweep or DC sweep once per value of a part or of the temperature.
     ParameterStepSettings ParameterStep;
     /// Runs the transient, AC sweep or DC sweep once with the nominal values and then with values drawn within the
@@ -121,6 +123,10 @@ struct SimulationSettings {
     /// Tolerances, integration method and nominal temperature of every analysis, on both engines.
     Core::SolverOptions Solver;
 
+    /**
+     * @brief   Checks whether two SimulationSettings instances hold equal values.
+     * @return  True when every field is equal.
+     */
     bool operator==(const SimulationSettings &) const = default;
 };
 

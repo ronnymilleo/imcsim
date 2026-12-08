@@ -8,6 +8,7 @@
 #include "analyses/common/analysis_preamble.h"
 #include "analyses/common/solution_readout.h"
 #include "analyses/transient/transient_collector.h"
+#include "analyses/transient/transient_devices.h"
 #include "devices/sources/independent_sources.h"
 #include "devices/sources/transient_noise.h"
 #include <algorithm>
@@ -73,61 +74,6 @@ struct SteppingOutcome {
     bool IsStopped = false;
     std::optional<std::string> Failure;
 };
-
-/**
- * @brief   Finds the next corner of any source or delay waveform after an instant, so the step never jumps over an
- * edge.
- */
-double FindNextCorner(const CompiledCircuit &compiled, const double time) {
-    double corner = std::numeric_limits<double>::infinity();
-    for (const std::unique_ptr<Device> &device : compiled.Devices) {
-        if (const TransientDevice *transient = device->AsTransient()) {
-            corner = std::min(corner, transient->NextBreakpoint(time));
-        }
-    }
-    return corner;
-}
-
-double FindNextSourceCorner(const CompiledCircuit &compiled, const double time) {
-    double corner = std::numeric_limits<double>::infinity();
-    for (const std::unique_ptr<Device> &device : compiled.Devices) {
-        if (device->AsIndependentSource() != nullptr) {
-            if (const TransientDevice *transient = device->AsTransient()) {
-                corner = std::min(corner, transient->NextBreakpoint(time));
-            }
-        }
-    }
-    return corner;
-}
-
-double FindMaxDeviceStep(const CompiledCircuit &compiled, const double stop_time) {
-    double limit = std::numeric_limits<double>::infinity();
-    for (const std::unique_ptr<Device> &device : compiled.Devices) {
-        if (const TransientDevice *transient = device->AsTransient()) {
-            limit = std::min(limit, transient->MaxTimeStep(stop_time));
-        }
-    }
-    return limit;
-}
-
-void NoteDeviceCorners(CompiledCircuit &compiled, const double time, const double max_step) {
-    for (const std::unique_ptr<Device> &device : compiled.Devices) {
-        if (TransientDevice *transient = device->AsTransient()) {
-            transient->NoteCorner(time, max_step);
-        }
-    }
-}
-
-std::optional<std::string> CheckTransientDevices(const CompiledCircuit &compiled) {
-    for (const std::unique_ptr<Device> &device : compiled.Devices) {
-        if (const FrequencyDevice *freq = device->AsFrequency()) {
-            if (const std::string_view reason = freq->TransientUnsupportedReason(); !reason.empty()) {
-                return std::string(reason);
-            }
-        }
-    }
-    return std::nullopt;
-}
 
 /**
  * @brief   Scales the third divided difference of a point into the local truncation error of the step that made it.
@@ -229,24 +175,6 @@ std::expected<std::vector<double>, std::string> SolveStart(CompiledCircuit &comp
     return x;
 }
 
-void AcceptDeviceStep(CompiledCircuit &compiled, const std::vector<double> &x) {
-    for (const std::unique_ptr<Device> &device : compiled.Devices) {
-        if (TransientDevice *transient = device->AsTransient()) {
-            transient->AcceptStep(x);
-        }
-    }
-}
-
-/**
- * @brief   Tells whether a device changed its discrete state, such as a switch or a latch, in the step just solved.
- */
-bool HasDeviceSwitched(const CompiledCircuit &compiled) {
-    return std::ranges::any_of(compiled.Devices, [](const std::unique_ptr<Device> &device) {
-        const TransientDevice *transient = device->AsTransient();
-        return transient != nullptr && transient->HasSwitched();
-    });
-}
-
 /**
  * @brief   Decides whether the error estimate of a solved step rejects it.
  * @details A device that switches inside the step bends the waveforms there, which the estimate, built from the
@@ -261,12 +189,16 @@ bool IsRejectedByError(const double ratio, const double step, const double max_s
     return !has_switched || step > SWITCH_RESOLUTION_SHARE * max_step;
 }
 
-void RejectDeviceStep(CompiledCircuit &compiled) {
-    for (const std::unique_ptr<Device> &device : compiled.Devices) {
-        if (TransientDevice *transient = device->AsTransient()) {
-            transient->RejectStep();
-        }
+bool RetryForMissedBreakpoint(CompiledCircuit &compiled, StepState &state) {
+    const double step_end = state.Time + state.Step;
+    const double missed = FindMissedBreakpoint(compiled, state.Time, step_end);
+    if (!std::isfinite(missed) || missed <= state.Time + MIN_STEP || missed >= step_end - MIN_STEP) {
+        return false;
     }
+    RejectDeviceStep(compiled);
+    state.NextCorner = missed;
+    state.Step = missed - state.Time;
+    return true;
 }
 
 /**
@@ -403,6 +335,32 @@ StepState InitStepState(CompiledCircuit &compiled,
     return state;
 }
 
+bool AdvanceStepIteration(CompiledCircuit &compiled,
+                          const TransientConfig &settings,
+                          const double max_step,
+                          const ConvergenceOptions &options,
+                          StepState &state,
+                          TransientCollector &collector,
+                          std::optional<std::string> &failure) {
+    const bool reaches_corner = PlanStep(state, settings.StopTime);
+    std::vector<double> x_new = state.Now;
+    const NewtonOutcome outcome = SolveStep(compiled, state, settings.Method, options, x_new);
+    if (!outcome.Converged) {
+        failure = RetryAfterNonConvergence(compiled, state, outcome);
+        return false;
+    }
+    if (RetryForMissedBreakpoint(compiled, state)) {
+        return false;
+    }
+    const double ratio = EstimateTruncationRatio(compiled, state, x_new, settings.Method, options);
+    if (IsRejectedByError(ratio, state.Step, max_step, HasDeviceSwitched(compiled))) {
+        failure = RetryAfterRejection(compiled, state, ratio);
+        return false;
+    }
+    AcceptStep(compiled, state, collector, x_new, ratio, reaches_corner, max_step);
+    return true;
+}
+
 SteppingOutcome RunSteppingLoop(CompiledCircuit &compiled,
                                 const TransientConfig &settings,
                                 const double max_step,
@@ -413,27 +371,9 @@ SteppingOutcome RunSteppingLoop(CompiledCircuit &compiled,
                                 std::vector<DiagnosticMessage> *messages) {
     SteppingOutcome result;
     const double stop_limit = settings.StopTime - TRANSIENT_TIME_TOLERANCE * std::max(1.0, settings.StopTime);
-    while (state.Time < stop_limit) {
-        const bool reaches_corner = PlanStep(state, settings.StopTime);
-        std::vector<double> x_new = state.Now;
-        const NewtonOutcome outcome = SolveStep(compiled, state, settings.Method, options, x_new);
-        if (!outcome.Converged) {
-            result.Failure = RetryAfterNonConvergence(compiled, state, outcome);
-            if (result.Failure) {
-                break;
-            }
-            continue;
-        }
-        const double ratio = EstimateTruncationRatio(compiled, state, x_new, settings.Method, options);
-        if (IsRejectedByError(ratio, state.Step, max_step, HasDeviceSwitched(compiled))) {
-            result.Failure = RetryAfterRejection(compiled, state, ratio);
-            if (result.Failure) {
-                break;
-            }
-            continue;
-        }
-        AcceptStep(compiled, state, collector, x_new, ratio, reaches_corner, max_step);
-        if (IsChunkDue(publisher, state.Time, collector.PointCount())
+    while (state.Time < stop_limit && !result.Failure) {
+        if (AdvanceStepIteration(compiled, settings, max_step, options, state, collector, result.Failure)
+            && IsChunkDue(publisher, state.Time, collector.PointCount())
             && ServeChunk(compiled, publisher, collector.View(), state.Time, settings.StopTime, messages)) {
             result.IsStopped = true;
             break;
@@ -475,7 +415,7 @@ std::expected<TransientResult, std::string> ComputeTransient(CompiledCircuit &co
     StepState state = InitStepState(compiled, std::move(*x_start), max_step, settings.StopTime, collector);
     ChunkPublisher publisher{.Monitor = monitor,
                              .LastSend = std::chrono::steady_clock::now(),
-                             .ChunkEnd = monitor.ChunkSpan,
+                             .ChunkEnd = ResolveChunkSpan(monitor),
                              .Sent = 0};
     const SteppingOutcome stepping =
         RunSteppingLoop(compiled, settings, max_step, options, state, collector, publisher, messages);

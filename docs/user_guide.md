@@ -82,9 +82,10 @@ How to read what imcsim measures, plots and exports. The [README](../README.md) 
 - **Thyristors**: a thyristor (SCR) and a TRIAC are in the Switches and fuses group of the part rail. The SCR has anode
   on terminal 1, cathode on terminal 2, gate on terminal 3; the TRIAC has MT2 on terminal 1, MT1 on terminal 2, gate
   on terminal 3, and conducts both ways. Their properties set the on-state line (V0 and RT), the holding and trigger
-  currents, the gate resistance and the breakover voltage. They block until the gate is fired and latch on until
-  the current falls below the holding current, and the label above the symbol shows the name and IH, clear of the
-  gate lead. The gate drive must be referenced to the cathode (MT1), since the gate current returns through it; a
+  currents, the gate resistance and the breakover voltage; an optional temperature coefficient (IH tempco, Nodalys
+  only) scales IH to the temperature of the run. They block until the gate is fired and latch on until the current
+  falls below the holding current, and the label above the symbol shows the name and IH, clear of the gate lead. The
+  gate drive must be referenced to the cathode (MT1), since the gate current returns through it; a
   TRIAC fires in all four gate quadrants. Only Nodalys simulates the TRIAC; ngspice refuses it with the reason, and runs
   the SCR. The Switching examples drive them: a half-wave controlled rectifier, one with an inductive load and a
   freewheeling diode, a controlled bridge, and a TRIAC light dimmer (see docs/models.md).
@@ -110,6 +111,15 @@ How to read what imcsim measures, plots and exports. The [README](../README.md) 
   one, with the reason. A line
   with all losses at 0 runs in every analysis but pole-zero, a lossy one in all but the transient and pole-zero. The
   Transmission lines examples show reflections on a mismatched line and a quarter-wave transformer (see docs/models.md).
+- **Touchstone blocks**: the Touchstone blocks group of the part rail places a one-port (.s1p) or a two-port (.s2p)
+  block, a box with port 1 on the left, port 2 on the right on a two-port, and the reference that both ports share
+  below. **Load .s2p file...** (or .s1p) in its properties reads the S-parameters of a measured part from a Touchstone
+  version 1 file and keeps them in the schematic, so the file is not needed afterwards; the properties show the file,
+  its points, its frequency range and Z0, and the file name shows under the symbol. Only Nodalys simulates it: ngspice
+  refuses a circuit with one, with the reason. It runs in every analysis but the transient and pole-zero; between the
+  points of the file it is interpolated in magnitude and phase, outside them the edge values hold, and the operating
+  point takes the real part of the first point (see docs/models.md). The example "Measured filter from a Touchstone
+  file" (Examples > Basics) shows it between two ports.
 - **PWL sources**: a source with the PWL waveform takes its points as text, or from a file: **Import CSV...** reads a
   table of time and value columns and **Import WAV...** a recording, scaled so its full scale is the **WAV peak**
   field. The points are saved in the schematic, so the file is not needed afterwards; a table of more than 64 points
@@ -458,6 +468,8 @@ Every part with more than one terminal numbers them in the order the SPICE netli
 | GTO | anode | cathode | gate |
 | DIAC | MT2 | MT1 | |
 | Transmission line (TL) | port 1 center, upper left | port 1 shield, lower left | port 2 center, upper right (4: port 2 shield) |
+| Touchstone one-port (SNP) | port 1, left | reference, below | |
+| Touchstone two-port (SNP) | port 1, left | port 2, right | reference, below |
 | Voltage source | positive (+) | negative (-) | |
 | Current source | tail of its arrow | head of its arrow | |
 | NPN or PNP transistor | collector | base | emitter |
@@ -505,6 +517,8 @@ imcsim reports currents as ngspice computes them:
 - **DIACs** report one current like a two-terminal part, `I(DIAC1)`, positive from MT2 to MT1.
 - **Transmission lines** report `I(TL1.P1)` into the center of port 1 and `I(TL1.P2)` into the center of port 2,
   each positive into its terminal; the shield of each port carries the same current back.
+- **Touchstone blocks** report `I(SNP1.P1)` into port 1 and, on a two-port, `I(SNP1.P2)` into port 2, each positive
+  into its terminal; the reference carries their sum back.
 - **Transformers** report `I(T1.P)` into the primary + and `I(T1.S)` into the secondary +, each positive into its
   terminal. With a load on the secondary the two have opposite signs, in the ratio of the turns.
 - **Controlled and behavioral sources** report the current of their output like a two-terminal part; the control pins
@@ -1052,13 +1066,47 @@ of the circles, and a click on either plot (not a drag, which pans it) moves it 
 nearest to the pointer, so you can pick a frequency by looking at where K or mu dips and then read the circles there on
 the Smith chart.
 
-**Readings** in the Stability view: hover for K, |Delta|, mu, mu' and the gain bound at the nearest frequency.
+**Noise of a two-port.** With the Nodalys engine, the Stability view adds a third plot: the **noise figure** NF of the
+two-port with a source of the reference impedance of port 1 (port 1 is the input, port 2 the output), and **Fmin**, the
+lowest noise figure any source can give, both in decibels against frequency. The noise figure is how much the two-port
+worsens the signal-to-noise ratio of what it receives, 10 log F, where F is the noise at the output over the part of it
+that the source makes. It is referred to a source at the standard temperature of 290 K, as the IEEE defines it; the
+parts of the circuit make their noise at the temperature of the run (27 C unless the circuit sets another), so a
+resistive attenuator of loss L reads exactly L in decibels only when the run is at 290 K (16.85 C), and a little more at
+27 C. The noise comes from the same sources as in the noise analysis: the thermal noise of resistors, of the
+resistances inside transistors and diodes and of the channel of MOSFETs, and the shot noise of the junctions. The load is not counted, as a noise
+figure measurement leaves it out.
 
-**Exports**: Export... saves the plot shown as an SVG image (the Smith chart, with the stability circles when shown, the
-magnitude and phase panels or the stability panels, redrawn from the data, in the light or dark theme) or as a CSV table
-with the frequency and the real and imaginary parts of each checked entry of S, Z or Y (empty cells where Z or Y is
-absent; the Stability view lists K, mu, mu', |Delta| and the gain instead, and a Smith chart with circles adds a table of
-them below). **Save Touchstone...** opens a small popup for the frequency unit and format, then writes the whole
+Four numbers describe the noise of a two-port at a frequency, as a transistor datasheet gives them: **Fmin**, the
+optimum source reflection **Gamma opt** (and its impedance Zopt) that gives it, and the noise resistance **Rn**, which
+says how fast the noise figure grows as the source moves away from the optimum. With them, the noise figure with any
+source reflection Gamma s is
+
+F = Fmin + (4 Rn / Z0) |Gamma s - Gamma opt|^2 / ((1 - |Gamma s|^2) |1 + Gamma opt|^2)
+
+where Z0 is the reference impedance of port 1. A lossless network, such as an LC filter, adds no noise: NF is 0 dB with
+any source, and Rn is 0. Hover any of the three plots for NF, Fmin, Rn and Gamma opt at the nearest frequency, with the
+stability figures. Where nothing reaches port 2 from port 1 there is no noise figure, and the curves have a gap.
+
+On the Smith chart, the **Noise circles** checkbox draws the circles of constant noise figure at the frequency of the
+circles (the same **Circles at** as the stability circles): one for each of 0.5, 1 and 2 dB above Fmin, with a dot at
+the optimum source. Every source on a circle gives the same noise figure, the circles shrink toward the dot as the
+figure falls to Fmin, and the corner of the chart reads NF and Fmin there. Together with the stability circles they
+show where to put the source of a low-noise amplifier: close to the dot, and away from the hatching.
+
+ngspice does not give the noise of a two-port: its noise analysis reads one output for one input source, while the
+noise parameters need how the noise at the two ports is correlated. With ngspice the noise plot is left out, a line
+under the summary says why, and the **Noise circles** checkbox is grayed out with the same reason as its tooltip.
+
+**Readings** in the Stability view: hover for K, |Delta|, mu, mu' and the gain bound at the nearest frequency, and with
+Nodalys also NF, Fmin, Rn and Gamma opt.
+
+**Exports**: Export... saves the plot shown as an SVG image (the Smith chart, with the stability and noise circles when
+shown, the magnitude and phase panels or the stability panels with the noise panel, redrawn from the data, in the light
+or dark theme) or as a CSV table with the frequency and the real and imaginary parts of each checked entry of S, Z or Y
+(empty cells where Z or Y is absent; the Stability view lists K, mu, mu', |Delta| and the gain instead, then NF, Fmin,
+Rn and the magnitude and angle of Gamma opt with Nodalys, and a Smith chart with circles adds a table of them below,
+the noise circles in a table of their own with the optimum source as a point of radius 0). **Save Touchstone...** opens a small popup for the frequency unit and format, then writes the whole
 matrix as a Touchstone version 1 file, `.sNp` for N ports, in the frequency unit (Hz, kHz, MHz or GHz) and format you
 pick there: RI (real and imaginary parts), MA (magnitude and angle in
 degrees) or DB (decibels and angle in degrees). The default, the one most tools write, is `# GHz S MA R 50`. A two-port
@@ -1071,6 +1119,10 @@ The S-parameters example (Examples > Basics) is a T low-pass of two 8 uH inducto
 signal, while S21 stays near 0 dB up to about 1 MHz. A filter like it is unconditionally stable; the example with an
 active two-port is "Stability of a common-emitter amplifier" (Examples > Transistors): a 2N3904 stage that can oscillate
 below about 290 MHz, for the Stability view and the circles.
+
+A measured part enters the analysis as a Touchstone block, loaded from its `.s1p` or `.s2p` file (see Touchstone blocks
+under Editing). "Measured filter from a Touchstone file" (Examples > Basics) is the same low-pass as .s2p data between
+two ports: run it on Nodalys and the sweep gives the file back at its points and interpolates between them.
 
 ## Truth table
 
@@ -1121,8 +1173,9 @@ What an engine cannot run is said, not guessed at:
   models, `digital.cm`, are missing).
 - The S-parameters analysis asks for different things of the ports and the sweep: ngspice needs at least two ports and
   three points of a linear sweep, and Nodalys takes one port and two points. The refusal says which, and that the other
-  engine takes it. Only Nodalys gives the impedance (Z) and admittance (Y) matrices in the S-parameters tab; with ngspice
-  those choices are grayed out, and the stability factors and circles, worked out from S, work on both.
+  engine takes it. Only Nodalys gives the impedance (Z) and admittance (Y) matrices and the noise of a two-port (NF,
+  Fmin, Rn, Gamma opt and the noise circles) in the S-parameters tab; with ngspice those choices are grayed out, and
+  the stability factors and circles, worked out from S, work on both.
 - Other limits depend on what a part holds, so they show when you run, as an error with the reason: on Nodalys, a
   behavioral source whose expression uses something it does not read (`limit()`, the random functions, `hertz`, or
   `time` in the harmonic balance), a MOSFET model that is not level 1, and a block imported from a library, which is
@@ -1186,6 +1239,151 @@ ends a long run between its iterations. Export saves the plot as SVG or CSV, and
 waveforms together.
 
 The Harmonic balance example (Examples > Diodes) is a half-wave rectifier on a 1 kHz sine, with the analysis saved.
+
+### Two-tone balance
+
+**Second tone** adds a second fundamental frequency to the harmonic balance, for intermodulation products, two-tone
+power sweeps, and frequency mixers; the two tones need not share a common period, and **Pull the load** cannot be
+enabled together with **Second tone** or **Sweep the input power**:
+
+- **Frequency**: the frequency of the second tone, distinct from **Fundamental**. Every periodic source must sit on an
+  integer harmonic of either tone within its kept order. **From sources** suggests a two-tone setup when the periodic
+  sources of the circuit have no common fundamental within 64 harmonics.
+- **Truncation**: **Diamond** keeps every mixing product `m1 f1 + m2 f2` with `|m1| + |m2| <= N` (`N` is **Harmonics**),
+  suited to two equal-strength tones; **Box** keeps `|m1| <= N1` and `|m2| <= N2` (**Harmonics** is `N1` and **Tone 2
+  order** is `N2`), suited to a strong local oscillator on Tone 1 and a weak RF signal on Tone 2.
+
+In the Harmonic balance tab, each prominent stem on the spectrum plot carries its `(m1, m2)` label, dBc is taken
+against the stronger of the two fundamental carriers `(1, 0)` and `(0, 1)`, the Summary table adds worst-case **IM3**
+in dBc (when order-3 products are kept), the **Products** table lists every spur with `(m1, m2)`, its total order
+`|m1| + |m2|`, frequency, magnitude, dBc and phase (and **Export CSV...** saves the same spur table), and **Window**
+reconstructs the real-time sum of the phasors over any span (by default **Beat**, one period `1 / |f1 - f2|`). Under
+**Two-tone measurements**, you can read out **Mixer conversion gain** (voltage conversion gain from an RF tone/source to
+the `|f1 - f2|` difference or `f1 + f2` sum IF product) and **Single-point IM3 & IP3** (IIP3/OIP3 referred to a chosen
+reference impedance). The Schottky diode mixer example (Examples > Diodes) downconverts a 1.1 MHz RF signal with a 1 MHz
+LO to a 100 kHz IF in Box mode.
+
+### Power sweep
+
+**Sweep the input power** turns the harmonic balance into a power sweep of a two-port, for gain compression,
+efficiency, and (when combined with **Second tone**) two-tone IM3 and IP3 extraction. The ports are the Block pin markers
+set as S-parameter ports, as for the S-parameters analysis: port 1 is the input and port 2 the output, and every port is
+terminated by its reference impedance. Port 1 is driven behind its reference impedance by a sine source at the
+fundamental (or two equal-power tones at both fundamentals when **Second tone** is on, requiring diamond order >= 3 or
+box orders >= 2), whose available power per tone steps from **Start** to **Stop** in steps of **Step**, in dBm (at most
+1001 points). Each power is solved from the solution of the one before, so the points far past compression converge too.
+
+- **Input power** is the power available from the source, |a1|²/2 with peak power waves, which a matched
+  input would take.
+- **Output power** is the power of the fundamental delivered into the reference impedance of port 2,
+  |b2|²/2; the **gain** is their ratio, the transducer gain, and |S21|².
+- **S21** is the large-signal b2/a1 at the fundamental. The **AM/PM** is its phase shift from the first point,
+  taken as small signal: how much more the output lags (negative) or leads (positive) as the drive grows.
+- **Supply power** is the DC power the independent sources of the circuit deliver, and the **power-added
+  efficiency** is (Pout - Pin) / Pdc, shown only when the circuit has a supply.
+- The **1 dB compression point** (P1dB) is where the gain has fallen by 1 dB from the gain at the lowest power,
+  interpolated between the two points around it; start the sweep low enough for that point to be small signal, or a
+  warning says so.
+
+- **IM3, IIP3 and OIP3** (when **Second tone** is enabled): lower `(2, -1)` and upper `(-1, 2)` third-order intermodulation
+  products into port 2 in dBc, pointwise IIP3/OIP3 at each drive level, and the extrapolated third-order intercept
+  **(IIP3, OIP3)** from the small-signal 1:1 / 3:1 asymptotes.
+
+The Harmonic balance tab then plots the output power (plus worst-case IM3 and the 1:1 / 3:1 IP3 asymptotes in two-tone
+sweeps) and the gain against the input power (the AM/AM), the power-added efficiency, and the AM/PM, with P1dB and IP3
+marked. The points show as they converge; Stop keeps the points made. Export saves the plots as SVG or as a CSV table,
+one column per curve.
+
+**Export AM/AM-AM/PM table...**, beside the title, saves the table a behavioral model of the amplifier reads, once
+the sweep is complete (its tooltip says why it is disabled otherwise). The file is a CSV with two comment lines,
+the version and the reference impedance of port 1, then the column names and one row per input power, rising:
+
+```
+# imcsim AM/AM-AM/PM table v1
+# reference_impedance_ohm=50
+input_power_dbm,output_power_dbm,phase_shift_deg
+-20,-5.02,0
+-10,4.91,-0.35
+```
+
+The numbers are unrounded, with "." as the decimal separator. The power sweep example (Examples > Transistors) is a
+2N3904 class-A stage with its sweep saved.
+
+### Load-pull
+
+**Pull the load** turns the harmonic balance into a load-pull of a two-port: the output power and efficiency it
+gives into each load of a grid over the Smith chart, to find the load that a matching network should present. The
+ports are set as for the power sweep, and only one of the two can be on. Port 1 is driven at the fundamental at a
+fixed available power, **Input**, in dBm. At the fundamental, port 2 sees loads whose reflection coefficient, against
+its reference impedance, steps over a square grid of **Points** by **Points** (3 to 41) across the disc of radius
+**Radius** around **Center re** + j **Center im**; the loads outside the disc are left out, and the disc must stay
+inside |Gamma| = 0.99. At DC and at the harmonics, port 2 sees its reference impedance. Each load is solved from the
+solution of a neighbour of the grid, starting at the center, so a fine grid converges load by load; a load that
+does not converge is left out with a warning.
+
+- **Output power** is the power of the fundamental delivered into the load, and the **gain** its ratio to the
+  power available at the input, the transducer gain.
+- **Power-added efficiency** is (Pout - Pin) / Pdc, as in the power sweep, when the circuit has a supply.
+
+The Harmonic balance tab then draws, on a Smith chart, the contours of output power 1, 2 and 3 dB below the most
+output power (blue) and of efficiency 5, 10 and 20 points below the best efficiency (green), with a dot at each load
+solved and a marker at the load of the most output power and at the load of the best efficiency. The summary names
+both, with their impedance; the optimum is a load of the grid, so a finer grid around it finds it more closely. Hover
+over a load to read its reflection coefficient, impedance, output power, gain and efficiency. The contours grow as
+the loads converge; Stop keeps the loads made, and a contour has a gap where a load is missing. Export saves the
+chart as SVG, or a CSV table with a row per load. The load-pull example (Examples > Transistors) is the class-A stage
+of the power sweep example with its load-pull saved.
+
+## Link budget
+
+Tools > Link Budget opens a calculator that answers while you type, with no simulation and no schematic: the cascade
+of a chain of RF stages, then the budget of a radio link received through it. Everything is worked out in closed
+form, so it is a first estimate to plan a receiver with, before it is drawn and simulated.
+
+**RF chain**: one row per stage, in signal order from the antenna. Each stage has a name, a kind, a gain and a noise
+figure, and an IP3 and a P1dB, each given at the input (In: IIP3, IP1dB) or at the output (Out: OIP3, OP1dB), as the
+datasheet gives it, or not given (-) for a stage linear enough not to count. A **Passive loss** stage, such as a cable,
+a filter or an attenuator, takes its loss as a negative gain (-2 dB for 2 dB of loss); its noise figure is its loss,
+as for any passive part at 290 K, and it never compresses. The arrows move a stage towards the input or the output,
+x removes it, and Add Stage appends one. The chain lives in the window for the session: it is not saved with the
+schematic, since it belongs to none.
+
+The table under it shows the chain from its input up to each stage, and the whole chain in the last row:
+
+- **Gain**: the sum of the gains in dB.
+- **NF**: by Friis, F = F1 + (F2 - 1)/G1 + (F3 - 1)/(G1 G2) + ..., with F and G as power ratios. A loss ahead of the
+  first amplifier adds its whole loss to the noise figure, which is why the LNA sits at the antenna.
+- **IIP3 and OIP3**: 1/IIP3 = 1/IIP3_1 + G1/IIP3_2 + G1 G2/IIP3_3 + ..., in milliwatts, the worst case where the
+  intermodulation of every stage adds in phase; OIP3 is IIP3 plus the gain.
+- **IP1dB and OP1dB**: the same sum over the compression points, the usual estimate; OP1dB is IP1dB plus the gain
+  less 1 dB, the gain lost at that point.
+- **Noise share** and **IP3 share**: how much of the noise (F - 1) and of 1/IIP3 of the whole chain each stage sets,
+  referred to the input; the shares add up to 100 %, and the stage with the largest is highlighted. They tell which
+  stage to improve: a better LNA when it holds the noise, a stronger last stage when it holds the IP3.
+
+A figure no stage limits reads none. A stage that no chain could have, such as a noise figure below 0 dB or a passive
+loss with gain, is named in red in place of the table. The gains are small-signal ones and every stage is taken as
+matched to the next.
+
+**Link**: the transmitter's power and antenna gain, the path, and the receiver.
+
+- **Path**: Free space works out the loss from the distance and the frequency, L = 20 log10(4 pi d f / c), about
+  100 dB over 1 km at 2.4 GHz (it holds many wavelengths away); Given loss takes a loss you have from a measurement or
+  a propagation model.
+- **Receiver**: the antenna gain, the noise figure (the chain's, unless you clear **Noise figure of the RF chain** and
+  type one), the noise bandwidth, the temperature of the antenna's noise (290 K for an antenna that sees the ground,
+  less for one that looks at the sky) and the SNR the demodulator needs.
+
+The budget reads:
+
+- **EIRP**: the power plus the transmitting antenna's gain.
+- **Received power**: EIRP - path loss + the receiving antenna's gain, at the receiver input.
+- **Thermal noise (kTB)**: the antenna's noise in the bandwidth, -174 dBm/Hz at 290 K.
+- **Noise floor**: k B (T + (F - 1) 290 K), the antenna's noise and the receiver's own. At 290 K it is kTB + NF; a
+  colder antenna lowers it by less than kTB alone suggests, as the receiver's own noise stays.
+- **SNR**: received power - noise floor. **Sensitivity**: the noise floor + the required SNR, the weakest signal that
+  still works.
+- **Margin**: the SNR above the required one, in red with "the link fails" when it is negative.
 
 ## Exports
 

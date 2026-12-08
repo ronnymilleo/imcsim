@@ -6,25 +6,28 @@
 #include "mna/mna_system.h"
 
 #include "linear/dense_matrix.h"
+#include "linear/sparse_lu.h"
+#include "linear/sparse_matrix.h"
+#include "linear/sparse_ordering.h"
 #include "mna/mna_solve.h"
 #include <algorithm>
-#include <cmath>
 #include <utility>
 
 namespace Nodalys {
 
 /**
  * @struct  MnaSystem::Storage
- * @brief   Private matrix storage backing MnaSystem so callers stay decoupled from the matrix layout.
+ * @brief   Private sparse matrix storage and cached symbolic/numeric LU state backing MnaSystem.
  */
 struct MnaSystem::Storage {
-    DenseMatrix Matrix;
+    RealSparseCache Real;
+    AcSparseCache Ac;
 
     /**
-     * @brief   Allocates a zero-initialized square matrix of dimension `size`.
+     * @brief   Allocates a zero-initialized square sparse matrix of dimension `size`.
      * @param[in] size  Number of rows and columns.
      */
-    explicit Storage(const std::size_t size) : Matrix(size, size) {}
+    explicit Storage(const int size) : Real(size) {}
 };
 
 /**
@@ -33,7 +36,7 @@ struct MnaSystem::Storage {
  * @param[in] branch_count  Number of branch-current unknowns.
  */
 MnaSystem::MnaSystem(const int node_count, const int branch_count)
-    : m_Storage(std::make_unique<Storage>(static_cast<std::size_t>(node_count + branch_count))),
+    : m_Storage(std::make_unique<Storage>(node_count + branch_count)),
       m_Rhs(static_cast<std::size_t>(node_count + branch_count), 0.0),
       m_IsNodeUnknown(static_cast<std::size_t>(node_count + branch_count), false), m_NodeUnknowns(node_count) {
     std::fill_n(m_IsNodeUnknown.begin(), node_count, true);
@@ -45,8 +48,8 @@ MnaSystem::MnaSystem(const int node_count, const int branch_count)
  *                             currents (`false`).
  */
 MnaSystem::MnaSystem(std::vector<bool> is_node_unknown)
-    : m_Storage(std::make_unique<Storage>(is_node_unknown.size())), m_Rhs(is_node_unknown.size(), 0.0),
-      m_IsNodeUnknown(std::move(is_node_unknown)),
+    : m_Storage(std::make_unique<Storage>(static_cast<int>(is_node_unknown.size()))),
+      m_Rhs(is_node_unknown.size(), 0.0), m_IsNodeUnknown(std::move(is_node_unknown)),
       m_NodeUnknowns(static_cast<int>(std::ranges::count(m_IsNodeUnknown, true))) {
 }
 
@@ -100,7 +103,7 @@ MnaSystem::~MnaSystem() = default;
  * @return  System dimension.
  */
 int MnaSystem::GetSize() const {
-    return static_cast<int>(m_Storage->Matrix.Rows());
+    return m_Storage->Real.Matrix.Size();
 }
 
 /**
@@ -130,30 +133,29 @@ int MnaSystem::GetNodeUnknownCount() const {
 }
 
 /**
+ * @brief   Returns how many times the real sparsity ordering was computed or refreshed.
+ * @return  Cumulative real symbolic analysis count.
+ */
+std::uint64_t MnaSystem::GetRealSymbolicAnalysisCount() const {
+    return m_Storage->Real.SymbolicAnalysisCount;
+}
+
+/**
+ * @brief   Returns how many times the complex AC sparsity ordering was computed or refreshed.
+ * @return  Cumulative AC symbolic analysis count.
+ */
+std::uint64_t MnaSystem::GetAcSymbolicAnalysisCount() const {
+    return m_Storage->Ac.SymbolicAnalysisCount;
+}
+
+/**
  * @brief   Returns assembled matrix entry \f$A(\text{row}, \text{col})\f$.
  * @param[in] row  Zero-based row index.
  * @param[in] col  Zero-based column index.
  * @return  Matrix entry value, or `0.0` when out of bounds or absent.
  */
 double MnaSystem::Entry(const int row, const int col) const {
-    const int size = GetSize();
-    if (row < 0 || col < 0 || row >= size || col >= size) {
-        return 0.0;
-    }
-    return m_Storage->Matrix.At(static_cast<std::size_t>(row), static_cast<std::size_t>(col));
-}
-
-void MnaSystem::VisitNonZeros(void (*callback)(int, int, double, const void *), const void *context) const {
-    const DenseMatrix &matrix = m_Storage->Matrix;
-    const std::size_t n = matrix.Rows();
-    for (std::size_t r = 0; r < n; ++r) {
-        for (std::size_t c = 0; c < n; ++c) {
-            const double val = matrix.At(r, c);
-            if (val != 0.0) {
-                callback(static_cast<int>(r), static_cast<int>(c), val, context);
-            }
-        }
-    }
+    return m_Storage->Real.Matrix.Entry(row, col);
 }
 
 /**
@@ -162,7 +164,12 @@ void MnaSystem::VisitNonZeros(void (*callback)(int, int, double, const void *), 
  * @return  Dense copy of the assembled matrix.
  */
 DenseMatrix MnaSystem::ToDenseMatrix() const {
-    return m_Storage->Matrix;
+    const std::size_t n = static_cast<std::size_t>(GetSize());
+    DenseMatrix dense(n, n);
+    ForEachNonZero([&dense](const int row, const int col, const double value) {
+        dense.At(static_cast<std::size_t>(row), static_cast<std::size_t>(col)) = value;
+    });
+    return dense;
 }
 
 /**
@@ -193,7 +200,8 @@ void MnaSystem::AddA(const int row, const int col, const double value) {
     if (row < 0 || col < 0) {
         return;
     }
-    m_Storage->Matrix.Add(static_cast<std::size_t>(row), static_cast<std::size_t>(col), value);
+    m_Storage->Real.HasFactor = false;
+    m_Storage->Real.Matrix.Add(row, col, value);
 }
 
 /**
@@ -250,10 +258,12 @@ const std::vector<FrequencyStamp> &MnaSystem::FrequencyStamps() const {
 }
 
 /**
- * @brief   Zeros both \f$A\f$ and \f$\text{rhs}\f$ before stamping a new Newton iteration.
+ * @brief   Zeros both \f$A\f$ and \f$\text{rhs}\f$ before stamping a new Newton iteration while keeping the locked
+ *          sparsity pattern and cached symbolic ordering intact.
  */
 void MnaSystem::Clear() {
-    m_Storage->Matrix.Reset();
+    m_Storage->Real.Matrix.ZeroValues();
+    m_Storage->Real.HasFactor = false;
     std::ranges::fill(m_Rhs, 0.0);
     m_FrequencyStamps.clear();
 }
@@ -267,34 +277,28 @@ void MnaSystem::ClearRhs() {
 }
 
 /**
- * @brief   Solves \f$A \cdot x = \text{rhs}\f$ via LU decomposition with partial pivoting.
+ * @brief   Solves \f$A \cdot x = \text{rhs}\f$ via row-equilibrated sparse LU with partial pivoting and refinement.
  * @param[out] x  Solution vector.
  * @return  False if the matrix is singular.
  */
 bool MnaSystem::Solve(std::vector<double> &x) const {
-    return SolveRealSystem(m_Storage->Matrix, m_Rhs, x);
+    return EnsureRealSparseFactored(m_Storage->Real)
+        && SolveSparseEquilibrated(m_Storage->Real.Matrix, m_Storage->Real.Lu, m_Storage->Real.RowScales, m_Rhs, x);
 }
 
 /**
- * @brief   Solves the transposed (adjoint) system \f$A^T \cdot x = \text{rhs}\f$ via LU decomposition with partial
- *          pivoting.
+ * @brief   Solves the transposed (adjoint) system \f$A^T \cdot x = \text{rhs}\f$ reusing the factored sparse LU.
  * @param[in]  rhs  Right-hand side vector.
  * @param[out] x    Adjoint solution vector.
  * @return  False if the matrix is singular or `rhs` size does not match.
  */
 bool MnaSystem::SolveTranspose(const std::vector<double> &rhs, std::vector<double> &x) const {
-    const DenseMatrix &matrix = m_Storage->Matrix;
-    const std::size_t n = matrix.Rows();
-    if (rhs.size() != n) {
-        return false;
-    }
-    DenseMatrix a_transpose(n, n);
-    for (std::size_t r = 0; r < n; ++r) {
-        for (std::size_t c = 0; c < n; ++c) {
-            a_transpose.At(r, c) = matrix.At(c, r);
-        }
-    }
-    return SolveRealSystem(a_transpose, rhs, x);
+    return EnsureRealSparseFactored(m_Storage->Real)
+        && SolveSparseTransposeEquilibrated(m_Storage->Real.Matrix,
+                                            m_Storage->Real.Lu,
+                                            m_Storage->Real.RowScales,
+                                            rhs,
+                                            x);
 }
 
 /**
@@ -307,8 +311,8 @@ bool MnaSystem::SolveTranspose(const std::vector<double> &rhs, std::vector<doubl
  * @return  False if the complex matrix at frequency \f$\omega\f$ is singular.
  */
 bool MnaSystem::SolveAc(const MnaSystem &reactive, const double omega, std::vector<std::complex<double>> &x_ac) const {
-    const std::size_t n = m_Storage->Matrix.Rows();
-    if (reactive.m_Storage->Matrix.Rows() != n) {
+    const std::size_t n = static_cast<std::size_t>(GetSize());
+    if (reactive.GetSize() != GetSize()) {
         return false;
     }
     std::vector<std::complex<double>> b_orig(n);
@@ -331,15 +335,12 @@ bool MnaSystem::SolveAcFor(const MnaSystem &reactive,
                            const double omega,
                            const std::vector<std::complex<double>> &rhs,
                            std::vector<std::complex<double>> &x_ac) const {
-    const DenseMatrix &dc_matrix = m_Storage->Matrix;
-    const DenseMatrix &ac_matrix = reactive.m_Storage->Matrix;
-    const std::size_t n = dc_matrix.Rows();
-    if (ac_matrix.Rows() != n || rhs.size() != n) {
-        return false;
-    }
-    return SolveComplexSystem(AssembleAcMatrix(dc_matrix, ac_matrix, omega, false, reactive.m_FrequencyStamps),
-                              rhs,
-                              x_ac);
+    return EnsureAcSparseFactored(m_Storage->Ac,
+                                  m_Storage->Real,
+                                  reactive.m_Storage->Real,
+                                  omega,
+                                  reactive.m_FrequencyStamps)
+        && SolveSparseEquilibrated(m_Storage->Ac.Matrix, m_Storage->Ac.Lu, m_Storage->Ac.RowScales, rhs, x_ac);
 }
 
 /**
@@ -354,15 +355,24 @@ bool MnaSystem::SolveAcMultiple(const MnaSystem &reactive,
                                 const double omega,
                                 const std::vector<std::vector<std::complex<double>>> &rhs_list,
                                 std::vector<std::vector<std::complex<double>>> &solutions) const {
-    const DenseMatrix &dc_matrix = m_Storage->Matrix;
-    const DenseMatrix &ac_matrix = reactive.m_Storage->Matrix;
-    const std::size_t n = dc_matrix.Rows();
-    if (ac_matrix.Rows() != n) {
+    if (!EnsureAcSparseFactored(m_Storage->Ac,
+                                m_Storage->Real,
+                                reactive.m_Storage->Real,
+                                omega,
+                                reactive.m_FrequencyStamps)) {
         return false;
     }
-    return SolveComplexSystemMultiple(AssembleAcMatrix(dc_matrix, ac_matrix, omega, false, reactive.m_FrequencyStamps),
-                                      rhs_list,
-                                      solutions);
+    solutions.resize(rhs_list.size());
+    for (std::size_t i = 0; i < rhs_list.size(); ++i) {
+        if (!SolveSparseEquilibrated(m_Storage->Ac.Matrix,
+                                     m_Storage->Ac.Lu,
+                                     m_Storage->Ac.RowScales,
+                                     rhs_list[i],
+                                     solutions[i])) {
+            return false;
+        }
+    }
+    return true;
 }
 
 /**
@@ -379,12 +389,11 @@ bool MnaSystem::SolveAcTranspose(const MnaSystem &reactive,
                                  const double omega,
                                  const int output_unknown,
                                  std::vector<std::complex<double>> &adjoint) const {
-    const std::size_t n = m_Storage->Matrix.Rows();
-    if (reactive.m_Storage->Matrix.Rows() != n || output_unknown < 0 || static_cast<std::size_t>(output_unknown) >= n) {
+    const int size = GetSize();
+    if (reactive.GetSize() != size || output_unknown < 0 || output_unknown >= size) {
         return false;
     }
-
-    std::vector<std::complex<double>> b_orig(n, std::complex<double>(0.0, 0.0));
+    std::vector<std::complex<double>> b_orig(static_cast<std::size_t>(size), std::complex<double>(0.0, 0.0));
     b_orig[static_cast<std::size_t>(output_unknown)] = std::complex<double>(1.0, 0.0);
     return SolveAcTransposeFor(reactive, omega, b_orig, adjoint);
 }
@@ -402,15 +411,16 @@ bool MnaSystem::SolveAcTransposeFor(const MnaSystem &reactive,
                                     const double omega,
                                     const std::vector<std::complex<double>> &rhs,
                                     std::vector<std::complex<double>> &adjoint) const {
-    const DenseMatrix &dc_matrix = m_Storage->Matrix;
-    const DenseMatrix &ac_matrix = reactive.m_Storage->Matrix;
-    const std::size_t n = dc_matrix.Rows();
-    if (ac_matrix.Rows() != n || rhs.size() != n) {
-        return false;
-    }
-    return SolveComplexSystem(AssembleAcMatrix(dc_matrix, ac_matrix, omega, true, reactive.m_FrequencyStamps),
-                              rhs,
-                              adjoint);
+    return EnsureAcSparseFactored(m_Storage->Ac,
+                                  m_Storage->Real,
+                                  reactive.m_Storage->Real,
+                                  omega,
+                                  reactive.m_FrequencyStamps)
+        && SolveSparseTransposeEquilibrated(m_Storage->Ac.Matrix,
+                                            m_Storage->Ac.Lu,
+                                            m_Storage->Ac.RowScales,
+                                            rhs,
+                                            adjoint);
 }
 
 /**
@@ -422,18 +432,35 @@ bool MnaSystem::SolveAcTransposeFor(const MnaSystem &reactive,
  */
 bool MnaSystem::SolveTransposeComplex(const std::vector<std::complex<double>> &rhs,
                                       std::vector<std::complex<double>> &x) const {
-    const DenseMatrix &matrix = m_Storage->Matrix;
-    const std::size_t n = matrix.Rows();
-    if (rhs.size() != n) {
+    const std::size_t n = static_cast<std::size_t>(GetSize());
+    if (rhs.size() != n || !EnsureRealSparseFactored(m_Storage->Real)) {
         return false;
     }
-    ComplexDenseMatrix a_transpose(n, n);
-    for (std::size_t r = 0; r < n; ++r) {
-        for (std::size_t c = 0; c < n; ++c) {
-            a_transpose.At(r, c) = std::complex<double>(matrix.At(c, r), 0.0);
-        }
+    std::vector<double> rhs_real(n);
+    std::vector<double> rhs_imag(n);
+    for (std::size_t i = 0; i < n; ++i) {
+        rhs_real[i] = rhs[i].real();
+        rhs_imag[i] = rhs[i].imag();
     }
-    return SolveComplexSystem(a_transpose, rhs, x);
+    std::vector<double> x_real;
+    std::vector<double> x_imag;
+    if (!SolveSparseTransposeEquilibrated(m_Storage->Real.Matrix,
+                                          m_Storage->Real.Lu,
+                                          m_Storage->Real.RowScales,
+                                          rhs_real,
+                                          x_real)
+        || !SolveSparseTransposeEquilibrated(m_Storage->Real.Matrix,
+                                             m_Storage->Real.Lu,
+                                             m_Storage->Real.RowScales,
+                                             rhs_imag,
+                                             x_imag)) {
+        return false;
+    }
+    x.resize(n);
+    for (std::size_t i = 0; i < n; ++i) {
+        x[i] = std::complex<double>(x_real[i], x_imag[i]);
+    }
+    return true;
 }
 
 /**
@@ -448,27 +475,18 @@ bool MnaSystem::CheckResidual(const std::vector<double> &x,
                               const double voltage_abstol,
                               const double current_abstol,
                               const double reltol) const {
-    const DenseMatrix &matrix = m_Storage->Matrix;
-    const int size = GetSize();
-    for (int row = 0; row < size; ++row) {
-        double sum = 0.0;
-        double sum_abs = 0.0;
-        for (int col = 0; col < size; ++col) {
-            const double val = matrix.At(static_cast<std::size_t>(row), static_cast<std::size_t>(col));
-            const double term = val * x[static_cast<std::size_t>(col)];
-            sum += term;
-            sum_abs += std::fabs(term);
-        }
-        const double rhs = m_Rhs[static_cast<std::size_t>(row)];
-        const double residual = std::fabs(sum - rhs);
-        // Node rows represent KCL (units: Amperes); branch rows represent voltage relations (units: Volts)
-        const double abstol = IsNodeUnknown(row) ? current_abstol : voltage_abstol;
-        const double tol = abstol + reltol * std::max(sum_abs, std::fabs(rhs));
-        if (residual > tol) {
-            return false;
-        }
-    }
-    return true;
+    return CheckSparseResidual(m_Storage->Real.Matrix,
+                               m_Rhs,
+                               m_IsNodeUnknown,
+                               x,
+                               voltage_abstol,
+                               current_abstol,
+                               reltol);
+}
+
+void MnaSystem::VisitNonZeros(void (*callback)(int, int, double, const void *), const void *context) const {
+    m_Storage->Real.Matrix.ForEachNonZeroRowMajor(
+        [callback, context](const int row, const int col, const double value) { callback(row, col, value, context); });
 }
 
 } // namespace Nodalys

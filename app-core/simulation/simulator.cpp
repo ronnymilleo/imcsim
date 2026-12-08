@@ -11,8 +11,11 @@
 #include "simulation/check_ac_sweep.h"
 #include "simulation/check_dc_sweep.h"
 #include "simulation/check_harmonic_balance.h"
+#include "simulation/check_load_pull.h"
+#include "simulation/check_loop_stability.h"
 #include "simulation/check_noise.h"
 #include "simulation/check_pole_zero.h"
+#include "simulation/check_power_sweep.h"
 #include "simulation/check_s_parameters.h"
 #include "simulation/check_sensitivity.h"
 #include "simulation/check_transfer_function.h"
@@ -468,6 +471,61 @@ RunHarmonicBalance(const Circuit &circuit, const HarmonicBalanceSettings &settin
         return {std::unexpected(*error), {}};
     }
     return GetBackend().RunHarmonicBalance(circuit, settings, control);
+}
+
+/**
+ * @brief   Sweeps the available power into port 1 of a two-port and solves a harmonic balance at each power.
+ * @param[in] circuit   Circuit to sweep; it needs a ground component and two S-parameter ports, port 1 at the input
+ *                      and port 2 at the output.
+ * @param[in] settings  Fundamental frequency, harmonic count, sample count and the range of input powers.
+ * @param[in] monitor   Where the sweep looks for a stop request and who receives each point as it converges.
+ * @return  The response at each power and the 1 dB compression point, or an error, plus any messages from the backend.
+ *          Invalid settings, too few ports and backends that do not run harmonic balance are rejected before calling
+ *          the backend.
+ */
+PowerSweepRun RunHarmonicBalancePowerSweep(const Circuit &circuit,
+                                           const HarmonicBalanceSettings &settings,
+                                           const PowerSweepMonitor &monitor) {
+    if (const std::optional<std::string> error =
+            FindProblem(circuit, CheckPowerSweepSettings(circuit, settings), AnalysisKind::HARMONIC_BALANCE)) {
+        return {std::unexpected(*error), {}};
+    }
+    return GetBackend().RunHarmonicBalancePowerSweep(circuit, settings, monitor);
+}
+
+/**
+ * @brief   Pulls the load of port 2 of a two-port over the Smith chart and solves a harmonic balance at each load.
+ * @param[in] circuit   Circuit to load-pull; it needs a ground component and two S-parameter ports, port 1 at the
+ *                      input and port 2 at the output.
+ * @param[in] settings  Fundamental frequency, harmonic count, sample count, input power and grid of loads.
+ * @param[in] monitor   Where the load-pull looks for a stop request and who receives each point as it converges.
+ * @return  The response at each load that converged, or an error, plus any messages from the backend. Invalid
+ *          settings, too few ports and backends that do not run harmonic balance are rejected before calling the
+ *          backend.
+ */
+LoadPullRun RunHarmonicBalanceLoadPull(const Circuit &circuit,
+                                       const HarmonicBalanceSettings &settings,
+                                       const LoadPullMonitor &monitor) {
+    if (const std::optional<std::string> error =
+            FindProblem(circuit, CheckLoadPullSettings(circuit, settings), AnalysisKind::HARMONIC_BALANCE)) {
+        return {std::unexpected(*error), {}};
+    }
+    return GetBackend().RunHarmonicBalanceLoadPull(circuit, settings, monitor);
+}
+
+/**
+ * @brief   Computes bilateral small-signal loop gain and stability margins across a 0 V loop probe.
+ * @param[in] circuit   Circuit to simulate; it needs a ground component and a LoopProbe placed in series with the loop.
+ * @param[in] settings  Loop probe name and logarithmic frequency sweep settings.
+ * @return  Complex loop gain, unwrapped phase, unity-gain and phase crossovers, and margins, or an error, plus any
+ *          messages from the backend. Invalid settings and backends without `.stb` are rejected before running.
+ */
+LoopStabilityRun RunLoopStability(const Circuit &circuit, const LoopStabilitySettings &settings) {
+    if (const std::optional<std::string> error =
+            FindProblem(circuit, CheckLoopStabilitySettings(circuit, settings), AnalysisKind::LOOP_STABILITY)) {
+        return {std::unexpected(*error), {}};
+    }
+    return GetBackend().RunLoopStability(circuit, settings);
 }
 
 } // namespace Core

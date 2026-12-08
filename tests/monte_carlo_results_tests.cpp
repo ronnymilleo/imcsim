@@ -15,7 +15,9 @@
 
 namespace {
 
-/// A table of the given runs, each measured by one column, and one varied part whose value is the run number.
+/**
+ * @brief   A table of the given runs, each measured by one column, and one varied part whose value is the run number.
+ */
 GUI::MonteCarloTable MakeTable(const std::vector<std::optional<double>> &measures) {
     GUI::MonteCarloTable table;
     table.Parts = {"R1"};
@@ -42,15 +44,22 @@ TEST_CASE("A transient is measured over its whole run for every node but ground"
         transient.NodeVoltages[2].push_back(1.0);
     }
     const GUI::Measurement measured = GUI::MeasureTransient(transient);
-    REQUIRE(measured.Columns.size() == 8);
+    // Node 1 gets 13 single-trace readings; node 2 gets those 13 plus propagation delay and amplitude ratio vs node 1
+    REQUIRE(measured.Columns.size() == 28);
     CHECK(measured.Columns[0] == GUI::MeasureColumn{.Node = 1, .Kind = GUI::MeasureKind::MEAN});
-    CHECK(measured.Columns[4].Node == 2);
+    CHECK(measured.Columns[13].Node == 2);
     REQUIRE(measured.Values[0]);
     CHECK_THAT(*measured.Values[0], Catch::Matchers::WithinAbs(2.0, 0.02));
     // The sine peaks 1 V either side of its mean
     CHECK_THAT(*measured.Values[2], Catch::Matchers::WithinAbs(2.0, 0.02));
-    CHECK(measured.Values[3]);
-    CHECK_THAT(*measured.Values[4], Catch::Matchers::WithinAbs(1.0, 1e-9));
+    CHECK(measured.Values[5]);
+    REQUIRE(measured.Values[6]);
+    CHECK_THAT(*measured.Values[6], Catch::Matchers::WithinAbs(50.0, 0.2));
+    CHECK_THAT(*measured.Values[13], Catch::Matchers::WithinAbs(1.0, 1e-9));
+    CHECK(measured.Columns[26]
+          == GUI::MeasureColumn{.Node = 2, .Kind = GUI::MeasureKind::PROPAGATION_DELAY, .ReferenceNode = 1});
+    CHECK(measured.Columns[27]
+          == GUI::MeasureColumn{.Node = 2, .Kind = GUI::MeasureKind::TRACE_RATIO, .ReferenceNode = 1});
 }
 
 TEST_CASE("An AC sweep is measured by its Bode statistics, the upper cutoff first", "[monte_carlo_results]") {
@@ -66,8 +75,9 @@ TEST_CASE("An AC sweep is measured by its Bode statistics, the upper cutoff firs
         sweep.NodePhasesDegrees[1].push_back(-std::atan(ratio) * 180.0 / std::numbers::pi);
     }
     const GUI::Measurement measured = GUI::MeasureACSweep(sweep);
-    REQUIRE(measured.Columns.size() == 5);
+    REQUIRE(measured.Columns.size() == 6);
     CHECK(measured.Columns[0].Kind == GUI::MeasureKind::UPPER_CUTOFF);
+    CHECK(measured.Columns[3].Kind == GUI::MeasureKind::PEAK_FREQUENCY);
     REQUIRE(measured.Values[0]);
     CHECK_THAT(*measured.Values[0], Catch::Matchers::WithinRel(CORNER, 0.02));
     // The response starts at 0 dB, so there is no lower cutoff
@@ -110,6 +120,30 @@ TEST_CASE("Measured quantities have names and units", "[monte_carlo_results]") {
     CHECK(std::string(GUI::GetMeasureName(GUI::MeasureKind::DC_CURRENT)) == "DC current");
     CHECK(std::string(GUI::GetMeasureUnit(GUI::MeasureKind::DC_CURRENT)) == "A");
     CHECK(std::string(GUI::GetMeasureUnit(GUI::MeasureKind::DC_VOLTAGE)) == "V");
+    CHECK(std::string(GUI::GetMeasureUnit(GUI::MeasureKind::RISE_TIME)) == "s");
+    CHECK(std::string(GUI::GetMeasureUnit(GUI::MeasureKind::OVERSHOOT)) == "%");
+    CHECK(std::string(GUI::GetMeasureUnit(GUI::MeasureKind::SLEW_RATE)) == "V/s");
+    CHECK(std::string(GUI::GetMeasureUnit(GUI::MeasureKind::TRACE_RATIO)).empty());
+    CHECK(std::string(GUI::GetColumnUnit({.Kind = GUI::MeasureKind::SLEW_RATE, .Current = "L1"})) == "A/s");
+    CHECK(std::string(GUI::GetColumnUnit({.Kind = GUI::MeasureKind::PEAK_TO_PEAK, .Current = "L1"})) == "A");
+    // Nanosecond rise-time variations exceed the time floor so Monte Carlo histograms show their spread
+    CHECK(
+        GUI::ComputeRelativeSpread(std::vector<double>{10e-9, 12e-9}, GUI::GetMeasureFloor(GUI::MeasureKind::RISE_TIME))
+        > 0.0);
+}
+
+TEST_CASE("Every measured quantity has a name", "[monte_carlo_results]") {
+    for (int index = static_cast<int>(GUI::MeasureKind::MEAN); index <= static_cast<int>(GUI::MeasureKind::DC_CURRENT);
+         ++index) {
+        CAPTURE(index);
+        CHECK_FALSE(std::string(GUI::GetMeasureName(static_cast<GUI::MeasureKind>(index))).empty());
+    }
+    CHECK(std::string(GUI::GetMeasureName(GUI::MeasureKind::CROSSING_TIME)) == "50% crossing");
+    CHECK(std::string(GUI::GetMeasureUnit(GUI::MeasureKind::FREQUENCY)) == "Hz");
+    CHECK(std::string(GUI::GetMeasureUnit(GUI::MeasureKind::DUTY_CYCLE)) == "%");
+    CHECK(std::string(GUI::GetMeasureUnit(GUI::MeasureKind::PROPAGATION_DELAY)) == "s");
+    CHECK(std::string(GUI::GetMeasureUnit(GUI::MeasureKind::PHASE_MARGIN)) == "°");
+    CHECK(std::string(GUI::GetMeasureUnit(GUI::MeasureKind::MAXIMUM)) == "V");
 }
 
 TEST_CASE("The samples of a column leave out the nominal run, failed runs and missing readings",

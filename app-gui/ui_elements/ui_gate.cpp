@@ -33,10 +33,15 @@ constexpr float TRIANGLE_HALF_HEIGHT = 1.3f;
 constexpr float TRIANGLE_LEFT = -1.5f;
 /// The tip of the triangle of a NOT gate stops short of its bubble.
 constexpr float NOT_TIP_GAP = 0.1f;
+constexpr float TRIANGLE_ENABLE_Y = 0.65f;
 constexpr float NAME_OFFSET_Y = 0.5f;
 
 bool HasOneInput(const Core::ComponentType type) {
     return type == Core::ComponentType::NOT || type == Core::ComponentType::BUFFER;
+}
+
+bool IsTriangleShape(const Core::ComponentType type) {
+    return HasOneInput(type) || type == Core::ComponentType::TRI_STATE_BUFFER;
 }
 
 bool IsInverting(const Core::ComponentType type) {
@@ -83,7 +88,7 @@ float OutputStart(const Core::ComponentType type) {
     if (IsInverting(type)) {
         return GATE_RIGHT - 2.0f * BUBBLE_RADIUS;
     }
-    return type == Core::ComponentType::BUFFER ? 1.5f : GATE_RIGHT;
+    return (type == Core::ComponentType::BUFFER || type == Core::ComponentType::TRI_STATE_BUFFER) ? 1.5f : GATE_RIGHT;
 }
 
 /**
@@ -121,9 +126,16 @@ void UIGate::DrawTerminals(SchematicCanvas &canvas, const ViewTransform &view, c
     const float half_height = GetGateHalfHeight();
     const float center = GetGateCenterY();
     for (std::size_t input = 0; input + 1 < terminals.size(); ++input) {
+        if (type == Core::ComponentType::TRI_STATE_BUFFER && input == 1) {
+            canvas.AddLine(LocalToScreen(view, 0, terminals[input].Y),
+                           LocalToScreen(view, 0, half_height),
+                           color,
+                           LINE_THICKNESS);
+            continue;
+        }
         const auto y = static_cast<float>(terminals[input].Y);
         // The inputs of an OR gate run to its curved back, and past it to the second curve of an XOR gate
-        float end = HasOneInput(type) ? TRIANGLE_LEFT : GATE_LEFT;
+        float end = IsTriangleShape(type) ? TRIANGLE_LEFT : GATE_LEFT;
         if (ansi_or) {
             end = OrBackX(y - center, half_height);
             if (IsXorFamily(type)) {
@@ -151,6 +163,9 @@ void UIGate::DrawSymbol(SchematicCanvas &canvas,
 
 /**
  * @brief   The name above the body.
+ * @param[in,out] canvas  Where it is drawn: the editor window or an exported image.
+ * @param[in]     view    Transform of the current frame.
+ * @param[in]     color   Text color.
  */
 void UIGate::DrawLabels(SchematicCanvas &canvas, const ViewTransform &view, const ImU32 color) const {
     const float top = GetGateCenterY() - GetGateHalfHeight();
@@ -162,8 +177,12 @@ void UIGate::DrawLabels(SchematicCanvas &canvas, const ViewTransform &view, cons
  * @return  The inputs, then the output, as the class description places them.
  */
 std::vector<GridPoint> UIGate::GetLocalTerminals() const {
-    if (HasOneInput(GetComponent().GetType())) {
+    const Core::ComponentType type = GetComponent().GetType();
+    if (HasOneInput(type)) {
         return {{-3, 0}, {3, 0}};
+    }
+    if (type == Core::ComponentType::TRI_STATE_BUFFER) {
+        return {{-3, 0}, {0, 2}, {3, 0}};
     }
     std::vector<GridPoint> terminals;
     const int input_count = static_cast<const Core::LogicPart &>(GetComponent()).GetInputCount();
@@ -176,11 +195,16 @@ std::vector<GridPoint> UIGate::GetLocalTerminals() const {
 }
 
 /**
- * @brief   The leads of a gate run along x, whichever input they are, and the default direction would follow the longer
- *          axis.
+ * @brief   The leads of a gate run along x, except the bottom enable lead of a tri-state buffer.
+ * @param[in] terminal  Index in `GetLocalTerminals()`.
+ * @return  `{0, -1}` for the bottom enable pin, `{1, 0}` for a left input, `{-1, 0}` for the right output.
  */
 GridPoint UIGate::GetLocalTerminalInward(const std::size_t terminal) const {
-    return GetLocalTerminals()[terminal].X < 0 ? GridPoint{1, 0} : GridPoint{-1, 0};
+    const GridPoint point = GetLocalTerminals()[terminal];
+    if (point.X == 0 && point.Y > 0) {
+        return {0, -1};
+    }
+    return point.X < 0 ? GridPoint{1, 0} : GridPoint{-1, 0};
 }
 
 /**
@@ -189,7 +213,9 @@ GridPoint UIGate::GetLocalTerminalInward(const std::size_t terminal) const {
  */
 LocalBounds UIGate::GetLocalBounds() const {
     const float center = GetGateCenterY();
-    return {{-3.0f, center - GetGateHalfHeight()}, {3.0f, center + GetGateHalfHeight()}};
+    const float bottom =
+        GetComponent().GetType() == Core::ComponentType::TRI_STATE_BUFFER ? 2.0f : center + GetGateHalfHeight();
+    return {{-3.0f, center - GetGateHalfHeight()}, {3.0f, bottom}};
 }
 
 /**
@@ -198,7 +224,7 @@ LocalBounds UIGate::GetLocalBounds() const {
  * @details A gate of one input is as high as one of two.
  */
 float UIGate::GetGateHalfHeight() const {
-    if (HasOneInput(GetComponent().GetType())) {
+    if (IsTriangleShape(GetComponent().GetType())) {
         return TWO_INPUT_GATE_HALF_HEIGHT;
     }
     const int input_count = static_cast<const Core::LogicPart &>(GetComponent()).GetInputCount();
@@ -206,7 +232,7 @@ float UIGate::GetGateHalfHeight() const {
 }
 
 float UIGate::GetGateCenterY() const {
-    if (HasOneInput(GetComponent().GetType())) {
+    if (IsTriangleShape(GetComponent().GetType())) {
         return 0.0f;
     }
     const int input_count = static_cast<const Core::LogicPart &>(GetComponent()).GetInputCount();
@@ -226,8 +252,14 @@ UIGate::GateBody UIGate::GetAnsiBody() const {
 void UIGate::DrawAnsiGate(SchematicCanvas &canvas, const ViewTransform &view, const ImU32 color) const {
     const Core::ComponentType type = GetComponent().GetType();
     const GateBody body = GetAnsiBody();
-    if (HasOneInput(type)) {
+    if (IsTriangleShape(type)) {
         DrawBufferShape(canvas, view, body, color);
+        if (type == Core::ComponentType::TRI_STATE_BUFFER) {
+            canvas.AddLine(LocalToScreen(view, 0, body.HalfHeight),
+                           LocalToScreen(view, 0, TRIANGLE_ENABLE_Y),
+                           color,
+                           LINE_THICKNESS);
+        }
     } else if (IsOrFamily(type)) {
         DrawOrShape(canvas, view, body, color);
         if (IsXorFamily(type)) {

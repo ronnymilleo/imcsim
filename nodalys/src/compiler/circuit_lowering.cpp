@@ -6,20 +6,19 @@
 #include "compiler/circuit_compiler.h"
 
 #include "compiler/macromodels/electromechanical_macromodels.h"
-#include "compiler/macromodels/igbt_macromodel.h"
 #include "compiler/macromodels/logic_macromodels.h"
 #include "compiler/macromodels/opamp_macromodels.h"
 #include "devices/passive/fuse_device.h"
 #include "devices/passive/passive_devices.h"
+#include "devices/passive/s_parameter_block_device.h"
 #include "devices/passive/smooth_logic.h"
 #include "devices/passive/switch_device.h"
 #include "devices/passive/transmission_line_device.h"
-#include "devices/semiconductors/bjt_device.h"
-#include "devices/semiconductors/diode_device.h"
-#include "devices/semiconductors/mosfet_device.h"
-#include "devices/semiconductors/thyristor_device.h"
 #include "devices/sources/controlled_sources.h"
+#include <algorithm>
 #include <cmath>
+#include <complex>
+#include <cstddef>
 #include <format>
 #include <memory>
 #include <optional>
@@ -33,26 +32,6 @@ namespace {
 
 /// Control branch of a current-controlled source until Compile() binds it to its source, or refuses the circuit.
 constexpr int UNBOUND_CONTROL_BRANCH = -1;
-
-DiodeParameters ScaleByArea(DiodeParameters parameters, const double area) {
-    parameters.SaturationCurrent *= area;
-    parameters.BreakdownCurrent *= area;
-    parameters.JunctionCapacitance *= area;
-    parameters.SeriesResistance /= area;
-    return parameters;
-}
-
-BjtParameters ScaleByArea(BjtParameters parameters, const double area) {
-    parameters.SaturationCurrent *= area;
-    parameters.LeakageSaturationCurrent *= area;
-    parameters.ForwardKneeCurrent *= area;
-    parameters.EmitterCapacitance *= area;
-    parameters.CollectorCapacitance *= area;
-    parameters.BaseResistance /= area;
-    parameters.CollectorResistance /= area;
-    parameters.EmitterResistance /= area;
-    return parameters;
-}
 
 bool IsFinitePositive(const double value) {
     return std::isfinite(value) && value > 0.0;
@@ -80,6 +59,46 @@ std::optional<std::string> CheckTransmissionLine(const TransmissionLineParameter
     }
     if (!IsFinitePositive(p.ReferenceFrequencyHz)) {
         return "reference frequency must be positive";
+    }
+    return std::nullopt;
+}
+
+/**
+ * @brief   Tells whether every entry of a matrix is a finite number.
+ */
+bool IsFiniteMatrix(const std::vector<std::complex<double>> &matrix) {
+    return std::ranges::all_of(matrix, [](const std::complex<double> value) {
+        return std::isfinite(value.real()) && std::isfinite(value.imag());
+    });
+}
+
+/**
+ * @brief   Checks a table of scattering matrices against the ports of its block.
+ * @return  What is wrong, or nothing when the block can be simulated.
+ */
+std::optional<std::string> CheckSParameterBlock(const SParameterBlockSpec &spec) {
+    const std::size_t ports = spec.PortNodes.size();
+    if (ports == 0) {
+        return "an S-parameter block needs at least one port";
+    }
+    if (!IsFinitePositive(spec.Params.ReferenceOhms)) {
+        return "the reference impedance must be positive";
+    }
+    if (spec.Params.Points.empty()) {
+        return "the S-parameter table has no frequency point";
+    }
+    std::optional<double> previous_hz;
+    for (const SParameterPoint &point : spec.Params.Points) {
+        if (!IsFiniteNonNegative(point.FrequencyHz) || (previous_hz && point.FrequencyHz <= *previous_hz)) {
+            return "the frequencies of the S-parameter table must be finite, non-negative and increasing";
+        }
+        if (point.Matrix.size() != ports * ports) {
+            return std::format("each S-parameter matrix must hold {} entries for {} ports", ports * ports, ports);
+        }
+        if (!IsFiniteMatrix(point.Matrix)) {
+            return "the S-parameter table holds a value that is not a finite number";
+        }
+        previous_hz = point.FrequencyHz;
     }
     return std::nullopt;
 }
@@ -114,25 +133,6 @@ void CircuitCompiler::Lower(BehavioralSpec &spec) {
                                      .Input = current.Input,
                                      .Source = std::move(current.Source)});
     }
-}
-
-void CircuitCompiler::Lower(const BjtSpec &spec) {
-    const BjtParameters params = ScaleByArea(spec.Params, spec.Area);
-    const int uc = MapNode(spec.Collector);
-    const int ub = MapNode(spec.Base);
-    const int ue = MapNode(spec.Emitter);
-    const int int_c = (params.CollectorResistance > 0.0) ? AllocateInternalNode() : -1;
-    const int int_b = (params.BaseResistance > 0.0) ? AllocateInternalNode() : -1;
-    const int int_e = (params.EmitterResistance > 0.0) ? AllocateInternalNode() : -1;
-    if (params.TransitTime > 0.0 || params.EmitterCapacitance > 0.0 || params.CollectorCapacitance > 0.0) {
-        MarkDynamic(int_c >= 0 ? int_c : uc);
-        MarkDynamic(int_b >= 0 ? int_b : ub);
-        MarkDynamic(int_e >= 0 ? int_e : ue);
-    }
-    Device *dev = AddDevice(std::make_unique<BjtDevice>(uc, ub, ue, int_c, int_b, int_e, params, !spec.IsNpn));
-    m_Compiled.ElementsByName[spec.Name] = dev;
-    RegisterTerminalCurrents(spec.Name, dev, {"C", "B", "E"});
-    m_Compiled.NoiseGroups.push_back({spec.Name, {dev}});
 }
 
 void CircuitCompiler::Lower(const BoyleOpAmpSpec &spec) {
@@ -181,18 +181,72 @@ void CircuitCompiler::Lower(const DFlipFlopSpec &spec) {
     CompileDFlipFlop(*this, spec);
 }
 
-void CircuitCompiler::Lower(const DiodeSpec &spec) {
-    const DiodeParameters params = ScaleByArea(spec.Params, spec.Area);
-    const int ua = MapNode(spec.Anode);
-    const int uc = MapNode(spec.Cathode);
-    const int internal = (params.SeriesResistance > 0.0) ? AllocateInternalNode() : -1;
-    if (params.JunctionCapacitance > 0.0 || params.TransitTime > 0.0) {
-        MarkDynamic(ua);
-        MarkDynamic(internal >= 0 ? internal : uc);
+void CircuitCompiler::Lower(const DigitalDFlipFlopSpec &spec) {
+    std::vector<int> inputs = {MapNode(spec.D), MapNode(spec.Clk)};
+    inputs.push_back(spec.Set ? MapNode(*spec.Set) : -1);
+    inputs.push_back(spec.Reset ? MapNode(*spec.Reset) : -1);
+    m_DigitalElements.push_back({.Kind = DigitalElementKind::D_FLIP_FLOP,
+                                 .GateType = LogicGateType::AND,
+                                 .InputUnknowns = std::move(inputs),
+                                 .OutputUnknowns = {MapNode(spec.Q), MapNode(spec.QBar)},
+                                 .Params = spec.Params,
+                                 .Name = spec.Name});
+}
+
+void CircuitCompiler::Lower(const DigitalGateSpec &spec) {
+    std::vector<int> inputs;
+    inputs.reserve(spec.Inputs.size());
+    for (const NodeId node : spec.Inputs) {
+        inputs.push_back(MapNode(node));
     }
-    Device *dev = AddDevice(std::make_unique<DiodeDevice>(ua, uc, internal, params));
-    RegisterElement(spec.Name, dev);
-    m_Compiled.NoiseGroups.push_back({spec.Name, {dev}});
+    m_DigitalElements.push_back({.Kind = DigitalElementKind::GATE,
+                                 .GateType = spec.Type,
+                                 .InputUnknowns = std::move(inputs),
+                                 .OutputUnknowns = {MapNode(spec.Out)},
+                                 .Params = spec.Params,
+                                 .Name = spec.Name});
+}
+
+void CircuitCompiler::Lower(const DigitalSRLatchSpec &spec) {
+    m_DigitalElements.push_back({.Kind = DigitalElementKind::SR_LATCH,
+                                 .GateType = LogicGateType::AND,
+                                 .InputUnknowns = {MapNode(spec.Set), MapNode(spec.Reset)},
+                                 .OutputUnknowns = {MapNode(spec.Q), MapNode(spec.QBar)},
+                                 .Params = spec.Params,
+                                 .Name = spec.Name});
+}
+
+void CircuitCompiler::Lower(const DigitalShiftRegister8Spec &spec) {
+    std::vector<int> outputs;
+    outputs.reserve(9);
+    for (const NodeId q_node : spec.Pins.Q) {
+        outputs.push_back(MapNode(q_node));
+    }
+    outputs.push_back(MapNode(spec.Pins.QhPrime));
+    m_DigitalElements.push_back({.Kind = DigitalElementKind::SHIFT_REGISTER_8,
+                                 .GateType = LogicGateType::AND,
+                                 .ActiveLowEnable = spec.Params.ActiveLowEnable,
+                                 .ActiveLowClear = spec.Params.ActiveLowClear,
+                                 .InvertParallelOutputs = spec.Params.InvertParallelOutputs,
+                                 .CascadeOutputResistance = spec.Params.CascadeOutputResistance,
+                                 .InputUnknowns = {MapNode(spec.Pins.Ser),
+                                                   MapNode(spec.Pins.SrClk),
+                                                   MapNode(spec.Pins.RClk),
+                                                   MapNode(spec.Pins.SrClr),
+                                                   MapNode(spec.Pins.Oe)},
+                                 .OutputUnknowns = std::move(outputs),
+                                 .Params = spec.Params.Gate,
+                                 .Name = spec.Name});
+}
+
+void CircuitCompiler::Lower(const DigitalTriStateSpec &spec) {
+    m_DigitalElements.push_back({.Kind = DigitalElementKind::TRI_STATE_BUFFER,
+                                 .GateType = LogicGateType::BUFFER,
+                                 .ActiveLowEnable = spec.ActiveLowEnable,
+                                 .InputUnknowns = {MapNode(spec.In), MapNode(spec.Enable)},
+                                 .OutputUnknowns = {MapNode(spec.Out)},
+                                 .Params = spec.Params,
+                                 .Name = spec.Name});
 }
 
 void CircuitCompiler::Lower(const FuseSpec &spec) {
@@ -202,14 +256,6 @@ void CircuitCompiler::Lower(const FuseSpec &spec) {
 
 void CircuitCompiler::Lower(const IdealOpAmpSpec &spec) {
     CompileIdealOpAmp(*this, spec);
-}
-
-void CircuitCompiler::Lower(const IgbtSpec &spec) {
-    if (const std::optional<std::string> problem = CheckIgbt(spec)) {
-        m_Errors.push_back(*problem);
-        return;
-    }
-    CompileIgbt(*this, spec);
 }
 
 void CircuitCompiler::Lower(IndependentSourceSpec &spec) {
@@ -267,23 +313,6 @@ void CircuitCompiler::Lower(const LogicGateSpec &spec) {
     AddRawLogicGate(spec.Name, spec.Type, MapNode(spec.Out), std::move(u_inputs), spec.Params);
 }
 
-void CircuitCompiler::Lower(const MosfetSpec &spec) {
-    const int ud = MapNode(spec.Drain);
-    const int ug = MapNode(spec.Gate);
-    const int us = MapNode(spec.Source);
-    const int int_d = (spec.Params.DrainResistance > 0.0) ? AllocateInternalNode() : -1;
-    const int int_s = (spec.Params.SourceResistance > 0.0) ? AllocateInternalNode() : -1;
-    if (spec.Params.GateSourceOverlap > 0.0 || spec.Params.GateDrainOverlap > 0.0) {
-        MarkDynamic(int_d >= 0 ? int_d : ud);
-        MarkDynamic(ug);
-        MarkDynamic(int_s >= 0 ? int_s : us);
-    }
-    Device *dev = AddDevice(std::make_unique<MosfetDevice>(ud, ug, us, int_d, int_s, spec.Params, !spec.IsNmos));
-    m_Compiled.ElementsByName[spec.Name] = dev;
-    RegisterTerminalCurrents(spec.Name, dev, {"D", "G", "S"});
-    m_Compiled.NoiseGroups.push_back({spec.Name, {dev}});
-}
-
 void CircuitCompiler::Lower(const NodesetSpec &spec) {
     const int mapped = MapNode(spec.Node);
     if (mapped >= 0) {
@@ -305,6 +334,26 @@ void CircuitCompiler::Lower(const ResistorSpec &spec) {
     m_Compiled.NoiseGroups.push_back({spec.Name, {dev}});
 }
 
+void CircuitCompiler::Lower(const SParameterBlockSpec &spec) {
+    if (const std::optional<std::string> problem = CheckSParameterBlock(spec)) {
+        m_Errors.push_back(std::format("{}: {}", spec.Name, *problem));
+        return;
+    }
+    std::vector<int> port_nodes;
+    std::vector<int> branches;
+    for (const NodeId node : spec.PortNodes) {
+        port_nodes.push_back(MapNode(node));
+        branches.push_back(AllocateBranch());
+    }
+    Device *dev = AddDevice(
+        std::make_unique<SParameterBlockDevice>(std::move(port_nodes), MapNode(spec.Reference), branches, spec.Params));
+    RegisterElementAlias(spec.Name, dev);
+    for (std::size_t port = 0; port < branches.size(); ++port) {
+        AddCurrentReadout(std::format("{}.P{}", spec.Name, port + 1), {{dev, static_cast<int>(port)}});
+    }
+    AddNoiseGroup(spec.Name, {dev});
+}
+
 void CircuitCompiler::Lower(const SwitchSpec &spec) {
     Device *dev = AddDevice(std::make_unique<SwitchDevice>(MapNode(spec.NodeA),
                                                            MapNode(spec.NodeB),
@@ -312,23 +361,6 @@ void CircuitCompiler::Lower(const SwitchSpec &spec) {
                                                            MapNode(spec.CtrlNeg),
                                                            spec.Params));
     RegisterElement(spec.Name, dev);
-}
-
-void CircuitCompiler::Lower(const ThyristorSpec &spec) {
-    Device *dev = AddDevice(
-        std::make_unique<ThyristorDevice>(MapNode(spec.Anode), MapNode(spec.Cathode), MapNode(spec.Gate), spec.Params));
-    // A DIAC is a two-terminal part, read as one current; a TRIAC names its main terminals MT2 and MT1, and an SCR
-    // names them anode and cathode
-    if (!spec.HasGate) {
-        RegisterElement(spec.Name, dev);
-        return;
-    }
-    m_Compiled.ElementsByName[spec.Name] = dev;
-    if (spec.Params.IsBidirectional) {
-        RegisterTerminalCurrents(spec.Name, dev, {"MT2", "MT1", "G"});
-    } else {
-        RegisterTerminalCurrents(spec.Name, dev, {"A", "K", "G"});
-    }
 }
 
 void CircuitCompiler::Lower(const TransformerSpec &spec) {

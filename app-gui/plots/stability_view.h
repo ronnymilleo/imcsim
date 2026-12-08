@@ -2,7 +2,8 @@
  * @file    stability_view.h
  * @brief   What the Output window shows of the stability of a two-port: the curves of K, mu and the gain bound, and the
  *          figures of the plots for the export, with the stability circles on the Smith chart.
- * @details Pure functions with no ImGui, so the tests run them; the drawing is in the S-parameters tab.
+ * @details The figures add the noise of the two-port when the backend gives it (see noise_figure_view.h). Pure
+ *          functions with no ImGui, so the tests run them; the drawing is in the S-parameters tab.
  */
 
 #ifndef IMCSIM_STABILITY_VIEW_H
@@ -45,14 +46,11 @@ struct StabilityCurves {
     std::vector<double> Frequencies;
     std::vector<double> K;
     std::vector<double> Mu;
-    /// MAG, or the unilateral gain where S12 is 0, in decibels.
-    std::vector<double> MaximumAvailableGainDecibels;
-    /// MSG in decibels.
-    std::vector<double> MaximumStableGainDecibels;
+    std::vector<double> MaximumAvailableGainDecibels; ///< MAG, or the unilateral gain where S12 is 0, in decibels.
+    std::vector<double> MaximumStableGainDecibels;    ///< MSG in decibels.
     std::string MaximumAvailableGainLabel;
     std::string MaximumStableGainLabel;
-    /// The range of the Y axis of the factors.
-    ExportRange FactorRange;
+    ExportRange FactorRange; ///< The range of the Y axis of the factors.
 };
 
 // Curves

@@ -22,10 +22,45 @@ namespace GUI {
 
 namespace {
 
-/// Port names of supplies, whose pins go on the top edge of the box.
-constexpr auto TOP_PORTS = std::to_array<std::string_view>({"V+", "VCC", "VDD", "VPOS", "VS+", "VCC+", "VP"});
-/// Port names of negative supplies and ground, whose pins go on the bottom edge.
-constexpr auto BOTTOM_PORTS = std::to_array<std::string_view>({"V-", "VEE", "VSS", "VNEG", "VS-", "VCC-", "GND", "0"});
+/// Port names of supplies and top power terminals, whose pins go on the top edge of the box.
+constexpr auto TOP_PORTS = std::to_array<std::string_view>({"V+",
+                                                            "VCC",
+                                                            "VDD",
+                                                            "VPOS",
+                                                            "VS+",
+                                                            "VCC+",
+                                                            "VP",
+                                                            "VB",
+                                                            "VBUS",
+                                                            "VDRV",
+                                                            "PVCC",
+                                                            "AVDD",
+                                                            "DVDD",
+                                                            "D",
+                                                            "DRAIN",
+                                                            "C",
+                                                            "COLLECTOR"});
+/// Port names of negative supplies, ground and bottom reference terminals, whose pins go on the bottom edge.
+constexpr auto BOTTOM_PORTS = std::to_array<std::string_view>({"V-",
+                                                               "VEE",
+                                                               "VSS",
+                                                               "VNEG",
+                                                               "VS-",
+                                                               "VCC-",
+                                                               "VN",
+                                                               "GND",
+                                                               "PGND",
+                                                               "AGND",
+                                                               "DGND",
+                                                               "COM",
+                                                               "0",
+                                                               "S",
+                                                               "SOURCE",
+                                                               "E",
+                                                               "EMITTER"});
+/// Port names of driver, logic, and output terminals, whose pins go on the right edge.
+constexpr auto RIGHT_PORTS = std::to_array<std::string_view>(
+    {"HO", "LO", "DRV", "Q", "QB", "QN", "Y", "K", "CATHODE", "VO", "SW", "PHASE", "VS"});
 
 /**
  * @brief   The edge a port name suggests; most libraries number their ports, which suggests nothing and stays on the
@@ -39,7 +74,7 @@ Core::PinSide SuggestSide(const std::string_view port) {
     if (std::ranges::contains(BOTTOM_PORTS, upper)) {
         return Core::PinSide::BOTTOM;
     }
-    if (upper.contains("OUT")) {
+    if (std::ranges::contains(RIGHT_PORTS, upper) || upper.contains("OUT")) {
         return Core::PinSide::RIGHT;
     }
     return Core::PinSide::LEFT;

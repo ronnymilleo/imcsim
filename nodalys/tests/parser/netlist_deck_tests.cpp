@@ -31,10 +31,10 @@ TEST_CASE("Subcircuits, models and parameters are the definitions, and reading s
 }
 
 TEST_CASE("An unknown model type is noticed, and an empty netlist or an open block is refused", "[netlist_deck]") {
-    const auto deck = Nodalys::ReadDeck("title\n.model j1 NJF(VTO=-2)\n");
+    const auto deck = Nodalys::ReadDeck("title\n.model u1 URC(RPERL=1k)\n");
     REQUIRE(deck.has_value());
     REQUIRE(deck->Diagnostics.size() == 1);
-    CHECK(deck->Diagnostics.front().Text == "Unsupported .model type 'NJF' in model 'J1'");
+    CHECK(deck->Diagnostics.front().Text == "Unsupported .model type 'URC' in model 'U1'");
     CHECK(Nodalys::ReadDeck("\n\n").error() == "The netlist is empty");
     CHECK(Nodalys::ReadDeck("title\n.subckt OPEN a b\nR1 a b 1\n").error() == "The subcircuit 'OPEN' has no .ends");
 }

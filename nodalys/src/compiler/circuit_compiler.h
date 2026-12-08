@@ -11,6 +11,7 @@
 #include "compiler/compiled_circuit.h"
 #include "devices/device.h"
 #include "devices/sources/independent_sources.h"
+#include "digital/digital_engine.h"
 #include "nodalys/types.h"
 #include <cstddef>
 #include <expected>
@@ -40,6 +41,7 @@ public:
     int AllocateInternalNode();
     int AllocateBranch();
     void MarkDynamic(int unknown);
+    int PrepareDiodeNodes(int anode, int cathode, const DiodeParameters &params);
     Device *AddDevice(std::unique_ptr<Device> device);
     void RegisterElement(const std::string &name, Device *device);
     void RegisterElementAlias(const std::string &name, Device *device);
@@ -81,6 +83,7 @@ private:
     std::vector<bool> m_DynamicUnknown;
     std::map<int, double> m_InitialNodeVoltages;
     std::map<int, double> m_NodesetVoltages;
+    std::vector<CompiledDigitalElementSpec> m_DigitalElements;
     CompiledCircuit m_Compiled;
 
     // Element lowering (overloaded for std::visit dispatch)
@@ -91,6 +94,11 @@ private:
     void Lower(const CccsSpec &spec);
     void Lower(const CcvsSpec &spec);
     void Lower(const DFlipFlopSpec &spec);
+    void Lower(const DigitalDFlipFlopSpec &spec);
+    void Lower(const DigitalGateSpec &spec);
+    void Lower(const DigitalSRLatchSpec &spec);
+    void Lower(const DigitalShiftRegister8Spec &spec);
+    void Lower(const DigitalTriStateSpec &spec);
     void Lower(const DiodeSpec &spec);
     void Lower(const FuseSpec &spec);
     void Lower(const IdealOpAmpSpec &spec);
@@ -98,21 +106,26 @@ private:
     void Lower(IndependentSourceSpec &spec);
     void Lower(const InductorSpec &spec);
     void Lower(const InitialVoltageSpec &spec);
+    void Lower(const JfetSpec &spec);
     void Lower(const LogicGateSpec &spec);
+    void Lower(const MesfetSpec &spec);
     void Lower(const MosfetSpec &spec);
     void Lower(const NodesetSpec &spec);
     void Lower(const PotentiometerSpec &spec);
     void Lower(const RelaySpec &spec);
     void Lower(const ResistorSpec &spec);
+    void Lower(const SParameterBlockSpec &spec);
     void Lower(const SwitchSpec &spec);
     void Lower(const ThyristorSpec &spec);
     void Lower(const TransformerSpec &spec);
     void Lower(const TransmissionLineSpec &spec);
     void Lower(const VccsSpec &spec);
     void Lower(const VcvsSpec &spec);
+    void Lower(const VdmosSpec &spec);
 
     // Finalization helpers
     void InstallSource(const std::string &name, std::unique_ptr<IndependentSourceDevice> source, SourceSpec spec);
+    void BuildDigitalEngine();
     void MaterializeNodeDirectives();
     void BindBehavioralCurrents();
     void BindControlBranches();

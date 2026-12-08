@@ -85,11 +85,7 @@ AddDiode(CircuitCompiler &compiler, const int anode, const int cathode, const st
     if (!figures.has_value()) {
         return nullptr;
     }
-    const int internal = figures->SeriesResistance > 0.0 ? compiler.AllocateInternalNode() : -1;
-    if (figures->JunctionCapacitance > 0.0 || figures->TransitTime > 0.0) {
-        compiler.MarkDynamic(anode);
-        compiler.MarkDynamic(internal >= 0 ? internal : cathode);
-    }
+    const int internal = compiler.PrepareDiodeNodes(anode, cathode, *figures);
     return compiler.AddDevice(std::make_unique<DiodeDevice>(anode, cathode, internal, *figures));
 }
 

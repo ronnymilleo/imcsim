@@ -109,6 +109,54 @@ struct DiodeSpec {
     double Area = 1.0;
 };
 
+/// Specification for an event-driven edge-triggered D flip-flop.
+struct DigitalDFlipFlopSpec {
+    std::string Name;
+    NodeId Q = 0;
+    NodeId QBar = 0;
+    NodeId D = 0;
+    NodeId Clk = 0;
+    DigitalGateParameters Params;
+    std::optional<NodeId> Set;
+    std::optional<NodeId> Reset;
+};
+
+/// Specification for an event-driven combinational digital logic gate.
+struct DigitalGateSpec {
+    std::string Name;
+    LogicGateType Type = LogicGateType::AND;
+    NodeId Out = 0;
+    std::vector<NodeId> Inputs;
+    DigitalGateParameters Params;
+};
+
+/// Specification for an event-driven SR latch.
+struct DigitalSRLatchSpec {
+    std::string Name;
+    NodeId Q = 0;
+    NodeId QBar = 0;
+    NodeId Set = 0;
+    NodeId Reset = 0;
+    DigitalGateParameters Params;
+};
+
+/// Specification for a native event-driven 8-bit latched SIPO shift register (`74HC595` / `TPIC6B595`).
+struct DigitalShiftRegister8Spec {
+    std::string Name;
+    DigitalShiftRegister8Pins Pins;
+    DigitalShiftRegisterParameters Params;
+};
+
+/// Specification for a tri-state event-driven digital buffer with active-high or active-low enable.
+struct DigitalTriStateSpec {
+    std::string Name;
+    NodeId Out = 0;
+    NodeId In = 0;
+    NodeId Enable = 0;
+    bool ActiveLowEnable = false;
+    DigitalGateParameters Params;
+};
+
 /// Specification for an \f$I^2 t\f$ thermal fuse.
 struct FuseSpec {
     std::string Name;
@@ -152,6 +200,17 @@ struct InitialVoltageSpec {
     double Voltage = 0.0;
 };
 
+/// Specification for an NJF or PJF JFET (`J` element).
+struct JfetSpec {
+    std::string Name;
+    NodeId Drain = 0;
+    NodeId Gate = 0;
+    NodeId Source = 0;
+    bool IsPjf = false;
+    JfetParameters Params;
+    double Area = 1.0;
+};
+
 /// Specification for a smooth continuous-time logic gate (`U` element).
 struct LogicGateSpec {
     std::string Name;
@@ -159,6 +218,17 @@ struct LogicGateSpec {
     NodeId Out = 0;
     std::vector<NodeId> Inputs;
     SmoothLogicParameters Params;
+};
+
+/// Specification for an NMF or PMF MESFET (`Z` element).
+struct MesfetSpec {
+    std::string Name;
+    NodeId Drain = 0;
+    NodeId Gate = 0;
+    NodeId Source = 0;
+    bool IsPmf = false;
+    MesfetParameters Params;
+    double Area = 1.0;
 };
 
 /// Specification for an NMOS or PMOS field-effect transistor (`M` element).
@@ -214,6 +284,14 @@ struct ResistorSpec {
     NodeId N1 = 0;
     NodeId N2 = 0;
     double Resistance = 0.0;
+};
+
+/// Specification for a linear N-port given by a table of scattering matrices, every port referred to one node.
+struct SParameterBlockSpec {
+    std::string Name;
+    std::vector<NodeId> PortNodes; ///< Positive terminal of each port, in port order.
+    NodeId Reference = 0;          ///< Negative terminal shared by every port.
+    SParameterBlockParameters Params;
 };
 
 /// Specification for a voltage-controlled hysteretic switch (`S` element).
@@ -280,6 +358,16 @@ struct VcvsSpec {
     double Gain = 0.0;
 };
 
+/// Specification for an N-channel or P-channel power VDMOS transistor.
+struct VdmosSpec {
+    std::string Name;
+    NodeId Drain = 0;
+    NodeId Gate = 0;
+    NodeId Source = 0;
+    bool IsPChannel = false;
+    VdmosParameters Params;
+};
+
 /**
  * @struct  CircuitDescription
  * @brief   Passive description of a circuit collected before MNA unknown allocation and branch binding.
@@ -293,6 +381,11 @@ struct CircuitDescription {
                                      CccsSpec,
                                      CcvsSpec,
                                      DFlipFlopSpec,
+                                     DigitalDFlipFlopSpec,
+                                     DigitalGateSpec,
+                                     DigitalSRLatchSpec,
+                                     DigitalShiftRegister8Spec,
+                                     DigitalTriStateSpec,
                                      DiodeSpec,
                                      FuseSpec,
                                      IdealOpAmpSpec,
@@ -300,18 +393,22 @@ struct CircuitDescription {
                                      IndependentSourceSpec,
                                      InductorSpec,
                                      InitialVoltageSpec,
+                                     JfetSpec,
                                      LogicGateSpec,
+                                     MesfetSpec,
                                      MosfetSpec,
                                      NodesetSpec,
                                      PotentiometerSpec,
                                      RelaySpec,
                                      ResistorSpec,
+                                     SParameterBlockSpec,
                                      SwitchSpec,
                                      ThyristorSpec,
                                      TransformerSpec,
                                      TransmissionLineSpec,
                                      VccsSpec,
-                                     VcvsSpec>;
+                                     VcvsSpec,
+                                     VdmosSpec>;
 
     int CircuitNodeCount = 0;
     int MaxNode = 0;

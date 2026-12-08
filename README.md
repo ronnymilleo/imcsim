@@ -61,6 +61,7 @@ New to imcsim? The [tutorial](docs/tutorial.md) builds, simulates and exports a 
 - S-parameters of one port (Nodalys) or two or more, set on Block pin markers: a Smith chart with the impedance, VSWR and return loss
   under the pointer, magnitude and phase plots, the impedance and admittance matrices (Nodalys), the whole matrix saved as
   a Touchstone `.sNp` file, and for a two-port its stability (K, mu, MAG and MSG, source and load stability circles)
+  and, with Nodalys, its noise figure (NF, Fmin, Rn and the optimum source, with noise circles on the Smith chart)
 - A truth table of a digital circuit: every combination of the chosen logic inputs and the 0, 1 or X it gives at the
   measured outputs
 - Two simulation engines, picked in Edit > Preferences > Simulation: Nodalys, the default, and ngspice. Nodalys is a
@@ -69,8 +70,12 @@ New to imcsim? The [tutorial](docs/tutorial.md) builds, simulates and exports a 
   SPICE libraries and seedable noise and random sources, and what it does not cover is refused with the reason (see the
   [user guide](docs/user_guide.md#choosing-the-simulation-engine)). It also comes as `nodalys`, a command line that
   reads SPICE netlists
-- A harmonic balance, on Nodalys: the periodic steady state of a circuit driven at one frequency, with the amplitude
-  of each harmonic, the waveform over one period and the THD
+- A harmonic balance, on Nodalys: the periodic or two-tone quasi-periodic steady state of a circuit, with the amplitude
+  of each harmonic or `(m1, m2)` mixing product, spur table, reconstructed waveform, THD, power sweep and load-pull
+- A link budget calculator (Tools > Link Budget) that answers while you type: the cascade of a chain of RF stages
+  (gain, Friis noise figure, IIP3 and OIP3, P1dB, and the share of each stage in the noise and the IP3), then a link
+  received through it, from the transmitted power and a free-space or given path loss to the noise floor, SNR and
+  margin
 - Math channels on transient, DC sweep and AC sweep plots, as on an oscilloscope: an operation between two traces picked
   with buttons, or a typed expression such as `V(OUT, IN)`, `V(3)*I(R1)` or `ddt(V(2))`, with units followed (W, Ohm,
   V/s) and a third axis for any unit other than volts and amperes; on an AC sweep they work on complex values, so
@@ -93,6 +98,8 @@ New to imcsim? The [tutorial](docs/tutorial.md) builds, simulates and exports a 
   I2t and cool between overloads, thyristors (SCRs), TRIACs and GTOs (which a negative gate current also turns off) that fire on gate current, latch on and release below
   their holding current, DIACs that break over and trigger them, transformers of two coupled inductors with a turns ratio, and transmission lines, lossless or
   lossy, on the Nodalys engine
+- Touchstone blocks: a one-port or two-port loaded from a measured `.s1p` or `.s2p` file, interpolated between its points,
+  in the AC sweep, S-parameters, noise and harmonic balance on the Nodalys engine
 - Piecewise linear sources whose points are typed in or imported from a CSV table or a WAV recording
 - Logic gates (AND, OR, NAND, NOR, XOR and XNOR with 2 to 8 inputs, NOT and a buffer) and D, JK, T and SR
   flip-flops, driven by a Clock source (frequency, duty cycle, logic level and start delay, written as a pulse so there
@@ -125,11 +132,11 @@ New to imcsim? The [tutorial](docs/tutorial.md) builds, simulates and exports a 
   the schematic while the run continues, then pause, continue or discard the session
 - 55 example circuits sorted by topic, each with its analyses and measurements set up: dividers, RC and RLC filters, the
   noise of an RC low-pass, the gain and impedances of an attenuator, an amplitude modulator from a behavioral source,
-  diode curves, a Zener regulator and a rectifier with its harmonic balance, BJT and MOSFET switches and
+  diode curves, a Zener regulator, a rectifier and a Schottky mixer with their harmonic balance, BJT and MOSFET switches and
   characteristics, a current mirror, common-emitter and class AB amplifiers, the stability of a common-emitter stage,
   the Monte Carlo spread of a bias point, an astable multivibrator started by an initial voltage, a bistable whose state
   a nodeset picks, op-amp amplifiers and their input offsets, an integrator, a Schmitt trigger and a Sallen-Key filter
-  with the part that sets its corner, an ideal transformer made of controlled sources, switching circuits, thyristor ones (a half-wave controlled rectifier, one with an inductive load and a freewheeling diode, a controlled bridge, a TRIAC light dimmer and one triggered by a DIAC, a GTO chopper), an IGBT chopper with an inductive load, transmission lines (reflections on a mismatched line and a quarter-wave transformer), digital ones
+  with the part that sets its corner, an ideal transformer made of controlled sources, switching circuits, thyristor ones (a half-wave controlled rectifier, one with an inductive load and a freewheeling diode, a controlled bridge, a TRIAC light dimmer and one triggered by a DIAC, a GTO chopper), an IGBT chopper with an inductive load, transmission lines (reflections on a mismatched line and a quarter-wave transformer), a measured filter from a Touchstone file, digital ones
   (gates, a truth table of the basic gates, half and full adders, an SR latch, a ripple counter, a decoder with logic
   outputs and a decade counter on a 7-segment display), and blocks: one RC filter used twice, an 8-bit counter of two
   4-bit blocks, and a precision rectifier from a vendor's op-amp and diode models
@@ -161,9 +168,8 @@ roughly in the order they are likely to come.
 
 - **Digital**: Verilog modules placed as parts and simulated together with the analog circuit
 - **Sources, parts and models**: power semiconductors (IGBT, GTO and thyristor rating warnings), a calculator
-  from the geometry of a line to its electrical figures, and a MOSFET body diode and higher-level MOSFET models
-- **Analyses**: loop gain and stability margins (`.stb`) on Nodalys, measurements (`.meas`) on result traces, and the
-  noise figure of a two-port
+  from the geometry of a line to its electrical figures, and higher-level MOSFET models
+- **Analyses**: loop gain and stability margins (`.stb`) on Nodalys and measurements (`.meas`) on result traces
 
 ## Install
 

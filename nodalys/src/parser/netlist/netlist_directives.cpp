@@ -1,13 +1,12 @@
 /**
  * @file    netlist_directives.cpp
- * @brief   Reads the analysis directives of a netlist (.op, .tran, .dc, .ac, .tf, .noise, .sp, .pz, .sens, .hb) and
- *          dispatches settings directives.
+ * @brief   Reads the directives of a netlist, such as .tran and .options, into the analyses and settings it asks for.
  */
 
 #include "parser/netlist/netlist_directives.h"
 
 #include "parser/netlist/netlist_directive_settings.h"
-#include "parser/syntax/spice_text.h"
+#include "parser/netlist/netlist_directive_sources.h"
 #include "text/spice_number.h"
 #include "text/text_case.h"
 
@@ -33,82 +32,6 @@ struct DirectiveReader {
     std::string_view Name;
     std::expected<void, std::string> (*Read)(DeckContext &, const DeckLine &);
 };
-
-// Sources the directives name
-
-/**
- * @brief   The names of the independent sources of the circuit lines that have an AC magnitude, which is what drives
- *          an AC sensitivity.
- * @details Sources inside a block are not seen: a block's own sources have no AC to name from outside.
- */
-std::vector<std::string> FindAcSources(const std::vector<DeckLine> &circuit_lines) {
-    constexpr std::size_t FIRST_AFTER_NODES = 3;
-    std::vector<std::string> names;
-    for (const DeckLine &line : circuit_lines) {
-        const std::vector<std::string> &tokens = line.Tokens;
-        const char kind = GetElementLetter(tokens.front());
-        if (tokens.size() < FIRST_AFTER_NODES || (kind != 'V' && kind != 'I')) {
-            continue;
-        }
-        for (std::size_t index = FIRST_AFTER_NODES; index + 1 < tokens.size(); ++index) {
-            if (ToUpper(tokens[index]) == "AC") {
-                if (ParseSpiceNumber(tokens[index + 1]).value_or(1.0) != 0.0) {
-                    names.push_back(tokens.front());
-                }
-                break;
-            }
-        }
-    }
-    return names;
-}
-
-/**
- * @brief   The input of an AC sensitivity: the ngspice syntax names none, so it is the one source with an AC
- *          magnitude.
- */
-std::expected<std::string, std::string> FindAcSensitivityInput(const std::vector<DeckLine> &circuit_lines) {
-    const std::vector<std::string> sources = FindAcSources(circuit_lines);
-    if (sources.empty()) {
-        return std::unexpected("No source has an AC magnitude, so .sens ac has no input; give one source 'AC 1'");
-    }
-    if (sources.size() > 1) {
-        std::string names;
-        for (const std::string &name : sources) {
-            names += (names.empty() ? "" : ", ") + name;
-        }
-        return std::unexpected(std::format("More than one source has an AC magnitude ({}), so .sens ac cannot tell "
-                                           "its input; leave AC on one source only",
-                                           names));
-    }
-    return sources.front();
-}
-
-/**
- * @brief   Finds the independent source between two nodes, in either direction, for the input of a .pz directive.
- * @return  Its name: a source of the netlist lines first, then one inside a subcircuit instance; none when no
- *          source joins the two nodes.
- */
-std::optional<std::string>
-FindSourceBetween(const DeckContext &context, const std::string &positive, const std::string &negative) {
-    for (const DeckLine &line : context.Lines.CircuitLines) {
-        const std::vector<std::string> &tokens = line.Tokens;
-        const char kind = static_cast<char>(std::toupper(static_cast<unsigned char>(tokens.front().front())));
-        const bool is_source = tokens.size() >= 3 && (kind == 'V' || kind == 'I');
-        if (is_source
-            && ((tokens[1] == positive && tokens[2] == negative) || (tokens[1] == negative && tokens[2] == positive))) {
-            return tokens.front();
-        }
-    }
-    const NodeId positive_node = context.Nodes.Resolve(positive);
-    const NodeId negative_node = context.Nodes.Resolve(negative);
-    for (const BlockSource &source : context.BlockSources) {
-        if ((source.Positive == positive_node && source.Negative == negative_node)
-            || (source.Positive == negative_node && source.Negative == positive_node)) {
-            return source.Name;
-        }
-    }
-    return std::nullopt;
-}
 
 /**
  * @brief   Reads what a .pz directive looks for: POL for the poles alone, ZER for the zeros alone, anything else both.
@@ -394,6 +317,49 @@ std::expected<void, std::string> ReadHarmonicBalance(DeckContext &context, const
     return {};
 }
 
+/**
+ * @brief   .stb <probe_source> [DEC|OCT|LIN] <np> <fstart> <fstop>, or .stb DEC|OCT|LIN <np> <fstart> <fstop>
+ *          <probe_source>.
+ */
+std::expected<void, std::string> ReadLoopStability(DeckContext &context, const DeckLine &line) {
+    constexpr std::size_t MIN_STB_TOKENS = 5;
+    constexpr std::size_t TRAILING_PROBE_TOKENS = 6;
+    const std::vector<std::string> &tokens = line.Tokens;
+    if (tokens.size() < MIN_STB_TOKENS) {
+        return std::unexpected(std::format("Malformed .stb directive: '{}'", line.Text));
+    }
+    LoopStabilityConfig config;
+    if (FindSweepType(tokens[1]).has_value()) {
+        if (tokens.size() < TRAILING_PROBE_TOKENS) {
+            return std::unexpected(std::format("Malformed .stb directive: '{}'", line.Text));
+        }
+        const auto sweep = ReadFrequencySweep(tokens, 1, true, ".stb", line.Text);
+        if (!sweep) {
+            return std::unexpected(sweep.error());
+        }
+        if (tokens.size() > TRAILING_PROBE_TOKENS) {
+            return std::unexpected(std::format("Malformed .stb directive: '{}'", line.Text));
+        }
+        config.ProbeSource = tokens[5];
+        config.SweepType = sweep->Type;
+        config.PointsPerDecade = sweep->Points;
+        config.StartFrequency = sweep->StartFrequency;
+        config.StopFrequency = sweep->StopFrequency;
+    } else {
+        const auto sweep = ReadFrequencySweep(tokens, 2, false, ".stb", line.Text);
+        if (!sweep) {
+            return std::unexpected(sweep.error());
+        }
+        config.ProbeSource = tokens[1];
+        config.SweepType = sweep->Type;
+        config.PointsPerDecade = sweep->Points;
+        config.StartFrequency = sweep->StartFrequency;
+        config.StopFrequency = sweep->StopFrequency;
+    }
+    context.Result.Analyses.push_back({AnalysisKind::LOOP_STABILITY, std::move(config)});
+    return {};
+}
+
 } // namespace
 
 /**
@@ -434,6 +400,7 @@ std::expected<void, std::string> ReadDirective(DeckContext &context, const DeckL
         {".PZ", ReadPoleZero},
         {".SENS", ReadSensitivity},
         {".HB", ReadHarmonicBalance},
+        {".STB", ReadLoopStability},
         {".OPTIONS", ReadOptions},
         {".TEMP", ReadTemperature},
         {".IC", ReadInitialConditions},

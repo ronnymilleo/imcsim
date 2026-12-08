@@ -120,10 +120,47 @@ std::optional<ParsedModel::ModelKind> FindModelKind(const std::string_view type)
     if (type == "PMOS") {
         return ParsedModel::ModelKind::MOSFET_PMOS;
     }
+    if (type == "NJF") {
+        return ParsedModel::ModelKind::JFET_N;
+    }
+    if (type == "PJF") {
+        return ParsedModel::ModelKind::JFET_P;
+    }
+    if (type == "NMF") {
+        return ParsedModel::ModelKind::MESFET_N;
+    }
+    if (type == "PMF") {
+        return ParsedModel::ModelKind::MESFET_P;
+    }
+    if (type == "VDMOS") {
+        return ParsedModel::ModelKind::VDMOS_N;
+    }
     if (type == "SW" || type == "VSWITCH") {
         return ParsedModel::ModelKind::SWITCH;
     }
     return std::nullopt;
+}
+
+/**
+ * @brief   Applies bare channel-polarity tokens such as `PCHAN` or `NCHAN` on a VDMOS `.model` card.
+ * @param[in,out] model  Parsed `.model` card being populated.
+ * @param[in]     token  Unpaired word token from the card parameter list.
+ * @return  True when `token` was recognized as a polarity flag on `model`, false otherwise.
+ */
+bool ApplyModelPolarityFlag(ParsedModel &model, const std::string_view token) {
+    if (model.Kind != ParsedModel::ModelKind::VDMOS_N && model.Kind != ParsedModel::ModelKind::VDMOS_P) {
+        return false;
+    }
+    const std::string upper = ToUpper(token);
+    if (upper == "PCHAN") {
+        model.Kind = ParsedModel::ModelKind::VDMOS_P;
+        return true;
+    }
+    if (upper == "NCHAN") {
+        model.Kind = ParsedModel::ModelKind::VDMOS_N;
+        return true;
+    }
+    return false;
 }
 
 /**
@@ -176,6 +213,55 @@ BuiltParameters<BjtParameters> BuildBjtParameters(const ParsedModel &model) {
 }
 
 /**
+ * @brief   Builds JfetParameters from a `.model` card, keeping device defaults for omitted keys.
+ * @param[in] model  Parsed `.model` card.
+ * @return  Populated JfetParameters and the set of consumed parameter keys.
+ */
+BuiltParameters<JfetParameters> BuildJfetParameters(const ParsedModel &model) {
+    CardReader card(model);
+    JfetParameters p;
+    p.ThresholdVoltage = card.Get("VTO", p.ThresholdVoltage);
+    p.Beta = card.Get("BETA", p.Beta);
+    p.ChannelModulation = card.Get("LAMBDA", p.ChannelModulation);
+    p.DrainResistance = card.Get("RD", p.DrainResistance);
+    p.SourceResistance = card.Get("RS", p.SourceResistance);
+    p.GateSaturationCurrent = card.Get("IS", p.GateSaturationCurrent);
+    p.GateJunctionPotential = card.Get("PB", p.GateJunctionPotential);
+    p.GateSourceCapacitance = card.Get("CGS", p.GateSourceCapacitance);
+    p.GateDrainCapacitance = card.Get("CGD", p.GateDrainCapacitance);
+    p.DepletionCapCoeff = card.Get("FC", p.DepletionCapCoeff);
+    p.BetaTempCoeff = card.Get("BETATCE", p.BetaTempCoeff);
+    p.VtoTempCoeff = card.Get("VTOTC", p.VtoTempCoeff);
+    p.FlickerNoiseCoeff = card.Get("KF", p.FlickerNoiseCoeff);
+    p.FlickerNoiseExponent = card.Get("AF", p.FlickerNoiseExponent);
+    return card.Finish(p);
+}
+
+/**
+ * @brief   Builds MesfetParameters from a `.model` card, keeping device defaults for omitted keys.
+ * @param[in] model  Parsed `.model` card.
+ * @return  Populated MesfetParameters and the set of consumed parameter keys.
+ */
+BuiltParameters<MesfetParameters> BuildMesfetParameters(const ParsedModel &model) {
+    CardReader card(model);
+    MesfetParameters p;
+    p.ThresholdVoltage = card.Get("VTO", p.ThresholdVoltage);
+    p.Beta = card.Get("BETA", p.Beta);
+    p.Alpha = card.Get("ALPHA", p.Alpha);
+    p.ChannelModulation = card.Get("LAMBDA", p.ChannelModulation);
+    p.DrainResistance = card.Get("RD", p.DrainResistance);
+    p.SourceResistance = card.Get("RS", p.SourceResistance);
+    p.GateSaturationCurrent = card.Get("IS", p.GateSaturationCurrent);
+    p.GateJunctionPotential = card.Get("PB", p.GateJunctionPotential);
+    p.GateSourceCapacitance = card.Get("CGS", p.GateSourceCapacitance);
+    p.GateDrainCapacitance = card.Get("CGD", p.GateDrainCapacitance);
+    p.DepletionCapCoeff = card.Get("FC", p.DepletionCapCoeff);
+    p.FlickerNoiseCoeff = card.Get("KF", p.FlickerNoiseCoeff);
+    p.FlickerNoiseExponent = card.Get("AF", p.FlickerNoiseExponent);
+    return card.Finish(p);
+}
+
+/**
  * @brief   Builds MosfetParameters from a `.model` card, keeping device defaults for omitted keys.
  * @param[in] model  Parsed `.model` card.
  * @return  Populated MosfetParameters and the set of consumed parameter keys.
@@ -193,6 +279,15 @@ BuiltParameters<MosfetParameters> BuildMosfetParameters(const ParsedModel &model
     p.Length = card.Get("L", p.Length);
     p.Width = card.Get("W", p.Width);
     p.SurfacePotential = card.Get("PHI", p.SurfacePotential);
+    // The body diode takes the names of a VDMOS card, and the level-1 names of the drain junction as aliases
+    DiodeParameters &body = p.BodyDiode;
+    body.SaturationCurrent = card.Get("IS", body.SaturationCurrent);
+    body.EmissionCoefficient = card.Get("N", body.EmissionCoefficient);
+    body.SeriesResistance = card.Get("RB", body.SeriesResistance);
+    body.JunctionCapacitance = card.GetAny({"CJO", "CBD"}, body.JunctionCapacitance);
+    body.JunctionPotential = card.GetAny({"VJ", "PB"}, body.JunctionPotential);
+    body.GradingCoefficient = card.GetAny({"M", "MJ"}, body.GradingCoefficient);
+    body.TransitTime = card.Get("TT", body.TransitTime);
     return card.Finish(p);
 }
 
@@ -208,6 +303,40 @@ BuiltParameters<SwitchParameters> BuildSwitchParameters(const ParsedModel &model
     p.Hysteresis = card.GetAny({"VH", "VHYSTERESIS"}, p.Hysteresis);
     p.OnResistance = card.Get("RON", p.OnResistance);
     p.OffResistance = card.Get("ROFF", p.OffResistance);
+    return card.Finish(p);
+}
+
+/**
+ * @brief   Builds VdmosParameters from a `.model` card, keeping device defaults for omitted keys.
+ * @param[in] model  Parsed `.model` card.
+ * @return  Populated VdmosParameters and the set of consumed parameter keys.
+ */
+BuiltParameters<VdmosParameters> BuildVdmosParameters(const ParsedModel &model) {
+    CardReader card(model);
+    VdmosParameters p;
+    p.ThresholdVoltage = card.Get("VTO", p.ThresholdVoltage);
+    p.Transconductance = card.Get("KP", p.Transconductance);
+    p.ChannelModulation = card.Get("LAMBDA", p.ChannelModulation);
+    p.DrainResistance = card.Get("RD", p.DrainResistance);
+    p.SourceResistance = card.Get("RS", p.SourceResistance);
+    p.GateResistance = card.Get("RG", p.GateResistance);
+    p.GateSourceCapacitance = card.Get("CGS", p.GateSourceCapacitance);
+    p.GateDrainMinCapacitance = card.Get("CGDMIN", p.GateDrainMinCapacitance);
+    p.GateDrainMaxCapacitance = card.Get("CGDMAX", p.GateDrainMaxCapacitance);
+    p.MillerShapeA = card.Get("A", p.MillerShapeA);
+    p.SurfacePotential = card.Get("PHI", p.SurfacePotential);
+    p.FlickerNoiseCoeff = card.Get("KF", p.FlickerNoiseCoeff);
+    p.FlickerNoiseExponent = card.Get("AF", p.FlickerNoiseExponent);
+    DiodeParameters &body = p.BodyDiode;
+    body.SaturationCurrent = card.Get("IS", body.SaturationCurrent);
+    body.EmissionCoefficient = card.Get("N", body.EmissionCoefficient);
+    body.SeriesResistance = card.Get("RB", body.SeriesResistance);
+    body.JunctionCapacitance = card.GetAny({"CJO", "CBD"}, body.JunctionCapacitance);
+    body.JunctionPotential = card.GetAny({"VJ", "PB"}, body.JunctionPotential);
+    body.GradingCoefficient = card.GetAny({"M", "MJ"}, body.GradingCoefficient);
+    body.TransitTime = card.Get("TT", body.TransitTime);
+    body.BreakdownVoltage = card.Get("BV", body.BreakdownVoltage);
+    body.BreakdownCurrent = card.Get("IBV", body.BreakdownCurrent);
     return card.Finish(p);
 }
 

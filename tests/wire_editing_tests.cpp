@@ -256,3 +256,22 @@ TEST_CASE("A selection mirrored about a point swaps its sides", "[wire_editing]"
     CHECK(HasWire(moved.Wires, {8, 0}, {6, 0}));
     CHECK(IsSelected(moved, {6, 0}, {8, 0}));
 }
+
+TEST_CASE("SimplifyWires, FollowTerminals, and MoveGroup preserve bus kind and never merge signal and bus wires",
+          "[wire_editing]") {
+    const std::vector<GUI::UIWire> mixed = {
+        GUI::UIWire({0, 0}, {4, 0}, GUI::WireKind::SIGNAL),
+        GUI::UIWire({4, 0}, {8, 0}, GUI::WireKind::BUS),
+        GUI::UIWire({8, 0}, {12, 0}, GUI::WireKind::BUS),
+    };
+    const std::vector<GUI::UIWire> simplified = GUI::SimplifyWires(mixed, {});
+    REQUIRE(simplified.size() == 2);
+    CHECK_FALSE(simplified[0].IsBus());
+    CHECK(simplified[1].IsBus());
+    CHECK(simplified[1] == GUI::UIWire({4, 0}, {12, 0}, GUI::WireKind::BUS));
+
+    const GUI::MovedWires moved =
+        GUI::MoveGroup({GUI::UIWire({0, 0}, {8, 0}, GUI::WireKind::BUS)}, {0}, {}, Translation(0, 2));
+    REQUIRE(moved.Wires.size() == 1);
+    CHECK(moved.Wires[0].IsBus());
+}

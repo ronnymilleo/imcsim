@@ -161,6 +161,8 @@ std::string_view GetAnalysisKindName(const AnalysisKind kind) {
         return "truth table";
     case AnalysisKind::HARMONIC_BALANCE:
         return "harmonic balance";
+    case AnalysisKind::LOOP_STABILITY:
+        return "loop stability";
     default:
         return "analysis";
     }
@@ -193,6 +195,52 @@ HarmonicBalanceRun SimulationBackend::RunHarmonicBalance(const Circuit & /*circu
                                                          RunControl * /*control*/) {
     HarmonicBalanceRun run;
     run.Result = std::unexpected(std::format("{} does not run the harmonic balance analysis", GetName()));
+    return run;
+}
+
+/**
+ * @brief   Sweeps the input power of a two-port through a harmonic balance at each power.
+ * @param[in] circuit   Circuit to simulate, already checked: it has ports 1 and 2.
+ * @param[in] settings  Fundamental frequency, harmonic count, sample count and the range of powers, already checked.
+ * @param[in] monitor   Where to look for a stop request and who receives each point.
+ * @return  An error that says the backend does not run it, plus no messages.
+ * @note    A backend that runs the power sweep overrides this.
+ */
+PowerSweepRun SimulationBackend::RunHarmonicBalancePowerSweep(const Circuit & /*circuit*/,
+                                                              const HarmonicBalanceSettings & /*settings*/,
+                                                              const PowerSweepMonitor & /*monitor*/) {
+    PowerSweepRun run;
+    run.Result = std::unexpected(std::format("{} does not run the harmonic balance power sweep", GetName()));
+    return run;
+}
+
+/**
+ * @brief   Pulls the load of a two-port over the Smith chart through a harmonic balance at each load.
+ * @param[in] circuit   Circuit to simulate, already checked: it has ports 1 and 2.
+ * @param[in] settings  Fundamental frequency, harmonic count, sample count, input power and grid, already checked.
+ * @param[in] monitor   Where to look for a stop request and who receives each point.
+ * @return  An error that says the backend does not run it, plus no messages.
+ * @note    A backend that runs the load-pull overrides this.
+ */
+LoadPullRun SimulationBackend::RunHarmonicBalanceLoadPull(const Circuit & /*circuit*/,
+                                                          const HarmonicBalanceSettings & /*settings*/,
+                                                          const LoadPullMonitor & /*monitor*/) {
+    LoadPullRun run;
+    run.Result = std::unexpected(std::format("{} does not run the harmonic balance load-pull", GetName()));
+    return run;
+}
+
+/**
+ * @brief   Measures the bilateral small-signal loop gain and stability margins across a 0 V loop probe.
+ * @param[in] circuit   Circuit to simulate, already checked.
+ * @param[in] settings  Loop probe and frequency range, already checked.
+ * @return  Loop gain, phase, crossover frequencies and margins or an error, plus the messages of the backend.
+ * @note    A backend that runs no loop stability analysis keeps this default, which says so.
+ */
+LoopStabilityRun SimulationBackend::RunLoopStability(const Circuit & /*circuit*/,
+                                                     const LoopStabilitySettings & /*settings*/) {
+    LoopStabilityRun run;
+    run.Result = std::unexpected(std::format("{} does not run the loop stability analysis", GetName()));
     return run;
 }
 

@@ -12,8 +12,10 @@
 #include "simulation/pole_zero.h"
 #include "simulation/ratings.h"
 #include <format>
+#include <optional>
 #include <set>
 #include <utility>
+#include <vector>
 
 namespace Core {
 
@@ -74,17 +76,33 @@ std::string DescribeConstantTransfer(const PoleZeroSettings &settings, const int
     return text;
 }
 
+std::vector<std::optional<TwoPortNoise>>
+ToTwoPortNoise(const std::vector<std::optional<Nodalys::TwoPortNoise>> &parameters) {
+    std::vector<std::optional<TwoPortNoise>> converted;
+    converted.reserve(parameters.size());
+    for (const std::optional<Nodalys::TwoPortNoise> &point : parameters) {
+        if (!point) {
+            converted.emplace_back();
+            continue;
+        }
+        converted.push_back(TwoPortNoise{.NoiseFigureDecibels = point->NoiseFigureDecibels,
+                                         .MinimumNoiseFigureDecibels = point->MinimumNoiseFigureDecibels,
+                                         .NoiseResistanceOhms = point->NoiseResistanceOhms,
+                                         .OptimumReflection = point->OptimumReflection});
+    }
+    return converted;
+}
+
 } // namespace
 
 /**
  * @brief   Bridges an imcsim RunMonitor to a Nodalys::RunMonitor with live pacing, chunk streaming, and switch aliases.
  * @param[in]     monitor     Caller monitor callbacks and control handle.
- * @param[in,out] live_start  Wall-clock start time adjusted by pauses.
+ * @param[in,out] live_pacer  Incremental wall-clock pacer state.
  * @param[in]     circuit     Simulated circuit for top-level node count and switch element names.
  * @return  Configured Nodalys::RunMonitor.
  */
-Nodalys::RunMonitor
-ToNodalysMonitor(const RunMonitor &monitor, std::chrono::steady_clock::time_point &live_start, const Circuit &circuit) {
+Nodalys::RunMonitor ToNodalysMonitor(const RunMonitor &monitor, LivePacer &live_pacer, const Circuit &circuit) {
     const int node_count = circuit.GetNodeCount();
     Nodalys::RunMonitor nodalys_monitor;
     if (monitor.Control != nullptr) {
@@ -106,9 +124,12 @@ ToNodalysMonitor(const RunMonitor &monitor, std::chrono::steady_clock::time_poin
         };
     }
     if (monitor.LivePace > 0.0) {
-        nodalys_monitor.ChunkSpan = monitor.LivePace * LIVE_CHUNK_SECONDS;
-        nodalys_monitor.AfterChunk = [&monitor, &live_start](const double time) {
-            return KeepLivePace(live_start, time, monitor.LivePace, monitor.Control);
+        nodalys_monitor.ChunkSpan = GetLiveChunkDuration(monitor.LivePace, monitor.Control);
+        nodalys_monitor.NextChunkSpan = [&monitor]() {
+            return GetLiveChunkDuration(monitor.LivePace, monitor.Control);
+        };
+        nodalys_monitor.AfterChunk = [&monitor, &live_pacer](const double time) {
+            return KeepLivePace(live_pacer, time, monitor.LivePace, monitor.Control);
         };
     }
     if (monitor.OnChunk) {
@@ -299,6 +320,7 @@ SParameters ToSParameters(Nodalys::SParameterResult result) {
                        .Values = std::move(result.Values),
                        .ImpedanceMatrices = std::move(result.ImpedanceMatrices),
                        .AdmittanceMatrices = std::move(result.AdmittanceMatrices),
+                       .NoiseParameters = ToTwoPortNoise(result.NoiseParameters),
                        .Warnings = std::move(result.Warnings)};
 }
 
@@ -315,7 +337,11 @@ HarmonicBalance ToHarmonicBalance(const HarmonicBalanceSettings &settings,
     KeepCircuitNodes(result.NodePhasors, node_count);
     KeepCircuitNodes(result.NodeWaveforms, node_count);
     HarmonicBalance balance{.FundamentalFrequency = settings.FundamentalFrequency,
+                            .SecondToneFrequency = settings.SecondTone.IsEnabled
+                                                     ? std::optional<double>(settings.SecondTone.Frequency)
+                                                     : std::nullopt,
                             .Frequencies = std::move(result.Frequencies),
+                            .Products = {},
                             .NodePhasors = std::move(result.NodePhasors),
                             .CurrentPhasors = {},
                             .Times = std::move(result.Times),
@@ -324,11 +350,129 @@ HarmonicBalance ToHarmonicBalance(const HarmonicBalanceSettings &settings,
                             .Warnings = std::move(result.Warnings),
                             .Iterations = result.Iterations,
                             .Strategy = std::move(result.Strategy)};
+    balance.Products.reserve(result.Products.size());
+    for (const Nodalys::MixingProduct &product : result.Products) {
+        balance.Products.push_back({.Tone1Order = product.Tone1Order, .Tone2Order = product.Tone2Order});
+    }
     balance.CurrentPhasors.reserve(result.CurrentPhasors.size());
     for (Nodalys::ComponentPhasors &current : result.CurrentPhasors) {
         balance.CurrentPhasors.push_back({std::move(current.Name), std::move(current.Phasors)});
     }
     return balance;
+}
+
+/**
+ * @brief   Converts one point of a Nodalys power sweep to an imcsim one.
+ * @param[in] point  The point as Nodalys measured it.
+ * @return  The same figures; the iterations it took are left behind.
+ */
+PowerSweepPoint ToPowerSweepPoint(const Nodalys::PowerSweepPoint &point) {
+    PowerSweepPoint mapped{.InputPowerDbm = point.InputPowerDbm,
+                           .OutputPowerDbm = point.OutputPowerDbm,
+                           .GainDecibels = point.GainDecibels,
+                           .TransmissionS21 = point.TransmissionS21,
+                           .PhaseDegrees = point.PhaseDegrees,
+                           .SupplyPowerWatts = point.SupplyPowerWatts,
+                           .PowerAddedEfficiencyPercent = point.PowerAddedEfficiencyPercent};
+    if (const std::optional<Nodalys::TwoTonePowerMetrics> &two_tone = point.TwoTone) {
+        mapped.TwoTone = TwoTonePowerMetrics{.Tone1OutputPowerDbm = two_tone->Tone1OutputPowerDbm,
+                                             .Tone2OutputPowerDbm = two_tone->Tone2OutputPowerDbm,
+                                             .Im3LowOutputPowerDbm = two_tone->Im3LowOutputPowerDbm,
+                                             .Im3HighOutputPowerDbm = two_tone->Im3HighOutputPowerDbm,
+                                             .Im3LowDbc = two_tone->Im3LowDbc,
+                                             .Im3HighDbc = two_tone->Im3HighDbc,
+                                             .InputInterceptDbm = two_tone->InputInterceptDbm,
+                                             .OutputInterceptDbm = two_tone->OutputInterceptDbm};
+    }
+    return mapped;
+}
+
+/**
+ * @brief   Converts a Nodalys harmonic balance power sweep to an imcsim one.
+ * @param[in] result  The sweep as Nodalys made it.
+ * @return  The points, compression and IP3 points, warnings and whether the sweep reached its stop power.
+ */
+PowerSweep ToPowerSweep(const Nodalys::PowerSweepResult &result) {
+    PowerSweep sweep{.FundamentalFrequency = result.FundamentalFrequency,
+                     .SecondToneFrequency = result.SecondToneFrequency,
+                     .InputReferenceOhms = result.InputReferenceOhms,
+                     .OutputReferenceOhms = result.OutputReferenceOhms,
+                     .Points = {},
+                     .OneDecibelCompression = std::nullopt,
+                     .ThirdOrderIntercept = std::nullopt,
+                     .Warnings = result.Warnings,
+                     .IsComplete = result.IsComplete};
+    sweep.Points.reserve(result.Points.size());
+    for (const Nodalys::PowerSweepPoint &point : result.Points) {
+        sweep.Points.push_back(ToPowerSweepPoint(point));
+    }
+    if (const std::optional<Nodalys::CompressionPoint> &compression = result.OneDecibelCompression) {
+        sweep.OneDecibelCompression = CompressionPoint{.InputPowerDbm = compression->InputPowerDbm,
+                                                       .OutputPowerDbm = compression->OutputPowerDbm};
+    }
+    if (const std::optional<Nodalys::InterceptPoint> &intercept = result.ThirdOrderIntercept) {
+        sweep.ThirdOrderIntercept =
+            InterceptPoint{.InputPowerDbm = intercept->InputPowerDbm, .OutputPowerDbm = intercept->OutputPowerDbm};
+    }
+    return sweep;
+}
+
+/**
+ * @brief   Converts one point of a Nodalys load-pull to an imcsim one.
+ * @param[in] point  The point as Nodalys measured it.
+ * @return  The same load and figures; the iterations it took are left behind.
+ */
+LoadPullPoint ToLoadPullPoint(const Nodalys::LoadPullPoint &point) {
+    return {.Row = point.Row,
+            .Column = point.Column,
+            .LoadReflection = point.LoadReflection,
+            .LoadImpedance = point.LoadImpedance,
+            .OutputPowerDbm = point.OutputPowerDbm,
+            .GainDecibels = point.GainDecibels,
+            .SupplyPowerWatts = point.SupplyPowerWatts,
+            .PowerAddedEfficiencyPercent = point.PowerAddedEfficiencyPercent};
+}
+
+/**
+ * @brief   Converts a Nodalys harmonic balance load-pull to an imcsim one.
+ * @param[in] result  The load-pull as Nodalys made it.
+ * @return  The grid, the points, the warnings and whether every load of the grid converged.
+ */
+LoadPull ToLoadPull(const Nodalys::LoadPullResult &result) {
+    LoadPull load_pull{.FundamentalFrequency = result.FundamentalFrequency,
+                       .InputPowerDbm = result.InputPowerDbm,
+                       .InputReferenceOhms = result.InputReferenceOhms,
+                       .OutputReferenceOhms = result.OutputReferenceOhms,
+                       .GridCenter = result.GridCenter,
+                       .GridRadius = result.GridRadius,
+                       .PointsPerSide = result.PointsPerSide,
+                       .LoadCount = result.LoadCount,
+                       .Points = {},
+                       .Warnings = result.Warnings,
+                       .IsComplete = result.IsComplete};
+    load_pull.Points.reserve(result.Points.size());
+    for (const Nodalys::LoadPullPoint &point : result.Points) {
+        load_pull.Points.push_back(ToLoadPullPoint(point));
+    }
+    return load_pull;
+}
+
+/**
+ * @brief   Converts a Nodalys loop stability result to an imcsim LoopStability result.
+ * @param[in] result  Raw Nodalys loop stability output.
+ * @return  Converted LoopStability result.
+ */
+LoopStability ToLoopStability(Nodalys::LoopStabilityResult result) {
+    return LoopStability{.Probe = std::move(result.ProbeSource),
+                         .Frequencies = std::move(result.Frequencies),
+                         .LoopGain = std::move(result.LoopGain),
+                         .MagnitudesDecibels = std::move(result.MagnitudesDecibels),
+                         .PhasesDegrees = std::move(result.PhasesDegrees),
+                         .UnityGainFrequency = result.UnityGainFrequency,
+                         .PhaseMarginDegrees = result.PhaseMarginDegrees,
+                         .PhaseCrossoverFrequency = result.PhaseCrossoverFrequency,
+                         .GainMarginDecibels = result.GainMarginDecibels,
+                         .Warnings = std::move(result.Warnings)};
 }
 
 } // namespace Core

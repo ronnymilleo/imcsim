@@ -36,6 +36,9 @@ std::optional<std::size_t> FindName(const std::array<const char *, Count> &names
     return static_cast<std::size_t>(found - names.begin());
 }
 
+/// The JSON type a choice must have to be read.
+using JsonType = nlohmann::json::value_t;
+
 /**
  * @class   ChoiceReader
  * @brief   Reads the choices of the file one key at a time, keeping the default of any that is missing or not
@@ -82,6 +85,99 @@ private:
         m_Warnings.push_back(std::format("The preference {} was not understood and keeps its default", key));
     }
 };
+
+/**
+ * @brief   Reads how the schematic looks: the theme, the symbols, the terminal numbers, the wire colors and the live
+ *          effects.
+ */
+void ReadAppearanceChoices(ChoiceReader &reader, Preferences &choices) {
+    reader.Read<std::string>("theme", JsonType::string, [&choices](const std::string &name) {
+        if (!FindTheme(name)) {
+            return false;
+        }
+        choices.Theme = name;
+        return true;
+    });
+    reader.Read<std::string>("symbols", JsonType::string, [&choices](const std::string &name) {
+        if (name != "IEC" && name != "ANSI") {
+            return false;
+        }
+        choices.Symbols = name == "ANSI" ? SymbolStyle::ANSI : SymbolStyle::IEC;
+        return true;
+    });
+    reader.Read<bool>("terminal_numbers", JsonType::boolean, [&choices](const bool on) {
+        choices.ShowTerminalNumbers = on;
+        return true;
+    });
+    reader.Read<std::string>("wire_colors", JsonType::string, [&choices](const std::string &name) {
+        const std::optional<std::size_t> index = FindName(WIRE_COLORING_NAMES, name);
+        if (!index) {
+            return false;
+        }
+        choices.WireColors = static_cast<WireColoring>(*index);
+        return true;
+    });
+    reader.Read<std::vector<nlohmann::json>>("live_effects", JsonType::array, [&choices](const auto &names) {
+        std::array<bool, NUMBER_OF_LIVE_EFFECTS> effects = {};
+        for (const nlohmann::json &name : names) {
+            const std::optional<std::size_t> index =
+                name.is_string() ? FindName(LIVE_EFFECT_NAMES, name.get<std::string>()) : std::nullopt;
+            if (!index) {
+                return false;
+            }
+            effects[*index] = true;
+        }
+        choices.LiveEffects = effects;
+        return true;
+    });
+}
+
+/**
+ * @brief   Reads how values are picked and analyses run and show: the value series, the Output window, the engine,
+ *          the rerun after edits and the harmonic amplitudes.
+ */
+void ReadSimulationChoices(ChoiceReader &reader, Preferences &choices) {
+    reader.Read<std::string>("value_series", JsonType::string, [&choices](const std::string &name) {
+        const std::optional<Core::ValueSeries> series = Core::ParseSeriesName(name);
+        if (!series) {
+            return false;
+        }
+        choices.ValueSeries = *series;
+        return true;
+    });
+    reader.Read<bool>("bring_output_to_front", JsonType::boolean, [&choices](const bool on) {
+        choices.BringOutputToFront = on;
+        return true;
+    });
+    reader.Read<std::string>("simulation_backend", JsonType::string, [&choices](const std::string &name) {
+        for (const SimulationEngine engine : {SimulationEngine::NGSPICE, SimulationEngine::NODALYS}) {
+            if (name == GetSimulationEngineName(engine)) {
+                choices.Engine = engine;
+                return true;
+            }
+        }
+        return false;
+    });
+    reader.Read<bool>("rerun_on_edit", JsonType::boolean, [&choices](const bool on) {
+        choices.RerunOnEdit = on;
+        return true;
+    });
+    // Only a delay within the range the window offers, so a hand-edited file cannot make it run on every frame
+    reader.ReadNumber("rerun_delay_seconds", [&choices](const double seconds) {
+        if (seconds < MIN_RERUN_DELAY_SECONDS || seconds > MAX_RERUN_DELAY_SECONDS) {
+            return false;
+        }
+        choices.RerunDelaySeconds = seconds;
+        return true;
+    });
+    reader.Read<std::string>("harmonic_amplitudes", JsonType::string, [&choices](const std::string &name) {
+        if (name != "Peak" && name != "RMS") {
+            return false;
+        }
+        choices.HarmonicAmplitudes = name == "RMS" ? HarmonicAmplitudeUnit::RMS : HarmonicAmplitudeUnit::PEAK;
+        return true;
+    });
+}
 
 } // namespace
 
@@ -194,88 +290,9 @@ LoadedPreferences LoadPreferences(const std::string_view text) {
         loaded.Warnings.emplace_back("The preferences file is not a JSON object; every preference keeps its default");
         return loaded;
     }
-    Preferences &choices = loaded.Choices;
     ChoiceReader reader(document, loaded.Warnings);
-    using Type = nlohmann::json::value_t;
-    reader.Read<std::string>("theme", Type::string, [&choices](const std::string &name) {
-        if (!FindTheme(name)) {
-            return false;
-        }
-        choices.Theme = name;
-        return true;
-    });
-    reader.Read<std::string>("symbols", Type::string, [&choices](const std::string &name) {
-        if (name != "IEC" && name != "ANSI") {
-            return false;
-        }
-        choices.Symbols = name == "ANSI" ? SymbolStyle::ANSI : SymbolStyle::IEC;
-        return true;
-    });
-    reader.Read<bool>("terminal_numbers", Type::boolean, [&choices](const bool on) {
-        choices.ShowTerminalNumbers = on;
-        return true;
-    });
-    reader.Read<std::string>("wire_colors", Type::string, [&choices](const std::string &name) {
-        const std::optional<std::size_t> index = FindName(WIRE_COLORING_NAMES, name);
-        if (!index) {
-            return false;
-        }
-        choices.WireColors = static_cast<WireColoring>(*index);
-        return true;
-    });
-    reader.Read<std::vector<nlohmann::json>>("live_effects", Type::array, [&choices](const auto &names) {
-        std::array<bool, NUMBER_OF_LIVE_EFFECTS> effects = {};
-        for (const nlohmann::json &name : names) {
-            const std::optional<std::size_t> index =
-                name.is_string() ? FindName(LIVE_EFFECT_NAMES, name.get<std::string>()) : std::nullopt;
-            if (!index) {
-                return false;
-            }
-            effects[*index] = true;
-        }
-        choices.LiveEffects = effects;
-        return true;
-    });
-    reader.Read<std::string>("value_series", Type::string, [&choices](const std::string &name) {
-        const std::optional<Core::ValueSeries> series = Core::ParseSeriesName(name);
-        if (!series) {
-            return false;
-        }
-        choices.ValueSeries = *series;
-        return true;
-    });
-    reader.Read<bool>("bring_output_to_front", Type::boolean, [&choices](const bool on) {
-        choices.BringOutputToFront = on;
-        return true;
-    });
-    reader.Read<std::string>("simulation_backend", Type::string, [&choices](const std::string &name) {
-        for (const SimulationEngine engine : {SimulationEngine::NGSPICE, SimulationEngine::NODALYS}) {
-            if (name == GetSimulationEngineName(engine)) {
-                choices.Engine = engine;
-                return true;
-            }
-        }
-        return false;
-    });
-    reader.Read<bool>("rerun_on_edit", Type::boolean, [&choices](const bool on) {
-        choices.RerunOnEdit = on;
-        return true;
-    });
-    // Only a delay within the range the window offers, so a hand-edited file cannot make it run on every frame
-    reader.ReadNumber("rerun_delay_seconds", [&choices](const double seconds) {
-        if (seconds < MIN_RERUN_DELAY_SECONDS || seconds > MAX_RERUN_DELAY_SECONDS) {
-            return false;
-        }
-        choices.RerunDelaySeconds = seconds;
-        return true;
-    });
-    reader.Read<std::string>("harmonic_amplitudes", Type::string, [&choices](const std::string &name) {
-        if (name != "Peak" && name != "RMS") {
-            return false;
-        }
-        choices.HarmonicAmplitudes = name == "RMS" ? HarmonicAmplitudeUnit::RMS : HarmonicAmplitudeUnit::PEAK;
-        return true;
-    });
+    ReadAppearanceChoices(reader, loaded.Choices);
+    ReadSimulationChoices(reader, loaded.Choices);
     return loaded;
 }
 

@@ -5,6 +5,7 @@
 
 #include "schematic/connectivity.h"
 
+#include "circuit/bus_net.h"
 #include "circuit/components/component.h"
 #include "circuit/components/net_label.h"
 #include "circuit/components/subcircuit_pin.h"
@@ -71,14 +72,19 @@ struct PointClasses {
     std::vector<GridPoint> SupplyPoints;
     /// Points of the named labels, by the name they are compared with.
     std::map<std::string, std::vector<GridPoint>> LabeledPoints;
-    /// The name of a label as typed, on each of its points.
-    std::map<GridPoint, std::string> LabelText;
+    std::map<GridPoint, std::string> LabelText; ///< The name of a label as typed, on each of its points.
 };
 
 void ClassifyElement(const UIElement &element, PointClasses &classes) {
     const Core::Component &component = element.GetComponent();
+    if (component.GetType() == Core::ComponentType::BUS_TAP) {
+        return;
+    }
     const bool is_label = component.GetType() == Core::ComponentType::NET_LABEL;
     const std::string net = is_label ? static_cast<const Core::NetLabel &>(component).GetNet() : std::string();
+    if (is_label && Core::IsBusSpec(net)) {
+        return;
+    }
     const std::string compared = Core::NetLabel::NormalizeNet(net);
     // A label named 0, as in SPICE, or GND is ground
     const bool is_ground = component.GetType() == Core::ComponentType::GROUND
@@ -98,10 +104,21 @@ void ClassifyElement(const UIElement &element, PointClasses &classes) {
     }
 }
 
-PointClasses ClassifyPoints(const std::vector<std::unique_ptr<UIElement>> &elements, const std::vector<UIWire> &wires) {
+PointClasses ClassifyPoints(const std::vector<std::unique_ptr<UIElement>> &elements,
+                            const std::vector<UIWire> &wires,
+                            const BusResolution &buses) {
     PointClasses classes;
     for (const auto &element : elements) {
         ClassifyElement(*element, classes);
+    }
+    for (const ResolvedBusTap &tap : buses.ScalarTaps) {
+        ++classes.ConnectionCount[tap.TapTerminal];
+        if (std::ranges::contains(GROUND_NETS, tap.NormalizedNet)) {
+            classes.GroundPoints.push_back(tap.TapTerminal);
+        } else {
+            classes.LabeledPoints[tap.NormalizedNet].push_back(tap.TapTerminal);
+            classes.LabelText.emplace(tap.TapTerminal, tap.DisplayNet);
+        }
     }
     // A label named VCC joins every VCC supply, as one named GND joins every ground
     if (const auto supply = classes.LabeledPoints.find(std::string(SUPPLY_NET));
@@ -109,6 +126,9 @@ PointClasses ClassifyPoints(const std::vector<std::unique_ptr<UIElement>> &eleme
         supply->second.insert(supply->second.end(), classes.SupplyPoints.begin(), classes.SupplyPoints.end());
     }
     for (const UIWire &wire : wires) {
+        if (wire.IsBus()) {
+            continue;
+        }
         ++classes.ConnectionCount[wire.GetStart()];
         ++classes.ConnectionCount[wire.GetEnd()];
     }
@@ -125,11 +145,14 @@ std::vector<GridPoint> UniteWires(DisjointSet &nodes,
                                   const std::vector<UIWire> &wires) {
     std::vector<GridPoint> junctions;
     for (const UIWire &wire : wires) {
+        if (wire.IsBus()) {
+            continue;
+        }
         nodes.Unite(index_of_point.at(wire.GetStart()), index_of_point.at(wire.GetEnd()));
     }
     for (auto &[point, count] : connection_count) {
         for (const UIWire &wire : wires) {
-            if (wire.PassesThrough(point)) {
+            if (!wire.IsBus() && wire.PassesThrough(point)) {
                 nodes.Unite(index_of_point.at(point), index_of_point.at(wire.GetStart()));
                 count += 2;
             }
@@ -185,7 +208,17 @@ std::map<GridPoint, int> NumberNodes(DisjointSet &nodes,
  * @note    Cost grows with points times wires, which is fine for hand-drawn schematics.
  */
 Connectivity::Connectivity(const std::vector<std::unique_ptr<UIElement>> &elements, const std::vector<UIWire> &wires) {
-    PointClasses classes = ClassifyPoints(elements, wires);
+    BusResolution buses = ResolvePhysicalBuses(elements, wires);
+    m_BusJunctions = std::move(buses.BusJunctions);
+    m_BusTrunks = std::move(buses.Trunks);
+    m_BusDiagnostics = std::move(buses.Diagnostics);
+    for (std::size_t trunk = 0; trunk < m_BusTrunks.size(); ++trunk) {
+        for (const std::size_t wire_index : m_BusTrunks[trunk].WireIndices) {
+            m_TrunkOfWire.emplace(wire_index, trunk);
+        }
+    }
+
+    PointClasses classes = ClassifyPoints(elements, wires, buses);
 
     std::map<GridPoint, std::size_t> index_of_point;
     for (const auto &[point, count] : classes.ConnectionCount) {
@@ -293,6 +326,40 @@ const std::vector<GridPoint> &Connectivity::GetJunctions() const {
 }
 
 /**
+ * @brief   Returns the grid points where three or more physical bus wire segments meet.
+ * @return  Grid points drawn with a bus-colored junction dot.
+ */
+const std::vector<GridPoint> &Connectivity::GetBusJunctions() const {
+    return m_BusJunctions;
+}
+
+/**
+ * @brief   Returns validation diagnostics produced while resolving physical buses and bus taps.
+ * @return  Diagnostics with grid location and explanation.
+ */
+const std::vector<BusDiagnostic> &Connectivity::GetBusDiagnostics() const {
+    return m_BusDiagnostics;
+}
+
+/**
+ * @brief   Returns every connected physical bus trunk resolved in the schematic.
+ * @return  Trunk summaries including wire indices and member net names.
+ */
+const std::vector<BusTrunkInfo> &Connectivity::GetBusTrunks() const {
+    return m_BusTrunks;
+}
+
+/**
+ * @brief   Looks up which physical bus trunk contains a given wire segment.
+ * @param[in] wire_index  Index into the schematic wire list.
+ * @return  Trunk index in GetBusTrunks(), or no value for a signal wire.
+ */
+std::optional<std::size_t> Connectivity::FindBusTrunk(const std::size_t wire_index) const {
+    const auto found = m_TrunkOfWire.find(wire_index);
+    return found == m_TrunkOfWire.end() ? std::nullopt : std::optional(found->second);
+}
+
+/**
  * @brief   Builds the circuit topology the simulator works on.
  * @param[in] elements      Components placed on the grid; they must outlive the returned circuit.
  * @param[in] connectivity  Nodes computed from the same elements and the wires.
@@ -320,7 +387,8 @@ Core::Circuit BuildCircuit(const std::vector<std::unique_ptr<UIElement>> &elemen
             }
             continue;
         }
-        if (type == Core::ComponentType::NET_LABEL || Core::IsLogicDisplay(type)) {
+        if (type == Core::ComponentType::NET_LABEL || type == Core::ComponentType::BUS_TAP
+            || Core::IsLogicDisplay(type)) {
             continue;
         }
         std::vector<int> nodes;

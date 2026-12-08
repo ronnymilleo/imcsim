@@ -23,11 +23,15 @@
 #include "windows/output_tabs/dc_sweep_tab.h"
 #include "windows/output_tabs/frame_results.h"
 #include "windows/output_tabs/harmonic_balance_tab.h"
+#include "windows/output_tabs/load_pull_tab.h"
+#include "windows/output_tabs/loop_stability_tab.h"
+#include "windows/output_tabs/measurements_tab.h"
 #include "windows/output_tabs/monte_carlo_tab.h"
 #include "windows/output_tabs/noise_tab.h"
 #include "windows/output_tabs/operating_point_tab.h"
 #include "windows/output_tabs/plot_tab.h"
 #include "windows/output_tabs/pole_zero_tab.h"
+#include "windows/output_tabs/power_sweep_tab.h"
 #include "windows/output_tabs/s_parameter_tab.h"
 #include "windows/output_tabs/spectrum_tab.h"
 #include "windows/output_tabs/transient_tab.h"
@@ -73,6 +77,7 @@ public:
                  Preferences &preferences);
     ~OutputWindow() override = default;
 
+    PlotTab GetShownTab() const;
     void ShowTab(PlotTab tab, bool may_come_to_front = true);
 
 private:
@@ -85,8 +90,7 @@ private:
 
     // Math channels
     MathChannels m_MathChannels;
-    /// The panel of the logic buses, which the transient plot draws as lanes of numbers.
-    LogicBuses m_Buses;
+    LogicBuses m_Buses; ///< The panel of the logic buses, which the transient plot draws as lanes of numbers.
     /// Over the whole run, or none while it grows; the plot of a run in progress evaluates the window instead.
     std::optional<FullMath> m_FullMath;
 
@@ -101,15 +105,16 @@ private:
     PoleZeroTab m_PoleZeroTab;
     SParameterTab m_SParameterTab;
     HarmonicBalanceTab m_HarmonicBalanceTab;
+    PowerSweepTab m_PowerSweepTab; ///< Shown in the Harmonic balance tab in place of it when the last run swept power.
+    LoadPullTab m_LoadPullTab; ///< Shown in the Harmonic balance tab in place of it when the last run pulled the load.
+    LoopStabilityTab m_LoopStabilityTab;
+    MeasurementsTab m_MeasurementsTab;
     MonteCarloTab m_MonteCarloTab;
-    /// The tab shown this frame, which Export saves.
-    PlotTab m_ShownTab = PlotTab::TRANSIENT;
-    /// Tab to bring to the front on the next frame, after a new result.
-    std::optional<PlotTab> m_TabToShow;
+    PlotTab m_ShownTab = PlotTab::TRANSIENT; ///< The tab shown this frame, which Export saves.
+    std::optional<PlotTab> m_TabToShow;      ///< Tab to bring to the front on the next frame, after a new result.
     /// The tab the user is on, which the bar keeps while its result is gone; none before the first result.
     std::optional<PlotTab> m_KeptTab;
-    /// The tabs without a result, which More lists.
-    std::vector<PlotTab> m_OtherTabs;
+    std::vector<PlotTab> m_OtherTabs; ///< The tabs without a result, which More lists.
 
     PlotExporter m_Exporter;
 
@@ -129,6 +134,10 @@ private:
     std::optional<Analysis> FindFailedAnalysis(PlotTab tab) const;
     void DrawRunFailure(Analysis analysis) const;
     void DrawTab(PlotTab tab, const FrameResults &frame);
+    void DrawPlotTab(PlotTab tab, const FrameResults &frame);
+    void DrawTableTab(PlotTab tab);
+    void DrawSensitivity();
+    void DrawMonteCarlo();
     void DrawOtherAnalyses(float width);
 
     // Export

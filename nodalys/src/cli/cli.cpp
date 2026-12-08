@@ -42,6 +42,16 @@ std::optional<std::string> ReadFileContent(const std::string &path, std::istream
     return ss.str();
 }
 
+void AddToleranceOptions(CLI::App &app, CliOptions &options) {
+    app.add_option("--gmin", options.GminOverride, "Minimum conductance to ground in Siemens (default: 1e-12)");
+    app.add_option("--reltol", options.RelTolOverride, "Relative tolerance for Newton-Raphson (default: 1e-3)");
+    app.add_option("--abstol", options.AbsTolOverride, "Absolute current tolerance in Amperes (default: 1e-12)");
+    app.add_option("--vntol", options.VnTolOverride, "Absolute voltage tolerance in Volts (default: 1e-6)");
+    app.add_option("--maxiter",
+                   options.MaxIterationsOverride,
+                   "Maximum Newton-Raphson iterations per step (default: 100)");
+}
+
 /**
  * @brief   Declares the options of the command line and reads them from the arguments.
  * @param[in]     argc     Number of arguments, the program name included.
@@ -57,7 +67,6 @@ ParseOptions(const int argc, const char *const *argv, CliOptions &options, std::
     CLI::App app{"Nodalys - Autonomous SPICE Circuit Simulator\n"
                  "High-performance autonomous MNA simulation engine with zero external dependencies."};
 
-    // Command-line arguments
     app.add_option("netlist", options.InputFile, "Path to SPICE netlist file (.cir, .sp, .net) or '-' for stdin");
     app.add_flag("-b,--batch", options.IsBatchMode, "Run in batch mode (suppress interactive messages)");
     app.add_option("-o,--output", options.OutputFile, "Destination output file (default: stdout)");
@@ -67,20 +76,12 @@ ParseOptions(const int argc, const char *const *argv, CliOptions &options, std::
         ->check(CLI::IsMember({"raw", "raw-ascii", "csv", "json", "touchstone", "s2p"}, CLI::ignore_case));
     app.add_option("-a,--analysis",
                    options.AnalysisOverride,
-                   "Override analysis: op, tran, dc, ac, tf, noise, sp, pz, sens (DC and AC), hb")
-        ->check(CLI::IsMember({"op", "tran", "dc", "ac", "tf", "noise", "sp", "pz", "sens", "hb"}, CLI::ignore_case));
+                   "Override analysis: op, tran, dc, ac, tf, noise, sp, pz, sens (DC and AC), hb, stb")
+        ->check(CLI::IsMember({"op", "tran", "dc", "ac", "tf", "noise", "sp", "pz", "sens", "hb", "stb"},
+                              CLI::ignore_case));
     app.add_option("-s,--step", options.StepOverride, "Override transient step time / sweep step");
     app.add_option("-t,--stop", options.StopOverride, "Override transient stop time");
-
-    // Solver tolerance options
-    app.add_option("--gmin", options.GminOverride, "Minimum conductance to ground in Siemens (default: 1e-12)");
-    app.add_option("--reltol", options.RelTolOverride, "Relative tolerance for Newton-Raphson (default: 1e-3)");
-    app.add_option("--abstol", options.AbsTolOverride, "Absolute current tolerance in Amperes (default: 1e-12)");
-    app.add_option("--vntol", options.VnTolOverride, "Absolute voltage tolerance in Volts (default: 1e-6)");
-    app.add_option("--maxiter",
-                   options.MaxIterationsOverride,
-                   "Maximum Newton-Raphson iterations per step (default: 100)");
-
+    AddToleranceOptions(app, options);
     app.add_flag("-v,--verbose", options.IsVerbose, "Enable verbose output (solver diagnostics and timings)");
     app.set_version_flag("--version",
                          std::format("nodalys {} (imcsim engine, standalone SPICE simulator)", NODALYS_VERSION_STRING));

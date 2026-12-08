@@ -8,6 +8,8 @@
 #include "nlohmann/json.hpp"
 #include "schematic/file_json.h"
 #include "simulation/check_harmonic_balance.h"
+#include "simulation/check_load_pull.h"
+#include "simulation/check_power_sweep.h"
 #include "simulation/check_solver_options.h"
 #include <algorithm>
 #include <array>
@@ -34,7 +36,8 @@ constexpr auto ANALYSIS_KEYS = std::to_array<std::string_view>({"operating_point
                                                                 "pole_zero",
                                                                 "s_parameters",
                                                                 "truth_table",
-                                                                "harmonic_balance"});
+                                                                "harmonic_balance",
+                                                                "loop_stability"});
 
 /// Fewest points of a linear S-parameter sweep a file may hold: Nodalys gives two, and a run on ngspice, which needs
 /// more, says so when it starts.
@@ -68,6 +71,31 @@ constexpr auto S_PARAMETER_KEYS = std::to_array<ParameterKey<Core::SParameterSet
 /// The harmonic count and oversampling samples are integers, so they are written and read apart.
 constexpr auto HARMONIC_BALANCE_KEYS = std::to_array<ParameterKey<Core::HarmonicBalanceSettings>>({
     {"fundamental", &Core::HarmonicBalanceSettings::FundamentalFrequency},
+});
+
+/// Whether the second tone is on, its truncation and its box harmonics are written and read apart.
+constexpr auto SECOND_TONE_KEYS = std::to_array<ParameterKey<Core::HarmonicBalanceTone>>({
+    {"frequency", &Core::HarmonicBalanceTone::Frequency},
+});
+
+/// Whether the sweep is on is a flag, so it is written and read apart.
+constexpr auto POWER_SWEEP_KEYS = std::to_array<ParameterKey<Core::PowerSweepRange>>({
+    {"start_dbm", &Core::PowerSweepRange::StartPowerDbm},
+    {"stop_dbm", &Core::PowerSweepRange::StopPowerDbm},
+    {"step_dbm", &Core::PowerSweepRange::StepPowerDbm},
+});
+
+/// Whether the load-pull is on is a flag and its points per side a count, so they are written and read apart.
+constexpr auto LOAD_PULL_KEYS = std::to_array<ParameterKey<Core::LoadPullGrid>>({
+    {"input_dbm", &Core::LoadPullGrid::InputPowerDbm},
+    {"center_real", &Core::LoadPullGrid::CenterReal},
+    {"center_imaginary", &Core::LoadPullGrid::CenterImaginary},
+    {"radius", &Core::LoadPullGrid::GridRadius},
+});
+
+constexpr auto LOOP_STABILITY_KEYS = std::to_array<ParameterKey<Core::LoopStabilitySettings>>({
+    {"start", &Core::LoopStabilitySettings::StartFrequency},
+    {"stop", &Core::LoopStabilitySettings::StopFrequency},
 });
 
 constexpr auto PARAMETER_STEP_KEYS = std::to_array<ParameterKey<ParameterStepSettings>>({
@@ -117,6 +145,20 @@ std::optional<Core::IntegrationMethod> ParseMethodName(const std::string_view na
         if (name == ToFileName(method)) {
             return method;
         }
+    }
+    return std::nullopt;
+}
+
+const char *ToFileName(const Core::MixingTruncation truncation) {
+    return truncation == Core::MixingTruncation::BOX ? "box" : "diamond";
+}
+
+std::optional<Core::MixingTruncation> ParseTruncationName(const std::string_view name) {
+    if (name == "diamond") {
+        return Core::MixingTruncation::DIAMOND;
+    }
+    if (name == "box") {
+        return Core::MixingTruncation::BOX;
     }
     return std::nullopt;
 }
@@ -427,7 +469,114 @@ nlohmann::json WriteHarmonicBalanceSettings(const SimulationSettings &settings) 
     WriteParameters(HARMONIC_BALANCE_KEYS, settings.HarmonicBalance, object);
     object["harmonics"] = settings.HarmonicBalance.Harmonics;
     object["samples"] = settings.HarmonicBalance.Samples;
+    const Core::HarmonicBalanceTone &second_tone = settings.HarmonicBalance.SecondTone;
+    nlohmann::json tone = {{"enabled", second_tone.IsEnabled},
+                           {"truncation", ToFileName(second_tone.Truncation)},
+                           {"harmonics", second_tone.Harmonics}};
+    WriteParameters(SECOND_TONE_KEYS, second_tone, tone);
+    object["second_tone"] = std::move(tone);
+    const Core::PowerSweepRange &power_sweep = settings.HarmonicBalance.PowerSweep;
+    nlohmann::json sweep = {{"enabled", power_sweep.IsEnabled}};
+    WriteParameters(POWER_SWEEP_KEYS, power_sweep, sweep);
+    object["power_sweep"] = std::move(sweep);
+    const Core::LoadPullGrid &load_pull = settings.HarmonicBalance.LoadPull;
+    nlohmann::json grid = {{"enabled", load_pull.IsEnabled}, {"points_per_side", load_pull.PointsPerSide}};
+    WriteParameters(LOAD_PULL_KEYS, load_pull, grid);
+    object["load_pull"] = std::move(grid);
     return object;
+}
+
+/**
+ * @brief   Reads the second tone of a harmonic balance, which a file written before it existed does not have.
+ */
+std::expected<void, std::string> ReadSecondToneSettings(const nlohmann::json &object, Core::HarmonicBalanceTone &tone) {
+    const auto second = object.find("second_tone");
+    if (second == object.end()) {
+        return {};
+    }
+    if (!second->is_object()) {
+        return std::unexpected("have no valid second tone");
+    }
+    if (const auto read = ReadParameters(SECOND_TONE_KEYS, *second, tone); !read) {
+        return read;
+    }
+    if (const auto read = FirstError(
+            {ReadOptionalBool(*second, "enabled", tone.IsEnabled, "have a second tone flag that is not true or false"),
+             ReadOptionalInt(*second, "harmonics", tone.Harmonics, "have no valid second tone harmonics")});
+        !read) {
+        return read;
+    }
+    std::string truncation_name;
+    const std::expected<bool, std::string> has_truncation =
+        ReadOptionalString(*second,
+                           "truncation",
+                           truncation_name,
+                           "have a second tone truncation that is neither diamond nor box");
+    if (!has_truncation) {
+        return std::unexpected(has_truncation.error());
+    }
+    if (*has_truncation) {
+        const std::optional<Core::MixingTruncation> truncation = ParseTruncationName(truncation_name);
+        if (!truncation) {
+            return std::unexpected("have a second tone truncation that is neither diamond nor box");
+        }
+        tone.Truncation = *truncation;
+    }
+    if (std::optional<std::string> error = Core::CheckSecondTone(tone)) {
+        return std::unexpected(DescribeOutOfRange(std::move(*error)));
+    }
+    return {};
+}
+
+/**
+ * @brief   Reads the power sweep of a harmonic balance, which a file written before it existed does not have.
+ */
+std::expected<void, std::string> ReadPowerSweepSettings(const nlohmann::json &object, Core::PowerSweepRange &range) {
+    const auto sweep = object.find("power_sweep");
+    if (sweep == object.end()) {
+        return {};
+    }
+    if (!sweep->is_object()) {
+        return std::unexpected("has no valid power sweep");
+    }
+    if (const auto read = ReadParameters(POWER_SWEEP_KEYS, *sweep, range); !read) {
+        return read;
+    }
+    if (const auto read =
+            ReadOptionalBool(*sweep, "enabled", range.IsEnabled, "has a power sweep flag that is not true or false");
+        !read) {
+        return std::unexpected(read.error());
+    }
+    if (std::optional<std::string> error = Core::CheckPowerSweepRange(range)) {
+        return std::unexpected(DescribeOutOfRange(std::move(*error)));
+    }
+    return {};
+}
+
+/**
+ * @brief   Reads the load-pull of a harmonic balance, which a file written before it existed does not have.
+ */
+std::expected<void, std::string> ReadLoadPullSettings(const nlohmann::json &object, Core::LoadPullGrid &grid) {
+    const auto load_pull = object.find("load_pull");
+    if (load_pull == object.end()) {
+        return {};
+    }
+    if (!load_pull->is_object()) {
+        return std::unexpected("has no valid load-pull");
+    }
+    if (const auto read = ReadParameters(LOAD_PULL_KEYS, *load_pull, grid); !read) {
+        return read;
+    }
+    if (const auto read = FirstError(
+            {ReadOptionalBool(*load_pull, "enabled", grid.IsEnabled, "has a load-pull flag that is not true or false"),
+             ReadOptionalInt(*load_pull, "points_per_side", grid.PointsPerSide, "has no valid load-pull points")});
+        !read) {
+        return read;
+    }
+    if (std::optional<std::string> error = Core::CheckLoadPullGrid(grid)) {
+        return std::unexpected(DescribeOutOfRange(std::move(*error)));
+    }
+    return {};
 }
 
 std::expected<void, std::string> ReadHarmonicBalanceSettings(const nlohmann::json &object,
@@ -441,10 +590,45 @@ std::expected<void, std::string> ReadHarmonicBalanceSettings(const nlohmann::jso
         !read) {
         return read;
     }
+    if (const auto read = ReadSecondToneSettings(object, range.SecondTone); !read) {
+        return read;
+    }
     if (std::optional<std::string> error = Core::CheckHarmonicBalanceGrid(range)) {
         return std::unexpected(DescribeOutOfRange(std::move(*error)));
     }
+    if (const auto read = ReadPowerSweepSettings(object, range.PowerSweep); !read) {
+        return read;
+    }
+    if (const auto read = ReadLoadPullSettings(object, range.LoadPull); !read) {
+        return read;
+    }
+    if (range.LoadPull.IsEnabled && (range.SecondTone.IsEnabled || range.PowerSweep.IsEnabled)) {
+        return std::unexpected("enable both the load-pull and another harmonic balance mode");
+    }
     settings.HarmonicBalance = range;
+    return {};
+}
+
+// Loop stability
+
+nlohmann::json WriteLoopStabilitySettings(const SimulationSettings &settings) {
+    nlohmann::json object = {{"probe", settings.LoopStability.Probe}};
+    WriteParameters(LOOP_STABILITY_KEYS, settings.LoopStability, object);
+    object["points_per_decade"] = settings.LoopStability.PointsPerDecade;
+    return object;
+}
+
+std::expected<void, std::string> ReadLoopStabilitySettings(const nlohmann::json &object, SimulationSettings &settings) {
+    Core::LoopStabilitySettings range = settings.LoopStability;
+    if (const auto read = ReadFrequencyBounds(LOOP_STABILITY_KEYS, object, range); !read) {
+        return read;
+    }
+    if (const auto read = FirstError({ReadOptionalString(object, "probe", range.Probe, "have no valid probe"),
+                                      ReadPointsPerDecade(object, range.PointsPerDecade)});
+        !read) {
+        return read;
+    }
+    settings.LoopStability = std::move(range);
     return {};
 }
 
@@ -597,6 +781,7 @@ constexpr auto ANALYSIS_CODECS = std::to_array<AnalysisCodec>({
     {"s_parameters", "S-parameter", &WriteSParameterSettings, &ReadSParameterSettings},
     {"truth_table", "truth table", &WriteTruthTableSettings, &ReadTruthTableSettings},
     {"harmonic_balance", "harmonic balance", &WriteHarmonicBalanceSettings, &ReadHarmonicBalanceSettings},
+    {"loop_stability", "loop stability", &WriteLoopStabilitySettings, &ReadLoopStabilitySettings},
     {"parameter_step", "parameter step", &WriteParameterStepSettings, &ReadParameterStepSettings},
     {"monte_carlo", "Monte Carlo", &WriteMonteCarloSettings, &ReadMonteCarloSettings},
     {"solver", "solver", &WriteSolverSettings, &ReadSolverSettings},

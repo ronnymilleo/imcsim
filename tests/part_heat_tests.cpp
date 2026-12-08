@@ -16,6 +16,7 @@ TEST_CASE("Ground, labels, markers and logic displays have no current or power t
     CHECK(GUI::CarriesCurrentOrPower(Core::ComponentType::NPN));
     CHECK_FALSE(GUI::CarriesCurrentOrPower(Core::ComponentType::GROUND));
     CHECK_FALSE(GUI::CarriesCurrentOrPower(Core::ComponentType::NET_LABEL));
+    CHECK_FALSE(GUI::CarriesCurrentOrPower(Core::ComponentType::BUS_TAP));
     CHECK_FALSE(GUI::CarriesCurrentOrPower(Core::ComponentType::INITIAL_VOLTAGE));
     CHECK_FALSE(GUI::CarriesCurrentOrPower(Core::ComponentType::NODESET));
     CHECK_FALSE(GUI::CarriesCurrentOrPower(Core::ComponentType::LOGIC_OUTPUT));

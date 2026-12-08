@@ -8,6 +8,7 @@
 
 #include "base/helpers.h"
 #include "circuit/circuit.h"
+#include "schematic/bus_connectivity.h"
 #include "ui_elements/ui_element.h"
 #include "ui_elements/ui_wire.h"
 #include <functional>
@@ -41,14 +42,20 @@ public:
     const std::map<std::string, int, std::less<>> &GetNets() const;
     std::vector<GridPoint> GetPointsOfNode(int node) const;
     const std::vector<GridPoint> &GetJunctions() const;
+    const std::vector<GridPoint> &GetBusJunctions() const;
+    const std::vector<BusDiagnostic> &GetBusDiagnostics() const;
+    const std::vector<BusTrunkInfo> &GetBusTrunks() const;
+    std::optional<std::size_t> FindBusTrunk(std::size_t wire_index) const;
 
 private:
     std::map<GridPoint, int> m_NodeOfPoint;
-    /// Name of the first label, in grid order, on each labeled node.
-    std::map<int, std::string> m_NetOfNode;
-    /// Node of every label name, compared without regard to case.
-    std::map<std::string, int, std::less<>> m_NodeOfNet;
+    std::map<int, std::string> m_NetOfNode; ///< Name of the first label, in grid order, on each labeled node.
+    std::map<std::string, int, std::less<>> m_NodeOfNet; ///< Node of every label name, compared without regard to case.
     std::vector<GridPoint> m_Junctions;
+    std::vector<GridPoint> m_BusJunctions;
+    std::vector<BusTrunkInfo> m_BusTrunks;
+    std::vector<BusDiagnostic> m_BusDiagnostics;
+    std::map<std::size_t, std::size_t> m_TrunkOfWire;
 };
 
 Core::Circuit BuildCircuit(const std::vector<std::unique_ptr<UIElement>> &elements, const Connectivity &connectivity);

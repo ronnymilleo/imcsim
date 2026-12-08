@@ -17,6 +17,7 @@
 #include "backends/ngspice/ngspice_read_transfer_function.h"
 #include "backends/ngspice/ngspice_read_transient.h"
 #include "circuit/components/logic_part.h"
+#include "circuit/components/mosfet.h"
 #include "simulation/live_change.h"
 #include "simulation/live_pace.h"
 #include "simulation/pole_zero.h"
@@ -33,6 +34,11 @@ namespace Core {
 
 namespace {
 
+/// ngspice has no element that reads a table of S-parameters, so a Touchstone block runs on Nodalys only.
+constexpr const char *TOUCHSTONE_REFUSAL =
+    "Touchstone blocks are simulated natively by Nodalys, since ngspice has no element for measured S-parameters; "
+    "switch the simulator backend to Nodalys";
+
 bool HasErrorLine(const std::vector<SimulatorMessage> &messages) {
     for (const SimulatorMessage &message : messages) {
         if (message.FromErrorStream && message.Text.starts_with("Error")) {
@@ -45,6 +51,46 @@ bool HasErrorLine(const std::vector<SimulatorMessage> &messages) {
 bool HasLogicPart(const Circuit &circuit) {
     return std::ranges::any_of(CollectParts(circuit),
                                [](const Component *part) { return IsLogicPart(part->GetType()); });
+}
+
+/**
+ * @brief   The warnings for the MOSFETs whose body diode has figures the level 1 model of ngspice has no parameter for,
+ *          which it runs at their defaults; a part with a library model brings its own card and gets none.
+ */
+std::vector<SimulatorMessage> FindBodyDiodeWarnings(const Circuit &circuit) {
+    std::vector<SimulatorMessage> warnings;
+    for (const Component *part : CollectParts(circuit)) {
+        if (!IsMOSFET(part->GetType())) {
+            continue;
+        }
+        const auto &mosfet = static_cast<const MOSFET &>(*part);
+        if (mosfet.HasLibraryModel()) {
+            continue;
+        }
+        const MOSFETParameters &parameters = mosfet.GetParameters();
+        if (parameters.IsVdmos) {
+            warnings.push_back(
+                {.Text = std::format("Warning: ngspice approximates VDMOS {} as a level 1 MOSFET without RG and "
+                                     "nonlinear Miller CGD; switch the simulator backend to Nodalys for native VDMOS",
+                                     mosfet.GetName()),
+                 .FromErrorStream = true});
+        }
+        const std::vector<std::string_view> names = ListBodyDiodeFiguresWithoutLevel1(parameters);
+        if (names.empty()) {
+            continue;
+        }
+        std::string list;
+        for (const std::string_view name : names) {
+            list += list.empty() ? std::string(name) : std::format(", {}", name);
+        }
+        warnings.push_back({.Text = std::format("Warning: ngspice leaves {} of the body diode of {} at the default, "
+                                                "since its level 1 MOSFET has no parameter for it; switch the "
+                                                "simulator backend to Nodalys to simulate the whole body diode",
+                                                list,
+                                                mosfet.GetName()),
+                            .FromErrorStream = true});
+    }
+    return warnings;
 }
 
 /**
@@ -118,7 +164,7 @@ constexpr double COMPLETE_SHARE = 1.0 - 1e-9;
  */
 double GetFirstChunkDuration(const TransientSettings &settings, const RunMonitor &monitor) {
     if (monitor.LivePace > 0.0) {
-        return monitor.LivePace * LIVE_CHUNK_SECONDS;
+        return GetLiveChunkDuration(monitor.LivePace, monitor.Control);
     }
     if (monitor.FixedChunkSeconds > 0.0) {
         return monitor.FixedChunkSeconds;
@@ -252,11 +298,13 @@ std::optional<std::string> RunInChunks(const Circuit &circuit,
     double reached = 0.0;
     std::size_t sent = 0;
     bool is_started = false;
-    // When the clock the live run keeps pace with started, moved later by the time spent paused
-    auto start = std::chrono::steady_clock::now();
+    LivePacer pacer;
     while (true) {
-        if (is_live && monitor.Control != nullptr) {
-            ApplyLiveChanges(*monitor.Control);
+        if (is_live) {
+            if (monitor.Control != nullptr) {
+                ApplyLiveChanges(*monitor.Control);
+            }
+            duration = GetLiveChunkDuration(pace, monitor.Control);
         }
         const auto begin = std::chrono::steady_clock::now();
         RunChunk(reached + duration, settings.StopTime, is_started);
@@ -281,7 +329,7 @@ std::optional<std::string> RunInChunks(const Circuit &circuit,
         }
         if (!is_live) {
             duration = GetNextChunkDuration(monitor, duration, wall.count(), settings.TimeStep);
-        } else if (!KeepLivePace(start, reached, pace, monitor.Control)) {
+        } else if (!KeepLivePace(pacer, reached, pace, monitor.Control)) {
             return std::nullopt;
         }
     }
@@ -307,6 +355,8 @@ SimulationRun<Data> Simulate(const Circuit &circuit,
         return run;
     }
 
+    // Said before the run, so the warning comes first and stays even when ngspice rejects the circuit
+    run.Messages = FindBodyDiodeWarnings(circuit);
     SetMessageTarget(&run.Messages);
     // savecurrents makes ngspice keep the current through every component, not only through voltage sources;
     // diodes get probes instead, since ngspice saves no usable diode current in .ac
@@ -366,7 +416,12 @@ const BackendCapabilities &NgspiceBackend::GetCapabilities() const {
                                  {ComponentType::GTO,
                                   "GTOs are simulated natively by Nodalys; switch the simulator backend to Nodalys"},
                                  {ComponentType::IGBT,
-                                  "IGBTs are simulated natively by Nodalys; switch the simulator backend to Nodalys"}},
+                                  "IGBTs are simulated natively by Nodalys; switch the simulator backend to Nodalys"},
+                                 {ComponentType::TRI_STATE_BUFFER,
+                                  "Tri-state buffers are simulated natively by Nodalys; switch the simulator backend "
+                                  "to Nodalys"},
+                                 {ComponentType::TOUCHSTONE_ONE_PORT, TOUCHSTONE_REFUSAL},
+                                 {ComponentType::TOUCHSTONE_TWO_PORT, TOUCHSTONE_REFUSAL}},
             .UnsupportedPartsByAnalysis = {},
             .UnsupportedWithNodesets = {{AnalysisKind::TRANSFER_FUNCTION,
                                          "ngspice crashes in a transfer function when the circuit has a nodeset, and "

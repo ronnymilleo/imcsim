@@ -413,4 +413,26 @@ std::string ExportCsv(const HarmonicBalanceResult &result) {
     return ss.str();
 }
 
+/**
+ * @brief   Serializes a bilateral loop stability (.stb) result to CSV text.
+ * @param[in] result  Simulation result to export.
+ * @return  Formatted CSV string.
+ */
+std::string ExportCsv(const LoopStabilityResult &result) {
+    std::ostringstream ss;
+    ss << "Frequency_Hz,LoopGain_dB,LoopGain_deg,LoopGain_re,LoopGain_im\n";
+    for (std::size_t pt = 0; pt < result.Frequencies.size(); ++pt) {
+        const std::complex<double> gain = pt < result.LoopGain.size() ? result.LoopGain[pt] : std::complex<double>{};
+        const double mag_db = pt < result.MagnitudesDecibels.size() ? result.MagnitudesDecibels[pt] : 0.0;
+        const double phase_deg = pt < result.PhasesDegrees.size() ? result.PhasesDegrees[pt] : 0.0;
+        ss << std::format("{:.8g},{:.8g},{:.8g},{:.8g},{:.8g}\n",
+                          result.Frequencies[pt],
+                          mag_db,
+                          phase_deg,
+                          gain.real(),
+                          gain.imag());
+    }
+    return ss.str();
+}
+
 } // namespace Nodalys

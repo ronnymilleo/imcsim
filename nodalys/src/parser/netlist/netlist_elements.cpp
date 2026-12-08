@@ -1,6 +1,6 @@
 /**
  * @file    netlist_elements.cpp
- * @brief   Dispatches element lines of a SPICE netlist to passive, source, and device readers.
+ * @brief   Reads the element lines of a netlist, such as R1 or Q2, into the circuit being built.
  */
 
 #include "parser/netlist/netlist_elements.h"
@@ -198,12 +198,14 @@ const ElementReader *FindElementReader(const DeckLine &line) {
         {'F', ListTwoNodes, ReadCccs},
         {'B', ListBehavioralNodes, ReadBehavioral},
         {'D', ListTwoNodes, ReadDiode},
+        {'J', ListThreeNodes, ReadJfet},
         {'Q', ListThreeNodes, ReadBjt},
-        {'M', ListFourNodes, ReadMosfet},
+        {'M', ListMosfetNodes, ReadMosfet},
         {'S', ListFourNodes, ReadSwitch},
         {'T', ListFourNodes, ReadTransmissionLine},
         {'U', ListGateNodes, ReadLogicGate},
         {'X', ListInstanceNodes, SkipInstance},
+        {'Z', ListThreeNodes, ReadMesfet},
     });
     const auto reader =
         std::ranges::find(ELEMENT_READERS, GetElementLetter(line.Tokens.front()), &ElementReader::Letter);

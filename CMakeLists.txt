@@ -13,7 +13,7 @@ cmake_minimum_required(VERSION 4.3)
 set(CMAKE_OSX_DEPLOYMENT_TARGET 26.0 CACHE STRING "Oldest macOS the program runs on")
 
 project(imcsim
-    VERSION 0.19.0
+    VERSION 0.20.0
 )
 
 add_compile_definitions(IMCSIM_VERSION="${PROJECT_VERSION}")
@@ -42,7 +42,7 @@ set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/out/${BUILD_TYPE
 find_program(CLANG_FORMAT NAMES clang-format)
 if(CLANG_FORMAT)
     # Collect all source files for formatting
-    file(GLOB_RECURSE ALL_SOURCE_FILES
+    file(GLOB_RECURSE ALL_SOURCE_FILES CONFIGURE_DEPENDS
             ${CMAKE_CURRENT_SOURCE_DIR}/app-core/*.cpp
             ${CMAKE_CURRENT_SOURCE_DIR}/app-core/*.h
             ${CMAKE_CURRENT_SOURCE_DIR}/app-gui/*.cpp

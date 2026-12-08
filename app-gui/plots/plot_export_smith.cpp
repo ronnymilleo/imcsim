@@ -127,7 +127,9 @@ void DrawSmithTraces(SvgWriter &svg,
     }
 }
 
-/// The boundary of a stability circle is dashed, which tells it from the solid traces.
+/**
+ * @brief   The boundary of a stability circle is dashed, which tells it from the solid traces.
+ */
 std::string CircleDash(const double scale) {
     return std::format("{} {}", FormatCoordinate(DASH_LENGTH * scale), FormatCoordinate(DASH_GAP * scale));
 }
@@ -160,7 +162,34 @@ void DrawSmithCircles(SvgWriter &svg,
     }
 }
 
-/// The circles that are drawn, which are the ones with a boundary; the others are only in the table.
+/**
+ * @brief   Draws the contours of a load-pull, solid or dashed, and the dots of the points it marks over them.
+ */
+void DrawSmithContours(SvgWriter &svg,
+                       const ExportSmith &smith,
+                       const SmithFrame &frame,
+                       const ExportStyle &style,
+                       const double scale) {
+    for (const ExportSmithContour &contour : smith.Contours) {
+        const ExportColor color = style.Dark ? contour.Color : AdjustColorForPrint(contour.Color);
+        for (const std::vector<std::complex<double>> &piece : contour.Pieces) {
+            std::vector<SvgPoint> pixels;
+            pixels.reserve(piece.size());
+            for (const std::complex<double> point : piece) {
+                pixels.push_back(frame.ToPixel(point.real(), point.imag()));
+            }
+            svg.Polyline(pixels, color, LINE_WIDTH * scale, contour.Dashed ? CircleDash(scale) : "");
+        }
+    }
+    for (const ExportSmithMarker &marker : smith.Markers) {
+        const ExportColor color = style.Dark ? marker.Color : AdjustColorForPrint(marker.Color);
+        svg.FilledCircle(frame.ToPixel(marker.Point.real(), marker.Point.imag()), SMITH_MARKER_RADIUS * scale, color);
+    }
+}
+
+/**
+ * @brief   The circles that are drawn, which are the ones with a boundary; the others are only in the table.
+ */
 bool IsCircleDrawn(const ExportSmithCircle &circle) {
     return !circle.Boundary.empty();
 }
@@ -176,6 +205,12 @@ double GetSmithLegendWidth(const ExportSmith &smith, const double scale) {
     }
     for (const ExportSmithCircle &circle : smith.Circles) {
         legend_width += IsCircleDrawn(circle) ? GetLegendEntryWidth(circle.Name, scale) : 0.0;
+    }
+    for (const ExportSmithContour &contour : smith.Contours) {
+        legend_width += GetLegendEntryWidth(contour.Name, scale);
+    }
+    for (const ExportSmithMarker &marker : smith.Markers) {
+        legend_width += GetLegendEntryWidth(marker.Name, scale);
     }
     return legend_width;
 }
@@ -214,6 +249,29 @@ void DrawSmithLegend(SvgWriter &svg,
                  TextAnchor::START);
         x += GetLegendEntryWidth(circle.Name, scale);
     }
+    for (const ExportSmithContour &contour : smith.Contours) {
+        const ExportColor color = style.Dark ? contour.Color : AdjustColorForPrint(contour.Color);
+        svg.Polyline({{x, baseline}, {x + LEGEND_SAMPLE * scale, baseline}},
+                     color,
+                     LINE_WIDTH * scale,
+                     contour.Dashed ? CircleDash(scale) : "");
+        svg.Text({x + (LEGEND_SAMPLE + 6.0) * scale, baseline + LEGEND_FONT * scale * 0.35},
+                 contour.Name,
+                 LEGEND_FONT * scale,
+                 theme.Text,
+                 TextAnchor::START);
+        x += GetLegendEntryWidth(contour.Name, scale);
+    }
+    for (const ExportSmithMarker &marker : smith.Markers) {
+        const ExportColor color = style.Dark ? marker.Color : AdjustColorForPrint(marker.Color);
+        svg.FilledCircle({x + LEGEND_SAMPLE * scale / 2.0, baseline}, SMITH_MARKER_RADIUS * scale, color);
+        svg.Text({x + (LEGEND_SAMPLE + 6.0) * scale, baseline + LEGEND_FONT * scale * 0.35},
+                 marker.Name,
+                 LEGEND_FONT * scale,
+                 theme.Text,
+                 TextAnchor::START);
+        x += GetLegendEntryWidth(marker.Name, scale);
+    }
 }
 
 } // namespace
@@ -221,8 +279,15 @@ void DrawSmithLegend(SvgWriter &svg,
 /**
  * @brief   Draws the chart in the largest square the image leaves under its header, with room around it for the labels
  *          of the reactance arcs.
+ * @param[in] smith  Reflection traces, stability circles, contours, marked points and title to plot.
+ * @param[in] style  Image dimensions and dark or print theme.
+ * @return  The complete SVG document, or an error message when the chart has nothing to draw or the image is too small
+ *          for it.
  */
 std::expected<std::string, std::string> RenderSmith(const ExportSmith &smith, const ExportStyle &style) {
+    if (smith.Traces.empty() && smith.Circles.empty() && smith.Contours.empty() && smith.Markers.empty()) {
+        return std::unexpected("There is nothing to export");
+    }
     const auto width = static_cast<double>(style.Width);
     const auto height = static_cast<double>(style.Height);
     const double scale = std::clamp(std::min(width / DESIGN_WIDTH, height / DESIGN_HEIGHT), MIN_SCALE, MAX_SCALE);
@@ -243,6 +308,7 @@ std::expected<std::string, std::string> RenderSmith(const ExportSmith &smith, co
                   side + 2.0 * room,
                   side + 2.0 * room);
     DrawSmithCircles(svg, smith, frame, style, scale);
+    DrawSmithContours(svg, smith, frame, style, scale);
     DrawSmithTraces(svg, smith, frame, style, scale);
     svg.EndClip();
     if (!smith.Title.empty()) {

@@ -7,6 +7,7 @@
 
 #include "circuit/components/controlled_source.h"
 #include "circuit/components/source.h"
+#include "simulation/monte_carlo.h"
 #include "spice/spice_text.h"
 #include <algorithm>
 #include <cmath>
@@ -33,8 +34,10 @@ std::optional<double> Find(const SensitivityVectors &vectors, const std::string 
     return found->second;
 }
 
-/// DC level of a part as written in the netlist; for non-DC independent sources this is the waveform start/offset,
-/// not the stored AC/peak magnitude in GetValue().
+/**
+ * @brief   DC level of a part as written in the netlist; for non-DC independent sources this is the waveform
+ *          start/offset, not the stored AC/peak magnitude in `GetValue()`.
+ */
 double EffectiveSensitivityValue(const Component &part) {
     if (!IsSource(part.GetType())) {
         return part.GetValue();
@@ -71,7 +74,8 @@ PartSensitivity MakePart(const Component &part, const double absolute, const dou
             .Unit = part.GetUnit(),
             .Value = EffectiveSensitivityValue(part),
             .Absolute = absolute,
-            .Normalized = normalized};
+            .Normalized = normalized,
+            .TolerancePercent = IsVaried(part) ? part.GetTolerance() : std::nullopt};
 }
 
 /**

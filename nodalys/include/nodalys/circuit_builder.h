@@ -49,6 +49,10 @@ public:
                                         NodeId p2_pos,
                                         NodeId p2_neg,
                                         const TransmissionLineParameters &params = {});
+    CircuitBuilder &AddSParameterBlock(std::string name,
+                                       std::vector<NodeId> port_nodes,
+                                       NodeId reference,
+                                       SParameterBlockParameters params);
 
     // Independent Sources (Voltage & Current)
     CircuitBuilder &
@@ -177,6 +181,26 @@ public:
     CircuitBuilder &
     AddThyristor(std::string name, NodeId anode, NodeId cathode, NodeId gate, const ThyristorParameters &params);
     CircuitBuilder &AddDiac(std::string name, NodeId mt2, NodeId mt1, const DiacParameters &params);
+    CircuitBuilder &AddJfet(std::string name,
+                            NodeId drain,
+                            NodeId gate,
+                            NodeId source,
+                            bool is_pjf,
+                            const JfetParameters &params,
+                            double area = 1.0);
+    CircuitBuilder &AddMesfet(std::string name,
+                              NodeId drain,
+                              NodeId gate,
+                              NodeId source,
+                              bool is_pmf,
+                              const MesfetParameters &params,
+                              double area = 1.0);
+    CircuitBuilder &AddVdmos(std::string name,
+                             NodeId drain,
+                             NodeId gate,
+                             NodeId source,
+                             bool is_p_channel,
+                             const VdmosParameters &params);
 
     // Switches
     CircuitBuilder &AddSwitch(std::string name,
@@ -259,6 +283,39 @@ public:
                                  std::optional<NodeId> set = std::nullopt,
                                  std::optional<NodeId> reset = std::nullopt);
 
+    // Event-Driven Digital Logic
+    CircuitBuilder &AddDigitalGate(std::string name,
+                                   LogicGateType type,
+                                   NodeId out,
+                                   std::vector<NodeId> inputs,
+                                   const DigitalGateParameters &params = {});
+    CircuitBuilder &
+    AddDigitalInverter(std::string name, NodeId out, NodeId in, const DigitalGateParameters &params = {});
+    CircuitBuilder &AddDigitalBuffer(std::string name, NodeId out, NodeId in, const DigitalGateParameters &params = {});
+    CircuitBuilder &AddDigitalTriStateBuffer(std::string name,
+                                             NodeId out,
+                                             NodeId in,
+                                             NodeId enable,
+                                             bool active_low_enable = false,
+                                             const DigitalGateParameters &params = {});
+    CircuitBuilder &AddDigitalSRLatch(std::string name,
+                                      NodeId q,
+                                      NodeId q_bar,
+                                      NodeId set,
+                                      NodeId reset,
+                                      const DigitalGateParameters &params = {});
+    CircuitBuilder &AddDigitalShiftRegister8(std::string name,
+                                             const DigitalShiftRegister8Pins &pins,
+                                             const DigitalShiftRegisterParameters &params = {});
+    CircuitBuilder &AddDigitalDFlipFlop(std::string name,
+                                        NodeId q,
+                                        NodeId q_bar,
+                                        NodeId d,
+                                        NodeId clk,
+                                        const DigitalGateParameters &params = {},
+                                        std::optional<NodeId> set = std::nullopt,
+                                        std::optional<NodeId> reset = std::nullopt);
+
     // Initial Conditions
     CircuitBuilder &SetInitialVoltage(NodeId node, double voltage);
     CircuitBuilder &SetNodeset(NodeId node, double voltage);
@@ -269,6 +326,10 @@ public:
 private:
     std::unique_ptr<CircuitBuilderImpl> m_Impl;
 };
+
+// Event-Driven Digital Logic Presets
+[[nodiscard]] DigitalShiftRegisterParameters Make74HC595Parameters(double v_high = 5.0);
+[[nodiscard]] DigitalShiftRegisterParameters MakeTPIC6B595Parameters(double v_high = 5.0);
 
 } // namespace Nodalys
 

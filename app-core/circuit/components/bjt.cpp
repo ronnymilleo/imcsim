@@ -136,6 +136,29 @@ constexpr auto BJT_MODELS = std::to_array<BJTModel>({
      ComponentType::PNP},
 });
 
+/**
+ * @brief   The Gummel-Poon DC parameters: saturation current, gains, Early voltage, knee and leakage.
+ */
+bool AreValidDCParameters(const BJTParameters &parameters) {
+    return parameters.SaturationCurrent > 0.0 && parameters.ForwardBeta > 0.0 && parameters.ReverseBeta > 0.0
+        && parameters.EarlyVoltage >= 0.0 && parameters.ForwardKneeCurrent >= 0.0
+        && parameters.LeakageSaturationCurrent >= 0.0 && parameters.LeakageEmissionCoefficient > 0.0;
+}
+
+/**
+ * @brief   The resistances, capacitances and transit time, none of them negative.
+ */
+bool AreValidParasitics(const BJTParameters &parameters) {
+    return parameters.BaseResistance >= 0.0 && parameters.CollectorResistance >= 0.0
+        && parameters.EmitterResistance >= 0.0 && parameters.EmitterCapacitance >= 0.0
+        && parameters.CollectorCapacitance >= 0.0 && parameters.TransitTime >= 0.0;
+}
+
+bool AreValidRatings(const BJTParameters &parameters) {
+    return parameters.MaxCollectorEmitterVoltage > 0.0 && parameters.MaxCollectorCurrent > 0.0
+        && parameters.MaxPower > 0.0;
+}
+
 } // namespace
 
 /**
@@ -159,14 +182,7 @@ std::unique_ptr<Component> BJT::Clone() const {
  * @return  True when IS, BF, BR, NE and the ratings are positive and everything else is not negative.
  */
 bool BJT::IsValidParameters(const BJTParameters &parameters) {
-    return parameters.SaturationCurrent > 0.0 && parameters.ForwardBeta > 0.0 && parameters.ReverseBeta > 0.0
-        && parameters.EarlyVoltage >= 0.0 && parameters.ForwardKneeCurrent >= 0.0
-        && parameters.LeakageSaturationCurrent >= 0.0 && parameters.LeakageEmissionCoefficient > 0.0
-        && parameters.BaseResistance >= 0.0 && parameters.CollectorResistance >= 0.0
-        && parameters.EmitterResistance >= 0.0 && parameters.EmitterCapacitance >= 0.0
-        && parameters.CollectorCapacitance >= 0.0 && parameters.TransitTime >= 0.0
-        && parameters.MaxCollectorEmitterVoltage > 0.0 && parameters.MaxCollectorCurrent > 0.0
-        && parameters.MaxPower > 0.0;
+    return AreValidDCParameters(parameters) && AreValidParasitics(parameters) && AreValidRatings(parameters);
 }
 
 /**

@@ -8,12 +8,22 @@
 
 #include <optional>
 #include <span>
+#include <vector>
 
 namespace GUI {
 
 /// ngspice reports an open path with a resistance around 1e20 ohm, which no readable suffix shows; it is drawn as an
 /// open circuit instead.
 inline constexpr double OPEN_RESISTANCE = 1e15;
+
+/**
+ * @struct  TraceSample
+ * @brief   One `(X, Y)` sample of a clipped trace, with `X` in decades when sampled on a logarithmic axis.
+ */
+struct TraceSample {
+    double X = 0.0;
+    double Y = 0.0;
+};
 
 /**
  * @struct  TraceStatistics
@@ -26,8 +36,7 @@ struct TraceStatistics {
     double PeakToPeak = 0.0;
     double Mean = 0.0;
     double RMS = 0.0;
-    /// No value when the trace does not repeat at least once within the span.
-    std::optional<double> Frequency;
+    std::optional<double> Frequency; ///< No value when the trace does not repeat at least once within the span.
 };
 
 /**
@@ -53,25 +62,27 @@ struct BodeStatistics {
     std::optional<double> LowerCutoff;
     /// Where the gain falls 3 dB below the peak, above it; no value when it does not within the span.
     std::optional<double> UpperCutoff;
-    /// Where the gain first falls through 0 dB.
-    std::optional<double> UnityGainFrequency;
-    /// 180 degrees plus the phase at the unity-gain frequency, as for a loop gain.
-    std::optional<double> PhaseMargin;
+    std::optional<double> UnityGainFrequency; ///< Where the gain first falls through 0 dB.
+    std::optional<double> PhaseMargin; ///< 180 degrees plus the phase at the unity-gain frequency, as for a loop gain.
 };
 
 bool IsNegligible(double value, double scale);
+double InterpolateCrossing(TraceSample first, TraceSample second, double level);
+std::vector<TraceSample>
+ClipTraceSamples(std::span<const double> xs, std::span<const double> ys, double from, double to, bool logarithmic);
 double InterpolateAt(std::span<const double> xs, std::span<const double> ys, double x, bool logarithmic);
-std::optional<SweepStatistics>
+[[nodiscard]] std::optional<SweepStatistics>
 ComputeSweepStatistics(std::span<const double> xs, std::span<const double> ys, double from, double to);
-std::optional<double> ComputeSlope(std::span<const double> xs, std::span<const double> ys, double from, double to);
-std::optional<double> ResistanceFromConductance(double conductance);
-std::optional<TraceStatistics>
+[[nodiscard]] std::optional<double>
+ComputeSlope(std::span<const double> xs, std::span<const double> ys, double from, double to);
+[[nodiscard]] std::optional<double> ResistanceFromConductance(double conductance);
+[[nodiscard]] std::optional<TraceStatistics>
 ComputeTraceStatistics(std::span<const double> xs, std::span<const double> ys, double from, double to);
-std::optional<BodeStatistics> ComputeBodeStatistics(std::span<const double> frequencies,
-                                                    std::span<const double> magnitudes,
-                                                    std::span<const double> phases,
-                                                    double from,
-                                                    double to);
+[[nodiscard]] std::optional<BodeStatistics> ComputeBodeStatistics(std::span<const double> frequencies,
+                                                                  std::span<const double> magnitudes,
+                                                                  std::span<const double> phases,
+                                                                  double from,
+                                                                  double to);
 
 } // namespace GUI
 

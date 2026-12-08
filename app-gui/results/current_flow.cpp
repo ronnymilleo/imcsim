@@ -32,6 +32,9 @@ std::optional<double> FindCurrent(const std::vector<Core::ComponentCurrent> &cur
 std::vector<WireCurrent> SplitWires(const std::vector<UIWire> &wires, const std::vector<GridPoint> &points) {
     std::vector<WireCurrent> pieces;
     for (const UIWire &wire : wires) {
+        if (wire.IsBus()) {
+            continue;
+        }
         std::vector<GridPoint> stops = {wire.GetStart(), wire.GetEnd()};
         for (const GridPoint point : points) {
             if (wire.PassesThrough(point)) {
@@ -101,12 +104,9 @@ double GetSingleCurrentAt(const Core::Component &component, const double current
  * @brief   What the terminals of the parts ask of the wires.
  */
 struct TerminalLoads {
-    /// Current each point hands to the parts there.
-    std::map<GridPoint, double> DrawnAt;
-    /// The points ground holds.
-    std::set<GridPoint> Grounded;
-    /// Every terminal, where the wires are split.
-    std::vector<GridPoint> Points;
+    std::map<GridPoint, double> DrawnAt; ///< Current each point hands to the parts there.
+    std::set<GridPoint> Grounded;        ///< The points ground holds.
+    std::vector<GridPoint> Points;       ///< Every terminal, where the wires are split.
 };
 
 /**
@@ -134,10 +134,8 @@ struct WireGraph {
  * @brief   The points of a group of joined wires, each reached through one piece from the root.
  */
 struct SpanningTree {
-    /// Points by distance from the root, which comes first.
-    std::vector<GridPoint> Order;
-    /// For every point but the root, the piece that reached it.
-    std::map<GridPoint, std::size_t> ParentPiece;
+    std::vector<GridPoint> Order;                 ///< Points by distance from the root, which comes first.
+    std::map<GridPoint, std::size_t> ParentPiece; ///< For every point but the root, the piece that reached it.
 };
 
 /**
@@ -165,8 +163,10 @@ TerminalLoads CollectTerminalLoads(const std::vector<std::unique_ptr<UIElement>>
  */
 WireGraph BuildWireGraph(const std::vector<UIWire> &wires, std::vector<GridPoint> points) {
     for (const UIWire &wire : wires) {
-        points.push_back(wire.GetStart());
-        points.push_back(wire.GetEnd());
+        if (!wire.IsBus()) {
+            points.push_back(wire.GetStart());
+            points.push_back(wire.GetEnd());
+        }
     }
     WireGraph graph{.Pieces = SplitWires(wires, points), .PiecesAt = {}};
     for (std::size_t index = 0; index < graph.Pieces.size(); ++index) {

@@ -175,4 +175,94 @@ CircuitBuilder::AddDiac(std::string name, const NodeId mt2, const NodeId mt1, co
     return *this;
 }
 
+/**
+ * @brief   Adds an N-channel or P-channel Shichman-Hodges JFET (`J` element).
+ * @param[in] name    Element designator.
+ * @param[in] drain   Drain node.
+ * @param[in] gate    Gate node.
+ * @param[in] source  Source node.
+ * @param[in] is_pjf  True for PJF, false for NJF.
+ * @param[in] params  JFET model parameters.
+ * @param[in] area    Relative device area scale factor.
+ * @return  Reference to this builder for chaining.
+ */
+CircuitBuilder &CircuitBuilder::AddJfet(std::string name,
+                                        const NodeId drain,
+                                        const NodeId gate,
+                                        const NodeId source,
+                                        const bool is_pjf,
+                                        const JfetParameters &params,
+                                        const double area) {
+    m_Impl->Description.TrackNodes({drain, gate, source});
+    m_Impl->Description.Elements.push_back(JfetSpec{
+        .Name = std::move(name),
+        .Drain = drain,
+        .Gate = gate,
+        .Source = source,
+        .IsPjf = is_pjf,
+        .Params = params,
+        .Area = area,
+    });
+    return *this;
+}
+
+/**
+ * @brief   Adds an N-channel or P-channel Curtice-quadratic MESFET (`Z` element).
+ * @param[in] name    Element designator.
+ * @param[in] drain   Drain node.
+ * @param[in] gate    Gate node.
+ * @param[in] source  Source node.
+ * @param[in] is_pmf  True for PMF, false for NMF.
+ * @param[in] params  MESFET model parameters.
+ * @param[in] area    Relative device area scale factor.
+ * @return  Reference to this builder for chaining.
+ */
+CircuitBuilder &CircuitBuilder::AddMesfet(std::string name,
+                                          const NodeId drain,
+                                          const NodeId gate,
+                                          const NodeId source,
+                                          const bool is_pmf,
+                                          const MesfetParameters &params,
+                                          const double area) {
+    m_Impl->Description.TrackNodes({drain, gate, source});
+    m_Impl->Description.Elements.push_back(MesfetSpec{
+        .Name = std::move(name),
+        .Drain = drain,
+        .Gate = gate,
+        .Source = source,
+        .IsPmf = is_pmf,
+        .Params = params,
+        .Area = area,
+    });
+    return *this;
+}
+
+/**
+ * @brief   Adds an N-channel or P-channel vertical DMOS power transistor.
+ * @param[in] name          Element designator.
+ * @param[in] drain         Drain node.
+ * @param[in] gate          Gate node.
+ * @param[in] source        Source node.
+ * @param[in] is_p_channel  True for P-channel VDMOS, false for N-channel.
+ * @param[in] params        VDMOS parameters.
+ * @return  Reference to this builder for chaining.
+ */
+CircuitBuilder &CircuitBuilder::AddVdmos(std::string name,
+                                         const NodeId drain,
+                                         const NodeId gate,
+                                         const NodeId source,
+                                         const bool is_p_channel,
+                                         const VdmosParameters &params) {
+    m_Impl->Description.TrackNodes({drain, gate, source});
+    m_Impl->Description.Elements.push_back(VdmosSpec{
+        .Name = std::move(name),
+        .Drain = drain,
+        .Gate = gate,
+        .Source = source,
+        .IsPChannel = is_p_channel,
+        .Params = params,
+    });
+    return *this;
+}
+
 } // namespace Nodalys

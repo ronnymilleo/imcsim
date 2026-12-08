@@ -24,6 +24,7 @@
 
 #include "analyses/analyses.h"
 
+#include "analyses/hb/hb_mixing.h"
 #include "analyses/hb/hb_result.h"
 #include "analyses/hb/hb_setup.h"
 #include "analyses/hb/hb_solve.h"
@@ -42,36 +43,6 @@ namespace Nodalys {
 namespace {
 
 /**
- * @brief   Solves the balance with the strategy that fits the circuit, and fills the harmonics of all unknowns.
- */
-std::expected<HbSolveOutcome, std::string> SolveBalance(HbWorkspace &ws,
-                                                        const PartitionedCircuit &partitioned,
-                                                        const HarmonicBalanceConfig &settings,
-                                                        const ConvergenceOptions &options,
-                                                        std::vector<double> &x_hb) {
-    if (partitioned.NonlinearDevices.empty()) {
-        if (!SolveLinearCircuit(ws, x_hb)) {
-            return std::unexpected("The Nodalys Harmonic Balance solver encountered a singular linear matrix");
-        }
-        return HbSolveOutcome{.Converged = true, .Iterations = 1, .Strategy = "linear"};
-    }
-
-    ws.NonlinearDevices = partitioned.NonlinearDevices;
-    HbSolveOutcome outcome = SolveHarmonicBalanceNonlinear(ws, settings, options, x_hb);
-    if (ws.IsStopped) {
-        return std::unexpected("The harmonic balance was stopped before it converged");
-    }
-    if (!outcome.Converged) {
-        std::string failure = "Harmonic Balance Newton-Raphson failed to converge for this circuit";
-        if (!ws.Fault.empty()) {
-            failure += std::format("; {}", ws.Fault);
-        }
-        return std::unexpected(std::move(failure));
-    }
-    return outcome;
-}
-
-/**
  * @brief   Reports the convergence and the warnings of a balance to the diagnostic log.
  */
 void ReportOutcome(const HarmonicBalanceConfig &settings,
@@ -79,10 +50,16 @@ void ReportOutcome(const HarmonicBalanceConfig &settings,
                    const HbSolveOutcome &outcome,
                    const HarmonicBalanceResult &result,
                    std::vector<DiagnosticMessage> &messages) {
-    std::string summary = std::format("nodalys: harmonic balance ({} harmonics, {} samples) converged in {} iterations",
-                                      settings.Harmonics,
-                                      sample_count,
-                                      outcome.Iterations);
+    std::string summary =
+        settings.SecondTone.has_value()
+            ? std::format("nodalys: two-tone harmonic balance ({} products, {} samples) converged in {} iterations",
+                          result.Products.size(),
+                          sample_count,
+                          outcome.Iterations)
+            : std::format("nodalys: harmonic balance ({} harmonics, {} samples) converged in {} iterations",
+                          settings.Harmonics,
+                          sample_count,
+                          outcome.Iterations);
     if (!outcome.Strategy.empty()) {
         summary += std::format(" (with {})", outcome.Strategy);
     }
@@ -141,16 +118,17 @@ std::expected<HarmonicBalanceResult, std::string> ComputeHarmonicBalance(Compile
         warnings.push_back(std::move(*warning));
     }
     if (const std::expected<void, std::string> size =
-            ValidateSystemSize(compiled.System->GetSize(), settings.Harmonics, warnings);
+            ValidateSystemSize(compiled.System->GetSize(), CountArtificialHarmonics(settings), warnings);
         !size) {
         return std::unexpected(size.error());
     }
 
     HbWorkspace ws = MakeHbWorkspace(compiled, settings, *sample_count);
-    AssembleLinearAndExcitation(ws, partitioned, 1.0 / settings.FundamentalFrequency);
+    AssembleLinearAndExcitation(ws, partitioned, settings);
 
     std::vector<double> x_hb;
-    const std::expected<HbSolveOutcome, std::string> outcome = SolveBalance(ws, partitioned, settings, options, x_hb);
+    const std::expected<HbSolveOutcome, std::string> outcome =
+        SolveHarmonicBalance(ws, partitioned, settings, options, x_hb);
     if (!outcome) {
         return std::unexpected(outcome.error());
     }

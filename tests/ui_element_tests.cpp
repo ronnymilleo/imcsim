@@ -368,6 +368,7 @@ TEST_CASE("Every gate and flip-flop has one terminal for each input and each out
                                            Core::ComponentType::XOR,
                                            Core::ComponentType::XNOR,
                                            Core::ComponentType::BUFFER,
+                                           Core::ComponentType::TRI_STATE_BUFFER,
                                            Core::ComponentType::D_FLIP_FLOP,
                                            Core::ComponentType::JK_FLIP_FLOP,
                                            Core::ComponentType::T_FLIP_FLOP,

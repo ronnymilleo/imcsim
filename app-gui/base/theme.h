@@ -46,6 +46,7 @@ struct ThemePalette {
     ImU32 GridDot;
     ImU32 Element;
     ImU32 Wire;
+    ImU32 Bus;
     ImU32 Selected;
     ImU32 CanvasText;
     ImU32 VoltageLabel;

@@ -12,12 +12,14 @@
 #include "circuit/subcircuit.h"
 #include "schematic/logic_bus_definition.h"
 #include "schematic/math_channel_definition.h"
+#include "schematic/reading_definition.h"
 #include "schematic/simulation_settings.h"
 #include "ui_elements/ui_element.h"
 #include "ui_elements/ui_wire.h"
 #include <expected>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -26,18 +28,40 @@
 namespace GUI {
 
 /**
+ * @struct  SavedReading
+ * @brief   A quantity the Measurements tab reads, as saved in a file, with its nodes kept as a point of each.
+ */
+struct SavedReading {
+    std::optional<GridPoint> Node; ///< A point of the node read; none for a reading of a current.
+    std::string Current;           ///< The current read, such as "R1" or "Q1.C"; empty for a reading of a node.
+    MeasureKind Kind = MeasureKind::MEAN;
+    std::optional<GridPoint> ReferenceNode; ///< A point of the node compared against; none for the other kinds.
+
+    /**
+     * @brief   Checks whether two SavedReading instances hold equal values.
+     * @return  True when every field is equal.
+     */
+    bool operator==(const SavedReading &) const = default;
+};
+
+/**
  * @struct  SavedMeasurements
  * @brief   The traces the plots show, as saved in a file.
  * @details Voltages are kept as a point of their node instead of its number, so they survive changes in how
  *          nodes are numbered; currents by name, such as "R1" or "Q1.C"; math channels by what they compute; logic
- * buses by the voltages of their bits.
+ * buses by the voltages of their bits; readings by their quantity and a point of each of their nodes.
  */
 struct SavedMeasurements {
     std::vector<GridPoint> Voltages;
     std::vector<std::string> Currents;
     std::vector<MathChannel> MathChannels;
     std::vector<LogicBus> Buses;
+    std::vector<SavedReading> Readings; ///< What the Measurements tab reads after each run.
 
+    /**
+     * @brief   Checks whether two SavedMeasurements instances hold equal values.
+     * @return  True when every field is equal.
+     */
     bool operator==(const SavedMeasurements &) const = default;
 };
 
@@ -52,6 +76,10 @@ struct SavedSubcircuitPin {
     GridPoint Point;
     Core::PinSide Side = Core::PinSide::LEFT;
 
+    /**
+     * @brief   Checks whether two SavedSubcircuitPin instances hold equal values.
+     * @return  True when every field is equal.
+     */
     bool operator==(const SavedSubcircuitPin &) const = default;
 };
 

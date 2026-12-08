@@ -13,6 +13,9 @@
 #include "schematic/probing.h"
 #include "simulation/analysis_sources.h"
 #include "simulation/analysis_suggestions.h"
+#include "simulation/check_harmonic_balance.h"
+#include "simulation/check_load_pull.h"
+#include "simulation/check_power_sweep.h"
 #include "simulation/check_s_parameters.h"
 #include "simulation/check_solver_options.h"
 #include "simulation/simulation_backend.h"
@@ -26,14 +29,72 @@ namespace GUI {
 
 namespace {
 
-bool IsPositive(const double value) {
-    return value > 0.0;
-}
-
 /// What the input picker of an analysis driven through an AC source says when the circuit has none.
 constexpr const char *AC_INPUT_HINT = "Set a voltage or current source to AC";
 
 constexpr std::array<const char *, 3> INTEGRATION_METHOD_NAMES = {"Default", "Trapezoidal", "Gear"};
+
+/// Change of an input power for a click on the - and + buttons of its field, and with Ctrl held.
+constexpr double POWER_INPUT_STEP_DBM = 1.0;
+constexpr double POWER_INPUT_FAST_STEP_DBM = 10.0;
+
+/**
+ * @struct  PowerField
+ * @brief   One field of the range of a power sweep: its label, its hidden id and the value it edits.
+ */
+struct PowerField {
+    const char *Label;
+    const char *Id;
+    double Core::PowerSweepRange::*Value;
+};
+
+constexpr auto POWER_FIELDS = std::to_array<PowerField>({
+    {.Label = "Start", .Id = "##hb_power_start", .Value = &Core::PowerSweepRange::StartPowerDbm},
+    {.Label = "Stop", .Id = "##hb_power_stop", .Value = &Core::PowerSweepRange::StopPowerDbm},
+    {.Label = "Step", .Id = "##hb_power_step", .Value = &Core::PowerSweepRange::StepPowerDbm},
+});
+
+/// Change of a reflection coefficient of the load-pull grid for a click on the - and + buttons of its field, and with
+/// Ctrl held.
+constexpr double REFLECTION_INPUT_STEP = 0.05;
+constexpr double REFLECTION_INPUT_FAST_STEP = 0.1;
+/// Width of the wrapped text of a problem with the settings, in font sizes.
+constexpr float PROBLEM_WRAP_FONT_SIZES = 20.0f;
+
+/**
+ * @struct  ReflectionField
+ * @brief   One field of the grid of a load-pull given as a reflection coefficient: its label, hidden id and value.
+ */
+struct ReflectionField {
+    const char *Label;
+    const char *Id;
+    const char *Tooltip;
+    double Core::LoadPullGrid::*Value;
+};
+
+constexpr auto REFLECTION_FIELDS = std::to_array<ReflectionField>({
+    {.Label = "Center re",
+     .Id = "##hb_load_pull_center_real",
+     .Tooltip = "Real part of the load reflection coefficient at the center of the grid",
+     .Value = &Core::LoadPullGrid::CenterReal},
+    {.Label = "Center im",
+     .Id = "##hb_load_pull_center_imaginary",
+     .Tooltip = "Imaginary part of the load reflection coefficient at the center of the grid",
+     .Value = &Core::LoadPullGrid::CenterImaginary},
+    {.Label = "Radius",
+     .Id = "##hb_load_pull_radius",
+     .Tooltip = "Largest distance of a load from the center; the grid must stay inside |Gamma| <= 0.99",
+     .Value = &Core::LoadPullGrid::GridRadius},
+});
+
+/**
+ * @brief   Shows why the settings cannot run, wrapped to the width of the fields.
+ */
+void ShowSettingsProblem(const std::string &problem) {
+    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetFontSize() * PROBLEM_WRAP_FONT_SIZES);
+    ImGui::TextColored(GetErrorTextColor(), "%s", problem.c_str());
+    ImGui::PopTextWrapPos();
+}
 
 std::set<Core::ComponentType> ListPartTypes(const Schematic &schematic) {
     std::set<Core::ComponentType> types;
@@ -259,6 +320,9 @@ void AnalysisSettingsPanel::DrawSelectedSettings(SimulationSettings &settings) {
     case Analysis::HARMONIC_BALANCE:
         DrawHarmonicBalanceSettings(settings);
         break;
+    case Analysis::LOOP_STABILITY:
+        DrawLoopStabilitySettings(settings);
+        break;
     default:
         break;
     }
@@ -278,6 +342,10 @@ void AnalysisSettingsPanel::LoadSettingsFields() {
                         settings.ACSensitivityRange.StopFrequency);
     LoadFrequencyFields(m_SParameterRange, settings.SParameters.StartFrequency, settings.SParameters.StopFrequency);
     m_HBFundamental.Load(settings.HarmonicBalance.FundamentalFrequency);
+    m_HBSecondTone.Load(settings.HarmonicBalance.SecondTone.Frequency);
+    LoadFrequencyFields(m_LoopStabilityRange,
+                        settings.LoopStability.StartFrequency,
+                        settings.LoopStability.StopFrequency);
     m_RunModeSettings.Load(settings);
     LoadSolverFields(settings.Solver);
     m_LoadedSettingsVersion = m_Schematic.GetSimulationSettingsVersion();
@@ -420,9 +488,7 @@ void AnalysisSettingsPanel::DrawPortSummary() {
     std::ranges::sort(ports, {}, &Core::CircuitPort::Number);
     if (const std::optional<std::string> missing =
             Core::CheckSParameterPortCount(ports.size(), Core::GetBackend().GetCapabilities().SParameters)) {
-        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetFontSize() * 20.0f);
-        ImGui::TextColored(GetErrorTextColor(), "%s", missing->c_str());
-        ImGui::PopTextWrapPos();
+        ShowSettingsProblem(*missing);
         return;
     }
     for (const Core::CircuitPort &port : ports) {
@@ -583,9 +649,10 @@ void AnalysisSettingsPanel::DrawTruthTableSettings(SimulationSettings &settings)
 }
 
 /**
- * @brief   The fundamental, the number of harmonics and the time samples per period, and a button that takes the
- *          fundamental and the harmonics from the periodic sources of the circuit.
- * @details An explicit sample count stays above twice the harmonics, so a harmonic never aliases onto another one.
+ * @brief   The fundamental, the number of harmonics, the time samples per period, and the optional second tone, power
+ *          sweep, or load-pull of a harmonic balance.
+ * @details An explicit sample count stays above twice the harmonics or mixing products, so no product aliases onto
+ *          another one.
  */
 void AnalysisSettingsPanel::DrawHarmonicBalanceSettings(SimulationSettings &settings) {
     Core::HarmonicBalanceSettings &harmonic_balance = settings.HarmonicBalance;
@@ -596,8 +663,10 @@ void AnalysisSettingsPanel::DrawHarmonicBalanceSettings(SimulationSettings &sett
     if (ImGui::InputInt("##hb_harmonics", &harmonic_balance.Harmonics)) {
         harmonic_balance.Harmonics = std::clamp(harmonic_balance.Harmonics, 1, Core::MAX_HARMONIC_BALANCE_HARMONICS);
     }
-    ImGui::SetItemTooltip("Number of harmonics above DC (1 to %d)", Core::MAX_HARMONIC_BALANCE_HARMONICS);
-    harmonic_balance.Samples = NormalizeSampleCount(harmonic_balance.Samples, harmonic_balance.Harmonics);
+    ImGui::SetItemTooltip("Harmonics above DC (1 to %d); total order N in diamond mode or Tone 1 order N1 in box mode",
+                          Core::MAX_HARMONIC_BALANCE_HARMONICS);
+    const int artificial_harmonics = Core::CountArtificialHarmonics(harmonic_balance);
+    harmonic_balance.Samples = NormalizeSampleCount(harmonic_balance.Samples, artificial_harmonics);
     DrawFieldLabel("Samples");
     const std::string samples_label =
         harmonic_balance.Samples == 0 ? "Auto" : std::format("{}", harmonic_balance.Samples);
@@ -605,8 +674,8 @@ void AnalysisSettingsPanel::DrawHarmonicBalanceSettings(SimulationSettings &sett
         if (ImGui::Selectable("Auto", harmonic_balance.Samples == 0)) {
             harmonic_balance.Samples = 0;
         }
-        ImGui::SetItemTooltip("The smallest power of two of at least 16 and 4 times the harmonics");
-        for (const int candidate : ListSampleCounts(harmonic_balance.Harmonics)) {
+        ImGui::SetItemTooltip("The smallest power of two of at least 16 and 4 times the harmonics or mixing products");
+        for (const int candidate : ListSampleCounts(artificial_harmonics)) {
             const std::string label = std::format("{}", candidate);
             if (ImGui::Selectable(label.c_str(), harmonic_balance.Samples == candidate)) {
                 harmonic_balance.Samples = candidate;
@@ -617,14 +686,174 @@ void AnalysisSettingsPanel::DrawHarmonicBalanceSettings(SimulationSettings &sett
     const auto suggested = Core::SuggestHarmonicBalanceSettings(m_Schematic.GetCircuit());
     if (DrawSuggestButton("From sources",
                           suggested.has_value(),
-                          "Set the fundamental frequency and harmonic count from the circuit's periodic sources",
-                          "Needs a sine, AC, pulse or clock source with commensurable frequencies")
+                          "Set one or two tones and the harmonic orders from the circuit's periodic sources",
+                          "Needs a sine, AC, pulse or clock source")
         && suggested) {
         harmonic_balance.FundamentalFrequency = suggested->FundamentalFrequency;
         harmonic_balance.Harmonics = suggested->Harmonics;
         harmonic_balance.Samples = suggested->Samples;
-        m_HBFundamental.Load(suggested->FundamentalFrequency);
+        harmonic_balance.SecondTone = suggested->SecondTone;
+        if (harmonic_balance.SecondTone.IsEnabled) {
+            harmonic_balance.LoadPull.IsEnabled = false;
+        }
+        m_HBFundamental.Load(harmonic_balance.FundamentalFrequency);
+        m_HBSecondTone.Load(harmonic_balance.SecondTone.Frequency);
     }
+    DrawSecondToneSettings(harmonic_balance);
+    DrawPowerSweepSettings(harmonic_balance);
+    DrawLoadPullSettings(harmonic_balance);
+    harmonic_balance.Samples =
+        NormalizeSampleCount(harmonic_balance.Samples, Core::CountArtificialHarmonics(harmonic_balance));
+}
+
+/**
+ * @brief   The switch of the second tone and, when it is on, its frequency, truncation shape, and box harmonic order.
+ */
+void AnalysisSettingsPanel::DrawSecondToneSettings(Core::HarmonicBalanceSettings &settings) {
+    Core::HarmonicBalanceTone &tone = settings.SecondTone;
+    if (ImGui::Checkbox("Second tone##hb_second_tone", &tone.IsEnabled) && tone.IsEnabled) {
+        settings.LoadPull.IsEnabled = false;
+    }
+    ImGui::SetItemTooltip("Add a second fundamental tone to solve intermodulation spurs, conversion gain and "
+                          "two-tone IP3 sweeps");
+    if (!tone.IsEnabled) {
+        return;
+    }
+    if (const std::optional<double> frequency = m_HBSecondTone.Draw("Frequency", "Hz", IsPositive)) {
+        tone.Frequency = *frequency;
+    }
+    DrawFieldLabel("Truncation");
+    if (ImGui::RadioButton("Diamond##hb_trunc_diamond", tone.Truncation == Core::MixingTruncation::DIAMOND)) {
+        tone.Truncation = Core::MixingTruncation::DIAMOND;
+    }
+    ImGui::SetItemTooltip("Keeps |m1| + |m2| <= N, suited to two equal-strength tones (intermodulation / IP3)");
+    ImGui::SameLine();
+    if (ImGui::RadioButton("Box##hb_trunc_box", tone.Truncation == Core::MixingTruncation::BOX)) {
+        tone.Truncation = Core::MixingTruncation::BOX;
+    }
+    ImGui::SetItemTooltip("Keeps |m1| <= N1 and |m2| <= N2, suited to a strong LO on Tone 1 and a weak RF on Tone 2");
+    if (tone.Truncation == Core::MixingTruncation::BOX) {
+        DrawFieldLabel("Tone 2 order");
+        if (ImGui::InputInt("##hb_second_harmonics", &tone.Harmonics)) {
+            tone.Harmonics = std::clamp(tone.Harmonics, 1, Core::MAX_HARMONIC_BALANCE_HARMONICS);
+        }
+        ImGui::SetItemTooltip("Harmonics kept for Tone 2 in box mode (1 to %d)", Core::MAX_HARMONIC_BALANCE_HARMONICS);
+    }
+    if (const std::optional<std::string> problem =
+            Core::CheckHarmonicBalanceSettings(m_Schematic.GetCircuit(), settings)) {
+        ShowSettingsProblem(*problem);
+        return;
+    }
+    ImGui::TextDisabled("%d mixing products above DC", Core::CountArtificialHarmonics(settings));
+}
+
+/**
+ * @brief   The switch of the power sweep and, when it is on, its range of input powers and the ports it uses, or why it
+ *          cannot run.
+ */
+void AnalysisSettingsPanel::DrawPowerSweepSettings(Core::HarmonicBalanceSettings &settings) {
+    Core::PowerSweepRange &range = settings.PowerSweep;
+    // Load-pull stays exclusive; second tone combines with power sweep for two-tone IM3 and IP3
+    if (ImGui::Checkbox("Sweep the input power##hb_power_sweep", &range.IsEnabled) && range.IsEnabled) {
+        settings.LoadPull.IsEnabled = false;
+    }
+    ImGui::SetItemTooltip("Drive port 1 behind its impedance, load port 2, and step the available input power per "
+                          "tone: single-tone solves Pout, gain, P1dB, PAE and AM/PM; with a second tone enabled, "
+                          "it also solves IM3 and extrapolates IIP3 and OIP3");
+    if (!range.IsEnabled) {
+        return;
+    }
+    for (const PowerField &field : POWER_FIELDS) {
+        DrawFieldLabel(field.Label);
+        ImGui::InputDouble(field.Id,
+                           &(range.*field.Value),
+                           POWER_INPUT_STEP_DBM,
+                           POWER_INPUT_FAST_STEP_DBM,
+                           "%.1f dBm");
+    }
+    if (const std::optional<std::string> problem = Core::CheckPowerSweepSettings(m_Schematic.GetCircuit(), settings)) {
+        ShowSettingsProblem(*problem);
+        return;
+    }
+    DrawPortSummary();
+}
+
+/**
+ * @brief   The switch of the load-pull and, when it is on, its input power, its grid of loads and the ports it uses, or
+ *          why it cannot run.
+ */
+void AnalysisSettingsPanel::DrawLoadPullSettings(Core::HarmonicBalanceSettings &settings) {
+    Core::LoadPullGrid &grid = settings.LoadPull;
+    if (ImGui::Checkbox("Pull the load##hb_load_pull", &grid.IsEnabled) && grid.IsEnabled) {
+        settings.SecondTone.IsEnabled = false;
+        settings.PowerSweep.IsEnabled = false;
+    }
+    ImGui::SetItemTooltip("Drive port 1 with a sine at a fixed input power and step the load of port 2 over a grid of "
+                          "the Smith chart: the Output shows the contours of output power and power-added efficiency "
+                          "and the optimum loads");
+    if (!grid.IsEnabled) {
+        return;
+    }
+    DrawFieldLabel("Input");
+    ImGui::InputDouble("##hb_load_pull_input",
+                       &grid.InputPowerDbm,
+                       POWER_INPUT_STEP_DBM,
+                       POWER_INPUT_FAST_STEP_DBM,
+                       "%.1f dBm");
+    for (const ReflectionField &field : REFLECTION_FIELDS) {
+        DrawFieldLabel(field.Label);
+        ImGui::InputDouble(field.Id, &(grid.*field.Value), REFLECTION_INPUT_STEP, REFLECTION_INPUT_FAST_STEP, "%.3f");
+        ImGui::SetItemTooltip("%s", field.Tooltip);
+    }
+    DrawFieldLabel("Points");
+    if (ImGui::InputInt("##hb_load_pull_points", &grid.PointsPerSide)) {
+        grid.PointsPerSide =
+            std::clamp(grid.PointsPerSide, Core::MIN_LOAD_PULL_POINTS_PER_SIDE, Core::MAX_LOAD_PULL_POINTS_PER_SIDE);
+    }
+    ImGui::SetItemTooltip(
+        "Loads across the diameter of the grid, along each axis (%d to %d); each load inside the disc "
+        "is a harmonic balance of its own",
+        Core::MIN_LOAD_PULL_POINTS_PER_SIDE,
+        Core::MAX_LOAD_PULL_POINTS_PER_SIDE);
+    if (const std::optional<std::string> problem = Core::CheckLoadPullSettings(m_Schematic.GetCircuit(), settings)) {
+        ShowSettingsProblem(*problem);
+        return;
+    }
+    DrawPortSummary();
+}
+
+/**
+ * @brief   Draws the loop probe selector and the logarithmic frequency range of a loop stability (.stb) analysis.
+ */
+void AnalysisSettingsPanel::DrawLoopStabilitySettings(SimulationSettings &settings) {
+    const Core::Circuit &circuit = m_Schematic.GetCircuit();
+    Core::LoopStabilitySettings &stb = settings.LoopStability;
+    const std::vector<std::string> probes = Core::GetLoopProbes(circuit);
+    DrawFieldLabel("Probe");
+    if (probes.empty()) {
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextDisabled("Place a Loop probe in series with the feedback loop");
+        ImGui::PopTextWrapPos();
+    } else {
+        const std::string chosen = ResolveOptionalInput(stb.Probe, probes);
+        if (ImGui::BeginCombo("##loop_probe", chosen.c_str())) {
+            for (const std::string &probe : probes) {
+                if (ImGui::Selectable(probe.c_str(), probe == chosen)) {
+                    stb.Probe = probe;
+                }
+            }
+            ImGui::EndCombo();
+        }
+        ImGui::SetItemTooltip("0 V probe placed in series with the feedback loop; DC bias and loading stay intact");
+    }
+
+    Core::ACSweepSettings sweep_range{.StartFrequency = stb.StartFrequency,
+                                      .StopFrequency = stb.StopFrequency,
+                                      .PointsPerDecade = stb.PointsPerDecade};
+    DrawLogarithmicSweep("loop_stability", sweep_range, m_LoopStabilityRange, circuit);
+    stb.StartFrequency = sweep_range.StartFrequency;
+    stb.StopFrequency = sweep_range.StopFrequency;
+    stb.PointsPerDecade = sweep_range.PointsPerDecade;
 }
 
 /**

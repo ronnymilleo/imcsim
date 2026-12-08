@@ -125,6 +125,7 @@ void PartEditor::LoadFields(const Core::Component &component) {
     LoadModelFields(m_Models, component, m_Value);
     LoadLogicFields(m_Logic, component);
     LoadElectromechanicalFields(m_Electromechanical, component);
+    LoadTouchstoneFields(m_Touchstone);
     m_LoadedSelection = m_Schematic->GetSelectionVersion();
 }
 
@@ -132,11 +133,26 @@ void PartEditor::LoadFields(const Core::Component &component) {
  * @brief   What there is to edit when no single part is selected: how many items are, or a hint.
  */
 void PartEditor::DrawSelectionSummary() {
-    const std::size_t count = m_Schematic->GetSelection().Elements.size() + m_Schematic->GetSelection().Wires.size();
+    const Selection &selection = m_Schematic->GetSelection();
+    const std::size_t count = selection.Elements.size() + selection.Wires.size();
     if (count > 1) {
         ImGui::TextUnformatted(std::format("{} items selected", count).c_str());
-    } else if (count == 1) {
-        ImGui::TextUnformatted("Wire");
+    } else if (selection.Wires.size() == 1) {
+        const std::size_t wire_index = *selection.Wires.begin();
+        if (m_Schematic->GetWires()[wire_index].IsBus()) {
+            ImGui::TextUnformatted("Bus wire");
+            const Connectivity &connectivity = m_Schematic->GetConnectivity();
+            if (const std::optional<std::size_t> trunk = connectivity.FindBusTrunk(wire_index)) {
+                const BusTrunkInfo &info = connectivity.GetBusTrunks()[*trunk];
+                if (!info.DisplayName.empty()) {
+                    ImGui::TextDisabled("Bus: %s (%zu nets)", info.DisplayName.c_str(), info.Members.size());
+                } else if (!info.Members.empty()) {
+                    ImGui::TextDisabled("%zu nets", info.Members.size());
+                }
+            }
+        } else {
+            ImGui::TextUnformatted("Wire");
+        }
     } else {
         ImGui::TextDisabled("Select a component to edit it");
     }
@@ -171,6 +187,10 @@ void PartEditor::DrawFields(Core::Component &component) {
     const Core::ComponentType type = component.GetType();
     if (type == Core::ComponentType::NET_LABEL || Core::IsSubcircuitPin(type)) {
         DrawNetLabel(static_cast<Core::NetLabel &>(component), m_Blocks, *m_Schematic);
+        return;
+    }
+    if (type == Core::ComponentType::BUS_TAP) {
+        DrawBusTap(static_cast<Core::BusTap &>(component), m_Blocks, *m_Schematic);
         return;
     }
     if (type == Core::ComponentType::SUBCIRCUIT) {
@@ -245,8 +265,8 @@ bool PartEditor::DrawModeledPart(Core::Component &component) {
 }
 
 /**
- * @brief   Switches, relays and the digital parts, which have a state or parameters instead of a value; false for the
- *          others.
+ * @brief   Switches, relays, Touchstone blocks and the digital parts, which have a state, parameters or a file instead
+ * of a value; false for the others.
  */
 bool PartEditor::DrawSettingPart(Core::Component &component) {
     const Core::ComponentType type = component.GetType();
@@ -274,6 +294,13 @@ bool PartEditor::DrawSettingPart(Core::Component &component) {
         DrawLogicOutput(static_cast<Core::LogicOutput &>(component), m_Logic, *m_Schematic);
     } else if (type == Core::ComponentType::SEVEN_SEGMENT) {
         DrawSevenSegment(static_cast<Core::SevenSegmentDisplay &>(component), m_Logic, *m_Schematic);
+    } else if (Core::IsTouchstoneBlock(type)) {
+        DrawTouchstoneBlock(static_cast<Core::TouchstoneBlock &>(component), m_Touchstone, *m_Schematic);
+    } else if (type == Core::ComponentType::LOOP_PROBE) {
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextDisabled("0 V series probe for Loop stability (.stb); keeps DC bias and loading unchanged in all "
+                            "other analyses");
+        ImGui::PopTextWrapPos();
     } else {
         return false;
     }

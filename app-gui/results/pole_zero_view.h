@@ -9,25 +9,28 @@
 #ifndef IMCSIM_POLE_ZERO_VIEW_H
 #define IMCSIM_POLE_ZERO_VIEW_H
 
+#include "results/result_table.h"
 #include "simulation/simulation_results.h"
+#include <array>
 #include <string>
 #include <vector>
 
 namespace GUI {
+
+/// Headers of the columns of the pole-zero table, on the screen and in what is copied or exported.
+inline constexpr std::array<const char *, 6> POLE_ZERO_COLUMNS =
+    {"Root", "Real (rad/s)", "Imaginary (rad/s)", "Frequency", "Q", "Damping"};
 
 /**
  * @struct  PoleZeroRow
  * @brief   One row of the table: a pole or a zero, with a conjugate pair on one row.
  */
 struct PoleZeroRow {
-    /// "pole" or "zero".
-    std::string Kind;
+    std::string Kind; ///< "pole" or "zero".
     std::string Real;
-    /// The imaginary part of a pair, with "+/-" in front; "0" for a real root.
-    std::string Imaginary;
+    std::string Imaginary; ///< The imaginary part of a pair, with "+/-" in front; "0" for a real root.
     std::string Frequency;
-    /// "-" for a real root and "inf" for a pair on the imaginary axis.
-    std::string Quality;
+    std::string Quality; ///< "-" for a real root and "inf" for a pair on the imaginary axis.
     std::string Damping;
     bool IsRightHalfPlane = false;
 };
@@ -55,6 +58,7 @@ struct PlaneLimits {
 // Table
 std::vector<PoleZeroRow> MakePoleZeroRows(const Core::PoleZero &result);
 std::string DescribePoleZeroRoot(const Core::PoleZeroRoot &root);
+ResultTable TabulatePoleZero(const Core::PoleZero &result);
 
 // Plots
 PoleZeroPoints CollectPoleZeroPoints(const Core::PoleZero &result, bool is_pole, bool is_right_half_plane);

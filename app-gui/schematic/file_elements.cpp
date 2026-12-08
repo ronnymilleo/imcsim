@@ -13,6 +13,7 @@
 #include "schematic/file_model_fields.h"
 #include "schematic/file_part_state_fields.h"
 #include "schematic/file_source_fields.h"
+#include "schematic/file_touchstone_fields.h"
 #include "schematic/subcircuit_pins.h"
 #include <algorithm>
 #include <array>
@@ -269,6 +270,7 @@ constexpr auto COMPONENT_FIELDS = std::to_array<ComponentFieldCodec>({
     {&WriteModelFields, &ReadModelFields},
     {&WriteStateFields, &ReadStateFields},
     {&WriteFigureFields, &ReadFigureFields},
+    {&WriteTouchstoneFields, &ReadTouchstoneFields},
     {&WriteName, &ReadName},
 });
 
@@ -356,7 +358,7 @@ void FixNames(const std::vector<std::unique_ptr<UIElement>> &elements, std::vect
  * @param[in] elements  Parts to write, in the order they are listed.
  * @return  The list, with one object per part.
  */
-nlohmann::json WriteElements(const std::span<const UIElement *const> elements) {
+nlohmann::json WriteElements(std::span<const UIElement *const> elements) {
     nlohmann::json list = nlohmann::json::array();
     for (const UIElement *element : elements) {
         list.push_back(WriteElement(*element));

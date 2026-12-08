@@ -12,18 +12,21 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace Core {
 
 /**
  * @struct  MOSFETParameters
- * @brief   Parameters of the SPICE level 1 MOSFET model (VTO, KP, LAMBDA, RD, RS, CGSO, CGDO) and the channel
- *          size (W, L), in SI units.
+ * @brief   Parameters of the SPICE level 1 MOSFET model (VTO, KP, LAMBDA, RD, RS, CGSO, CGDO), the channel size
+ *          (W, L) and the body diode (IS, N, RB, CJO, VJ, M, TT), in SI units.
  * @details Defaults follow ngspice. The drain current in saturation is KP/2 * W/L * (VGS - VTO)^2, so only the
  *          ratio W/L matters for it; W also scales the gate overlap capacitances, given per meter of width. With
- *          the body tied to the source, the level 1 body-drain junction acts as the body diode, with the ngspice
- *          default saturation current and no series resistance, junction capacitance or reverse recovery. The
- *          ratings are not part of the SPICE model: the simulator checks the results against them.
+ *          the body tied to the source, the body-drain junction acts as the body diode; its defaults are those of the
+ *          level 1 junction, with no series resistance, junction capacitance or reverse recovery. The ngspice level 1
+ *          model reads IS, CJO, VJ and M as the IS, CBD, PB and MJ of its drain junction, but has no N, RB or TT, which
+ *          only Nodalys simulates. The ratings are not part of the SPICE model: the simulator checks the results
+ *          against them.
  */
 struct MOSFETParameters {
     double ThresholdVoltage = 0.0;
@@ -35,11 +38,26 @@ struct MOSFETParameters {
     double GateDrainOverlap = 0.0;
     double Width = 100e-6;
     double Length = 100e-6;
+    // Body diode, named after the parameters of a VDMOS card
+    double BodySaturationCurrent = 1e-14;
+    double BodyEmissionCoefficient = 1.0;
+    double BodySeriesResistance = 0.0;
+    double BodyJunctionCapacitance = 0.0;
+    double BodyJunctionPotential = 0.8;
+    double BodyGradingCoefficient = 0.5;
+    double BodyTransitTime = 0.0; ///< Sets the charge a reverse recovery sweeps out, TT times the forward current.
     // Datasheet ratings; the defaults are those of a small-signal part
     double MaxDrainSourceVoltage = 60.0;
     double MaxGateSourceVoltage = 20.0;
     double MaxDrainCurrent = 0.2;
     double MaxPower = 0.4;
+    // Power VDMOS parameters (simulated natively by Nodalys; ngspice approximates as level 1 with a warning)
+    bool IsVdmos = false;                 ///< True to simulate with Nodalys VDMOS (RG and nonlinear Miller CGD).
+    double GateResistance = 0.0;          ///< Internal series gate resistance RG, in Ohms.
+    double GateSourceCapacitance = 0.0;   ///< Linear gate-source capacitance CGS, in Farads.
+    double GateDrainMinCapacitance = 0.0; ///< Minimum high-VDS Miller capacitance CGDMIN, in Farads.
+    double GateDrainMaxCapacitance = 0.0; ///< Zero/forward-bias Miller capacitance CGDMAX, in Farads.
+    double MillerShapeA = 1.0;            ///< Arctangent Miller transition slope factor A, in 1/V.
 };
 
 /**
@@ -81,6 +99,7 @@ bool IsMOSFET(ComponentType type);
 std::span<const MOSFETModel> GetMOSFETModels(ComponentType type);
 const MOSFETModel *FindMOSFETModel(ComponentType type, std::string_view name);
 std::string FormatMOSFETModel(ComponentType type, std::string_view spice_name, const MOSFETParameters &parameters);
+std::vector<std::string_view> ListBodyDiodeFiguresWithoutLevel1(const MOSFETParameters &parameters);
 
 } // namespace Core
 

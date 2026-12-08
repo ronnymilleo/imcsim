@@ -15,6 +15,7 @@
 #include "results/result_store.h"
 #include "schematic/schematic.h"
 #include "simulation/simulation_results.h"
+#include "windows/output_tabs/complex_plane_plot.h"
 #include "windows/output_tabs/s_parameter_choices.h"
 #include "windows/output_tabs/s_parameter_smith.h"
 #include "windows/output_tabs/s_parameter_stability.h"
@@ -30,12 +31,12 @@ namespace GUI {
  *          phase on a logarithmic frequency axis, or the stability of a two-port, with the readings of the point under
  *          the pointer.
  * @details The Smith chart draws each entry as a curve over the circles of constant resistance and the arcs of
- *          constant reactance, on equal axes, and can add the source and load stability circles at one frequency. The
- *          readings of a reflection add the impedance, the standing wave ratio and the return loss. Z and Y, which only
- *          some backends give, have the magnitude and phase plots alone, and the view the user had for S comes back
- *          with S. The Stability view is for a two-port: K and mu against frequency, and the gain bound, under a
- *          sentence that says where the two-port can oscillate. The Touchstone button saves the whole S matrix,
- *          whatever is checked.
+ *          constant reactance, on equal axes, and can add the source and load stability circles and the noise
+ *          circles at one frequency. The readings of a reflection add the impedance, the standing wave ratio and the
+ *          return loss. Z and Y, which only some backends give, have the magnitude and phase plots alone, and the
+ *          view the user had for S comes back with S. The Stability view is for a two-port: K and mu against
+ *          frequency, the gain bound and, when the engine gives it, the noise figure, under a sentence that says where
+ *          the two-port can oscillate. The Touchstone button saves the whole S matrix, whatever is checked.
  */
 class SParameterTab {
 public:
@@ -56,18 +57,20 @@ private:
     SParameterQuantity m_Quantity = SParameterQuantity::S;
     /// The view the user chose for S, which Z and Y leave alone and S gets back.
     SParameterView m_Display = SParameterView::SMITH;
+    /// The view chosen for Z and Y (`POLAR` or `MAGNITUDE_PHASE`).
+    SParameterView m_MatrixDisplay = SParameterView::MAGNITUDE_PHASE;
 
     // Fit
     /// The visible frequency range of the magnitude and phase plots, shared by both.
     PlotSpan m_View{.From = 1.0, .To = 1e9};
-    /// The result the selection and the axes were set for.
-    std::size_t m_FittedVersion = 0;
+    std::size_t m_FittedVersion = 0; ///< The result the selection and the axes were set for.
     /// Whether the next frame fits the axes to the curves, after a new result or another choice of entries.
     bool m_IsFitting = true;
 
     // Views
     TouchstoneExportControl m_Touchstone;
     SParameterSmithChart m_Smith;
+    ComplexPlanePlot m_Polar;
     SParameterStability m_Stability;
 
     // Result
@@ -82,7 +85,8 @@ private:
     void DrawViewChoice(const Core::SParameters &result, SParameterView view, PlotExporter &exporter);
     void DrawSelection(const Core::SParameters &result, SParameterView view);
 
-    // Magnitude and phase
+    // Magnitude, phase and polar
+    void DrawPolar(const Core::SParameters &result, SParameterView view);
     void DrawMagnitudePhase(const Core::SParameters &result, SParameterView view);
     void DrawBodePlot(const Core::SParameters &result,
                       const std::vector<SParameterEntry> &entries,

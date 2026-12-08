@@ -96,8 +96,16 @@ std::expected<double, std::string> EffectiveValue(const Component &part, const P
         std::format("{} uses the value expression {}, which Nodalys cannot evaluate", part.GetName(), *expression));
 }
 
-Nodalys::SubcircuitText MakeSpiceText(const std::string &name, const SubcircuitText &spice) {
-    return {.Name = name, .Ports = spice.Ports, .Body = spice.Text};
+Nodalys::SubcircuitText MakeSpiceText(const Circuit &circuit, const std::string &name, const SubcircuitText &spice) {
+    std::string body;
+    for (const LibraryModel &model : circuit.GetLibraryModels()) {
+        body += model.Text;
+        if (!body.ends_with('\n')) {
+            body += '\n';
+        }
+    }
+    body += spice.Text;
+    return {.Name = name, .Ports = spice.Ports, .Body = std::move(body)};
 }
 
 /**
@@ -201,7 +209,9 @@ private:
     std::unique_ptr<Nodalys::CircuitBuilder> m_Builder;
     std::vector<std::string> m_Warnings;
 
-    /// Hands the engine the initial voltages and the nodesets of a circuit, at the nodes its node map gives.
+    /**
+     * @brief   Hands the engine the initial voltages and the nodesets of a circuit, at the nodes its node map gives.
+     */
     void AddNodeVoltages(const Circuit &circuit, const std::vector<int> &node_map) {
         for (const CircuitNodeVoltage &initial_voltage : circuit.GetInitialVoltages()) {
             m_Builder->SetInitialVoltage(node_map[static_cast<std::size_t>(initial_voltage.Node)],
@@ -244,7 +254,13 @@ private:
         if (!resolved) {
             return std::unexpected(resolved.error());
         }
-        const EntryContext &entry = *resolved;
+        return AddPart(*resolved, scope);
+    }
+
+    /**
+     * @brief   Adds the devices of a resolved part, as its family builds them.
+     */
+    std::expected<void, std::string> AddPart(const EntryContext &entry, const CompileScope &scope) {
         switch (GetFamily(entry.Type)) {
         case ComponentFamily::MARKER:
             return {};
@@ -264,6 +280,8 @@ private:
             return AddTransformer(*m_Builder, entry), std::expected<void, std::string>{};
         case ComponentFamily::TRANSMISSION_LINE:
             return AddTransmissionLine(*m_Builder, entry), std::expected<void, std::string>{};
+        case ComponentFamily::NETWORK_DATA:
+            return AddTouchstoneBlock(*m_Builder, entry), std::expected<void, std::string>{};
         case ComponentFamily::AMPLIFIER:
             return AddOpAmp(*m_Builder, entry), std::expected<void, std::string>{};
         case ComponentFamily::BLOCK:
@@ -288,7 +306,7 @@ private:
                                                    const std::string &instance_prefix) {
         const auto added = Nodalys::AddSubcircuitText(
             *m_Builder,
-            MakeSpiceText(definition.Name, spice),
+            MakeSpiceText(m_Circuit, definition.Name, spice),
             {.Prefix = instance_prefix, .PortNodes = nodes, .Parameters = InstanceParameters(instance, definition)});
         if (!added) {
             return std::unexpected(added.error());
@@ -361,7 +379,7 @@ std::optional<std::string> FindSpiceBlockProblem(const Circuit &circuit, const S
     if (!definition || !definition->Spice) {
         return std::nullopt;
     }
-    return GetNodalysSpiceBlockCheck().Find(MakeSpiceText(definition->Name, *definition->Spice),
+    return GetNodalysSpiceBlockCheck().Find(MakeSpiceText(circuit, definition->Name, *definition->Spice),
                                             InstanceParameters(instance, *definition));
 }
 

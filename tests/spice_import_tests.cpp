@@ -5,6 +5,9 @@
 
 #include "schematic/spice_import.h"
 
+#include "backends/nodalys/nodalys_backend.h"
+#include "circuit/components/resistor.h"
+#include "circuit/components/source.h"
 #include "circuit/components/subcircuit.h"
 #include "circuit/library_model.h"
 #include "circuit/spice_library.h"
@@ -257,6 +260,140 @@ TEST_CASE("A copied part takes the library model it uses along", "[spice_import]
     CHECK(group->Models[0].Name == "1N4148");
     REQUIRE(group->Elements.size() == 1);
     CHECK(group->Elements[0]->GetComponent().GetLibraryModel() == "1N4148");
+}
+
+TEST_CASE("Vendor IC, gate-driver, and transistor port names map to intuitive block edges", "[spice_import]") {
+    const Core::LibrarySubcircuit fet{.Name = "PWRMOS",
+                                      .Ports = {"D", "G", "S"},
+                                      .Parameters = {},
+                                      .Text = "",
+                                      .Warnings = {}};
+    const auto fet_pins = GUI::SuggestSpicePins(fet);
+    REQUIRE(fet_pins.size() == 3);
+    CHECK(fet_pins[0].Side == Core::PinSide::TOP);
+    CHECK(fet_pins[1].Side == Core::PinSide::LEFT);
+    CHECK(fet_pins[2].Side == Core::PinSide::BOTTOM);
+
+    const Core::LibrarySubcircuit drv{.Name = "HBRIDGE_DRV",
+                                      .Ports = {"VCC", "HIN", "EN", "GND", "HO", "LO", "VS"},
+                                      .Parameters = {},
+                                      .Text = "",
+                                      .Warnings = {}};
+    const auto drv_pins = GUI::SuggestSpicePins(drv);
+    REQUIRE(drv_pins.size() == 7);
+    CHECK(drv_pins[0].Side == Core::PinSide::TOP);
+    CHECK(drv_pins[1].Side == Core::PinSide::LEFT);
+    CHECK(drv_pins[2].Side == Core::PinSide::LEFT);
+    CHECK(drv_pins[3].Side == Core::PinSide::BOTTOM);
+    CHECK(drv_pins[4].Side == Core::PinSide::RIGHT);
+    CHECK(drv_pins[5].Side == Core::PinSide::RIGHT);
+    CHECK(drv_pins[6].Side == Core::PinSide::RIGHT);
+
+    const Core::LibrarySubcircuit bjt{.Name = "BJT_PKG",
+                                      .Ports = {"C", "B", "E"},
+                                      .Parameters = {},
+                                      .Text = "",
+                                      .Warnings = {}};
+    const auto bjt_pins = GUI::SuggestSpicePins(bjt);
+    REQUIRE(bjt_pins.size() == 3);
+    CHECK(bjt_pins[0].Side == Core::PinSide::TOP);
+    CHECK(bjt_pins[1].Side == Core::PinSide::LEFT);
+    CHECK(bjt_pins[2].Side == Core::PinSide::BOTTOM);
+}
+
+TEST_CASE("A vendor .subckt IC imported onto a schematic runs transient simulation on Nodalys and survives save/load",
+          "[spice_import]") {
+    constexpr std::string_view LIB_TEXT = R"(* Vendor comparator-driver IC
+.model OUT_FET VDMOS(VTO=1.4 KP=5 RD=0.05 RS=0.02 RG=2 CGS=200p CGDMIN=10p CGDMAX=80p)
+.SUBCKT IC_DRV VCC IN GND OUT
+GDRV 0 GATE TABLE {v(IN, GND)} = (0, 0) (1.2, 0) (2.0, 5m) (5.0, 5m)
+RGATE GATE GND 1k
+M1 OUT GATE GND OUT_FET
+.ENDS IC_DRV
+)";
+    const Core::SpiceLibrary library = Core::ReadSpiceLibrary(LIB_TEXT);
+    REQUIRE(library.Subcircuits.size() == 1);
+    REQUIRE(library.Models.size() == 1);
+
+    GUI::Schematic schematic;
+    std::vector<GUI::SavedSubcircuit> blocks;
+    blocks.push_back(
+        GUI::MakeSpiceBlock(library.Subcircuits.front(), GUI::SuggestSpicePins(library.Subcircuits.front())));
+    std::vector<std::unique_ptr<GUI::UIElement>> no_elements;
+    schematic.MergeLibraryModels(library.Models, no_elements, blocks);
+    schematic.MergeSubcircuits(std::move(blocks), no_elements);
+
+    auto blk = GUI::CreateElement(Core::ComponentType::SUBCIRCUIT, {10, 0}, GUI::Rotation::R0);
+    auto &inst = static_cast<Core::SubcircuitInstance &>(blk->GetComponent());
+    inst.SetName("X1");
+    GUI::ApplyDefinitionPins(inst, schematic.GetSubcircuits().front());
+    const auto terms = blk->GetTerminals();
+    REQUIRE(terms.size() == 4);
+    // Ports: 0=VCC (TOP), 1=IN (LEFT), 2=GND (BOTTOM), 3=OUT (RIGHT)
+    auto vcc = GUI::CreateElement(Core::ComponentType::VCC, {terms[0].X, terms[0].Y - 2}, GUI::Rotation::R0);
+    static_cast<Core::Source &>(vcc->GetComponent()).SetValue(12.0);
+    auto vin =
+        GUI::CreateElement(Core::ComponentType::VOLTAGE_SOURCE, {terms[1].X - 4, terms[1].Y + 2}, GUI::Rotation::R90);
+    auto &vin_src = static_cast<Core::Source &>(vin->GetComponent());
+    vin_src.SetSourceType(Core::Source::SourceType::PULSE);
+    vin_src.SetPulse(
+        {.Low = 0.0, .High = 5.0, .Delay = 1e-6, .RiseTime = 50e-9, .FallTime = 50e-9, .Width = 4e-6, .Period = 10e-6});
+    auto vin_gnd = GUI::CreateElement(Core::ComponentType::GROUND, vin->GetTerminals()[1], GUI::Rotation::R0);
+    auto ic_gnd = GUI::CreateElement(Core::ComponentType::GROUND, terms[2], GUI::Rotation::R0);
+    auto vload = GUI::CreateElement(Core::ComponentType::VCC, {terms[3].X + 6, terms[3].Y - 4}, GUI::Rotation::R0);
+    static_cast<Core::Source &>(vload->GetComponent()).SetValue(12.0);
+    auto rload =
+        GUI::CreateElement(Core::ComponentType::RESISTOR, {terms[3].X + 6, terms[3].Y - 2}, GUI::Rotation::R90);
+    static_cast<Core::Resistor &>(rload->GetComponent()).SetValue(12.0);
+
+    schematic.AddElement(std::move(blk));
+    schematic.AddElement(std::move(vcc));
+    schematic.AddElement(std::move(vin));
+    schematic.AddElement(std::move(vin_gnd));
+    schematic.AddElement(std::move(ic_gnd));
+    schematic.AddElement(std::move(vload));
+    schematic.AddElement(std::move(rload));
+
+    // Use GetElement(...) coordinates before/after AddElement uniformly
+    const GUI::GridPoint vcc_pin = schematic.GetElement(1).GetTerminals()[0];
+    const GUI::GridPoint vin_pos = schematic.GetElement(2).GetTerminals()[0];
+    const GUI::GridPoint rload_top = schematic.GetElement(5).GetTerminals()[0];
+    const GUI::GridPoint rload_a = schematic.GetElement(6).GetTerminals()[0];
+    const GUI::GridPoint rload_b = schematic.GetElement(6).GetTerminals()[1];
+    schematic.AddWire(vcc_pin, terms[0]);
+    schematic.AddWire(vin_pos, terms[1]);
+    schematic.AddWire(terms[3], rload_b);
+    schematic.AddWire(rload_top, rload_a);
+
+    // Save/load round-trip preserves both VDMOS LibraryModel and SPICE .subckt block
+    const auto reloaded = GUI::LoadSchematic(GUI::SaveSchematic(schematic.GetElements(),
+                                                                schematic.GetWires(),
+                                                                schematic.GetSimulationSettings(),
+                                                                schematic.SaveMeasurements(),
+                                                                schematic.GetSubcircuits(),
+                                                                schematic.GetLibraryModels()));
+    REQUIRE(reloaded);
+    CHECK(reloaded->Warnings.empty());
+    CHECK(reloaded->Models.size() == 1);
+    CHECK(reloaded->Subcircuits.size() == 1);
+
+    Core::NodalysBackend nodalys;
+    const Core::TransientRun tran =
+        nodalys.RunTransient(schematic.GetCircuit(), {.StopTime = 8e-6, .TimeStep = 100e-9}, std::nullopt, {});
+    INFO((tran.Result ? std::string{} : tran.Result.error()));
+    REQUIRE(tran.Result.has_value());
+    const auto out_node = schematic.GetConnectivity().GetNode(terms[3]);
+    REQUIRE(out_node);
+    const auto &vout = tran.Result->NodeVoltages[static_cast<std::size_t>(*out_node)];
+    const auto at = [&](const double t) {
+        std::size_t i = 0;
+        while (i + 1 < tran.Result->Times.size() && tran.Result->Times[i] < t) {
+            ++i;
+        }
+        return vout[i];
+    };
+    CHECK(at(0.5e-6) > 11.5);
+    CHECK(at(3.5e-6) < 0.6);
 }
 
 TEST_CASE("The message of an import of models alone counts them, in the singular for one", "[spice_import]") {

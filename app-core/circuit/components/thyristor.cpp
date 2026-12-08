@@ -6,10 +6,47 @@
 
 #include "circuit/components/thyristor.h"
 
+#include <cmath>
 #include <format>
 #include <memory>
 
 namespace Core {
+
+namespace {
+
+/**
+ * @brief   Checks the on-state line, the blocking resistance and the holding current, which the latch needs.
+ */
+bool HasValidMainPath(const ThyristorParameters &parameters) {
+    return parameters.OnResistance > 0.0 && parameters.OnResistance < parameters.OffResistance
+        && parameters.OnThresholdVoltage >= 0.0 && parameters.HoldingCurrent > 0.0
+        && std::isfinite(parameters.HoldingCurrentTemperatureCoefficient);
+}
+
+/**
+ * @brief   Checks the gate junction and the turn-off current of a GTO, zero on the other types.
+ */
+bool HasValidGate(const ThyristorParameters &parameters) {
+    return parameters.GateTriggerCurrent > 0.0 && parameters.GateTriggerVoltage >= 0.0
+        && parameters.GateResistance > 0.0 && parameters.GateTurnOffCurrent >= 0.0;
+}
+
+/**
+ * @brief   Checks the breakover, the critical dv/dt and the turn-off time, each disabled at zero.
+ */
+bool HasValidSecondOrderFigures(const ThyristorParameters &parameters) {
+    return parameters.BreakoverVoltage >= 0.0 && parameters.CriticalDvDt >= 0.0 && parameters.TurnOffTime >= 0.0;
+}
+
+/**
+ * @brief   Checks the ratings the run is checked against, each skipped at zero.
+ */
+bool HasValidRatings(const ThyristorParameters &parameters) {
+    return parameters.MaxRepetitivePeakVoltage >= 0.0 && parameters.MaxOnStateCurrent >= 0.0
+        && parameters.MaxSurgeCurrent >= 0.0 && parameters.MaxI2t >= 0.0;
+}
+
+} // namespace
 
 /**
  * @brief   Creates a thyristor that fires at 1 mA of gate current, holds on above 5 mA of main current and drops
@@ -61,16 +98,12 @@ void Thyristor::SetParameters(const ThyristorParameters &parameters) {
  * @param[in] parameters  Candidate parameters.
  * @return  True when every resistance is positive, the on-state line lies inside the blocking one and every current
  *          and voltage is non-negative, with a breakover, a critical dv/dt, a turn-off time, a gate turn-off current
- *          and each rating of zero meaning disabled.
+ *          and each rating of zero meaning disabled; the temperature coefficient of the holding current may take
+ *          either sign but must be finite.
  */
 bool Thyristor::IsValidParameters(const ThyristorParameters &parameters) {
-    return parameters.OnResistance > 0.0 && parameters.OnResistance < parameters.OffResistance
-        && parameters.OnThresholdVoltage >= 0.0 && parameters.HoldingCurrent > 0.0
-        && parameters.GateTriggerCurrent > 0.0 && parameters.GateTriggerVoltage >= 0.0
-        && parameters.GateResistance > 0.0 && parameters.BreakoverVoltage >= 0.0 && parameters.CriticalDvDt >= 0.0
-        && parameters.TurnOffTime >= 0.0 && parameters.GateTurnOffCurrent >= 0.0
-        && parameters.MaxRepetitivePeakVoltage >= 0.0 && parameters.MaxOnStateCurrent >= 0.0
-        && parameters.MaxSurgeCurrent >= 0.0 && parameters.MaxI2t >= 0.0;
+    return HasValidMainPath(parameters) && HasValidGate(parameters) && HasValidSecondOrderFigures(parameters)
+        && HasValidRatings(parameters);
 }
 
 /**
@@ -82,6 +115,10 @@ bool IsThyristor(const ComponentType type) {
     return type == ComponentType::THYRISTOR || type == ComponentType::TRIAC || type == ComponentType::GTO;
 }
 
+/**
+ * @brief   Returns the SPICE subcircuit name used for an SCR in ngspice netlists.
+ * @return  Null-terminated subcircuit name `"imcsim_scr"`.
+ */
 const char *GetThyristorSubcircuitName() {
     return "imcsim_scr";
 }
@@ -122,10 +159,18 @@ std::string FormatThyristorSubcircuit() {
            ".ends imcsim_scr\n";
 }
 
+/**
+ * @brief   Returns the SPICE subcircuit name written for a TRIAC in exported netlists.
+ * @return  Null-terminated subcircuit name `"imcsim_triac"`.
+ */
 const char *GetTriacSubcircuitName() {
     return "imcsim_triac";
 }
 
+/**
+ * @brief   Returns the SPICE subcircuit name written for a GTO in exported netlists.
+ * @return  Null-terminated subcircuit name `"imcsim_gto"`.
+ */
 const char *GetGtoSubcircuitName() {
     return "imcsim_gto";
 }

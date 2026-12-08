@@ -16,6 +16,20 @@
 
 namespace GUI {
 
+namespace {
+
+int FindReferenceNode(const Measurements &measurements, const Core::Circuit &circuit) {
+    const int node_count = circuit.GetNodeCount();
+    for (int node = 1; node < node_count; ++node) {
+        if (measurements.IsVoltageMeasured(node)) {
+            return node;
+        }
+    }
+    return 1;
+}
+
+} // namespace
+
 void AnalysisControls::RunTransientAnalysis(const Core::Circuit &circuit, const RunRepeat &repeat) {
     const Core::TransientSettings settings = m_Schematic.GetSimulationSettings().Transient;
     // Only a single run can be live, and the transient it makes is the one on display until another one starts
@@ -24,6 +38,7 @@ void AnalysisControls::RunTransientAnalysis(const Core::Circuit &circuit, const 
         StartSingleTransient(circuit, settings);
         return;
     }
+    const int reference_node = FindReferenceNode(m_Schematic.GetMeasurements(), circuit);
     StartRepeatable<Core::Transient>(
         Analysis::TRANSIENT,
         circuit,
@@ -32,7 +47,10 @@ void AnalysisControls::RunTransientAnalysis(const Core::Circuit &circuit, const 
              [settings](const Core::Circuit &copy, const std::optional<Core::ParameterValue> &value) {
                  return Core::RunTransient(copy, settings, value);
              },
-         .Measure = MeasureTransient,
+         .Measure =
+             [reference_node](const Core::Transient &transient) {
+                 return MeasureTransientWithReference(transient, reference_node);
+             },
          .StoreSingle = [this](std::optional<Core::Transient> result) { m_Results.SetTransient(std::move(result)); },
          .StoreFamily =
              [this](StepFamily<Core::Transient> family) { m_Results.SetTransientSteps(std::move(family)); }});

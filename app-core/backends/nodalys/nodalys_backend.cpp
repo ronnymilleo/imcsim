@@ -1,19 +1,16 @@
 /**
  * @file    nodalys_backend.cpp
- * @brief   The Nodalys simulation backend, which solves circuits with the autonomous Nodalys engine.
+ * @brief   The Nodalys simulation backend, which solves circuits with the clean-room Nodalys solver of imcsim.
  */
 
 #include "backends/nodalys/nodalys_backend.h"
 
 #include "backends/nodalys/compiler.h"
+#include "backends/nodalys/nodalys_configs.h"
 #include "backends/nodalys/nodalys_results.h"
 #include "backends/nodalys/nodalys_unsupported_parts.h"
-#include "circuit/components/behavioral_source.h"
 #include "circuit/components/source.h"
-#include "circuit/components/subcircuit.h"
-#include "circuit/components/transmission_line.h"
 #include "simulation/sensitivity.h"
-#include <chrono>
 #include <format>
 #include <nodalys/nodalys.h>
 #include <utility>
@@ -32,47 +29,11 @@ constexpr auto NODALYS_ANALYSES = {AnalysisKind::OPERATING_POINT,
                                    AnalysisKind::AC_SENSITIVITY,
                                    AnalysisKind::POLE_ZERO,
                                    AnalysisKind::S_PARAMETERS,
-                                   AnalysisKind::HARMONIC_BALANCE};
+                                   AnalysisKind::HARMONIC_BALANCE,
+                                   AnalysisKind::LOOP_STABILITY};
 
 /// The temperature a run simulates at unless it is stepped, which the models are given at unless tnom says otherwise.
 constexpr double SIMULATION_TEMPERATURE_CELSIUS = 27.0;
-
-/**
- * @brief   Tells why Nodalys cannot run the expression of a behavioral source: a function or a variable it has not, or
- *          a time-dependent expression in the harmonic balance, which evaluates the circuit at samples without the
- *          instant.
- * @details The engine reads the same text as ngspice, so this is only what ngspice reads and Nodalys does not.
- */
-std::optional<std::string> FindBehavioralProblem(const Component &part, const AnalysisKind kind) {
-    if (!IsBehavioralSource(part.GetType())) {
-        return std::nullopt;
-    }
-    const auto expression = Nodalys::Expression::Parse(static_cast<const BehavioralSource &>(part).GetExpression());
-    if (!expression) {
-        return std::format("Nodalys cannot read the expression of {}: {}", part.GetName(), expression.error());
-    }
-    if (kind == AnalysisKind::HARMONIC_BALANCE && expression->IsTimeDependent()) {
-        return std::format("Nodalys harmonic balance cannot run {}: its expression reads time", part.GetName());
-    }
-    return std::nullopt;
-}
-
-/**
- * @brief   Tells why Nodalys cannot run a part whose limit depends on what it holds: the expression of a behavioral
- *          source, or the text of a block kept as SPICE text.
- */
-std::optional<std::string> FindPartProblem(const Circuit &circuit, const Component &part, const AnalysisKind kind) {
-    if (part.GetType() == ComponentType::SUBCIRCUIT) {
-        return FindSpiceBlockProblem(circuit, static_cast<const SubcircuitInstance &>(part));
-    }
-    if (part.GetType() == ComponentType::TRANSMISSION_LINE && kind == AnalysisKind::TRANSIENT
-        && static_cast<const TransmissionLine &>(part).GetParameters().IsLossy()) {
-        return std::format("Nodalys transient analysis supports lossless transmission lines only; {} has conductor or "
-                           "dielectric loss, which is simulated in frequency-domain and Harmonic Balance analyses",
-                           part.GetName());
-    }
-    return FindBehavioralProblem(part, kind);
-}
 
 /**
  * @brief   The tolerances of the circuit as Nodalys reads them.
@@ -154,7 +115,6 @@ Run RunOnNodalys(const Circuit &circuit,
 NodalysBackend::NodalysBackend() {
     m_Capabilities.Analyses = NODALYS_ANALYSES;
     m_Capabilities.SupportsConcurrentRuns = true;
-    m_Capabilities.FindPartProblem = FindPartProblem;
     AddNodalysUnsupportedParts(m_Capabilities);
 }
 
@@ -210,8 +170,8 @@ TransientRun NodalysBackend::RunTransient(const Circuit &circuit,
                                           .Method = ToNodalysMethod(circuit),
                                           .Seed = settings.Seed};
     const bool has_initial_conditions = circuit.HasInitialConditions();
-    auto live_start = std::chrono::steady_clock::now();
-    const Nodalys::RunMonitor nodalys_monitor = ToNodalysMonitor(monitor, live_start, circuit);
+    LivePacer live_pacer;
+    const Nodalys::RunMonitor nodalys_monitor = ToNodalysMonitor(monitor, live_pacer, circuit);
     return RunOnNodalys<TransientRun>(
         circuit,
         [&, options = ToConvergenceOptions(circuit)](const Nodalys::Circuit &compiled,
@@ -398,15 +358,12 @@ PoleZeroRun NodalysBackend::RunPoleZero(const Circuit &circuit, const PoleZeroSe
  * @return  The S-parameter matrix at each frequency, or an error.
  */
 SParametersRun NodalysBackend::RunSParameters(const Circuit &circuit, const SParameterSettings &settings) {
-    Nodalys::SParameterConfig config{
+    const Nodalys::SParameterConfig config{
         .SweepType = settings.IsLogarithmic ? Nodalys::FrequencySweepType::DECADE : Nodalys::FrequencySweepType::LINEAR,
         .StartFrequency = settings.StartFrequency,
         .StopFrequency = settings.StopFrequency,
         .Points = settings.IsLogarithmic ? settings.PointsPerDecade : settings.LinearPoints,
-        .Ports = {}};
-    for (const CircuitPort &port : circuit.GetPorts()) {
-        config.Ports.push_back({.Number = port.Number, .Node = port.Node, .ReferenceOhms = port.ReferenceOhms});
-    }
+        .Ports = ToNodalysPorts(circuit)};
     return RunOnNodalys<SParametersRun>(
         circuit,
         [&config, options = ToConvergenceOptions(circuit)](const Nodalys::Circuit &compiled,
@@ -426,12 +383,7 @@ SParametersRun NodalysBackend::RunSParameters(const Circuit &circuit, const SPar
 HarmonicBalanceRun NodalysBackend::RunHarmonicBalance(const Circuit &circuit,
                                                       const HarmonicBalanceSettings &settings,
                                                       RunControl *control) {
-    Nodalys::HarmonicBalanceConfig config{.FundamentalFrequency = settings.FundamentalFrequency,
-                                          .Harmonics = settings.Harmonics,
-                                          .Samples = settings.Samples};
-    if (control != nullptr) {
-        config.ShouldStop = [control]() { return control->IsCancelled(); };
-    }
+    const Nodalys::HarmonicBalanceConfig config = ToHarmonicBalanceConfig(settings, control);
     return RunOnNodalys<HarmonicBalanceRun>(
         circuit,
         [&config, options = ToConvergenceOptions(circuit)](const Nodalys::Circuit &compiled,
@@ -441,6 +393,69 @@ HarmonicBalanceRun NodalysBackend::RunHarmonicBalance(const Circuit &circuit,
         [&settings, node_count = circuit.GetNodeCount()](Nodalys::HarmonicBalanceResult result) {
             return ToHarmonicBalance(settings, std::move(result), node_count);
         });
+}
+
+/**
+ * @brief   Sweeps the available power into port 1 of a two-port and solves a harmonic balance at each power.
+ * @param[in] circuit   Circuit to simulate, already checked: port 1 is its input and port 2 its output.
+ * @param[in] settings  Fundamental frequency, harmonic count, sample count and the range of powers.
+ * @param[in] monitor   Where the sweep looks for a stop request, between its iterations and its powers, and who
+ *                      receives each point as it converges.
+ * @return  The response at each power and the 1 dB compression point or an error, plus the messages of Nodalys.
+ */
+PowerSweepRun NodalysBackend::RunHarmonicBalancePowerSweep(const Circuit &circuit,
+                                                           const HarmonicBalanceSettings &settings,
+                                                           const PowerSweepMonitor &monitor) {
+    const Nodalys::PowerSweepConfig config = ToPowerSweepConfig(circuit, settings, monitor);
+    return RunOnNodalys<PowerSweepRun>(
+        circuit,
+        [&config, options = ToConvergenceOptions(circuit)](const Nodalys::Circuit &compiled,
+                                                           std::vector<Nodalys::DiagnosticMessage> *messages) {
+            return Nodalys::ComputeHarmonicBalancePowerSweep(compiled, config, options, messages);
+        },
+        [](const Nodalys::PowerSweepResult &result) { return ToPowerSweep(result); });
+}
+
+/**
+ * @brief   Pulls the load of port 2 of a two-port over the Smith chart and solves a harmonic balance at each load.
+ * @param[in] circuit   Circuit to simulate, already checked: port 1 is its input and port 2 its output.
+ * @param[in] settings  Fundamental frequency, harmonic count, sample count, input power and grid of loads.
+ * @param[in] monitor   Where the load-pull looks for a stop request, between its iterations and its loads, and who
+ *                      receives each point as it converges.
+ * @return  The response at each load that converged or an error, plus the messages of Nodalys.
+ */
+LoadPullRun NodalysBackend::RunHarmonicBalanceLoadPull(const Circuit &circuit,
+                                                       const HarmonicBalanceSettings &settings,
+                                                       const LoadPullMonitor &monitor) {
+    const Nodalys::LoadPullConfig config = ToLoadPullConfig(circuit, settings, monitor);
+    return RunOnNodalys<LoadPullRun>(
+        circuit,
+        [&config, options = ToConvergenceOptions(circuit)](const Nodalys::Circuit &compiled,
+                                                           std::vector<Nodalys::DiagnosticMessage> *messages) {
+            return Nodalys::ComputeHarmonicBalanceLoadPull(compiled, config, options, messages);
+        },
+        [](const Nodalys::LoadPullResult &result) { return ToLoadPull(result); });
+}
+
+/**
+ * @brief   Measures bilateral small-signal loop gain and stability margins across a 0 V loop probe.
+ * @param[in] circuit   Circuit to simulate, already checked.
+ * @param[in] settings  Loop probe and frequency range.
+ * @return  The loop gain, unwrapped phase and margins or an error, plus the messages of Nodalys.
+ */
+LoopStabilityRun NodalysBackend::RunLoopStability(const Circuit &circuit, const LoopStabilitySettings &settings) {
+    const Nodalys::LoopStabilityConfig config{.ProbeSource = settings.Probe,
+                                              .StartFrequency = settings.StartFrequency,
+                                              .StopFrequency = settings.StopFrequency,
+                                              .PointsPerDecade = settings.PointsPerDecade,
+                                              .SweepType = Nodalys::FrequencySweepType::DECADE};
+    return RunOnNodalys<LoopStabilityRun>(
+        circuit,
+        [&config, options = ToConvergenceOptions(circuit)](const Nodalys::Circuit &compiled,
+                                                           std::vector<Nodalys::DiagnosticMessage> *messages) {
+            return Nodalys::ComputeLoopStability(compiled, config, options, messages);
+        },
+        [](Nodalys::LoopStabilityResult result) { return ToLoopStability(std::move(result)); });
 }
 
 } // namespace Core

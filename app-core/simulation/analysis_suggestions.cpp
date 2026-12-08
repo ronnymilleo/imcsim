@@ -16,6 +16,7 @@
 #include <limits>
 #include <numbers>
 #include <ranges>
+#include <span>
 #include <vector>
 
 namespace Core {
@@ -33,6 +34,11 @@ constexpr double ONE_SHOT_MARGIN = 1.2;
 constexpr double AC_MARGIN_DECADES = 2.0;
 constexpr double MIN_AC_FREQUENCY = 1e-3;
 constexpr double MAX_AC_FREQUENCY = 1e10;
+/// Harmonics a suggested harmonic balance keeps at least, enough to show the shape of a distorted sine.
+constexpr int DEFAULT_HARMONICS = 8;
+/// Diamond order a suggested two-tone harmonic balance keeps at least, enough to cover third- and fifth-order spurs.
+constexpr int DEFAULT_TWO_TONE_ORDER = 5;
+constexpr int DEFAULT_BOX_SECOND_HARMONICS = 3;
 
 /**
  * @brief   Rounds to the closest 1, 2 or 5 times a power of ten, below or above the value, so suggestions read well.
@@ -164,6 +170,111 @@ void AddWaveform(const Component &part, Waveforms &waveforms) {
     }
 }
 
+/**
+ * @brief   Finds the highest harmonic of a candidate fundamental among a set of frequencies.
+ * @return  The highest harmonic number, or none when a frequency is no harmonic of the candidate up to
+ *          MAX_HARMONIC_BALANCE_HARMONICS.
+ */
+std::optional<int> FindHighestHarmonic(const std::span<const double> frequencies, const double fundamental) {
+    int highest = 1;
+    for (const double frequency : frequencies) {
+        const std::optional<int> harmonic = FindHarmonicNumber(frequency, fundamental);
+        if (!harmonic || *harmonic > MAX_HARMONIC_BALANCE_HARMONICS) {
+            return std::nullopt;
+        }
+        highest = std::max(highest, *harmonic);
+    }
+    return highest;
+}
+
+/**
+ * @brief   Builds two-tone harmonic balance settings that cover two tone harmonic bounds inside the product cap.
+ */
+std::optional<HarmonicBalanceSettings>
+MakeTwoToneSuggestion(const double f1, const int max_h1, const double f2, const int max_h2) {
+    if (std::abs(f2 - f1) <= HARMONIC_RATIO_TOLERANCE * std::max(f1, f2)) {
+        return std::nullopt;
+    }
+    const int diamond_order = std::max({DEFAULT_TWO_TONE_ORDER, max_h1, max_h2});
+    HarmonicBalanceSettings diamond{
+        .FundamentalFrequency = f1,
+        .Harmonics = diamond_order,
+        .SecondTone = {.IsEnabled = true,
+                       .Frequency = f2,
+                       .Harmonics = std::max(DEFAULT_BOX_SECOND_HARMONICS, max_h2),
+                       .Truncation = MixingTruncation::DIAMOND},
+    };
+    if (CountArtificialHarmonics(diamond) <= MAX_HARMONIC_BALANCE_PRODUCTS) {
+        return diamond;
+    }
+    HarmonicBalanceSettings box{
+        .FundamentalFrequency = f1,
+        .Harmonics = std::max(DEFAULT_TWO_TONE_ORDER, max_h1),
+        .SecondTone = {.IsEnabled = true,
+                       .Frequency = f2,
+                       .Harmonics = std::max(DEFAULT_BOX_SECOND_HARMONICS, max_h2),
+                       .Truncation = MixingTruncation::BOX},
+    };
+    if (CountArtificialHarmonics(box) <= MAX_HARMONIC_BALANCE_PRODUCTS) {
+        return box;
+    }
+    return std::nullopt;
+}
+
+/**
+ * @brief   Finds two fundamentals whose kept harmonics cover all periodic source frequencies.
+ */
+std::optional<HarmonicBalanceSettings> FindTwoToneFundamentals(const std::span<const double> frequencies) {
+    const double lowest1 = *std::ranges::min_element(frequencies);
+    std::vector<double> remaining;
+    for (int div1 = 1; div1 <= MAX_HARMONIC_BALANCE_HARMONICS; ++div1) {
+        const double f1 = lowest1 / static_cast<double>(div1);
+        int max_h1 = 1;
+        remaining.clear();
+        for (const double frequency : frequencies) {
+            const std::optional<int> h1 = FindHarmonicNumber(frequency, f1);
+            if (h1 && *h1 <= MAX_HARMONIC_BALANCE_HARMONICS) {
+                max_h1 = std::max(max_h1, *h1);
+            } else {
+                remaining.push_back(frequency);
+            }
+        }
+        if (remaining.empty()) {
+            continue;
+        }
+        const double lowest2 = *std::ranges::min_element(remaining);
+        for (int div2 = 1; div2 <= MAX_HARMONIC_BALANCE_HARMONICS; ++div2) {
+            const double f2 = lowest2 / static_cast<double>(div2);
+            if (const std::optional<int> max_h2 = FindHighestHarmonic(remaining, f2)) {
+                if (std::optional<HarmonicBalanceSettings> suggestion =
+                        MakeTwoToneSuggestion(f1, max_h1, f2, *max_h2)) {
+                    return suggestion;
+                }
+            }
+        }
+    }
+    return std::nullopt;
+}
+
+/**
+ * @brief   Finds a single fundamental when all periodic sources share one up to 64 harmonics, else a two-tone pair.
+ * @param[in] frequencies  Frequencies of the periodic parts, in hertz, above 0; at least one.
+ * @return  Suggested one-tone or two-tone harmonic balance settings.
+ */
+HarmonicBalanceSettings SuggestFromPeriodicFrequencies(const std::span<const double> frequencies) {
+    const double lowest = *std::ranges::min_element(frequencies);
+    for (int divisor = 1; divisor <= MAX_HARMONIC_BALANCE_HARMONICS; ++divisor) {
+        const double candidate = lowest / static_cast<double>(divisor);
+        if (const std::optional<int> highest = FindHighestHarmonic(frequencies, candidate)) {
+            return {.FundamentalFrequency = candidate, .Harmonics = std::max(DEFAULT_HARMONICS, *highest)};
+        }
+    }
+    if (std::optional<HarmonicBalanceSettings> two_tone = FindTwoToneFundamentals(frequencies)) {
+        return *two_tone;
+    }
+    return {.FundamentalFrequency = lowest, .Harmonics = DEFAULT_HARMONICS};
+}
+
 } // namespace
 
 /**
@@ -219,61 +330,23 @@ std::optional<ACSweepSettings> SuggestACSweepSettings(const Circuit &circuit) {
 }
 
 /**
- * @brief   Suggests a fundamental frequency and harmonic count from the periodic sources and clocks in the circuit.
+ * @brief   Suggests one-tone or two-tone harmonic balance settings from the periodic sources and clocks in the circuit.
  * @param[in] circuit  Circuit to inspect, including sources inside blocks.
- * @return  Settings whose fundamental divides all periodic source frequencies by integers up to 64, or none when the
- *          circuit has no periodic sources.
+ * @return  One-tone settings when a common fundamental divides all periodic sources up to 64 harmonics, two-tone
+ *          settings when two tones cover them, or none when the circuit has no periodic sources.
  */
 std::optional<HarmonicBalanceSettings> SuggestHarmonicBalanceSettings(const Circuit &circuit) {
-    constexpr int DEFAULT_HB_HARMONICS = 8;
     std::vector<double> frequencies;
     for (const Component *part : CollectParts(circuit)) {
-        if (part->GetType() == ComponentType::CLOCK) {
-            const double frequency = static_cast<const Clock &>(*part).GetParameters().Frequency;
-            if (frequency > 0.0) {
-                frequencies.push_back(frequency);
-            }
-            continue;
-        }
-        if (!IsSource(part->GetType())) {
-            continue;
-        }
-        const auto &source = static_cast<const Source &>(*part);
-        if (source.GetSourceType() == Source::SourceType::AC) {
-            const ACParameters &ac = source.GetAC();
-            if (ac.Amplitude != 0.0 && ac.Frequency > 0.0) {
-                frequencies.push_back(ac.Frequency);
-            }
-        } else if (source.GetSourceType() == Source::SourceType::PULSE) {
-            const PulseParameters &pulse = source.GetPulse();
-            if (pulse.High != pulse.Low && pulse.Period > 0.0) {
-                frequencies.push_back(1.0 / pulse.Period);
-            }
+        const HarmonicDrive drive = GetHarmonicDrive(*part);
+        if (drive.Kind == HarmonicDriveKind::PERIODIC && drive.Frequency > 0.0) {
+            frequencies.push_back(drive.Frequency);
         }
     }
     if (frequencies.empty()) {
         return std::nullopt;
     }
-
-    const double lowest = *std::ranges::min_element(frequencies);
-    for (int divisor = 1; divisor <= MAX_HARMONIC_BALANCE_HARMONICS; ++divisor) {
-        const double candidate = lowest / static_cast<double>(divisor);
-        int max_harmonic = 1;
-        bool matches_all = true;
-        for (const double frequency : frequencies) {
-            const std::optional<int> harmonic = FindHarmonicNumber(frequency, candidate);
-            if (!harmonic || *harmonic > MAX_HARMONIC_BALANCE_HARMONICS) {
-                matches_all = false;
-                break;
-            }
-            max_harmonic = std::max(max_harmonic, *harmonic);
-        }
-        if (matches_all) {
-            return HarmonicBalanceSettings{.FundamentalFrequency = candidate,
-                                           .Harmonics = std::max(DEFAULT_HB_HARMONICS, max_harmonic)};
-        }
-    }
-    return HarmonicBalanceSettings{.FundamentalFrequency = lowest, .Harmonics = DEFAULT_HB_HARMONICS};
+    return SuggestFromPeriodicFrequencies(frequencies);
 }
 
 } // namespace Core

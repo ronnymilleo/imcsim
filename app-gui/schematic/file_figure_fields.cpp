@@ -53,6 +53,7 @@ constexpr auto THYRISTOR_KEYS = std::to_array<ParameterKey<Core::ThyristorParame
     {"breakover", &Core::ThyristorParameters::BreakoverVoltage},
     {"critical_dvdt", &Core::ThyristorParameters::CriticalDvDt},
     {"turn_off_time", &Core::ThyristorParameters::TurnOffTime},
+    {"holding_current_temperature_coefficient", &Core::ThyristorParameters::HoldingCurrentTemperatureCoefficient},
     {"gate_turn_off_current", &Core::ThyristorParameters::GateTurnOffCurrent},
     {"vdrm", &Core::ThyristorParameters::MaxRepetitivePeakVoltage},
     {"it_max", &Core::ThyristorParameters::MaxOnStateCurrent},
@@ -160,15 +161,35 @@ std::expected<void, std::string> ReadFigures(const nlohmann::json &object, Core:
  * @brief   A gate saved without a count has two inputs.
  */
 void WriteLogicFigures(const Core::Component &component, nlohmann::json &object) {
+    const auto &logic = static_cast<const Core::LogicPart &>(component);
     WriteFigures<Core::LogicPart, LOGIC_KEYS>(component, object);
     if (Core::HasVariableInputs(component.GetType())) {
-        object["inputs"] = static_cast<const Core::LogicPart &>(component).GetInputCount();
+        object["inputs"] = logic.GetInputCount();
+    }
+    if (logic.GetParameters().OutputMode == Core::LogicOutputMode::OPEN_DRAIN) {
+        object["output_mode"] = "open_drain";
     }
 }
 
 std::expected<void, std::string> ReadLogicFigures(const nlohmann::json &object, Core::Component &component) {
     if (const auto read = ReadFigures<Core::LogicPart, LOGIC_KEYS>(object, component); !read) {
         return read;
+    }
+    auto &logic = static_cast<Core::LogicPart &>(component);
+    if (const auto mode_it = object.find("output_mode"); mode_it != object.end()) {
+        if (!mode_it->is_string()) {
+            return std::unexpected("has an output_mode that is not a string");
+        }
+        const std::string mode_text = mode_it->get<std::string>();
+        Core::LogicParameters params = logic.GetParameters();
+        if (mode_text == "push_pull") {
+            params.OutputMode = Core::LogicOutputMode::PUSH_PULL;
+        } else if (mode_text == "open_drain") {
+            params.OutputMode = Core::LogicOutputMode::OPEN_DRAIN;
+        } else {
+            return std::unexpected(std::format("has unknown output_mode '{}'", mode_text));
+        }
+        logic.SetParameters(params);
     }
     if (!Core::HasVariableInputs(component.GetType())) {
         return {};
@@ -187,7 +208,7 @@ std::expected<void, std::string> ReadLogicFigures(const nlohmann::json &object, 
     if (!Core::LogicPart::IsValidInputCount(inputs)) {
         return std::unexpected(error_text);
     }
-    static_cast<Core::LogicPart &>(component).SetInputCount(inputs);
+    logic.SetInputCount(inputs);
     return {};
 }
 

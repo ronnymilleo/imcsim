@@ -19,8 +19,8 @@ namespace GUI {
  */
 bool CarriesCurrentOrPower(const Core::ComponentType type) {
     return type != Core::ComponentType::GROUND && type != Core::ComponentType::NET_LABEL
-        && type != Core::ComponentType::INITIAL_VOLTAGE && type != Core::ComponentType::NODESET
-        && !Core::IsLogicDisplay(type) && !Core::IsSubcircuitPin(type);
+        && type != Core::ComponentType::BUS_TAP && type != Core::ComponentType::INITIAL_VOLTAGE
+        && type != Core::ComponentType::NODESET && !Core::IsLogicDisplay(type) && !Core::IsSubcircuitPin(type);
 }
 
 /**

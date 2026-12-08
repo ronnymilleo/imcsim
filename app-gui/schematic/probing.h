@@ -7,6 +7,7 @@
 #define IMCSIM_PROBING_H
 
 #include "schematic/connectivity.h"
+#include "schematic/reading_definition.h"
 #include "simulation/simulation_results.h"
 #include "ui_elements/ui_element.h"
 #include "ui_elements/ui_wire.h"
@@ -25,6 +26,12 @@ namespace GUI {
 struct MeasurementTarget {
     std::optional<int> Node;
     std::string Current;
+
+    /**
+     * @brief   Checks whether two MeasurementTarget instances hold equal values.
+     * @return  True when every field is equal.
+     */
+    bool operator==(const MeasurementTarget &) const = default;
 };
 
 // Targets
@@ -35,6 +42,7 @@ std::optional<MeasurementTarget> FindMeasurementTarget(const std::vector<std::un
                                                        float wire_tolerance);
 std::string GetVoltageLabel(const Connectivity &connectivity, int node);
 std::string GetMeasurementLabel(const MeasurementTarget &target, const Connectivity &connectivity);
+MeasurementTarget GetColumnTarget(const MeasureColumn &column);
 
 // Values
 std::optional<double> FindMeasuredValue(const MeasurementTarget &target, const Core::OperatingPoint &operating_point);

@@ -21,6 +21,7 @@ TEST_CASE("GetPartName names parts as the user reads them", "[element_factory]")
     CHECK(std::string(GUI::GetPartName(Core::ComponentType::RELAY)) == "Relay");
     CHECK(std::string(GUI::GetPartName(Core::ComponentType::FUSE)) == "Fuse");
     CHECK(std::string(GUI::GetPartName(Core::ComponentType::TRANSMISSION_LINE)) == "Transmission line");
+    CHECK(std::string(GUI::GetPartName(Core::ComponentType::TOUCHSTONE_TWO_PORT)) == "Touchstone two-port (.s2p)");
     CHECK(std::string(GUI::GetPartName(Core::ComponentType::NAND)) == "NAND gate");
     CHECK(std::string(GUI::GetPartName(Core::ComponentType::JK_FLIP_FLOP)) == "JK flip-flop");
     CHECK(std::string(GUI::GetPartName(Core::ComponentType::CLOCK)) == "Clock");
@@ -41,12 +42,17 @@ TEST_CASE("FindParts ignores case, spaces and punctuation", "[element_factory]")
     CHECK(GUI::FindParts("igbt") == std::vector{ComponentType::IGBT});
     CHECK(GUI::FindParts("diac") == std::vector{ComponentType::DIAC});
     CHECK(GUI::FindParts("transmission line") == std::vector{ComponentType::TRANSMISSION_LINE});
+    CHECK(GUI::FindParts("touchstone")
+          == std::vector{ComponentType::TOUCHSTONE_ONE_PORT, ComponentType::TOUCHSTONE_TWO_PORT});
+    CHECK(GUI::FindParts("s2p") == std::vector{ComponentType::TOUCHSTONE_TWO_PORT});
     CHECK(GUI::FindParts("controlled switch") == std::vector{ComponentType::V_SWITCH});
     CHECK(GUI::FindParts("and") == std::vector{ComponentType::AND, ComponentType::NAND});
     CHECK(GUI::FindParts("inverter") == std::vector{ComponentType::NOT});
     CHECK(GUI::FindParts("clock") == std::vector{ComponentType::CLOCK});
     CHECK(GUI::FindParts("logic input") == std::vector{ComponentType::LOGIC_INPUT});
     CHECK(GUI::FindParts("block pin") == std::vector{ComponentType::PIN});
+    CHECK(GUI::FindParts("bus tap") == std::vector{ComponentType::BUS_TAP});
+    CHECK(GUI::FindParts("loop probe") == std::vector{ComponentType::LOOP_PROBE});
     CHECK(GUI::FindParts("flip flop")
           == std::vector{ComponentType::D_FLIP_FLOP,
                          ComponentType::JK_FLIP_FLOP,
@@ -61,9 +67,13 @@ TEST_CASE("FindParts ignores case, spaces and punctuation", "[element_factory]")
     }
     SECTION("an empty query lists every part") {
         const std::vector<ComponentType> all = GUI::FindParts("");
-        CHECK(all.size() == 54);
+        CHECK(all.size() == 59);
+        CHECK(std::ranges::contains(all, ComponentType::BUS_TAP));
+        CHECK(std::ranges::contains(all, ComponentType::TRI_STATE_BUFFER));
         CHECK(std::ranges::contains(all, ComponentType::RESISTOR));
         CHECK(std::ranges::contains(all, ComponentType::TRANSMISSION_LINE));
+        CHECK(std::ranges::contains(all, ComponentType::TOUCHSTONE_ONE_PORT));
+        CHECK(std::ranges::contains(all, ComponentType::TOUCHSTONE_TWO_PORT));
         CHECK(std::ranges::contains(all, ComponentType::THYRISTOR));
         CHECK(std::ranges::contains(all, ComponentType::TRIAC));
         CHECK(std::ranges::contains(all, ComponentType::GTO));
@@ -71,6 +81,7 @@ TEST_CASE("FindParts ignores case, spaces and punctuation", "[element_factory]")
         CHECK(std::ranges::contains(all, ComponentType::DIAC));
         CHECK(std::ranges::contains(all, ComponentType::CLOCK));
         CHECK(std::ranges::contains(all, ComponentType::LOGIC_INPUT));
+        CHECK(std::ranges::contains(all, ComponentType::LOOP_PROBE));
     }
 }
 
@@ -94,5 +105,15 @@ TEST_CASE("Gates and flip-flops are drawn by symbols of their own", "[element_fa
         const std::unique_ptr<GUI::UIElement> flip_flop = GUI::CreateElement(type, {0, 0}, GUI::Rotation::R0);
         CHECK(dynamic_cast<const GUI::UIFlipFlop *>(flip_flop.get()) != nullptr);
         CHECK(flip_flop->GetComponent().GetType() == type);
+    }
+}
+
+TEST_CASE("Every component type creates an element of its own type", "[element_factory]") {
+    for (int index = 0; index <= static_cast<int>(Core::LAST_COMPONENT_TYPE); ++index) {
+        const auto type = static_cast<Core::ComponentType>(index);
+        CAPTURE(Core::GetTypeName(type));
+        const std::unique_ptr<GUI::UIElement> element = GUI::CreateElement(type, {0, 0}, GUI::Rotation::R0);
+        REQUIRE(element != nullptr);
+        CHECK(element->GetComponent().GetType() == type);
     }
 }

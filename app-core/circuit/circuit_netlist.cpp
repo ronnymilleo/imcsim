@@ -27,6 +27,7 @@
 #include "circuit/components/subcircuit.h"
 #include "circuit/components/switch.h"
 #include "circuit/components/thyristor.h"
+#include "circuit/components/touchstone_block.h"
 #include "circuit/components/transformer.h"
 #include "circuit/components/transmission_line.h"
 #include "circuit/components/voltage_controlled_switch.h"
@@ -169,7 +170,8 @@ std::string FormatIGBT(const IGBT &igbt,
  *          tied to its source, past its probe, so the source current includes it; a library model brings its own
  *          channel size.
  */
-std::string FormatModeledPart(const Component &component,
+std::string FormatModeledPart(const Circuit &circuit,
+                              const Component &component,
                               const std::vector<int> &nodes,
                               std::vector<std::string> &model_names,
                               std::string &models) {
@@ -196,6 +198,10 @@ std::string FormatModeledPart(const Component &component,
     const auto &mosfet = static_cast<const MOSFET &>(component);
     const std::string model_name = mosfet.GetSpiceModelName();
     if (mosfet.HasLibraryModel()) {
+        const LibraryModel *library = circuit.FindLibraryModel(mosfet.GetLibraryModel());
+        if (library != nullptr && IsVdmosLibraryModel(*library)) {
+            return std::format("{} {} {} {} {}\n", mosfet.GetName(), nodes[0], nodes[1], nodes[2], model_name);
+        }
         return std::format("{} {} {} {} {} {}\n", mosfet.GetName(), nodes[0], nodes[1], nodes[2], nodes[2], model_name);
     }
     const MOSFETParameters &parameters = mosfet.GetParameters();
@@ -562,6 +568,21 @@ std::string FormatTransmissionLine(const TransmissionLine &line, const std::vect
 }
 
 /**
+ * @brief   A comment in place of a Touchstone block, which no SPICE element reads: the netlist names its nodes and its
+ *          file, and Nodalys takes the S-parameters from the schematic.
+ */
+std::string FormatTouchstoneBlock(const TouchstoneBlock &block, const std::vector<int> &nodes) {
+    std::string text = std::format("* {}", block.GetName());
+    for (const int node : nodes) {
+        text += std::format(" {}", node);
+    }
+    const std::string &file = block.GetFileName();
+    return text
+         + std::format(" Touchstone block {}: S-parameters simulated by Nodalys only\n",
+                       file.empty() ? std::string("without a file") : std::format("\"{}\"", file));
+}
+
+/**
  * @brief   Resistors, reactive parts, potentiometers and switches, which write a plain value or a fixed resistance.
  */
 std::string FormatPassivePart(const Component &component, const std::vector<int> &nodes) {
@@ -597,6 +618,8 @@ std::string FormatSourcePart(const Component &component, const std::vector<int> 
                            component.GetName(),
                            nodes[0],
                            FormatSpiceValue(static_cast<const LogicInput &>(component).GetVoltage()));
+    case ComponentType::LOOP_PROBE:
+        return std::format("V-{} {} {} DC 0\n", component.GetName(), nodes[0], nodes[1]);
     case ComponentType::VCC:
     default:
         return std::format("{} {} 0 DC {}\n", component.GetName(), nodes[0], FormatComponentValue(component));
@@ -665,13 +688,15 @@ FormatPart(const Circuit &circuit, const Component &component, const std::vector
     case ComponentFamily::BEHAVIORAL_SOURCE:
         return FormatBehavioralSource(circuit, static_cast<const BehavioralSource &>(component), nodes);
     case ComponentFamily::SEMICONDUCTOR:
-        return FormatModeledPart(component, nodes, extras.ModelNames, extras.Models);
+        return FormatModeledPart(circuit, component, nodes, extras.ModelNames, extras.Models);
     case ComponentFamily::SWITCHING:
         return FormatSwitchingPart(component, nodes, extras);
     case ComponentFamily::TRANSFORMER:
         return FormatTransformer(static_cast<const Transformer &>(component), nodes, extras);
     case ComponentFamily::TRANSMISSION_LINE:
         return FormatTransmissionLine(static_cast<const TransmissionLine &>(component), nodes);
+    case ComponentFamily::NETWORK_DATA:
+        return FormatTouchstoneBlock(static_cast<const TouchstoneBlock &>(component), nodes);
     case ComponentFamily::AMPLIFIER:
         return FormatOpAmpPart(static_cast<const OpAmp &>(component), nodes, extras);
     case ComponentFamily::BLOCK:
@@ -686,10 +711,35 @@ FormatPart(const Circuit &circuit, const Component &component, const std::vector
     }
 }
 
-/// Whether a part only marks or reads its node, so the netlist has no element for it.
+/**
+ * @brief   Whether a part only marks or reads its node, so the netlist has no element for it.
+ */
 bool WritesNoElement(const ComponentType type) {
     const ComponentFamily family = GetFamily(type);
     return family == ComponentFamily::MARKER || family == ComponentFamily::LOGIC_DISPLAY;
+}
+
+/**
+ * @brief   Whether the netlist writes a part as one subcircuit instance: an op-amp macromodel, a fuse, a thyristor, a
+ *          DIAC or an IGBT.
+ * @note    An ideal op-amp is written as elements of its own, which the caller checks first.
+ */
+bool IsWrittenAsSubcircuit(const ComponentType type) {
+    return type == ComponentType::OP_AMP || type == ComponentType::FUSE || IsThyristor(type)
+        || type == ComponentType::DIAC || IsIGBT(type);
+}
+
+/**
+ * @brief   The elements FormatIdealOpAmp() writes: the transconductance, resistor and capacitor of the gain stage, the
+ *          two diodes that clamp it to the supplies and the output buffer.
+ */
+std::vector<std::string> GetIdealOpAmpElementNames(const std::string &name) {
+    return {std::format("G-{}", name),
+            std::format("R-{}", name),
+            std::format("C-{}", name),
+            std::format("D-{}-P", name),
+            std::format("D-{}-N", name),
+            std::format("E-{}", name)};
 }
 
 } // namespace
@@ -788,15 +838,9 @@ std::vector<std::string> GetElementNames(const Component &component) {
         return GetLogicElementNames(component);
     }
     if (type == ComponentType::OP_AMP && static_cast<const OpAmp &>(component).IsIdeal()) {
-        return {std::format("G-{}", name),
-                std::format("R-{}", name),
-                std::format("C-{}", name),
-                std::format("D-{}-P", name),
-                std::format("D-{}-N", name),
-                std::format("E-{}", name)};
+        return GetIdealOpAmpElementNames(name);
     }
-    if (type == ComponentType::OP_AMP || type == ComponentType::FUSE || IsThyristor(type) || type == ComponentType::DIAC
-        || IsIGBT(type)) {
+    if (IsWrittenAsSubcircuit(type)) {
         return {std::format("X-{}", name)};
     }
     if (type == ComponentType::POTENTIOMETER) {
@@ -804,6 +848,9 @@ std::vector<std::string> GetElementNames(const Component &component) {
     }
     if (IsSwitch(type)) {
         return {std::format("R-{}", name)};
+    }
+    if (type == ComponentType::LOOP_PROBE) {
+        return {std::format("V-{}", name)};
     }
     if (type == ComponentType::RELAY) {
         return {std::format("R-{}coil", name), std::format("L-{}coil", name), std::format("S-{}", name)};

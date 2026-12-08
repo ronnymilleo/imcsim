@@ -7,10 +7,10 @@
 #define IMCSIM_NODALYS_RESULTS_H
 
 #include "circuit/circuit.h"
+#include "simulation/live_pace.h"
 #include "simulation/run_control.h"
 #include "simulation/simulation_backend.h"
 #include "simulation/simulation_results.h"
-#include <chrono>
 #include <expected>
 #include <nodalys/analyses.h>
 #include <nodalys/results.h>
@@ -20,7 +20,7 @@ namespace Core {
 
 // Monitor bridging
 [[nodiscard]] Nodalys::RunMonitor
-ToNodalysMonitor(const RunMonitor &monitor, std::chrono::steady_clock::time_point &live_start, const Circuit &circuit);
+ToNodalysMonitor(const RunMonitor &monitor, LivePacer &live_pacer, const Circuit &circuit);
 
 // Result conversion
 [[nodiscard]] OperatingPoint ToOperatingPoint(const Circuit &circuit, Nodalys::OperatingPointResult result);
@@ -38,6 +38,11 @@ ToPoleZero(const Circuit &circuit, const PoleZeroSettings &settings, const Nodal
 [[nodiscard]] SParameters ToSParameters(Nodalys::SParameterResult result);
 [[nodiscard]] HarmonicBalance
 ToHarmonicBalance(const HarmonicBalanceSettings &settings, Nodalys::HarmonicBalanceResult result, int node_count);
+[[nodiscard]] PowerSweepPoint ToPowerSweepPoint(const Nodalys::PowerSweepPoint &point);
+[[nodiscard]] PowerSweep ToPowerSweep(const Nodalys::PowerSweepResult &result);
+[[nodiscard]] LoadPullPoint ToLoadPullPoint(const Nodalys::LoadPullPoint &point);
+[[nodiscard]] LoadPull ToLoadPull(const Nodalys::LoadPullResult &result);
+[[nodiscard]] LoopStability ToLoopStability(Nodalys::LoopStabilityResult result);
 
 } // namespace Core
 

@@ -42,6 +42,7 @@ enum class ComponentType {
     OP_AMP,
     SUBCIRCUIT,
     NET_LABEL,
+    BUS_TAP,
     INITIAL_VOLTAGE,
     NODESET,
     PIN,
@@ -53,6 +54,8 @@ enum class ComponentType {
     FUSE,
     TRANSFORMER,
     TRANSMISSION_LINE,
+    TOUCHSTONE_ONE_PORT,
+    TOUCHSTONE_TWO_PORT,
     AND,
     OR,
     NOT,
@@ -61,6 +64,7 @@ enum class ComponentType {
     XOR,
     XNOR,
     BUFFER,
+    TRI_STATE_BUFFER,
     D_FLIP_FLOP,
     JK_FLIP_FLOP,
     T_FLIP_FLOP,
@@ -74,45 +78,36 @@ enum class ComponentType {
     DIAC,
     GTO,
     IGBT,
+    LOOP_PROBE,
 };
 
 /// Last enumerator of ComponentType, which the table of traits in component.cpp is checked against: a new type goes
 /// before it, or this moves to the new type.
-constexpr ComponentType LAST_COMPONENT_TYPE = ComponentType::IGBT;
+constexpr ComponentType LAST_COMPONENT_TYPE = ComponentType::LOOP_PROBE;
 
 /**
  * @enum    ComponentFamily
  * @brief   Groups the kinds of component that the compiler and the netlist writer handle the same way.
  */
 enum class ComponentFamily {
-    /// Ground, net labels, initial voltages, nodesets and pins: they mark a node and add no device.
-    MARKER,
+    MARKER, ///< Ground, net labels, initial voltages, nodesets and pins: they mark a node and add no device.
     /// Resistors, capacitors, inductors, potentiometers and switches: two or three terminals and a plain value.
     PASSIVE,
     /// Supply rails, voltage and current sources, clocks and logic inputs: they drive their node from a setting.
     SOURCE,
     /// VCVS, VCCS, CCCS and CCVS: a source that follows a voltage or a current elsewhere in the circuit.
     CONTROLLED_SOURCE,
-    /// Behavioral voltage and current sources: a source that follows an expression.
-    BEHAVIORAL_SOURCE,
-    /// Diodes, transistors and the like: parts that run on a device model.
-    SEMICONDUCTOR,
-    /// Voltage-controlled switches, relays and fuses: parts that open and close by themselves.
-    SWITCHING,
-    /// The transformer, which couples two windings.
-    TRANSFORMER,
-    /// The two-port TEM transmission line.
-    TRANSMISSION_LINE,
-    /// The op-amp.
-    AMPLIFIER,
-    /// Subcircuit instances: a block with a circuit of its own inside.
-    BLOCK,
-    /// Logic gates and the buffer.
-    LOGIC_GATE,
-    /// D, JK, T and SR flip-flops.
-    FLIP_FLOP,
-    /// Logic outputs and 7-segment displays, which only show the logic levels of their nodes.
-    LOGIC_DISPLAY,
+    BEHAVIORAL_SOURCE, ///< Behavioral voltage and current sources: a source that follows an expression.
+    SEMICONDUCTOR,     ///< Diodes, transistors and the like: parts that run on a device model.
+    SWITCHING,         ///< Voltage-controlled switches, relays and fuses: parts that open and close by themselves.
+    TRANSFORMER,       ///< The transformer, which couples two windings.
+    TRANSMISSION_LINE, ///< The two-port TEM transmission line.
+    NETWORK_DATA,      ///< Touchstone blocks: linear one-ports and two-ports given by measured S-parameters.
+    AMPLIFIER,         ///< The op-amp.
+    BLOCK,             ///< Subcircuit instances: a block with a circuit of its own inside.
+    LOGIC_GATE,        ///< Logic gates and the buffer.
+    FLIP_FLOP,         ///< D, JK, T and SR flip-flops.
+    LOGIC_DISPLAY,     ///< Logic outputs and 7-segment displays, which only show the logic levels of their nodes.
 };
 
 /// Largest tolerance a part may have, in percent: far beyond any real part, and well short of the 100 % that could take
@@ -130,6 +125,7 @@ constexpr double MAX_TOLERANCE_PERCENT = 50.0;
  *          resistance between its ends; a switch is SW1 and a push button PB1, with no value;
  *          a voltage-controlled switch is S1, a relay K1 and a fuse FU1, with no value either;
  *          a transformer is T1, its value the inductance of its primary;
+ *          a Touchstone block is SNP1, with no value, since its S-parameters come from a file;
  *          logic gates and flip-flops are U1, U2... like op-amps, with no value;
  *          a clock and a logic input are voltage sources named V1, V2... to ground, with no value either;
  *          an initial voltage has no name, its value is the voltage its node starts a transient at.

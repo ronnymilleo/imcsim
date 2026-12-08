@@ -6,16 +6,19 @@
  *          conventions documented in simulation_results.h. Each case cites the computation it checks.
  */
 
+#include "backends/ngspice/ngspice_backend.h"
 #include "backends/nodalys/nodalys_backend.h"
 #include "circuit/components/behavioral_source.h"
 #include "circuit/components/capacitor.h"
 #include "circuit/components/clock.h"
+#include "circuit/components/current_source.h"
 #include "circuit/components/diode.h"
 #include "circuit/components/fuse.h"
 #include "circuit/components/ground.h"
 #include "circuit/components/inductor.h"
 #include "circuit/components/logic_input.h"
 #include "circuit/components/logic_part.h"
+#include "circuit/components/mosfet.h"
 #include "circuit/components/potentiometer.h"
 #include "circuit/components/resistor.h"
 #include "circuit/components/subcircuit.h"
@@ -33,6 +36,7 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <cmath>
 #include <complex>
+#include <cstddef>
 #include <memory>
 #include <numbers>
 #include <set>
@@ -747,6 +751,15 @@ TEST_CASE("The Nodalys backend computes digital truth tables directly", "[nodaly
     // Row 3: 11 -> Sum = 0, Carry = 1
     CHECK(table.Rows[3].OutputVoltages[0] < 0.5);
     CHECK(table.Rows[3].OutputVoltages[1] > 4.5);
+
+    // Event-driven gates hold exact 0 V low outputs and zero small-signal DC transfer gain
+    const Core::OperatingPointRun op = Core::RunOperatingPoint(circuit);
+    REQUIRE(op.Result.has_value());
+    CHECK_THAT(op.Result->NodeVoltages[4], WithinAbs(0.0, 1e-12));
+
+    const Core::TransferFunctionRun tf = Core::RunTransferFunction(circuit, {.OutputNode = 4, .InputSource = "V1"});
+    REQUIRE(tf.Result.has_value());
+    CHECK_THAT(tf.Result->Gain, WithinAbs(0.0, 1e-12));
 }
 
 TEST_CASE("NodalysBackend supports harmonic balance and blocks hysteretic switches", "[nodalys][hb]") {
@@ -761,6 +774,120 @@ TEST_CASE("NodalysBackend supports harmonic balance and blocks hysteretic switch
     CHECK(Core::FindUnsupported(backend, {Core::ComponentType::RELAY}, Core::AnalysisKind::HARMONIC_BALANCE)
               .value_or("")
               .contains("relay"));
+}
+
+TEST_CASE("Core::RunHarmonicBalancePowerSweep runs on Nodalys and is refused on ngspice",
+          "[nodalys][hb][power_sweep]") {
+    struct BackendRestorer {
+        ~BackendRestorer() { Core::SetBackend(nullptr); }
+    } restorer;
+
+    // A 50 Ohm series resistor between two 50 Ohm ports: V2 = Vs / 3, so S21 = 2/3 at every power
+    Core::Resistor series;
+    series.SetName("R1");
+    series.SetValue(50.0);
+    Core::Resistor bleed;
+    bleed.SetName("R2");
+    bleed.SetValue(1e9);
+    Core::Ground ground;
+    Core::Circuit circuit;
+    circuit.Add(series, {1, 2});
+    circuit.Add(bleed, {2, 0});
+    circuit.Add(ground, {0});
+    circuit.AddPort({.Number = 1, .Node = 1, .ReferenceOhms = 50.0});
+    circuit.AddPort({.Number = 2, .Node = 2, .ReferenceOhms = 50.0});
+    const Core::HarmonicBalanceSettings settings{
+        .FundamentalFrequency = 1e6,
+        .Harmonics = 3,
+        .Samples = 0,
+        .PowerSweep = {.IsEnabled = true, .StartPowerDbm = -10.0, .StopPowerDbm = 0.0, .StepPowerDbm = 2.0}};
+
+    // The default ngspice backend has no harmonic balance, so the capability check refuses the sweep before it runs
+    const Core::PowerSweepRun refused = Core::RunHarmonicBalancePowerSweep(circuit, settings);
+    REQUIRE_FALSE(refused.Result.has_value());
+    CHECK(refused.Result.error().contains("does not run the harmonic balance"));
+
+    Core::SetBackend(std::make_unique<Core::NodalysBackend>());
+    std::size_t streamed = 0;
+    const Core::PowerSweepRun run = Core::RunHarmonicBalancePowerSweep(
+        circuit,
+        settings,
+        {.Control = nullptr, .OnPoint = [&streamed](const Core::PowerSweepPoint &) { ++streamed; }});
+    if (!run.Result) {
+        FAIL(run.Result.error());
+    }
+    const Core::PowerSweep &sweep = *run.Result;
+    REQUIRE(sweep.Points.size() == 6);
+    CHECK(streamed == 6);
+    CHECK(sweep.IsComplete);
+    CHECK(sweep.InputReferenceOhms == 50.0);
+    CHECK_THAT(sweep.FundamentalFrequency, WithinRel(1e6, 1e-12));
+    for (const Core::PowerSweepPoint &point : sweep.Points) {
+        CHECK_THAT(point.GainDecibels, WithinAbs(20.0 * std::log10(2.0 / 3.0), 1e-6));
+        // No supply, so no efficiency
+        CHECK_FALSE(point.PowerAddedEfficiencyPercent.has_value());
+    }
+    // A linear circuit never compresses
+    CHECK_FALSE(sweep.OneDecibelCompression.has_value());
+    CHECK_FALSE(sweep.Warnings.empty());
+}
+
+TEST_CASE("Core::RunHarmonicBalanceLoadPull runs on Nodalys and is refused on ngspice", "[nodalys][hb][load_pull]") {
+    struct BackendRestorer {
+        ~BackendRestorer() { Core::SetBackend(nullptr); }
+    } restorer;
+
+    // A 50 Ohm series resistor between two 50 Ohm ports: port 2 sees a 100 Ohm source, whose power peaks at a 100 Ohm
+    // load, Gamma = 1/3
+    Core::Resistor series;
+    series.SetName("R1");
+    series.SetValue(50.0);
+    Core::Resistor bleed;
+    bleed.SetName("R2");
+    bleed.SetValue(1e9);
+    Core::Ground ground;
+    Core::Circuit circuit;
+    circuit.Add(series, {1, 2});
+    circuit.Add(bleed, {2, 0});
+    circuit.Add(ground, {0});
+    circuit.AddPort({.Number = 1, .Node = 1, .ReferenceOhms = 50.0});
+    circuit.AddPort({.Number = 2, .Node = 2, .ReferenceOhms = 50.0});
+    const Core::HarmonicBalanceSettings settings{
+        .FundamentalFrequency = 1e6,
+        .Harmonics = 3,
+        .Samples = 0,
+        .PowerSweep = {},
+        .LoadPull = {.IsEnabled = true, .InputPowerDbm = 0.0, .GridRadius = 0.6, .PointsPerSide = 7}};
+
+    // The default ngspice backend has no harmonic balance, so the capability check refuses the load-pull before it runs
+    const Core::LoadPullRun refused = Core::RunHarmonicBalanceLoadPull(circuit, settings);
+    REQUIRE_FALSE(refused.Result.has_value());
+    CHECK(refused.Result.error().contains("does not run the harmonic balance"));
+
+    Core::SetBackend(std::make_unique<Core::NodalysBackend>());
+    std::size_t streamed = 0;
+    const Core::LoadPullRun run = Core::RunHarmonicBalanceLoadPull(
+        circuit,
+        settings,
+        {.Control = nullptr, .OnPoint = [&streamed](const Core::LoadPullPoint &) { ++streamed; }});
+    if (!run.Result) {
+        FAIL(run.Result.error());
+    }
+    const Core::LoadPull &load_pull = *run.Result;
+    REQUIRE_FALSE(load_pull.Points.empty());
+    CHECK(load_pull.Points.size() == static_cast<std::size_t>(load_pull.LoadCount));
+    CHECK(streamed == load_pull.Points.size());
+    CHECK(load_pull.IsComplete);
+    CHECK(load_pull.PointsPerSide == 7);
+    CHECK_THAT(load_pull.GridRadius, WithinRel(0.6, 1e-12));
+    CHECK_THAT(load_pull.FundamentalFrequency, WithinRel(1e6, 1e-12));
+    for (const Core::LoadPullPoint &point : load_pull.Points) {
+        const std::complex<double> load = point.LoadImpedance;
+        // Pout / Pin = 4 Z0 Re(ZL) / |Zs + ZL|^2 for the 100 Ohm source
+        CHECK_THAT(point.GainDecibels,
+                   WithinAbs(10.0 * std::log10(200.0 * load.real() / std::norm(100.0 + load)), 1e-6));
+        CHECK_FALSE(point.PowerAddedEfficiencyPercent.has_value());
+    }
 }
 
 TEST_CASE("Core::RunHarmonicBalance solves linear RC filter and nonlinear rectifier on Nodalys", "[nodalys][hb]") {
@@ -874,6 +1001,59 @@ TEST_CASE("Core::RunHarmonicBalance solves linear RC filter and nonlinear rectif
 
         CHECK_THAT(hb.NodePhasors[2][0].real(), WithinAbs(tran_dc, 2e-2));
         CHECK_THAT(std::abs(hb.NodePhasors[2][1]), WithinAbs(std::abs(tran_h1), 2e-2));
+    }
+
+    SECTION("two-tone nonlinear cubic stage returns mixing products and second-tone metadata") {
+        Core::VoltageSource v1;
+        v1.SetName("V1");
+        v1.SetSourceType(Core::Source::SourceType::AC);
+        v1.SetAC({.Amplitude = 0.5, .Frequency = 1e3});
+        Core::VoltageSource v2;
+        v2.SetName("V2");
+        v2.SetSourceType(Core::Source::SourceType::AC);
+        v2.SetAC({.Amplitude = 0.5, .Frequency = 1.1e3});
+        Core::BehavioralSource nonlinear(Core::ComponentType::BEHAVIORAL_CURRENT);
+        nonlinear.SetName("B1");
+        nonlinear.SetExpression("0.01*V(OUT)^3");
+        Core::Resistor r1;
+        r1.SetName("R1");
+        r1.SetValue(100.0);
+        Core::Resistor r2;
+        r2.SetName("R2");
+        r2.SetValue(100.0);
+        Core::Resistor load;
+        load.SetName("RL");
+        load.SetValue(100.0);
+        Core::Ground gnd;
+
+        Core::Circuit circuit;
+        circuit.Add(v1, {1, 0});
+        circuit.Add(v2, {3, 0});
+        circuit.Add(r1, {1, 2});
+        circuit.Add(r2, {3, 2});
+        circuit.Add(load, {2, 0});
+        circuit.Add(nonlinear, {2, 0});
+        circuit.Add(gnd, {0});
+        circuit.NameNet("OUT", 2);
+
+        const Core::HarmonicBalanceRun hb_run = Core::RunHarmonicBalance(
+            circuit,
+            {.FundamentalFrequency = 1e3,
+             .Harmonics = 3,
+             .Samples = 0,
+             .SecondTone = {.IsEnabled = true, .Frequency = 1.1e3, .Truncation = Core::MixingTruncation::DIAMOND}});
+        REQUIRE(hb_run.Result.has_value());
+        const Core::HarmonicBalance &hb = *hb_run.Result;
+        REQUIRE(hb.SecondToneFrequency.has_value());
+        CHECK_THAT(*hb.SecondToneFrequency, WithinAbs(1.1e3, 1e-9));
+        // Diamond of order 3 keeps DC + 12 positive products = 13 bins
+        REQUIRE(hb.Products.size() == 13);
+        REQUIRE(hb.Frequencies.size() == 13);
+        const auto im3_lower = std::ranges::find(hb.Products, Core::MixingProduct{.Tone1Order = 2, .Tone2Order = -1});
+        REQUIRE(im3_lower != hb.Products.end());
+        const auto im3_idx = static_cast<std::size_t>(im3_lower - hb.Products.begin());
+        CHECK_THAT(hb.Frequencies[im3_idx], WithinAbs(900.0, 1e-6));
+        CHECK(std::abs(hb.NodePhasors[2][im3_idx]) > 1e-4);
     }
 }
 
@@ -1193,17 +1373,17 @@ TEST_CASE("Nodalys tells before the run that a block kept as SPICE text holds wh
     const SpiceBlockCircuit fine("R1 IN OUT {RTOP}\n");
     CHECK_FALSE(Core::FindUnsupported(backend, fine.Circuit, Core::AnalysisKind::OPERATING_POINT).has_value());
 
-    const SpiceBlockCircuit jfet("J1 OUT IN 0 JMOD\nR1 IN OUT 1k\n");
+    const SpiceBlockCircuit cswitch("W1 OUT IN 0 V1 WMOD\nR1 IN OUT 1k\n");
     const std::optional<std::string> reason =
-        Core::FindUnsupported(backend, jfet.Circuit, Core::AnalysisKind::TRANSIENT);
+        Core::FindUnsupported(backend, cswitch.Circuit, Core::AnalysisKind::TRANSIENT);
     REQUIRE(reason.has_value());
     CHECK(reason->contains("SERIES"));
-    CHECK(reason->contains("J1 OUT IN 0 JMOD"));
-    CHECK(reason->contains("JFET"));
+    CHECK(reason->contains("W1 OUT IN 0 V1 WMOD"));
+    CHECK(reason->contains("current-controlled switch"));
 
     // The run says the same, since the editor disabled it before
     const TestSupport::NodalysInUse in_use;
-    const Core::OperatingPointRun run = Core::RunOperatingPoint(jfet.Circuit);
+    const Core::OperatingPointRun run = Core::RunOperatingPoint(cswitch.Circuit);
     REQUIRE_FALSE(run.Result.has_value());
     CHECK(run.Result.error() == *reason);
 }
@@ -1217,4 +1397,271 @@ TEST_CASE("A model parameter of a block kept as SPICE text that Nodalys does not
     REQUIRE_FALSE(run.Messages.empty());
     CHECK(run.Messages.front().Text.contains("CJS"));
     CHECK_FALSE(run.Messages.front().FromErrorStream);
+}
+
+TEST_CASE("An open-drain logic gate releases to an external 12 V pull-up on high and sinks current on low",
+          "[nodalys]") {
+    Core::LogicInput input;
+    input.SetName("IN1");
+    input.SetHigh(false); // 0 V -> NOT gate output is logical HIGH -> HIGH_Z
+    Core::VCC supply12;
+    supply12.SetName("V12");
+    supply12.SetValue(12.0);
+    Core::Resistor pullup;
+    pullup.SetName("R1");
+    pullup.SetValue(1000.0);
+    Core::LogicPart gate(Core::ComponentType::NOT);
+    gate.SetName("U1");
+    gate.SetParameters({.LogicLevel = 5.0, .PropagationDelay = 10e-9, .OutputMode = Core::LogicOutputMode::OPEN_DRAIN});
+    Core::Ground ground;
+
+    Core::Circuit circuit;
+    circuit.Add(input, {1});
+    circuit.Add(supply12, {2});
+    circuit.Add(pullup, {2, 3});
+    circuit.Add(gate, {1, 3});
+    circuit.Add(ground, {0});
+
+    Core::NodalysBackend backend;
+    const Core::OperatingPointRun released = backend.RunOperatingPoint(circuit, std::nullopt);
+    REQUIRE(released.Result.has_value());
+    CHECK_THAT(released.Result->NodeVoltages[3], WithinRel(12.0, 1e-4));
+
+    // Set input HIGH -> NOT gate output is LOW -> sinks the 12 V pull-up through its 50 Ohm pull-down
+    Core::Circuit sinking_circuit;
+    input.SetHigh(true);
+    sinking_circuit.Add(input, {1});
+    sinking_circuit.Add(supply12, {2});
+    sinking_circuit.Add(pullup, {2, 3});
+    sinking_circuit.Add(gate, {1, 3});
+    sinking_circuit.Add(ground, {0});
+    const Core::OperatingPointRun sinking = backend.RunOperatingPoint(sinking_circuit, std::nullopt);
+    REQUIRE(sinking.Result.has_value());
+    CHECK_THAT(sinking.Result->NodeVoltages[3], WithinRel(12.0 * 50.0 / 1050.0, 1e-4));
+}
+
+TEST_CASE("Logic-level and power VDMOS presets conduct with low RDS(on) and block below VGS(th)", "[nodalys][vdmos]") {
+    Core::NodalysBackend backend;
+
+    // Logic-level NMOS presets (5 V gate drive switches a 12 V / 10 Ohm load cleanly)
+    for (const char *name : {"2N7002", "BSS138", "AO3400", "IRLZ44N"}) {
+        CAPTURE(name);
+        const auto run_with_gate = [&](const double vgs) {
+            Core::VCC vdd;
+            vdd.SetName("VDD");
+            vdd.SetValue(12.0);
+            Core::Resistor rload;
+            rload.SetName("RL");
+            rload.SetValue(10.0);
+            Core::VoltageSource vgate;
+            vgate.SetName("VG");
+            vgate.SetValue(vgs);
+            Core::MOSFET nmos(Core::ComponentType::NMOS);
+            nmos.SetName("M1");
+            nmos.SetModel(*Core::FindMOSFETModel(Core::ComponentType::NMOS, name));
+            Core::Ground ground;
+
+            Core::Circuit circuit;
+            circuit.Add(vdd, {1});
+            circuit.Add(rload, {1, 2});
+            circuit.Add(vgate, {3, 0});
+            circuit.Add(nmos, {2, 3, 0});
+            circuit.Add(ground, {0});
+            const Core::OperatingPointRun run = backend.RunOperatingPoint(circuit, std::nullopt);
+            REQUIRE(run.Result.has_value());
+            return run.Result->NodeVoltages[2];
+        };
+        // Off below VTO (0.5 V) -> drain stays at 12 V; on at 5 V -> power parts drop below 0.1 V
+        CHECK_THAT(run_with_gate(0.5), WithinRel(12.0, 1e-4));
+        const double v_drain_on = run_with_gate(5.0);
+        CHECK(v_drain_on < 3.0);
+        if (std::string_view(name) == "AO3400" || std::string_view(name) == "IRLZ44N") {
+            CHECK(v_drain_on < 0.08);
+        }
+    }
+
+    // Logic-level and power PMOS high-side presets (source at 12 V, load to ground)
+    for (const char *name : {"BSS84", "AO3401", "IRF9Z34N"}) {
+        CAPTURE(name);
+        const auto run_with_gate = [&](const double vgate) {
+            Core::VCC vdd;
+            vdd.SetName("VDD");
+            vdd.SetValue(12.0);
+            Core::Resistor rload;
+            rload.SetName("RL");
+            rload.SetValue(10.0);
+            Core::VoltageSource vg;
+            vg.SetName("VG");
+            vg.SetValue(vgate);
+            Core::MOSFET pmos(Core::ComponentType::PMOS);
+            pmos.SetName("M1");
+            pmos.SetModel(*Core::FindMOSFETModel(Core::ComponentType::PMOS, name));
+            Core::Ground ground;
+
+            Core::Circuit circuit;
+            circuit.Add(vdd, {1});
+            circuit.Add(pmos, {2, 3, 1});
+            circuit.Add(vg, {3, 0});
+            circuit.Add(rload, {2, 0});
+            circuit.Add(ground, {0});
+            const Core::OperatingPointRun run = backend.RunOperatingPoint(circuit, std::nullopt);
+            REQUIRE(run.Result.has_value());
+            return run.Result->NodeVoltages[2];
+        };
+        // VGS = 0 V (gate at 12 V) keeps PMOS off; gate pulled to 0 V turns it on cleanly
+        CHECK_THAT(run_with_gate(12.0), WithinAbs(0.0, 1e-4));
+        const double v_load_on = run_with_gate(0.0);
+        CHECK(v_load_on > 7.5);
+        if (std::string_view(name) == "AO3401" || std::string_view(name) == "IRF9Z34N") {
+            CHECK(v_load_on > 11.7);
+        }
+    }
+}
+
+TEST_CASE("VDMOS presets exhibit gate charge Miller delay and intrinsic body diode conduction", "[nodalys][vdmos]") {
+    Core::NodalysBackend backend;
+
+    // 1) Nonlinear Miller CGD slows drain turn-on through a 1 kOhm gate drive resistor compared with 0 F capacitances
+    const auto measure_mid_drain = [&](const bool with_caps) {
+        Core::VCC vdd;
+        vdd.SetName("VDD");
+        vdd.SetValue(12.0);
+        Core::Resistor rload;
+        rload.SetName("RL");
+        rload.SetValue(24.0);
+        Core::Resistor rgate;
+        rgate.SetName("RG");
+        rgate.SetValue(1000.0);
+        Core::VoltageSource vdrive;
+        vdrive.SetName("V1");
+        vdrive.SetSourceType(Core::Source::SourceType::PULSE);
+        vdrive.SetPulse(Core::PulseParameters{.Low = 0.0,
+                                              .High = 5.0,
+                                              .Delay = 100e-9,
+                                              .RiseTime = 10e-9,
+                                              .FallTime = 10e-9,
+                                              .Width = 5e-6,
+                                              .Period = 10e-6});
+        Core::MOSFET nmos(Core::ComponentType::NMOS);
+        nmos.SetName("M1");
+        nmos.SetModel(*Core::FindMOSFETModel(Core::ComponentType::NMOS, "IRLZ44N"));
+        if (!with_caps) {
+            Core::MOSFETParameters nocap = nmos.GetParameters();
+            nocap.GateSourceCapacitance = 0.0;
+            nocap.GateDrainMinCapacitance = 0.0;
+            nocap.GateDrainMaxCapacitance = 0.0;
+            nmos.SetCustomParameters(nocap);
+        }
+        Core::Ground ground;
+
+        Core::Circuit circuit;
+        circuit.Add(vdd, {1});
+        circuit.Add(rload, {1, 2});
+        circuit.Add(vdrive, {4, 0});
+        circuit.Add(rgate, {4, 3});
+        circuit.Add(nmos, {2, 3, 0});
+        circuit.Add(ground, {0});
+        const Core::TransientRun run =
+            backend.RunTransient(circuit, {.StopTime = 350e-9, .TimeStep = 5e-9}, std::nullopt, {});
+        REQUIRE(run.Result.has_value());
+        return run.Result->NodeVoltages[2].back();
+    };
+    // At t = 350 ns (250 ns after gate step), zero-cap IRLZ44N is fully on while full-cap is slowed by Cgs + Miller Cgd
+    CHECK(measure_mid_drain(false) < 0.05);
+    CHECK(measure_mid_drain(true) > measure_mid_drain(false) + 0.1);
+
+    // 2) Body diode conducts reverse drain current even with gate shorted to source (VGS = 0)
+    {
+        Core::CurrentSource irev;
+        irev.SetName("I1");
+        irev.SetValue(1.0); // Pull 1 A out of drain (node 1) into source (node 0) to forward-bias body diode
+        Core::MOSFET nmos(Core::ComponentType::NMOS);
+        nmos.SetName("M1");
+        const Core::MOSFETModel *irlz = Core::FindMOSFETModel(Core::ComponentType::NMOS, "IRLZ44N");
+        REQUIRE(irlz != nullptr);
+        nmos.SetModel(*irlz);
+        Core::Ground ground;
+
+        Core::Circuit circuit;
+        circuit.Add(irev, {1, 0});
+        circuit.Add(nmos, {1, 0, 0});
+        circuit.Add(ground, {0});
+        const Core::OperatingPointRun run = backend.RunOperatingPoint(circuit, std::nullopt);
+        REQUIRE(run.Result.has_value());
+        // Source-to-drain forward body diode drop clamps drain around -0.7 V..-0.9 V
+        CHECK(run.Result->NodeVoltages[1] < -0.5);
+        CHECK(run.Result->NodeVoltages[1] > -1.2);
+    }
+    {
+        Core::CurrentSource irev;
+        irev.SetName("I1");
+        irev.SetValue(1.0); // Push 1 A from source (node 0) into drain (node 1) for PMOS body diode
+        Core::MOSFET pmos(Core::ComponentType::PMOS);
+        pmos.SetName("M1");
+        const Core::MOSFETModel *ao3401 = Core::FindMOSFETModel(Core::ComponentType::PMOS, "AO3401");
+        REQUIRE(ao3401 != nullptr);
+        pmos.SetModel(*ao3401);
+        Core::Ground ground;
+
+        Core::Circuit circuit;
+        circuit.Add(irev, {0, 1});
+        circuit.Add(pmos, {1, 0, 0});
+        circuit.Add(ground, {0});
+        const Core::OperatingPointRun run = backend.RunOperatingPoint(circuit, std::nullopt);
+        REQUIRE(run.Result.has_value());
+        CHECK(run.Result->NodeVoltages[1] > 0.5);
+        CHECK(run.Result->NodeVoltages[1] < 1.2);
+    }
+}
+
+TEST_CASE("Tri-state buffer part drives active output, floats to bias voltage when disabled, and refuses ngspice",
+          "[nodalys][digital]") {
+    const Core::NgspiceBackend ngspice;
+    CHECK(Core::FindUnsupported(ngspice,
+                                std::set<Core::ComponentType>{Core::ComponentType::TRI_STATE_BUFFER},
+                                Core::AnalysisKind::OPERATING_POINT)
+              .has_value());
+
+    Core::LogicInput data_in;
+    data_in.SetName("IN1");
+    data_in.SetHigh(true);
+    Core::LogicInput enable_in;
+    enable_in.SetName("EN1");
+    enable_in.SetHigh(true);
+    Core::VCC vbias;
+    vbias.SetName("VB");
+    vbias.SetValue(2.5);
+    Core::Resistor rbias;
+    rbias.SetName("RB");
+    rbias.SetValue(100e3);
+    Core::LogicPart buffer(Core::ComponentType::TRI_STATE_BUFFER);
+    buffer.SetName("U1");
+    Core::Ground ground;
+
+    Core::Circuit enabled_circuit;
+    enabled_circuit.Add(data_in, {1});
+    enabled_circuit.Add(enable_in, {2});
+    enabled_circuit.Add(vbias, {3});
+    enabled_circuit.Add(rbias, {3, 4});
+    enabled_circuit.Add(buffer, {1, 2, 4});
+    enabled_circuit.Add(ground, {0});
+
+    Core::NodalysBackend backend;
+    const Core::OperatingPointRun enabled = backend.RunOperatingPoint(enabled_circuit, std::nullopt);
+    REQUIRE(enabled.Result.has_value());
+    CHECK_THAT(enabled.Result->NodeVoltages[4], WithinRel(5.0, 1e-2));
+
+    // Disable EN -> Y enters HIGH_Z and 100 kOhm bias pulls output node 4 to 2.5 V
+    enable_in.SetHigh(false);
+    Core::Circuit disabled_circuit;
+    disabled_circuit.Add(data_in, {1});
+    disabled_circuit.Add(enable_in, {2});
+    disabled_circuit.Add(vbias, {3});
+    disabled_circuit.Add(rbias, {3, 4});
+    disabled_circuit.Add(buffer, {1, 2, 4});
+    disabled_circuit.Add(ground, {0});
+
+    const Core::OperatingPointRun disabled = backend.RunOperatingPoint(disabled_circuit, std::nullopt);
+    REQUIRE(disabled.Result.has_value());
+    CHECK_THAT(disabled.Result->NodeVoltages[4], WithinRel(2.5 * 1e9 / (1e9 + 100e3), 1e-6));
 }

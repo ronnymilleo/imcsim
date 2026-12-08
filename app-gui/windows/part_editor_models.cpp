@@ -67,10 +67,22 @@ constexpr auto MOSFET_FIELDS = std::to_array<ParameterField<Core::MOSFETParamete
     {"CGDO", &Core::MOSFETParameters::GateDrainOverlap, "F/m"},
     {"W", &Core::MOSFETParameters::Width, "m"},
     {"L", &Core::MOSFETParameters::Length, "m"},
+    {"IS", &Core::MOSFETParameters::BodySaturationCurrent, "A"},
+    {"N", &Core::MOSFETParameters::BodyEmissionCoefficient, ""},
+    {"RB", &Core::MOSFETParameters::BodySeriesResistance, "Ohm"},
+    {"CJO", &Core::MOSFETParameters::BodyJunctionCapacitance, "F"},
+    {"VJ", &Core::MOSFETParameters::BodyJunctionPotential, "V"},
+    {"M", &Core::MOSFETParameters::BodyGradingCoefficient, ""},
+    {"TT", &Core::MOSFETParameters::BodyTransitTime, "s"},
     {"VDS max", &Core::MOSFETParameters::MaxDrainSourceVoltage, "V"},
     {"VGS max", &Core::MOSFETParameters::MaxGateSourceVoltage, "V"},
     {"ID max", &Core::MOSFETParameters::MaxDrainCurrent, "A"},
     {"P max", &Core::MOSFETParameters::MaxPower, "W"},
+    {"RG", &Core::MOSFETParameters::GateResistance, "Ohm"},
+    {"CGS", &Core::MOSFETParameters::GateSourceCapacitance, "F"},
+    {"CGDMIN", &Core::MOSFETParameters::GateDrainMinCapacitance, "F"},
+    {"CGDMAX", &Core::MOSFETParameters::GateDrainMaxCapacitance, "F"},
+    {"A", &Core::MOSFETParameters::MillerShapeA, "1/V"},
 });
 
 constexpr auto IGBT_FIELDS = std::to_array<ParameterField<Core::IGBTParameters>>({
@@ -108,6 +120,86 @@ constexpr auto OP_AMP_FIELDS = std::to_array<ParameterField<Core::OpAmpParameter
 });
 
 /**
+ * @brief   Draws the combo of the ready models, the library models that fit the part and the custom choice, and
+ *          applies the pick.
+ * @return  True when the part changed model.
+ */
+template <typename Part, typename Model>
+bool DrawModelCombo(Part &part,
+                    const std::span<const Model> models,
+                    const char *custom_name,
+                    const std::span<const Core::LibraryModel> library_models) {
+    // A library model may share its name with a ready one, so it says where it comes from
+    const std::string preview =
+        part.HasLibraryModel() ? std::format("{} (library)", part.GetModelName()) : std::string(part.GetModelName());
+    if (!ImGui::BeginCombo("##Model", preview.c_str())) {
+        return false;
+    }
+    bool changed = false;
+    for (const Model &model : models) {
+        const bool selected = &model == part.GetModel();
+        if (ImGui::Selectable(model.Name, selected) && !selected) {
+            part.SetModel(model);
+            changed = true;
+        }
+        if (selected) {
+            ImGui::SetItemDefaultFocus();
+        }
+    }
+    // The models imported from libraries that fit the part, after the ready ones
+    for (const Core::LibraryModel &model : library_models) {
+        if (!Core::CanUseLibraryModel(part.GetType(), model.Kind)) {
+            continue;
+        }
+        const bool selected = part.GetLibraryModel() == model.Name;
+        if (ImGui::Selectable(std::format("{} (library)", model.Name).c_str(), selected) && !selected) {
+            part.SetLibraryModel(model.Name);
+            changed = true;
+        }
+    }
+    if (ImGui::Selectable(custom_name, part.IsCustom()) && !part.IsCustom()) {
+        part.SetCustom();
+        changed = true;
+    }
+    ImGui::EndCombo();
+    return changed;
+}
+
+/**
+ * @brief   Draws what the model of a part says: where a library model comes from, the description of a ready model,
+ *          or the fields of custom parameters, and applies an edit of those.
+ * @return  True when a custom parameter changed.
+ */
+template <typename Part, typename Parameters, std::size_t Count>
+bool DrawModelDetails(Part &part,
+                      const std::array<ParameterField<Parameters>, Count> &fields,
+                      std::array<ValueField, Count> &value_fields) {
+    if (part.HasLibraryModel()) {
+        ImGui::TextDisabled("From a SPICE library: its parameters are those of its .model text");
+        return false;
+    }
+    if (!part.IsCustom()) {
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetFontSize() * DESCRIPTION_WRAP_FONT_SIZES);
+        ImGui::TextDisabled("%s", part.GetModel()->Description);
+        ImGui::PopTextWrapPos();
+        return false;
+    }
+    Parameters parameters = part.GetParameters();
+    const auto is_valid = [&part](const Parameters &candidate) { return part.IsValidParameters(candidate); };
+    // A long list scrolls, so the editor stays small enough for a popover
+    ImGui::SetNextWindowSizeConstraints({0.0f, 0.0f},
+                                        {FLT_MAX, ImGui::GetFrameHeightWithSpacing() * MAX_VISIBLE_PARAMETERS});
+    ImGui::BeginChild("parameters", {0.0f, 0.0f}, ImGuiChildFlags_AutoResizeX | ImGuiChildFlags_AutoResizeY);
+    bool changed = false;
+    if (DrawParameterFields(fields, value_fields, "", is_valid, parameters)) {
+        part.SetCustomParameters(parameters);
+        changed = true;
+    }
+    ImGui::EndChild();
+    return changed;
+}
+
+/**
  * @brief   Draws the model combo of a part that offers ready models, models imported from libraries or custom
  *          parameters, its description or its custom fields, and applies a change; returns whether the part changed.
  * @details Custom starts from the parameters of the model it replaces, so a ready part can be tweaked.
@@ -119,63 +211,14 @@ bool DrawModelChoice(Part &part,
                      const std::array<ParameterField<Parameters>, Count> &fields,
                      std::array<ValueField, Count> &value_fields,
                      const std::span<const Core::LibraryModel> library_models = {}) {
-    bool changed = false;
     DrawFieldLabel("Model");
-    // A library model may share its name with a ready one, so it says where it comes from
-    const std::string preview =
-        part.HasLibraryModel() ? std::format("{} (library)", part.GetModelName()) : std::string(part.GetModelName());
-    if (ImGui::BeginCombo("##Model", preview.c_str())) {
-        for (const Model &model : models) {
-            const bool selected = &model == part.GetModel();
-            if (ImGui::Selectable(model.Name, selected) && !selected) {
-                part.SetModel(model);
-                changed = true;
-            }
-            if (selected) {
-                ImGui::SetItemDefaultFocus();
-            }
-        }
-        // The models imported from libraries that fit the part, after the ready ones
-        for (const Core::LibraryModel &model : library_models) {
-            if (!Core::CanUseLibraryModel(part.GetType(), model.Kind)) {
-                continue;
-            }
-            const bool selected = part.GetLibraryModel() == model.Name;
-            if (ImGui::Selectable(std::format("{} (library)", model.Name).c_str(), selected) && !selected) {
-                part.SetLibraryModel(model.Name);
-                changed = true;
-            }
-        }
-        if (ImGui::Selectable(custom_name, part.IsCustom()) && !part.IsCustom()) {
-            part.SetCustom();
-            LoadParameterFields(fields, value_fields, part.GetParameters());
-            changed = true;
-        }
-        ImGui::EndCombo();
+    const bool was_custom = part.IsCustom();
+    const bool is_model_changed = DrawModelCombo(part, models, custom_name, library_models);
+    if (part.IsCustom() && !was_custom) {
+        LoadParameterFields(fields, value_fields, part.GetParameters());
     }
-
-    if (part.HasLibraryModel()) {
-        ImGui::TextDisabled("From a SPICE library: its parameters are those of its .model text");
-        return changed;
-    }
-    if (!part.IsCustom()) {
-        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetFontSize() * DESCRIPTION_WRAP_FONT_SIZES);
-        ImGui::TextDisabled("%s", part.GetModel()->Description);
-        ImGui::PopTextWrapPos();
-        return changed;
-    }
-    Parameters parameters = part.GetParameters();
-    const auto is_valid = [&part](const Parameters &candidate) { return part.IsValidParameters(candidate); };
-    // A long list scrolls, so the editor stays small enough for a popover
-    ImGui::SetNextWindowSizeConstraints({0.0f, 0.0f},
-                                        {FLT_MAX, ImGui::GetFrameHeightWithSpacing() * MAX_VISIBLE_PARAMETERS});
-    ImGui::BeginChild("parameters", {0.0f, 0.0f}, ImGuiChildFlags_AutoResizeX | ImGuiChildFlags_AutoResizeY);
-    if (DrawParameterFields(fields, value_fields, "", is_valid, parameters)) {
-        part.SetCustomParameters(parameters);
-        changed = true;
-    }
-    ImGui::EndChild();
-    return changed;
+    const bool are_parameters_changed = DrawModelDetails(part, fields, value_fields);
+    return is_model_changed || are_parameters_changed;
 }
 
 /**
@@ -202,6 +245,9 @@ void DrawOpAmpInputStage(Core::OpAmp &op_amp, Schematic &schematic) {
 
 /**
  * @brief   The custom parameters of diodes, transistors, IGBTs and op-amps, and the bandwidth of the ideal op-amp.
+ * @param[in,out] fields      Value field arrays populated from the semiconductor or op-amp parameters.
+ * @param[in]     component   Diode, BJT, MOSFET, IGBT or op-amp being loaded.
+ * @param[in,out] main_value  Main value field loaded with the ideal op-amp gain-bandwidth product when applicable.
  */
 void LoadModelFields(ModelFields &fields, const Core::Component &component, ValueField &main_value) {
     const Core::ComponentType type = component.GetType();
@@ -220,6 +266,12 @@ void LoadModelFields(ModelFields &fields, const Core::Component &component, Valu
     }
 }
 
+/**
+ * @brief   Draws the model selector and custom SPICE parameter fields for a diode, Zener or LED.
+ * @param[in,out] diode      Diode component being edited.
+ * @param[in,out] fields     Custom parameter fields for the diode.
+ * @param[in,out] schematic  Schematic providing library models and marked modified on edits.
+ */
 void DrawDiode(Core::Diode &diode, ModelFields &fields, Schematic &schematic) {
     if (DrawModelChoice(diode,
                         Core::GetDiodeModels(diode.GetType()),
@@ -237,6 +289,12 @@ void DrawDiode(Core::Diode &diode, ModelFields &fields, Schematic &schematic) {
     }
 }
 
+/**
+ * @brief   Draws the model selector and custom Gummel-Poon parameter fields for a BJT.
+ * @param[in,out] bjt        BJT component being edited.
+ * @param[in,out] fields     Custom parameter fields for the BJT.
+ * @param[in,out] schematic  Schematic providing library models and marked modified on edits.
+ */
 void DrawBJT(Core::BJT &bjt, ModelFields &fields, Schematic &schematic) {
     if (DrawModelChoice(bjt,
                         Core::GetBJTModels(bjt.GetType()),
@@ -252,6 +310,12 @@ void DrawBJT(Core::BJT &bjt, ModelFields &fields, Schematic &schematic) {
     }
 }
 
+/**
+ * @brief   Draws the model selector and custom Level 1 parameter fields for a MOSFET.
+ * @param[in,out] mosfet     MOSFET component being edited.
+ * @param[in,out] fields     Custom parameter fields for the MOSFET.
+ * @param[in,out] schematic  Schematic providing library models and marked modified on edits.
+ */
 void DrawMOSFET(Core::MOSFET &mosfet, ModelFields &fields, Schematic &schematic) {
     if (DrawModelChoice(mosfet,
                         Core::GetMOSFETModels(mosfet.GetType()),
@@ -262,13 +326,26 @@ void DrawMOSFET(Core::MOSFET &mosfet, ModelFields &fields, Schematic &schematic)
         schematic.MarkModified();
     }
     if (mosfet.IsCustom()) {
+        Core::MOSFETParameters parameters = mosfet.GetParameters();
+        if (ImGui::Checkbox("VDMOS model (Nodalys)", &parameters.IsVdmos)) {
+            mosfet.SetCustomParameters(parameters);
+            schematic.MarkModified();
+        }
         ImGui::TextDisabled("Level 1: ID = KP/2 W/L (VGS - VTO)^2; VTO is negative for PMOS");
+        ImGui::TextDisabled("VDMOS uses RG, CGS, CGDMIN, CGDMAX and A on Nodalys; ngspice runs level 1 with a warning");
+        ImGui::TextDisabled("The body diode runs on both engines, but N, RB and TT on Nodalys only; ngspice warns "
+                            "when they are set");
         ImGui::TextDisabled("The max ratings are checked after each simulation");
+    } else if (mosfet.GetParameters().IsVdmos) {
+        ImGui::TextDisabled("Power VDMOS runs natively on Nodalys; ngspice runs a level 1 approximation");
     }
 }
 
 /**
  * @brief   An IGBT runs on Nodalys only; when custom, the fields are the figures of its datasheet.
+ * @param[in,out] igbt       IGBT component being edited.
+ * @param[in,out] fields     Custom parameter fields for the IGBT.
+ * @param[in,out] schematic  Marked modified when model or parameters change.
  */
 void DrawIGBT(Core::IGBT &igbt, ModelFields &fields, Schematic &schematic) {
     if (DrawModelChoice(igbt, Core::GetIGBTModels(), Core::CUSTOM_IGBT_MODEL_NAME, IGBT_FIELDS, fields.IGBT)) {
@@ -286,6 +363,10 @@ void DrawIGBT(Core::IGBT &igbt, ModelFields &fields, Schematic &schematic) {
 /**
  * @brief   The ideal op-amp has only its gain-bandwidth product to set; a macromodel shows its specifications when
  *          custom.
+ * @param[in,out] op_amp      Op-amp component being edited.
+ * @param[in,out] fields      Custom macromodel specification fields for the op-amp.
+ * @param[in,out] main_value  Value field editing the ideal gain-bandwidth product.
+ * @param[in,out] schematic   Marked modified when model or parameters change.
  */
 void DrawOpAmp(Core::OpAmp &op_amp, ModelFields &fields, ValueField &main_value, Schematic &schematic) {
     if (DrawModelChoice(op_amp,

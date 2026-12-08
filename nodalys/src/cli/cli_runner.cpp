@@ -44,6 +44,7 @@ constexpr auto ANALYSIS_CHOICES = std::to_array<AnalysisChoice>({
     {"sens", AnalysisKind::SENSITIVITY},
     {"sens", AnalysisKind::AC_SENSITIVITY},
     {"hb", AnalysisKind::HARMONIC_BALANCE},
+    {"stb", AnalysisKind::LOOP_STABILITY},
 });
 
 bool IsOverrideMatch(const std::string_view name, const AnalysisKind kind) {
@@ -74,6 +75,9 @@ std::optional<ParsedAnalysis> MakeDefaultAnalysis(const std::string_view name, c
     }
     if (name == "hb") {
         return ParsedAnalysis{AnalysisKind::HARMONIC_BALANCE, HarmonicBalanceConfig{}};
+    }
+    if (name == "stb") {
+        return ParsedAnalysis{AnalysisKind::LOOP_STABILITY, LoopStabilityConfig{}};
     }
     return std::nullopt;
 }
@@ -186,6 +190,16 @@ ExecuteConfig(CliSession &session, const ParsedNetlist &parsed, const HarmonicBa
                             config.Harmonics));
     return ToSimulationResult(
         ComputeHarmonicBalance(parsed.CircuitInstance, config, parsed.Options, session.GetDiagnosticsSink()));
+}
+
+std::expected<SimulationResult, std::string>
+ExecuteConfig(CliSession &session, const ParsedNetlist &parsed, const LoopStabilityConfig &config) {
+    session.Say(std::format("Running Loop Stability (.stb) analysis on probe {}: {} Hz to {} Hz\n",
+                            config.ProbeSource,
+                            config.StartFrequency,
+                            config.StopFrequency));
+    return ToSimulationResult(
+        ComputeLoopStability(parsed.CircuitInstance, config, parsed.Options, session.GetDiagnosticsSink()));
 }
 
 std::string ExportResult(const SimulationResult &result, const std::string_view format, const std::string_view title) {

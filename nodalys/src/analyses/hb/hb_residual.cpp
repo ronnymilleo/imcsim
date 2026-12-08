@@ -24,6 +24,7 @@ struct HbResidualFreqContext {
     const std::vector<double> &XHb;
     HarmonicResidual &Residual;
     int Harmonic = 1;
+    bool IsConjugated = false;
 };
 
 /// Context passed to `FrequencyDevice::StampFrequencyDelta` when stamping harmonic `k` into the HB Jacobian.
@@ -31,6 +32,7 @@ struct HbJacobianFreqContext {
     const HbWorkspace &Ws;
     DenseMatrix &Jacobian;
     int Harmonic = 1;
+    bool IsConjugated = false;
 };
 
 void ApplyHbResidualDelta(const int r, const int col, const std::complex<double> delta, void *raw_context) {
@@ -40,7 +42,7 @@ void ApplyHbResidualDelta(const int r, const int col, const std::complex<double>
     const double xa = ctx.XHb[ctx.Ws.Index(col, 2 * ctx.Harmonic - 1)];
     const double xb = ctx.XHb[ctx.Ws.Index(col, 2 * ctx.Harmonic)];
     const double g = delta.real();
-    const double b = delta.imag();
+    const double b = ctx.IsConjugated ? -delta.imag() : delta.imag();
     const double y_cos = g * xa + b * xb;
     const double y_sin = -b * xa + g * xb;
     ctx.Residual.Values[rc] += y_cos;
@@ -56,7 +58,7 @@ void ApplyHbJacobianDelta(const int r, const int col, const std::complex<double>
     const std::size_t cc = ctx.Ws.Index(col, 2 * ctx.Harmonic - 1);
     const std::size_t cs = ctx.Ws.Index(col, 2 * ctx.Harmonic);
     const double g = delta.real();
-    const double b = delta.imag();
+    const double b = ctx.IsConjugated ? -delta.imag() : delta.imag();
     ctx.Jacobian.Add(rc, cc, g);
     ctx.Jacobian.Add(rc, cs, b);
     ctx.Jacobian.Add(rs, cc, -b);
@@ -88,7 +90,7 @@ void AddLinearResidualEntry(const HbWorkspace &ws,
         const std::size_t rs = ws.Index(r, 2 * k);
         const std::size_t cc = ws.Index(col, 2 * k - 1);
         const std::size_t cs = ws.Index(col, 2 * k);
-        const double kw_c = static_cast<double>(k) * ws.Omega0 * c_val;
+        const double kw_c = ws.Mixing.AngularFrequencies[static_cast<std::size_t>(k)] * c_val;
 
         const double xa = x_hb[cc];
         const double xb = x_hb[cs];
@@ -151,11 +153,15 @@ void AddLinearResidual(const HbWorkspace &ws,
     const auto &freq_stamps = ws.CLin.FrequencyStamps();
     if (!freq_stamps.empty()) {
         for (int k = 1; k <= ws.Harmonics; ++k) {
-            HbResidualFreqContext ctx{.Ws = ws, .XHb = x_hb, .Residual = residual, .Harmonic = k};
+            const double kw = ws.Mixing.AngularFrequencies[static_cast<std::size_t>(k)];
+            HbResidualFreqContext ctx{.Ws = ws,
+                                      .XHb = x_hb,
+                                      .Residual = residual,
+                                      .Harmonic = k,
+                                      .IsConjugated = kw < 0.0};
             const ComplexStamper stamper{.Apply = ApplyHbResidualDelta, .Context = &ctx};
-            const double kw = static_cast<double>(k) * ws.Omega0;
             for (const FrequencyStamp &stamp : freq_stamps) {
-                stamp.Apply(stamper, kw);
+                stamp.Apply(stamper, std::abs(kw));
             }
         }
     }
@@ -192,7 +198,7 @@ void StampLinearJacobian(const HbWorkspace &ws, const double gmin, DenseMatrix &
     }
     ws.CLin.ForEachNonZero([&](const int r, const int col, const double c_val) {
         for (int k = 1; k <= ws.Harmonics; ++k) {
-            const double kw_c = static_cast<double>(k) * ws.Omega0 * c_val;
+            const double kw_c = ws.Mixing.AngularFrequencies[static_cast<std::size_t>(k)] * c_val;
             jacobian.Add(ws.Index(r, 2 * k - 1), ws.Index(col, 2 * k), kw_c);
             jacobian.Add(ws.Index(r, 2 * k), ws.Index(col, 2 * k - 1), -kw_c);
         }
@@ -200,11 +206,11 @@ void StampLinearJacobian(const HbWorkspace &ws, const double gmin, DenseMatrix &
     const auto &freq_stamps = ws.CLin.FrequencyStamps();
     if (!freq_stamps.empty()) {
         for (int k = 1; k <= ws.Harmonics; ++k) {
-            HbJacobianFreqContext ctx{.Ws = ws, .Jacobian = jacobian, .Harmonic = k};
+            const double kw = ws.Mixing.AngularFrequencies[static_cast<std::size_t>(k)];
+            HbJacobianFreqContext ctx{.Ws = ws, .Jacobian = jacobian, .Harmonic = k, .IsConjugated = kw < 0.0};
             const ComplexStamper stamper{.Apply = ApplyHbJacobianDelta, .Context = &ctx};
-            const double kw = static_cast<double>(k) * ws.Omega0;
             for (const FrequencyStamp &stamp : freq_stamps) {
-                stamp.Apply(stamper, kw);
+                stamp.Apply(stamper, std::abs(kw));
             }
         }
     }
@@ -285,7 +291,7 @@ void AddNonlinearResidual(HbWorkspace &ws, HarmonicResidual &residual) {
         std::copy_n(ws.QnlTraces.data() + trace_offset, ws.SampleCount, ws.TimeSeriesScratch.data());
         (void)ws.Plan.RealToHarmonics(ws.TimeSeriesScratch, ws.Harmonics, ws.CoeffsScratch, ws.FftScratch);
         for (int k = 1; k <= ws.Harmonics; ++k) {
-            const double kw = static_cast<double>(k) * ws.Omega0;
+            const double kw = ws.Mixing.AngularFrequencies[static_cast<std::size_t>(k)];
             const double qa = ws.CoeffsScratch[static_cast<std::size_t>(2 * k - 1)];
             const double qb = ws.CoeffsScratch[static_cast<std::size_t>(2 * k)];
             const double ia = kw * qb;
@@ -312,8 +318,7 @@ void StampTraces(HbWorkspace &ws, const ActiveMatrixTraces &traces, const bool a
         StampConversionBlock(jacobian,
                              static_cast<std::size_t>(r) * c_count,
                              static_cast<std::size_t>(c) * c_count,
-                             ws.Harmonics,
-                             ws.Omega0,
+                             ws.Mixing.AngularFrequencies,
                              ws.SpectrumScratch,
                              apply_omega);
     }

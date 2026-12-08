@@ -1,6 +1,7 @@
 /**
  * @file    circuit_compiler.cpp
- * @brief   Lowers a CircuitDescription into a CompiledCircuit with allocated MNA unknowns and late branch bindings.
+ * @brief   Compiles a collected CircuitDescription into an MNA CompiledCircuit with allocated unknowns and bound
+ *          control branches.
  */
 
 #include "compiler/circuit_compiler.h"
@@ -49,6 +50,7 @@ std::expected<CompiledCircuit, std::string> CircuitCompiler::Compile(CircuitDesc
         std::visit([this](auto &spec) { Lower(spec); }, element);
     }
 
+    BuildDigitalEngine();
     MaterializeNodeDirectives();
     BindBehavioralCurrents();
     BindControlBranches();
@@ -105,6 +107,25 @@ void CircuitCompiler::MarkDynamic(const int unknown) {
     if (unknown >= 0 && static_cast<std::size_t>(unknown) < m_DynamicUnknown.size()) {
         m_DynamicUnknown[static_cast<std::size_t>(unknown)] = true;
     }
+}
+
+/**
+ * @brief   Allocates the internal node of a diode with a series resistance, and marks the nodes of its junction dynamic
+ *          when the junction stores charge.
+ * @details The diode, a body diode or a co-packaged one alike, puts its junction between the anode and the internal
+ *          node, or the cathode when it has no series resistance.
+ * @param[in] anode    Anode unknown, or negative for ground.
+ * @param[in] cathode  Cathode unknown, or negative for ground.
+ * @param[in] params   Parameters of the diode, which tell whether it has a series resistance and a charge.
+ * @return  The internal node, or -1 when the diode has no series resistance.
+ */
+int CircuitCompiler::PrepareDiodeNodes(const int anode, const int cathode, const DiodeParameters &params) {
+    const int internal = params.SeriesResistance > 0.0 ? AllocateInternalNode() : -1;
+    if (params.JunctionCapacitance > 0.0 || params.TransitTime > 0.0) {
+        MarkDynamic(anode);
+        MarkDynamic(internal >= 0 ? internal : cathode);
+    }
+    return internal;
 }
 
 /**
@@ -235,6 +256,31 @@ void CircuitCompiler::InstallSource(const std::string &name,
         m_Errors.push_back(std::format("{}: another source of the circuit has the same name", name));
     }
     RegisterElement(name, device);
+}
+
+void CircuitCompiler::BuildDigitalEngine() {
+    if (m_DigitalElements.empty()) {
+        return;
+    }
+    auto owned = std::make_unique<DigitalEngineDevice>(m_DigitalElements);
+    DigitalEngineDevice *engine = owned.get();
+    AddDevice(std::move(owned));
+    for (std::size_t i = 0; i < m_DigitalElements.size(); ++i) {
+        const CompiledDigitalElementSpec &elem = m_DigitalElements[i];
+        const bool has_single_output =
+            (elem.Kind == DigitalElementKind::GATE || elem.Kind == DigitalElementKind::TRI_STATE_BUFFER)
+            && elem.OutputUnknowns.size() == 1;
+        if (has_single_output) {
+            const int terminal = engine->FindElementOutputTerminal(i, 0);
+            if (terminal >= 0) {
+                m_Compiled.ElementsByName[elem.Name] = engine;
+                AddCurrentReadout(elem.Name, {{engine, terminal}});
+                continue;
+            }
+        }
+        RegisterElementAlias(elem.Name, engine);
+    }
+    m_DigitalElements.clear();
 }
 
 void CircuitCompiler::MaterializeNodeDirectives() {

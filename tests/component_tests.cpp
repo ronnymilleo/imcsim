@@ -661,8 +661,8 @@ TEST_CASE("Transistors have the Q or M prefix, a model and no value", "[componen
         CHECK_FALSE(mosfet.HasValue());
         CHECK(mosfet.GetModel() == Core::GetMOSFETModels(type).data());
     }
-    CHECK(Core::GetMOSFETModels(Core::ComponentType::NMOS).size() == 3);
-    CHECK(Core::GetMOSFETModels(Core::ComponentType::PMOS).size() == 2);
+    CHECK(Core::GetMOSFETModels(Core::ComponentType::NMOS).size() == 7);
+    CHECK(Core::GetMOSFETModels(Core::ComponentType::PMOS).size() == 5);
     CHECK_FALSE(Core::IsBJT(Core::ComponentType::NMOS));
     CHECK_FALSE(Core::IsMOSFET(Core::ComponentType::NPN));
 }
@@ -686,6 +686,20 @@ TEST_CASE("Transistor models are found by name for their own part only", "[compo
     }
     CHECK(Core::FindBJTModel(Core::ComponentType::PNP, "2N3904") == nullptr);
     CHECK(Core::FindMOSFETModel(Core::ComponentType::PMOS, "2N7000") == nullptr);
+    for (const char *name : {"2N7002", "BSS138", "AO3400", "IRLZ44N"}) {
+        CAPTURE(name);
+        const Core::MOSFETModel *model = Core::FindMOSFETModel(Core::ComponentType::NMOS, name);
+        REQUIRE(model != nullptr);
+        CHECK(model->Parameters.IsVdmos);
+        CHECK(Core::MOSFET::IsValidParameters(model->Parameters));
+    }
+    for (const char *name : {"BSS84", "AO3401", "IRF9Z34N"}) {
+        CAPTURE(name);
+        const Core::MOSFETModel *model = Core::FindMOSFETModel(Core::ComponentType::PMOS, name);
+        REQUIRE(model != nullptr);
+        CHECK(model->Parameters.IsVdmos);
+        CHECK(Core::MOSFET::IsValidParameters(model->Parameters));
+    }
 }
 
 TEST_CASE("Custom transistors start from their model and keep their edits", "[component]") {
@@ -731,6 +745,33 @@ TEST_CASE("Custom transistor parameters must be in the range ngspice simulates",
     CHECK_FALSE(mosfet.IsValidParameters({.Length = 0.0}));
     CHECK_FALSE(mosfet.IsValidParameters({.MaxGateSourceVoltage = 0.0}));
     CHECK_FALSE(mosfet.IsValidParameters({.MaxDrainCurrent = -1.0}));
+    // The body diode takes the limits of a diode part
+    CHECK_FALSE(mosfet.IsValidParameters({.BodySaturationCurrent = 0.0}));
+    CHECK_FALSE(mosfet.IsValidParameters({.BodyEmissionCoefficient = 0.0}));
+    CHECK_FALSE(mosfet.IsValidParameters({.BodySeriesResistance = -1.0}));
+    CHECK_FALSE(mosfet.IsValidParameters({.BodyJunctionCapacitance = -1e-12}));
+    CHECK_FALSE(mosfet.IsValidParameters({.BodyJunctionPotential = 0.0}));
+    CHECK_FALSE(mosfet.IsValidParameters({.BodyGradingCoefficient = 0.95}));
+    CHECK_FALSE(mosfet.IsValidParameters({.BodyTransitTime = -1e-9}));
+    CHECK_FALSE(mosfet.IsValidParameters({.GateResistance = -1.0}));
+    CHECK_FALSE(mosfet.IsValidParameters({.GateSourceCapacitance = -1e-12}));
+    CHECK_FALSE(mosfet.IsValidParameters({.GateDrainMinCapacitance = -1e-12}));
+    CHECK_FALSE(mosfet.IsValidParameters({.GateDrainMinCapacitance = 50e-12, .GateDrainMaxCapacitance = 10e-12}));
+    CHECK_FALSE(mosfet.IsValidParameters({.MillerShapeA = 0.0}));
+}
+
+TEST_CASE("Only the body diode figures set away from their default are listed as missing from level 1", "[component]") {
+    CHECK(Core::ListBodyDiodeFiguresWithoutLevel1({}).empty());
+    // IS, CJO, VJ and M reach the level 1 drain junction, so they never count
+    CHECK(Core::ListBodyDiodeFiguresWithoutLevel1({.BodySaturationCurrent = 1e-12,
+                                                   .BodyJunctionCapacitance = 1e-9,
+                                                   .BodyJunctionPotential = 0.7,
+                                                   .BodyGradingCoefficient = 0.4})
+              .empty());
+    CHECK(Core::ListBodyDiodeFiguresWithoutLevel1({.BodyTransitTime = 50e-9}) == std::vector<std::string_view>{"TT"});
+    CHECK(Core::ListBodyDiodeFiguresWithoutLevel1(
+              {.BodyEmissionCoefficient = 1.3, .BodySeriesResistance = 0.01, .BodyTransitTime = 50e-9})
+          == std::vector<std::string_view>{"N", "RB", "TT"});
 }
 
 TEST_CASE("Controlled sources have a gain in the unit of their output over their control", "[component]") {
@@ -767,6 +808,7 @@ TEST_CASE("Gates and flip-flops are U parts with no value, and their type names 
                                            Core::ComponentType::XOR,
                                            Core::ComponentType::XNOR,
                                            Core::ComponentType::BUFFER,
+                                           Core::ComponentType::TRI_STATE_BUFFER,
                                            Core::ComponentType::D_FLIP_FLOP,
                                            Core::ComponentType::JK_FLIP_FLOP,
                                            Core::ComponentType::T_FLIP_FLOP,
@@ -802,6 +844,7 @@ TEST_CASE("Each kind of component belongs to the family its handling shares", "[
 TEST_CASE("The terminals of a gate or flip-flop are its inputs, then its outputs", "[component]") {
     CHECK(Core::GetLogicInputLabels(Core::ComponentType::OR) == std::vector<std::string>{"A", "B"});
     CHECK(Core::GetLogicInputLabels(Core::ComponentType::BUFFER) == std::vector<std::string>{"A"});
+    CHECK(Core::GetLogicInputLabels(Core::ComponentType::TRI_STATE_BUFFER) == std::vector<std::string>{"A", "EN"});
     CHECK(Core::GetLogicOutputLabels(Core::ComponentType::NOR) == std::vector<std::string>{"Y"});
     CHECK(Core::GetLogicInputLabels(Core::ComponentType::D_FLIP_FLOP)
           == std::vector<std::string>{"D", "CLK", "SET", "RESET"});
@@ -826,6 +869,7 @@ TEST_CASE("A gate takes from 2 to 8 inputs and names them A, B, C...", "[compone
     // The inverter, the buffer and the flip-flops keep the inputs they have
     for (const Core::ComponentType type : {Core::ComponentType::NOT,
                                            Core::ComponentType::BUFFER,
+                                           Core::ComponentType::TRI_STATE_BUFFER,
                                            Core::ComponentType::D_FLIP_FLOP,
                                            Core::ComponentType::JK_FLIP_FLOP}) {
         CHECK_FALSE(Core::HasVariableInputs(type));

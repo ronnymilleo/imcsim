@@ -71,13 +71,17 @@ void DrawWholeSchematic(SvgCanvas &canvas,
                         const SymbolStyle style,
                         const bool terminal_numbers,
                         const ImU32 element_color,
-                        const ImU32 wire_color) {
+                        const ImU32 wire_color,
+                        const ImU32 bus_color) {
     const ViewTransform view({0.0f, 0.0f}, {0.0f, 0.0f}, EXPORT_ZOOM);
     for (const UIWire &wire : schematic.GetWires()) {
-        wire.Draw(canvas, view, wire_color);
+        wire.Draw(canvas, view, wire.IsBus() ? bus_color : wire_color);
     }
     for (const GridPoint junction : schematic.GetConnectivity().GetJunctions()) {
         canvas.AddCircleFilled(view.ToScreen(ToVec2(junction)), JUNCTION_RADIUS, wire_color);
+    }
+    for (const GridPoint junction : schematic.GetConnectivity().GetBusJunctions()) {
+        canvas.AddCircleFilled(view.ToScreen(ToVec2(junction)), JUNCTION_RADIUS * 1.4f, bus_color);
     }
     for (const auto &element : schematic.GetElements()) {
         element->Draw(canvas, view, element_color, style);
@@ -156,6 +160,9 @@ void DrawMeasurementMarkers(SchematicCanvas &canvas, const ViewTransform &view, 
     const Connectivity &connectivity = schematic.GetConnectivity();
     std::set<int> marked_nodes;
     for (const UIWire &wire : schematic.GetWires()) {
+        if (wire.IsBus()) {
+            continue;
+        }
         const int node = connectivity.GetNode(wire.GetStart()).value_or(0);
         if (node == 0 || !schematic.GetMeasurements().IsVoltageMeasured(node) || !marked_nodes.insert(node).second) {
             continue;
@@ -258,7 +265,7 @@ MeasureSchematic(Schematic &schematic, const SymbolStyle style, const bool termi
     }
     SvgWriter svg;
     SvgCanvas canvas(svg, false);
-    DrawWholeSchematic(canvas, schematic, style, terminal_numbers, IM_COL32_WHITE, IM_COL32_WHITE);
+    DrawWholeSchematic(canvas, schematic, style, terminal_numbers, IM_COL32_WHITE, IM_COL32_WHITE, IM_COL32_WHITE);
     return SchematicBounds{.Min = canvas.GetMin() / EXPORT_ZOOM, .Max = canvas.GetMax() / EXPORT_ZOOM};
 }
 
@@ -286,7 +293,8 @@ RenderSchematicSvg(Schematic &schematic, const SymbolStyle style, const bool ter
                        style,
                        terminal_numbers,
                        dark ? palette.Element : PRINT_LINE_COLOR,
-                       dark ? palette.Wire : PRINT_LINE_COLOR);
+                       dark ? palette.Wire : PRINT_LINE_COLOR,
+                       dark ? palette.Bus : PRINT_LINE_COLOR);
 
     const ImVec2 min = canvas.GetMin() - ImVec2(EXPORT_MARGIN, EXPORT_MARGIN);
     const ImVec2 max = canvas.GetMax() + ImVec2(EXPORT_MARGIN, EXPORT_MARGIN);

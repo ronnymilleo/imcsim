@@ -130,7 +130,8 @@ TwoPortMetrics ComputeTwoPortMetrics(const TwoPortMatrix &matrix) {
 /**
  * @brief   Works out the metrics at every frequency of a sweep.
  * @param[in] result  S matrix of a sweep of two ports.
- * @return  One entry per frequency; empty when the result is not of exactly two ports.
+ * @return  One entry per frequency, with the noise parameters of the result when it has them; empty when the result
+ *          is not of exactly two ports.
  */
 TwoPortSweep ComputeTwoPortSweep(const Core::SParameters &result) {
     TwoPortSweep sweep;
@@ -138,6 +139,9 @@ TwoPortSweep ComputeTwoPortSweep(const Core::SParameters &result) {
         return sweep;
     }
     sweep.Frequencies = result.Frequencies;
+    if (result.HasNoiseParameters()) {
+        sweep.Noise = result.NoiseParameters;
+    }
     sweep.Metrics.reserve(result.Frequencies.size());
     for (std::size_t frequency = 0; frequency < result.Frequencies.size(); ++frequency) {
         sweep.Metrics.push_back(ComputeTwoPortMetrics(ReadTwoPortMatrix(result, frequency)));

@@ -13,6 +13,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace Core {
@@ -107,6 +108,35 @@ std::optional<std::string> CheckSParameterPortCount(const std::size_t port_count
 }
 
 /**
+ * @brief   Checks that the ports are numbered 1 to N with no gap and no repeat, and that each one has a positive
+ *          reference impedance and a node of its own.
+ * @param[in] ports  The ports of a circuit, in the order they sit in on the schematic.
+ * @return  The first reason the ports are refused, or no value when they are fine.
+ */
+std::optional<std::string> CheckSParameterPorts(const std::vector<CircuitPort> &ports) {
+    if (std::optional<std::string> error = CheckSParameterPortNumbers(ports)) {
+        return error;
+    }
+    return CheckSParameterPortNodes(ports);
+}
+
+/**
+ * @brief   Checks the ports of a harmonic balance run that drives port 1 and loads port 2, such as a power sweep.
+ * @param[in] ports          The ports of a circuit, in the order they sit in on the schematic.
+ * @param[in] analysis_name  Names the run in the message about too few ports, such as "power sweep".
+ * @return  The first reason the ports are refused, such as fewer than two, or no value when they are fine.
+ */
+std::optional<std::string> CheckTwoPortPorts(const std::vector<CircuitPort> &ports,
+                                             const std::string_view analysis_name) {
+    if (ports.size() < 2) {
+        return std::format("The {} needs two S-parameter ports, port 1 at the input and port 2 at the output; turn on "
+                           "S-parameter port in the properties of two Block pin markers",
+                           analysis_name);
+    }
+    return CheckSParameterPorts(ports);
+}
+
+/**
  * @brief   Checks the frequency range of an S-parameter analysis and its ports.
  * @param[in] circuit   Circuit to analyze; its ports are the pin markers set as ports.
  * @param[in] settings  Frequency range and points.
@@ -124,10 +154,7 @@ CheckSParameterSettings(const Circuit &circuit, const SParameterSettings &settin
     if (std::optional<std::string> error = CheckSParameterPortCount(ports.size(), limits)) {
         return error;
     }
-    if (std::optional<std::string> error = CheckSParameterPortNumbers(ports)) {
-        return error;
-    }
-    return CheckSParameterPortNodes(ports);
+    return CheckSParameterPorts(ports);
 }
 
 } // namespace Core

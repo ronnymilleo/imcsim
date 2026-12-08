@@ -16,7 +16,8 @@ namespace GUI {
 
 /**
  * @enum    PlotTab
- * @brief   The tabs of the Output window, one per analysis, and the spectrum of the transient.
+ * @brief   The tabs of the Output window, one per analysis, the spectrum of the transient and the measurements the
+ *          user picked.
  */
 enum class PlotTab {
     OPERATING_POINT,
@@ -31,11 +32,13 @@ enum class PlotTab {
     S_PARAMETERS,
     TRUTH_TABLE,
     HARMONIC_BALANCE,
+    LOOP_STABILITY,
+    MEASUREMENTS,
     MONTE_CARLO
 };
 
 /// Every tab, in the order of the tab bar.
-inline constexpr std::array<PlotTab, 13> PLOT_TABS = {PlotTab::OPERATING_POINT,
+inline constexpr std::array<PlotTab, 15> PLOT_TABS = {PlotTab::OPERATING_POINT,
                                                       PlotTab::TRANSIENT,
                                                       PlotTab::SPECTRUM,
                                                       PlotTab::AC_SWEEP,
@@ -47,6 +50,8 @@ inline constexpr std::array<PlotTab, 13> PLOT_TABS = {PlotTab::OPERATING_POINT,
                                                       PlotTab::S_PARAMETERS,
                                                       PlotTab::TRUTH_TABLE,
                                                       PlotTab::HARMONIC_BALANCE,
+                                                      PlotTab::LOOP_STABILITY,
+                                                      PlotTab::MEASUREMENTS,
                                                       PlotTab::MONTE_CARLO};
 
 /// Whether each tab has a result to show, indexed by the tab.
@@ -64,6 +69,9 @@ struct TabListing {
 // Tabs
 std::size_t ToIndex(PlotTab tab);
 const char *GetTabLabel(PlotTab tab);
+const char *GetTabTitle(PlotTab tab);
+const char *GetTabFileSuffix(PlotTab tab);
+bool IsTableTab(PlotTab tab);
 TabListing ListTabs(const TabResults &has_result, std::optional<PlotTab> kept);
 
 // Analyses

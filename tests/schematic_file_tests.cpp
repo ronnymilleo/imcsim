@@ -5,6 +5,7 @@
 
 #include "circuit/components/behavioral_source.h"
 #include "circuit/components/bjt.h"
+#include "circuit/components/bus_tap.h"
 #include "circuit/components/clock.h"
 #include "circuit/components/controlled_source.h"
 #include "circuit/components/current_source.h"
@@ -25,6 +26,7 @@
 #include "circuit/components/voltage_source.h"
 #include "schematic/element_factory.h"
 #include "schematic/schematic_file.h"
+#include "schematic_loading.h"
 #include "test_printers.h"
 #include <catch2/catch_test_macros.hpp>
 #include <format>
@@ -35,14 +37,6 @@
 #include <vector>
 
 namespace {
-
-GUI::LoadedSchematic LoadOrFail(const std::string &text) {
-    auto loaded = GUI::LoadSchematic(text);
-    if (!loaded) {
-        FAIL(loaded.error());
-    }
-    return std::move(*loaded);
-}
 
 std::string Document(const std::string &elements, const std::string &wires) {
     return R"({"format": "imcsim-schematic", "version": 1, "elements": [)" + elements + R"(], "wires": [)" + wires
@@ -427,6 +421,8 @@ TEST_CASE("Transistors keep their model or custom parameters", "[schematic_file]
     nmos.SetCustom();
     Core::MOSFETParameters parameters = nmos.GetParameters();
     parameters.ThresholdVoltage = 1.2;
+    parameters.BodySeriesResistance = 0.02;
+    parameters.BodyTransitTime = 80e-9;
     parameters.MaxPower = 1.5;
     nmos.SetCustomParameters(parameters);
 
@@ -438,8 +434,52 @@ TEST_CASE("Transistors keep their model or custom parameters", "[schematic_file]
     const auto &nmos_copy = static_cast<const Core::MOSFET &>(loaded.Elements[1]->GetComponent());
     CHECK(nmos_copy.IsCustom());
     CHECK(nmos_copy.GetParameters().ThresholdVoltage == 1.2);
+    CHECK(nmos_copy.GetParameters().BodySeriesResistance == 0.02);
+    CHECK(nmos_copy.GetParameters().BodyTransitTime == 80e-9);
     CHECK(nmos_copy.GetParameters().MaxPower == 1.5);
     CHECK(nmos_copy.GetParameters().Transconductance == parameters.Transconductance);
+    CHECK_FALSE(nmos_copy.GetParameters().IsVdmos);
+
+    // Ready VDMOS presets and custom VDMOS parameters survive save/reload
+    std::vector<std::unique_ptr<GUI::UIElement>> vdmos_elements;
+    vdmos_elements.push_back(GUI::CreateElement(Core::ComponentType::NMOS, {0, 0}, GUI::Rotation::R0));
+    auto &irlz = static_cast<Core::MOSFET &>(vdmos_elements.back()->GetComponent());
+    irlz.SetName("M1");
+    irlz.SetModel(*Core::FindMOSFETModel(Core::ComponentType::NMOS, "IRLZ44N"));
+    vdmos_elements.push_back(GUI::CreateElement(Core::ComponentType::PMOS, {6, 0}, GUI::Rotation::R0));
+    auto &ao_p = static_cast<Core::MOSFET &>(vdmos_elements.back()->GetComponent());
+    ao_p.SetName("M2");
+    ao_p.SetModel(*Core::FindMOSFETModel(Core::ComponentType::PMOS, "AO3401"));
+    vdmos_elements.push_back(GUI::CreateElement(Core::ComponentType::NMOS, {12, 0}, GUI::Rotation::R0));
+    auto &custom_vdmos = static_cast<Core::MOSFET &>(vdmos_elements.back()->GetComponent());
+    custom_vdmos.SetName("M3");
+    custom_vdmos.SetModel(*Core::FindMOSFETModel(Core::ComponentType::NMOS, "2N7002"));
+    custom_vdmos.SetCustom();
+    Core::MOSFETParameters custom_params = custom_vdmos.GetParameters();
+    custom_params.GateResistance = 15.0;
+    custom_params.GateSourceCapacitance = 33e-12;
+    custom_params.GateDrainMinCapacitance = 4e-12;
+    custom_params.GateDrainMaxCapacitance = 40e-12;
+    custom_params.MillerShapeA = 1.25;
+    custom_vdmos.SetCustomParameters(custom_params);
+
+    const GUI::LoadedSchematic vdmos_loaded = LoadOrFail(GUI::SaveSchematic(vdmos_elements, {}, {}, {}));
+    CHECK(vdmos_loaded.Warnings.empty());
+    REQUIRE(vdmos_loaded.Elements.size() == 3);
+    const auto &irlz_copy = static_cast<const Core::MOSFET &>(vdmos_loaded.Elements[0]->GetComponent());
+    CHECK(std::string_view(irlz_copy.GetModelName()) == "IRLZ44N");
+    CHECK(irlz_copy.GetParameters().IsVdmos);
+    const auto &ao_copy = static_cast<const Core::MOSFET &>(vdmos_loaded.Elements[1]->GetComponent());
+    CHECK(std::string_view(ao_copy.GetModelName()) == "AO3401");
+    CHECK(ao_copy.GetParameters().IsVdmos);
+    const auto &custom_copy = static_cast<const Core::MOSFET &>(vdmos_loaded.Elements[2]->GetComponent());
+    CHECK(custom_copy.IsCustom());
+    CHECK(custom_copy.GetParameters().IsVdmos);
+    CHECK(custom_copy.GetParameters().GateResistance == 15.0);
+    CHECK(custom_copy.GetParameters().GateSourceCapacitance == 33e-12);
+    CHECK(custom_copy.GetParameters().GateDrainMinCapacitance == 4e-12);
+    CHECK(custom_copy.GetParameters().GateDrainMaxCapacitance == 40e-12);
+    CHECK(custom_copy.GetParameters().MillerShapeA == 1.25);
 }
 
 TEST_CASE("Transistors with an unknown model or bad parameters are skipped", "[schematic_file]") {
@@ -679,55 +719,6 @@ TEST_CASE("An unknown selected analysis falls back to the transient with a warni
     CHECK(loaded.Settings.ACSweep.StopFrequency == 1e3);
 }
 
-TEST_CASE("Measurements load back unchanged, and files without them leave the key out", "[schematic_file]") {
-    const GUI::SavedMeasurements measurements{.Voltages = {{2, 3}, {-1, 0}}, .Currents = {"R1", "Q1.C"}};
-    const GUI::LoadedSchematic loaded = LoadOrFail(GUI::SaveSchematic({}, {}, {}, measurements));
-    CHECK(loaded.Warnings.empty());
-    CHECK(loaded.Measurements == measurements);
-
-    CHECK(GUI::SaveSchematic({}, {}, {}, {}).find("\"measurements\"") == std::string::npos);
-}
-
-TEST_CASE("Math channels load back unchanged, operation and expression alike", "[schematic_file]") {
-    const GUI::SavedMeasurements measurements{
-        .Voltages = {},
-        .Currents = {},
-        .MathChannels = {{.Name = "M1", .First = "V(OUT)", .Operator = GUI::MathOperator::MULTIPLY, .Second = "I(R1)"},
-                         {.Name = "M3",
-                          .Shown = false,
-                          .UsesExpression = true,
-                          .First = "V(1)",
-                          .Second = "V(2)",
-                          .Expression = "ddt(V(OUT))"}}};
-    const GUI::LoadedSchematic loaded = LoadOrFail(GUI::SaveSchematic({}, {}, {}, measurements));
-    CHECK(loaded.Warnings.empty());
-    CHECK(loaded.Measurements == measurements);
-}
-
-TEST_CASE("Math channels that cannot be read are skipped with a warning", "[schematic_file]") {
-    // No name, an operator that is none of the four, and an entry that is no object
-    // The JSON holds )" inside V(1)", so the raw strings take a delimiter
-    const std::string text = R"json({"format": "imcsim-schematic", "version": 1, "measurements": {"math": [)json"
-                             R"json({"name": "M1", "expression": "V(1)", "uses_expression": true},)json"
-                             R"json({"first": "V(1)"}, {"name": "M2", "operator": "%"}, 4]}})json";
-    const GUI::LoadedSchematic loaded = LoadOrFail(text);
-    CHECK(loaded.Warnings.size() == 1);
-    REQUIRE(loaded.Measurements.MathChannels.size() == 1);
-    CHECK(loaded.Measurements.MathChannels[0].Expression == "V(1)");
-    // Fields left out keep those of a new channel
-    CHECK(loaded.Measurements.MathChannels[0].Shown);
-    CHECK(loaded.Measurements.MathChannels[0].Operator == GUI::MathOperator::SUBTRACT);
-}
-
-TEST_CASE("Measurements that cannot be read are skipped with a warning", "[schematic_file]") {
-    const std::string text = R"({"format": "imcsim-schematic", "version": 1, "measurements": )"
-                             R"({"voltages": [[1, 2], [1.5, 2], "x"], "currents": ["R1", 3]}})";
-    const GUI::LoadedSchematic loaded = LoadOrFail(text);
-    CHECK(loaded.Warnings.size() == 2);
-    CHECK(loaded.Measurements.Voltages == std::vector<GUI::GridPoint>{{1, 2}});
-    CHECK(loaded.Measurements.Currents == std::vector<std::string>{"R1"});
-}
-
 TEST_CASE("Controlled sources keep their gain and the current they follow", "[schematic_file]") {
     std::vector<std::unique_ptr<GUI::UIElement>> elements;
     elements.push_back(GUI::CreateElement(Core::ComponentType::CCVS, {0, 0}, GUI::Rotation::R90));
@@ -885,6 +876,35 @@ TEST_CASE("Subcircuit pin markers round-trip and reject invalid identifiers", "[
     CHECK(invalid.Elements.empty());
     REQUIRE(invalid.Warnings.size() == 1);
     CHECK(invalid.Warnings[0].contains("pin name"));
+}
+
+TEST_CASE("Physical bus wires, vector net labels, and bus taps round-trip through schematic JSON", "[schematic_file]") {
+    std::vector<std::unique_ptr<GUI::UIElement>> elements;
+    elements.push_back(GUI::CreateElement(Core::ComponentType::NET_LABEL, {0, 0}, GUI::Rotation::R0));
+    static_cast<Core::NetLabel &>(elements.back()->GetComponent()).SetNet("Q[0..7]");
+    elements.push_back(GUI::CreateElement(Core::ComponentType::NET_LABEL, {2, 2}, GUI::Rotation::R0));
+    static_cast<Core::NetLabel &>(elements.back()->GetComponent()).SetNet("Q[0]");
+    elements.push_back(GUI::CreateElement(Core::ComponentType::BUS_TAP, {4, 0}, GUI::Rotation::R0));
+    static_cast<Core::BusTap &>(elements.back()->GetComponent()).SetMember("3");
+    elements.push_back(GUI::CreateElement(Core::ComponentType::BUS_TAP, {8, 0}, GUI::Rotation::R90));
+    static_cast<Core::BusTap &>(elements.back()->GetComponent()).SetMember("Q[0..3]");
+
+    const std::vector<GUI::UIWire> wires = {
+        GUI::UIWire({0, 0}, {12, 0}, GUI::WireKind::BUS),
+        GUI::UIWire({1, 2}, {2, 2}, GUI::WireKind::SIGNAL),
+    };
+    const std::string text = GUI::SaveSchematic(elements, wires, {}, {});
+    const GUI::LoadedSchematic loaded = LoadOrFail(text);
+    CHECK(loaded.Warnings.empty());
+    REQUIRE(loaded.Wires.size() == 2);
+    CHECK(loaded.Wires[0].IsBus());
+    CHECK_FALSE(loaded.Wires[1].IsBus());
+    REQUIRE(loaded.Elements.size() == 4);
+    CHECK(static_cast<const Core::NetLabel &>(loaded.Elements[0]->GetComponent()).GetNet() == "Q[0..7]");
+    CHECK(static_cast<const Core::NetLabel &>(loaded.Elements[1]->GetComponent()).GetNet() == "Q[0]");
+    CHECK(static_cast<const Core::BusTap &>(loaded.Elements[2]->GetComponent()).GetMember() == "3");
+    CHECK(static_cast<const Core::BusTap &>(loaded.Elements[3]->GetComponent()).GetMember() == "Q[0..3]");
+    CHECK(loaded.Elements[3]->GetRotation() == GUI::Rotation::R90);
 }
 
 TEST_CASE("A potentiometer keeps its value and wiper", "[schematic_file]") {
@@ -1109,6 +1129,31 @@ TEST_CASE("A TRIAC keeps its ratings, and a file without them leaves them unchec
     CHECK(old_part.GetParameters().MaxI2t == 0.0);
 }
 
+TEST_CASE("A thyristor keeps the temperature coefficient of its holding current, and a file without one has none",
+          "[schematic_file]") {
+    std::vector<std::unique_ptr<GUI::UIElement>> elements;
+    elements.push_back(GUI::CreateElement(Core::ComponentType::THYRISTOR, {6, 6}, GUI::Rotation::R0));
+    auto &scr = static_cast<Core::Thyristor &>(elements.back()->GetComponent());
+    scr.SetName("SCR1");
+    scr.SetParameters({.HoldingCurrentTemperatureCoefficient = -7e-3});
+
+    const GUI::LoadedSchematic loaded = LoadOrFail(GUI::SaveSchematic(elements, {}, {}, {}));
+    CHECK(loaded.Warnings.empty());
+    REQUIRE(loaded.Elements.size() == 1);
+    const auto &copy = static_cast<const Core::Thyristor &>(loaded.Elements[0]->GetComponent());
+    CHECK(copy.GetParameters().HoldingCurrentTemperatureCoefficient == -7e-3);
+
+    // Files written before the coefficient existed load with a holding current that ignores the temperature
+    const GUI::LoadedSchematic older = LoadOrFail(Document(
+        R"({"type": "Thyristor", "x": 1, "y": 1, "rotation": 0, "name": "SCR1", "parameters": {"holding_current": 0.01}})",
+        ""));
+    REQUIRE(older.Elements.size() == 1);
+    CHECK(static_cast<const Core::Thyristor &>(older.Elements[0]->GetComponent())
+              .GetParameters()
+              .HoldingCurrentTemperatureCoefficient
+          == 0.0);
+}
+
 TEST_CASE("A GTO keeps its type and its gate turn-off current, and an SCR saved without one has none",
           "[schematic_file]") {
     std::vector<std::unique_ptr<GUI::UIElement>> elements;
@@ -1173,25 +1218,54 @@ TEST_CASE("Gates and flip-flops keep their logic family", "[schematic_file]") {
     gate.SetParameters({.LogicLevel = 3.3, .PropagationDelay = 2e-9});
     elements.push_back(GUI::CreateElement(Core::ComponentType::JK_FLIP_FLOP, {12, 4}, GUI::Rotation::R0));
     elements.back()->GetComponent().SetName("U2");
+    elements.push_back(GUI::CreateElement(Core::ComponentType::TRI_STATE_BUFFER, {20, 4}, GUI::Rotation::R0));
+    elements.back()->GetComponent().SetName("U3");
 
     const GUI::LoadedSchematic loaded = LoadOrFail(GUI::SaveSchematic(elements, {}, {}, {}));
     CHECK(loaded.Warnings.empty());
-    REQUIRE(loaded.Elements.size() == 2);
+    REQUIRE(loaded.Elements.size() == 3);
     const auto &nand = static_cast<const Core::LogicPart &>(loaded.Elements[0]->GetComponent());
     CHECK(nand.GetType() == Core::ComponentType::NAND);
     CHECK(nand.GetName() == "U1");
     CHECK(nand.GetParameters().LogicLevel == 3.3);
     CHECK(nand.GetParameters().PropagationDelay == 2e-9);
+    CHECK(nand.GetParameters().OutputMode == Core::LogicOutputMode::PUSH_PULL);
     const auto &flip_flop = static_cast<const Core::LogicPart &>(loaded.Elements[1]->GetComponent());
     CHECK(flip_flop.GetType() == Core::ComponentType::JK_FLIP_FLOP);
     // Left out of the file, the figures are those a new part starts with
     CHECK(flip_flop.GetParameters().LogicLevel == 5.0);
+    const auto &tristate = static_cast<const Core::LogicPart &>(loaded.Elements[2]->GetComponent());
+    CHECK(tristate.GetType() == Core::ComponentType::TRI_STATE_BUFFER);
+    CHECK(tristate.GetName() == "U3");
 
     const std::string no_level =
         R"({"type": "And", "x": 1, "y": 1, "rotation": 0, "name": "U1", "parameters": {"logic_level": 0.0}})";
     const GUI::LoadedSchematic skipped = LoadOrFail(Document(no_level, ""));
     CHECK(skipped.Elements.empty());
     CHECK(skipped.Warnings.size() == 1);
+}
+
+TEST_CASE("Logic parts keep an open-drain output mode and omit the push-pull default", "[schematic_file]") {
+    std::vector<std::unique_ptr<GUI::UIElement>> elements;
+    elements.push_back(GUI::CreateElement(Core::ComponentType::NOT, {4, 4}, GUI::Rotation::R0));
+    auto &gate = static_cast<Core::LogicPart &>(elements.back()->GetComponent());
+    gate.SetName("U1");
+    gate.SetParameters({.LogicLevel = 5.0, .PropagationDelay = 10e-9, .OutputMode = Core::LogicOutputMode::OPEN_DRAIN});
+
+    const std::string saved = GUI::SaveSchematic(elements, {}, {}, {});
+    CHECK(saved.contains("\"output_mode\": \"open_drain\""));
+    const GUI::LoadedSchematic loaded = LoadOrFail(saved);
+    REQUIRE(loaded.Elements.size() == 1);
+    const auto &reloaded = static_cast<const Core::LogicPart &>(loaded.Elements[0]->GetComponent());
+    CHECK(reloaded.GetParameters().OutputMode == Core::LogicOutputMode::OPEN_DRAIN);
+
+    for (const char *bad : {"123", "\"totem_pole\""}) {
+        const std::string element =
+            std::string(R"({"type": "Not", "x": 1, "y": 1, "rotation": 0, "name": "U1", "output_mode": )") + bad + "}";
+        const GUI::LoadedSchematic invalid = LoadOrFail(Document(element, ""));
+        CHECK(invalid.Elements.empty());
+        CHECK(invalid.Warnings.size() == 1);
+    }
 }
 
 TEST_CASE("A gate keeps its number of inputs, and a file without one has two", "[schematic_file]") {
@@ -1460,6 +1534,105 @@ TEST_CASE("The harmonic balance settings load back unchanged", "[schematic_file]
     CHECK(loaded.Warnings.empty());
     CHECK(loaded.Settings == settings);
     CHECK(loaded.Settings.Selected == GUI::Analysis::HARMONIC_BALANCE);
+}
+
+TEST_CASE("The second tone of a harmonic balance loads back unchanged and excludes sweeps", "[schematic_file][hb]") {
+    for (const Core::MixingTruncation truncation : {Core::MixingTruncation::DIAMOND, Core::MixingTruncation::BOX}) {
+        GUI::SimulationSettings settings;
+        settings.HarmonicBalance = {
+            .FundamentalFrequency = 1e6,
+            .Harmonics = 7,
+            .Samples = 128,
+            .SecondTone = {.IsEnabled = true, .Frequency = 1.1e6, .Harmonics = 3, .Truncation = truncation}};
+        settings.Selected = GUI::Analysis::HARMONIC_BALANCE;
+        const GUI::LoadedSchematic loaded = LoadOrFail(GUI::SaveSchematic({}, {}, settings, {}));
+        CHECK(loaded.Warnings.empty());
+        CHECK(loaded.Settings.HarmonicBalance.SecondTone == settings.HarmonicBalance.SecondTone);
+        CHECK(loaded.Settings == settings);
+    }
+
+    GUI::SimulationSettings two_tone_sweep;
+    two_tone_sweep.HarmonicBalance = {
+        .FundamentalFrequency = 1e6,
+        .Harmonics = 3,
+        .Samples = 0,
+        .SecondTone = {.IsEnabled = true, .Frequency = 1.05e6},
+        .PowerSweep = {.IsEnabled = true, .StartPowerDbm = -30.0, .StopPowerDbm = 0.0, .StepPowerDbm = 5.0}};
+    two_tone_sweep.Selected = GUI::Analysis::HARMONIC_BALANCE;
+    const GUI::LoadedSchematic loaded_sweep = LoadOrFail(GUI::SaveSchematic({}, {}, two_tone_sweep, {}));
+    CHECK(loaded_sweep.Warnings.empty());
+    CHECK(loaded_sweep.Settings.HarmonicBalance.SecondTone.IsEnabled);
+    CHECK(loaded_sweep.Settings.HarmonicBalance.PowerSweep.IsEnabled);
+
+    for (const char *bad_hb : {R"({"fundamental": 1000, "second_tone": {"enabled": true, "frequency": 1000}})",
+                               R"({"fundamental": 1000, "second_tone": {"enabled": true, "truncation": "triangle"}})",
+                               R"({"fundamental": 1000, "harmonics": 3, "samples": 16, )"
+                               R"("second_tone": {"enabled": true, "frequency": 1100}})",
+                               R"({"fundamental": 1000, "second_tone": {"enabled": true, "frequency": 1100}, )"
+                               R"("load_pull": {"enabled": true}})"}) {
+        const std::string text = std::string(R"({"format": "imcsim-schematic", "version": 1, "simulation": {)"
+                                             R"("harmonic_balance": )")
+                               + bad_hb + "}}";
+        const GUI::LoadedSchematic loaded = LoadOrFail(text);
+        REQUIRE(loaded.Warnings.size() == 1);
+        CHECK(loaded.Warnings.front().starts_with("The harmonic balance settings"));
+        CHECK(loaded.Settings.HarmonicBalance == Core::HarmonicBalanceSettings{});
+    }
+}
+
+TEST_CASE("The power sweep of a harmonic balance loads back unchanged", "[schematic_file][power_sweep]") {
+    GUI::SimulationSettings settings;
+    settings.HarmonicBalance = {
+        .FundamentalFrequency = 1e6,
+        .Harmonics = 7,
+        .Samples = 0,
+        .PowerSweep = {.IsEnabled = true, .StartPowerDbm = -25.5, .StopPowerDbm = 12.0, .StepPowerDbm = 0.5}};
+    settings.Selected = GUI::Analysis::HARMONIC_BALANCE;
+    const GUI::LoadedSchematic loaded = LoadOrFail(GUI::SaveSchematic({}, {}, settings, {}));
+    CHECK(loaded.Warnings.empty());
+    CHECK(loaded.Settings.HarmonicBalance.PowerSweep == settings.HarmonicBalance.PowerSweep);
+    CHECK(loaded.Settings == settings);
+}
+
+TEST_CASE("A power sweep with a step that is not positive falls back to the defaults with a warning",
+          "[schematic_file][power_sweep]") {
+    const std::string text = R"({"format": "imcsim-schematic", "version": 1, "simulation": {)"
+                             R"("analysis": "harmonic_balance", "harmonic_balance": {"harmonics": 8, )"
+                             R"("power_sweep": {"enabled": true, "start_dbm": 0, "stop_dbm": 10, "step_dbm": 0}}}})";
+    const GUI::LoadedSchematic loaded = LoadOrFail(text);
+    REQUIRE(loaded.Warnings.size() == 1);
+    CHECK(loaded.Warnings.front().starts_with("The harmonic balance settings"));
+    CHECK(loaded.Settings.HarmonicBalance == Core::HarmonicBalanceSettings{});
+}
+
+TEST_CASE("The load-pull of a harmonic balance loads back unchanged", "[schematic_file][load_pull]") {
+    GUI::SimulationSettings settings;
+    settings.HarmonicBalance = {.FundamentalFrequency = 2e9,
+                                .Harmonics = 5,
+                                .Samples = 0,
+                                .PowerSweep = {},
+                                .LoadPull = {.IsEnabled = true,
+                                             .InputPowerDbm = -2.5,
+                                             .CenterReal = 0.3,
+                                             .CenterImaginary = -0.25,
+                                             .GridRadius = 0.5,
+                                             .PointsPerSide = 21}};
+    settings.Selected = GUI::Analysis::HARMONIC_BALANCE;
+    const GUI::LoadedSchematic loaded = LoadOrFail(GUI::SaveSchematic({}, {}, settings, {}));
+    CHECK(loaded.Warnings.empty());
+    CHECK(loaded.Settings.HarmonicBalance.LoadPull == settings.HarmonicBalance.LoadPull);
+    CHECK(loaded.Settings == settings);
+}
+
+TEST_CASE("A load-pull grid that leaves the Smith chart falls back to the defaults with a warning",
+          "[schematic_file][load_pull]") {
+    const std::string text = R"({"format": "imcsim-schematic", "version": 1, "simulation": {)"
+                             R"("analysis": "harmonic_balance", "harmonic_balance": {"harmonics": 8, )"
+                             R"("load_pull": {"enabled": true, "center_real": 0.5, "radius": 0.8}}}})";
+    const GUI::LoadedSchematic loaded = LoadOrFail(text);
+    REQUIRE(loaded.Warnings.size() == 1);
+    CHECK(loaded.Warnings.front().starts_with("The harmonic balance settings"));
+    CHECK(loaded.Settings.HarmonicBalance == Core::HarmonicBalanceSettings{});
 }
 
 TEST_CASE("Invalid harmonic balance settings fall back to their defaults with a warning", "[schematic_file]") {

@@ -27,8 +27,7 @@ namespace GUI {
 struct FileActionHooks {
     /// Leaves any drag, paste, placement or wire in progress, before the schematic is cleared or replaced.
     std::function<void()> StopEditing;
-    /// Shows the whole schematic that was just opened.
-    std::function<void()> FrameSchematic;
+    std::function<void()> FrameSchematic; ///< Shows the whole schematic that was just opened.
     /// Lets an imported file or an inserted example follow the cursor until a click places it.
     std::function<void(PastedGroup)> PlaceGroup;
     /// Lets the user pick the subcircuits of a SPICE library to import, with the name of its file.
@@ -39,9 +38,9 @@ struct FileActionHooks {
  * @class   SchematicFileActions
  * @brief   Reads and writes the schematic through the native file dialogs of SDL, asks before discarding unsaved
  *          changes, and reports what went wrong in a popup.
- * @details Requests that come from outside a frame (quitting, examples, dropped files) wait for the next Update().
- *          The dialogs answer asynchronously, so their result is also picked up by a later Update(). The popups are
- *          drawn by DrawPopups(), outside any window, so they show whichever window is in front.
+ * @details Requests that come from outside a frame (quitting, examples, files to open or import) wait for the next
+ *          Update(). The dialogs answer asynchronously, so their result is also picked up by a later Update(). The
+ *          popups are drawn by DrawPopups(), outside any window, so they show whichever window is in front.
  */
 class SchematicFileActions {
 public:
@@ -59,6 +58,7 @@ public:
     void RequestExample(const Example &example);
     void RequestInsertExample(const Example &example);
     void RequestImport(std::filesystem::path path);
+    void RequestOpenFile(std::filesystem::path path);
 
     // Commands
     void RequestNew();
@@ -80,6 +80,7 @@ private:
     enum class FileAction {
         NEW,
         OPEN,
+        OPEN_FILE,
         SAVE,
         QUIT,
         EXAMPLE,
@@ -102,22 +103,23 @@ private:
     std::optional<Example> m_RequestedInsertExample;
     std::optional<std::filesystem::path> m_RequestedImport;
     std::optional<Example> m_ExampleToOpen;
+    /// A file to open by path in place of the schematic, requested between frames and handled by the next Update().
+    std::optional<std::filesystem::path> m_RequestedOpenFile;
+    std::optional<std::filesystem::path> m_FileToOpen; ///< The file requested, kept while discarding is confirmed.
 
     // Dialogs
-    /// Touched only by the main thread.
-    std::optional<FileAction> m_ActionToConfirm;
+    std::optional<FileAction> m_ActionToConfirm; ///< Touched only by the main thread.
     /// The action of the dialog in progress, touched only by the main thread.
     std::optional<FileAction> m_DialogAction;
     FileDialog m_FileDialog;
     std::string m_MessagesTitle;
     std::vector<std::string> m_Messages;
-    /// Messages from outside the popups' ID stack, opened by the next DrawPopups().
-    bool m_HasQueuedMessages = false;
-    /// Export: dark keeps the colors of the editor, light suits print.
-    bool m_ExportDark = false;
+    bool m_HasQueuedMessages = false; ///< Messages from outside the popups' ID stack, opened by the next DrawPopups().
+    bool m_ExportDark = false;        ///< Export: dark keeps the colors of the editor, light suits print.
 
     void HandleQuitRequest();
     void HandleExampleRequest();
+    void HandleOpenFileRequest();
     void NewSchematic();
     void OpenFile(const std::filesystem::path &path);
     void OpenExample(const Example &example);

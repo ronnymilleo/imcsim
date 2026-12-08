@@ -99,20 +99,59 @@ Nodalys::IgbtParameters ToNodalys(const IGBTParameters &parameters) {
 }
 
 /**
- * @brief   The level 1 model and channel size of a MOSFET part, without its ratings.
+ * @brief   The level 1 model, channel size and body diode of a MOSFET part, without its ratings.
  * @param[in] parameters  Parameters of the part.
  * @return  The same figures for the Nodalys MOSFET.
  */
 Nodalys::MosfetParameters ToNodalys(const MOSFETParameters &parameters) {
-    return {.ThresholdVoltage = parameters.ThresholdVoltage,
-            .Transconductance = parameters.Transconductance,
-            .ChannelModulation = parameters.ChannelModulation,
-            .DrainResistance = parameters.DrainResistance,
-            .SourceResistance = parameters.SourceResistance,
-            .GateSourceOverlap = parameters.GateSourceOverlap,
-            .GateDrainOverlap = parameters.GateDrainOverlap,
-            .Width = parameters.Width,
-            .Length = parameters.Length};
+    Nodalys::MosfetParameters figures{.ThresholdVoltage = parameters.ThresholdVoltage,
+                                      .Transconductance = parameters.Transconductance,
+                                      .ChannelModulation = parameters.ChannelModulation,
+                                      .DrainResistance = parameters.DrainResistance,
+                                      .SourceResistance = parameters.SourceResistance,
+                                      .GateSourceOverlap = parameters.GateSourceOverlap,
+                                      .GateDrainOverlap = parameters.GateDrainOverlap,
+                                      .Width = parameters.Width,
+                                      .Length = parameters.Length};
+    // The rest of the body diode, such as its lack of breakdown, keeps the defaults of the Nodalys MOSFET
+    Nodalys::DiodeParameters &body = figures.BodyDiode;
+    body.SaturationCurrent = parameters.BodySaturationCurrent;
+    body.EmissionCoefficient = parameters.BodyEmissionCoefficient;
+    body.SeriesResistance = parameters.BodySeriesResistance;
+    body.JunctionCapacitance = parameters.BodyJunctionCapacitance;
+    body.JunctionPotential = parameters.BodyJunctionPotential;
+    body.GradingCoefficient = parameters.BodyGradingCoefficient;
+    body.TransitTime = parameters.BodyTransitTime;
+    return figures;
+}
+
+/**
+ * @brief   Turns a power VDMOS MOSFET part's parameters into those Nodalys's native VDMOS device takes.
+ * @param[in] parameters  Parameters of the VDMOS part.
+ * @return  Equivalent Nodalys VDMOS parameters with scaled transconductance and intrinsic body diode.
+ */
+Nodalys::VdmosParameters ToNodalysVdmos(const MOSFETParameters &parameters) {
+    Nodalys::VdmosParameters figures{
+        .ThresholdVoltage = parameters.ThresholdVoltage,
+        .Transconductance = parameters.Transconductance * (parameters.Width / parameters.Length),
+        .ChannelModulation = parameters.ChannelModulation,
+        .DrainResistance = parameters.DrainResistance,
+        .SourceResistance = parameters.SourceResistance,
+        .GateResistance = parameters.GateResistance,
+        .GateSourceCapacitance = parameters.GateSourceCapacitance,
+        .GateDrainMinCapacitance = parameters.GateDrainMinCapacitance,
+        .GateDrainMaxCapacitance = parameters.GateDrainMaxCapacitance,
+        .MillerShapeA = parameters.MillerShapeA,
+    };
+    Nodalys::DiodeParameters &body = figures.BodyDiode;
+    body.SaturationCurrent = parameters.BodySaturationCurrent;
+    body.EmissionCoefficient = parameters.BodyEmissionCoefficient;
+    body.SeriesResistance = parameters.BodySeriesResistance;
+    body.JunctionCapacitance = parameters.BodyJunctionCapacitance;
+    body.JunctionPotential = parameters.BodyJunctionPotential;
+    body.GradingCoefficient = parameters.BodyGradingCoefficient;
+    body.TransitTime = parameters.BodyTransitTime;
+    return figures;
 }
 
 /**
@@ -294,6 +333,7 @@ Nodalys::ThyristorParameters ToNodalys(const ThyristorParameters &parameters) {
             .BreakoverVoltage = parameters.BreakoverVoltage,
             .CriticalDvDt = parameters.CriticalDvDt,
             .TurnOffTime = parameters.TurnOffTime,
+            .HoldingCurrentTemperatureCoefficient = parameters.HoldingCurrentTemperatureCoefficient,
             .GateTurnOffCurrent = parameters.GateTurnOffCurrent,
             .IsBidirectional = parameters.IsBidirectional};
 }
@@ -326,6 +366,43 @@ Nodalys::TransmissionLineParameters ToNodalys(const double impedance_ohms,
             .DcConductanceSiemens = parameters.DcConductance,
             .LossTangent = parameters.LossTangent,
             .ReferenceFrequencyHz = parameters.ReferenceFrequency};
+}
+
+/**
+ * @brief   The S-parameters of a Touchstone block as the table of a Nodalys S-parameter block.
+ * @param[in] data  Reference impedance and matrices of the block.
+ * @return  The same table for Nodalys, whose matrices are row by row too.
+ */
+Nodalys::SParameterBlockParameters ToNodalys(const TouchstoneData &data) {
+    Nodalys::SParameterBlockParameters table{.ReferenceOhms = data.ReferenceOhms, .Points = {}};
+    table.Points.reserve(data.Points.size());
+    for (const SParameterPoint &point : data.Points) {
+        table.Points.push_back({.FrequencyHz = point.FrequencyHz, .Matrix = point.Matrix});
+    }
+    return table;
+}
+
+/**
+ * @brief   Turns an op-amp macromodel specification set into Nodalys's Boyle op-amp parameters.
+ * @param[in] parameters  Op-amp datasheet specifications.
+ * @return  Equivalent Nodalys Boyle macromodel parameters.
+ */
+Nodalys::BoyleOpAmpParameters ToNodalys(const OpAmpParameters &parameters) {
+    return {
+        .IsPnpInput = parameters.InputStage == OpAmpInputStage::PNP,
+        .OpenLoopGainDecibels = parameters.OpenLoopGainDecibels,
+        .GainBandwidth = parameters.GainBandwidth,
+        .SlewRateVoltsPerMicrosecond = parameters.SlewRate,
+        .PhaseMarginDegrees = parameters.PhaseMarginDegrees,
+        .InputBiasCurrent = parameters.InputBiasCurrent,
+        .CommonModeRejectionDecibels = parameters.CommonModeRejectionDecibels,
+        .OutputResistance = parameters.OutputResistance,
+        .ShortCircuitCurrent = parameters.ShortCircuitCurrent,
+        .PositiveHeadroom = parameters.PositiveHeadroom,
+        .NegativeHeadroom = parameters.NegativeHeadroom,
+        .SupplyCurrent = parameters.SupplyCurrent,
+        .InputOffsetVoltage = parameters.InputOffsetVoltage,
+    };
 }
 
 } // namespace Core

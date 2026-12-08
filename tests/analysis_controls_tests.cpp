@@ -141,7 +141,9 @@ bool UpdateUntilIdle(GUI::AnalysisControls &controls) {
     return false;
 }
 
-// Calls Update() as the frame loop does until a condition holds
+/**
+ * @brief   Calls Update() as the frame loop does until a condition holds.
+ */
 template <typename Condition>
 bool UpdateUntil(GUI::AnalysisControls &controls, const Condition &condition) {
     const auto deadline = std::chrono::steady_clock::now() + WAIT_LIMIT;
@@ -612,14 +614,15 @@ TEST_CASE("Analyses have names, and all of them are counted", "[analysis_control
     CHECK(std::string(GUI::GetAnalysisName(GUI::Analysis::S_PARAMETERS)) == "S-parameters");
     CHECK(std::string(GUI::GetAnalysisName(GUI::Analysis::TRUTH_TABLE)) == "Truth table");
     CHECK(std::string(GUI::GetAnalysisName(GUI::Analysis::HARMONIC_BALANCE)) == "Harmonic balance");
-    CHECK(static_cast<std::size_t>(GUI::Analysis::HARMONIC_BALANCE) + 1 == GUI::ANALYSIS_COUNT);
+    CHECK(std::string(GUI::GetAnalysisName(GUI::Analysis::LOOP_STABILITY)) == "Loop stability");
+    CHECK(static_cast<std::size_t>(GUI::Analysis::LOOP_STABILITY) + 1 == GUI::ANALYSIS_COUNT);
 }
 
-TEST_CASE("The list of every analysis runs in the order of the enum, from the operating point to harmonic balance",
+TEST_CASE("The list of every analysis runs in the order of the enum, from the operating point to loop stability",
           "[analysis_controls]") {
     CHECK(GUI::ALL_ANALYSES.front() == GUI::Analysis::OPERATING_POINT);
     CHECK(GUI::ALL_ANALYSES[1] == GUI::Analysis::TRANSIENT);
-    CHECK(GUI::ALL_ANALYSES.back() == GUI::Analysis::HARMONIC_BALANCE);
+    CHECK(GUI::ALL_ANALYSES.back() == GUI::Analysis::LOOP_STABILITY);
 }
 
 TEST_CASE("Each analysis is the backend analysis of the same name, and the sensitivity its DC kind",
@@ -630,6 +633,7 @@ TEST_CASE("Each analysis is the backend analysis of the same name, and the sensi
     // The backend lists the AC sensitivity between the sensitivity and the poles and zeros, which the table skips
     CHECK(GUI::ToKind(GUI::Analysis::POLE_ZERO) == Core::AnalysisKind::POLE_ZERO);
     CHECK(GUI::ToKind(GUI::Analysis::HARMONIC_BALANCE) == Core::AnalysisKind::HARMONIC_BALANCE);
+    CHECK(GUI::ToKind(GUI::Analysis::LOOP_STABILITY) == Core::AnalysisKind::LOOP_STABILITY);
 }
 
 TEST_CASE("A transient grows in the schematic while it runs, and the whole run replaces its chunks",
@@ -1059,7 +1063,9 @@ TEST_CASE("Stopping a Monte Carlo run keeps the runs made and says it stopped ea
     schematic.SetListener(&results);
     OpenMonteCarloFilter(schematic, GUI::Analysis::TRANSIENT, 1000);
     GUI::SimulationSettings settings = schematic.GetSimulationSettings();
-    settings.Transient = {.StopTime = 0.5, .TimeStep = 1e-6};
+    // Each run is light, so the first one ends well inside the wait even under a sanitizer, while a thousand of them
+    // still take far longer than the stop takes to arrive
+    settings.Transient = {.StopTime = 0.05, .TimeStep = 1e-6};
     schematic.SetSimulationSettings(settings);
     GUI::AnalysisControls controls(schematic, results);
 
@@ -1281,4 +1287,28 @@ TEST_CASE(
     RunAndWait(controls);
     CHECK(results.GetSensitivity().has_value());
     CHECK_FALSE(results.GetACSensitivity().has_value());
+}
+
+TEST_CASE("AnalysisControls exposes and clamps the live speed multiplier across runs", "[analysis_controls][live]") {
+    GUI::Schematic schematic;
+    GUI::ResultStore results;
+    schematic.SetListener(&results);
+    OpenRCFilter(schematic);
+    SelectLiveTransient(schematic);
+    GUI::AnalysisControls controls(schematic, results);
+
+    CHECK(controls.GetSpeedMultiplier() == 1.0);
+    controls.SetSpeedMultiplier(0.0);
+    CHECK(controls.GetSpeedMultiplier() > 0.0);
+    controls.SetSpeedMultiplier(2.0);
+    CHECK(controls.GetSpeedMultiplier() == 2.0);
+
+    controls.SetLiveMode(true);
+    controls.RunSelected();
+    REQUIRE(UpdateUntil(controls, [&] { return ReachedTime(results) > 0.0; }));
+    controls.SetSpeedMultiplier(5.0);
+    CHECK(controls.GetSpeedMultiplier() == 5.0);
+    controls.DiscardLive();
+    REQUIRE(UpdateUntil(controls, [&] { return !controls.GetRunningAnalysis(); }));
+    CHECK(controls.GetSpeedMultiplier() == 5.0);
 }

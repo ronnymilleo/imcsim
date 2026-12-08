@@ -43,7 +43,13 @@ std::expected<TextModel, std::string> ParseTextModel(const TextScope &scope, con
     }
     for (const std::string &token : card->Assignments) {
         const std::size_t equals = token.find('=');
-        if (equals == std::string::npos || equals == 0) {
+        if (equals == std::string::npos) {
+            if (ApplyModelPolarityFlag(model.Card, token)) {
+                continue;
+            }
+            return std::unexpected(std::format("the model parameter '{}' is not written as NAME=VALUE", token));
+        }
+        if (equals == 0) {
             return std::unexpected(std::format("the model parameter '{}' is not written as NAME=VALUE", token));
         }
         const auto value = scope.Evaluate(std::string_view(token).substr(equals + 1));
@@ -110,6 +116,38 @@ void ReportIgnoredParameters(ExpansionContext &context,
                                                model.Name,
                                                context.SubcircuitName));
     }
+}
+
+/**
+ * @brief   Scales level-1 MOSFET parameters for `M=` parallel devices (`M > 0`).
+ * @param[in,out] parameters  MOSFET parameters to scale.
+ * @param[in]     multiplier  Positive parallel device count `M`.
+ */
+void ScaleMosfetParameters(MosfetParameters &parameters, const double multiplier) {
+    parameters.Width *= multiplier;
+    parameters.DrainResistance /= multiplier;
+    parameters.SourceResistance /= multiplier;
+    parameters.BodyDiode.SaturationCurrent *= multiplier;
+    parameters.BodyDiode.SeriesResistance /= multiplier;
+    parameters.BodyDiode.JunctionCapacitance *= multiplier;
+}
+
+/**
+ * @brief   Scales power VDMOS parameters for `M=` parallel devices (`M > 0`).
+ * @param[in,out] parameters  VDMOS parameters to scale.
+ * @param[in]     multiplier  Positive parallel device count `M`.
+ */
+void ScaleVdmosParameters(VdmosParameters &parameters, const double multiplier) {
+    parameters.Transconductance *= multiplier;
+    parameters.DrainResistance /= multiplier;
+    parameters.SourceResistance /= multiplier;
+    parameters.GateResistance /= multiplier;
+    parameters.GateSourceCapacitance *= multiplier;
+    parameters.GateDrainMinCapacitance *= multiplier;
+    parameters.GateDrainMaxCapacitance *= multiplier;
+    parameters.BodyDiode.SaturationCurrent *= multiplier;
+    parameters.BodyDiode.SeriesResistance /= multiplier;
+    parameters.BodyDiode.JunctionCapacitance *= multiplier;
 }
 
 } // namespace Nodalys

@@ -129,6 +129,28 @@ TEST_CASE("A netlist whose models give only what the engine reads has no diagnos
     CHECK(parsed->Diagnostics.empty());
 }
 
+TEST_CASE("A MOSFET card gives its body diode the names of a VDMOS card or the level-1 names of the drain junction",
+          "[nodalys][parser]") {
+    // The same junction, written once on a diode card and twice on MOSFET cards, carries 10 mA in a forward direction;
+    // the MOSFETs keep their channel off with a threshold far above the drop
+    const std::string_view names = GENERATE(std::string_view("IS=1e-12 N=1.5 RB=2 CJO=1n VJ=0.7 M=0.4 TT=100n"),
+                                            std::string_view("IS=1e-12 N=1.5 RB=2 CBD=1n PB=0.7 MJ=0.4 TT=100n"));
+    const std::string netlist =
+        std::format("* body diode\nI1 1 0 10m\nM1 1 0 0 0 nmod\nI2 0 2 10m\nD1 2 0 dmod\n"
+                    ".model nmod NMOS(VTO=5 {})\n"
+                    ".model dmod D(IS=1e-12 N=1.5 RS=2 CJO=1n VJ=0.7 M=0.4 TT=100n)\n.op\n.end\n",
+                    names);
+    const auto parsed = Nodalys::ParseNetlist(netlist);
+    REQUIRE(parsed.has_value());
+    CHECK(parsed->Diagnostics.empty());
+    const auto point = Nodalys::ComputeOperatingPoint(parsed->CircuitInstance);
+    REQUIRE(point.has_value());
+    // No diagnostic means every parameter was read; IS, N and RB set the drop, which would move by tens of mV if one
+    // were lost, while both converge within the tolerance of Newton
+    constexpr double DROP_TOLERANCE_VOLTS = 1e-5;
+    CHECK_THAT(-point->NodeVoltages[1], WithinAbs(point->NodeVoltages[2], DROP_TOLERANCE_VOLTS));
+}
+
 TEST_CASE("Controlled sources in a netlist follow their controlling voltage or current", "[nodalys][parser]") {
     // V1 holds node 1 at 2 V and drives 2 mA through R1, which Vsense measures on its way to ground
     const std::string_view control = "* controlled\nV1 1 0 2\nR1 1 2 1k\nVsense 2 0 0\n";

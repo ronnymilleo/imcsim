@@ -27,8 +27,7 @@ enum class EditorCommand {
     IMPORT_SPICE,
     EXPORT_SCHEMATIC,
     QUIT,
-    /// Runs the selected analysis or continues a stopped live run, as F5 does; it never stops a run.
-    RUN,
+    RUN, ///< Runs the selected analysis or continues a stopped live run, as F5 does; it never stops a run.
     // History
     UNDO,
     REDO,
@@ -48,8 +47,10 @@ enum class EditorCommand {
     // Modes
     START_SELECTING,
     START_WIRING,
+    START_BUS_WIRING,
     START_PROBING,
     PLACE_NET_LABEL,
+    PLACE_BUS_TAP,
     // View
     FIT,
     // Blocks
@@ -68,6 +69,10 @@ struct TurnRequest {
     PointTransform::Kind Kind;
     bool IsKeepingWires;
 
+    /**
+     * @brief   Checks whether two TurnRequest instances hold equal values.
+     * @return  True when every field is equal.
+     */
     bool operator==(const TurnRequest &) const = default;
 };
 

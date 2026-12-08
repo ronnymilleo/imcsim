@@ -6,6 +6,7 @@
 #include "analyses/hb/hb_workspace.h"
 
 #include <numbers>
+#include <utility>
 
 namespace Nodalys {
 
@@ -44,7 +45,7 @@ void ActiveMatrixTraces::RecordMatrix(const MnaSystem &system, const std::size_t
 }
 
 /**
- * @brief   Sizes the workspace for a circuit and a harmonic count.
+ * @brief   Sizes a one-tone workspace for a circuit and a harmonic count.
  * @param[in] unknown_count    MNA unknowns of the circuit.
  * @param[in] harmonics        Highest harmonic of the expansion.
  * @param[in] sample_count     Samples of the period, a power of two.
@@ -56,10 +57,31 @@ HbWorkspace::HbWorkspace(const int unknown_count,
                          const std::size_t sample_count,
                          const double f0,
                          std::vector<bool> is_node_unknown)
-    : UnknownCount(unknown_count), Harmonics(harmonics), CoeffsPerUnknown(2 * harmonics + 1), SampleCount(sample_count),
-      Omega0(2.0 * std::numbers::pi * f0), Plan(sample_count), IsNodeUnknown(is_node_unknown), GLin(is_node_unknown),
+    : HbWorkspace(unknown_count,
+                  ListHarmonics(harmonics, 2.0 * std::numbers::pi * f0),
+                  sample_count,
+                  f0,
+                  std::move(is_node_unknown)) {
+}
+
+/**
+ * @brief   Sizes a workspace for a circuit and a one-tone or two-tone mixing plan.
+ * @param[in] unknown_count    MNA unknowns of the circuit.
+ * @param[in] mixing           Mixing products and signed angular frequencies of the artificial harmonics.
+ * @param[in] sample_count     Samples of the period, a power of two.
+ * @param[in] f0               First tone (fundamental) frequency in hertz.
+ * @param[in] is_node_unknown  Whether each unknown is a node voltage, as opposed to a branch current.
+ */
+HbWorkspace::HbWorkspace(const int unknown_count,
+                         MixingPlan mixing,
+                         const std::size_t sample_count,
+                         const double f0,
+                         std::vector<bool> is_node_unknown)
+    : UnknownCount(unknown_count), Harmonics(static_cast<int>(mixing.Products.size()) - 1),
+      CoeffsPerUnknown(2 * Harmonics + 1), SampleCount(sample_count), Omega0(2.0 * std::numbers::pi * f0),
+      Mixing(std::move(mixing)), Plan(sample_count), IsNodeUnknown(is_node_unknown), GLin(is_node_unknown),
       CLin(is_node_unknown),
-      BaseRhsHarmonics(static_cast<std::size_t>(unknown_count) * static_cast<std::size_t>(2 * harmonics + 1), 0.0),
+      BaseRhsHarmonics(static_cast<std::size_t>(unknown_count) * static_cast<std::size_t>(CoeffsPerUnknown), 0.0),
       StateSamples(sample_count, std::vector<double>(static_cast<std::size_t>(unknown_count), 0.0)),
       FnlTraces(static_cast<std::size_t>(unknown_count) * sample_count, 0.0),
       QnlTraces(static_cast<std::size_t>(unknown_count) * sample_count, 0.0), SampleG(is_node_unknown),
@@ -69,9 +91,9 @@ HbWorkspace::HbWorkspace(const int unknown_count,
 /**
  * @brief   Builds the workspace of a circuit from the configuration of the analysis.
  * @param[in] compiled      The circuit, whose MNA system tells which unknowns are nodes.
- * @param[in] config        Fundamental frequency, harmonic count and the stop callback.
+ * @param[in] config        Tone frequencies, harmonic orders and the stop callback.
  * @param[in] sample_count  Samples of the period, already validated.
- * @return  The workspace, with the stop callback of the configuration installed.
+ * @return  The workspace, with the mixing plan and stop callback of the configuration installed.
  */
 HbWorkspace
 MakeHbWorkspace(const CompiledCircuit &compiled, const HarmonicBalanceConfig &config, const std::size_t sample_count) {
@@ -81,7 +103,11 @@ MakeHbWorkspace(const CompiledCircuit &compiled, const HarmonicBalanceConfig &co
         node_flags[static_cast<std::size_t>(i)] = compiled.System->IsNodeUnknown(i);
     }
 
-    HbWorkspace ws(unknown_count, config.Harmonics, sample_count, config.FundamentalFrequency, std::move(node_flags));
+    HbWorkspace ws(unknown_count,
+                   ListMixingProducts(config),
+                   sample_count,
+                   config.FundamentalFrequency,
+                   std::move(node_flags));
     ws.ShouldStop = config.ShouldStop;
     ws.Nodesets = compiled.Nodesets;
     return ws;

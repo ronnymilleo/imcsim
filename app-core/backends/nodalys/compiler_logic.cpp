@@ -13,16 +13,21 @@ namespace Core {
 
 namespace {
 
-Nodalys::SmoothLogicParameters MakeLogicParams(const LogicPart &part) {
+Nodalys::DigitalGateParameters MakeDigitalParams(const LogicPart &part) {
     const auto &params = part.GetParameters();
     return {
         .VLow = 0.0,
         .VHigh = params.LogicLevel,
-        .VThreshold = 0.5 * params.LogicLevel,
-        .TransitionWidth = 0.1 * params.LogicLevel,
+        .VThresholdLow = 0.3 * params.LogicLevel,
+        .VThresholdHigh = 0.7 * params.LogicLevel,
         .PropagationDelay = params.PropagationDelay,
+        .RiseTime = 1e-9,
+        .FallTime = 1e-9,
         .OutputResistance = 50.0,
         .InputResistance = 1e9,
+        .HighZResistance = 1e9,
+        .OutputMode = params.OutputMode == LogicOutputMode::OPEN_DRAIN ? Nodalys::DigitalOutputMode::OPEN_DRAIN
+                                                                       : Nodalys::DigitalOutputMode::PUSH_PULL,
     };
 }
 
@@ -52,7 +57,11 @@ void AddLogicGate(Nodalys::CircuitBuilder &builder, const EntryContext &entry) {
     const std::size_t input_count = static_cast<std::size_t>(logic.GetInputCount());
     const std::vector<Nodalys::NodeId> inputs(entry.Nodes.begin(),
                                               entry.Nodes.begin() + static_cast<std::ptrdiff_t>(input_count));
-    builder.AddLogicGate(entry.Name, GetGateType(entry.Type), entry.Nodes[input_count], inputs, MakeLogicParams(logic));
+    builder.AddDigitalGate(entry.Name,
+                           GetGateType(entry.Type),
+                           entry.Nodes[input_count],
+                           inputs,
+                           MakeDigitalParams(logic));
 }
 
 /**
@@ -60,14 +69,14 @@ void AddLogicGate(Nodalys::CircuitBuilder &builder, const EntryContext &entry) {
  */
 void ExpandSrFlipFlop(Nodalys::CircuitBuilder &builder, const EntryContext &entry) {
     const std::vector<int> &nodes = entry.Nodes;
-    const Nodalys::SmoothLogicParameters params = MakeLogicParams(static_cast<const LogicPart &>(entry.Part));
+    const Nodalys::DigitalGateParameters params = MakeDigitalParams(static_cast<const LogicPart &>(entry.Part));
     const int node_not_r = builder.AddNode();
     const int node_and = builder.AddNode();
     const int node_d = builder.AddNode();
-    builder.AddInverter(entry.Name + ".NOT_R", node_not_r, nodes[1], params);
-    builder.AddLogicGate(entry.Name + ".AND", Nodalys::LogicGateType::AND, node_and, {node_not_r, nodes[5]}, params);
-    builder.AddLogicGate(entry.Name + ".OR", Nodalys::LogicGateType::OR, node_d, {nodes[0], node_and}, params);
-    builder.AddDFlipFlop(entry.Name, nodes[5], nodes[6], node_d, nodes[2], params, nodes[3], nodes[4]);
+    builder.AddDigitalInverter(entry.Name + ".NOT_R", node_not_r, nodes[1], params);
+    builder.AddDigitalGate(entry.Name + ".AND", Nodalys::LogicGateType::AND, node_and, {node_not_r, nodes[5]}, params);
+    builder.AddDigitalGate(entry.Name + ".OR", Nodalys::LogicGateType::OR, node_d, {nodes[0], node_and}, params);
+    builder.AddDigitalDFlipFlop(entry.Name, nodes[5], nodes[6], node_d, nodes[2], params, nodes[3], nodes[4]);
 }
 
 /**
@@ -75,10 +84,10 @@ void ExpandSrFlipFlop(Nodalys::CircuitBuilder &builder, const EntryContext &entr
  */
 void ExpandTFlipFlop(Nodalys::CircuitBuilder &builder, const EntryContext &entry) {
     const std::vector<int> &nodes = entry.Nodes;
-    const Nodalys::SmoothLogicParameters params = MakeLogicParams(static_cast<const LogicPart &>(entry.Part));
+    const Nodalys::DigitalGateParameters params = MakeDigitalParams(static_cast<const LogicPart &>(entry.Part));
     const int internal_d = builder.AddNode();
-    builder.AddLogicGate(entry.Name + ".XOR", Nodalys::LogicGateType::XOR, internal_d, {nodes[0], nodes[4]}, params);
-    builder.AddDFlipFlop(entry.Name, nodes[4], nodes[5], internal_d, nodes[1], params, nodes[2], nodes[3]);
+    builder.AddDigitalGate(entry.Name + ".XOR", Nodalys::LogicGateType::XOR, internal_d, {nodes[0], nodes[4]}, params);
+    builder.AddDigitalDFlipFlop(entry.Name, nodes[4], nodes[5], internal_d, nodes[1], params, nodes[2], nodes[3]);
 }
 
 /**
@@ -86,33 +95,42 @@ void ExpandTFlipFlop(Nodalys::CircuitBuilder &builder, const EntryContext &entry
  */
 void ExpandJkFlipFlop(Nodalys::CircuitBuilder &builder, const EntryContext &entry) {
     const std::vector<int> &nodes = entry.Nodes;
-    const Nodalys::SmoothLogicParameters params = MakeLogicParams(static_cast<const LogicPart &>(entry.Part));
+    const Nodalys::DigitalGateParameters params = MakeDigitalParams(static_cast<const LogicPart &>(entry.Part));
     const int node_not_k = builder.AddNode();
     const int node_and1 = builder.AddNode();
     const int node_and2 = builder.AddNode();
     const int node_d = builder.AddNode();
-    builder.AddInverter(entry.Name + ".NOT_K", node_not_k, nodes[1], params);
-    builder.AddLogicGate(entry.Name + ".AND1", Nodalys::LogicGateType::AND, node_and1, {nodes[0], nodes[6]}, params);
-    builder.AddLogicGate(entry.Name + ".AND2", Nodalys::LogicGateType::AND, node_and2, {node_not_k, nodes[5]}, params);
-    builder.AddLogicGate(entry.Name + ".OR", Nodalys::LogicGateType::OR, node_d, {node_and1, node_and2}, params);
-    builder.AddDFlipFlop(entry.Name, nodes[5], nodes[6], node_d, nodes[2], params, nodes[3], nodes[4]);
+    builder.AddDigitalInverter(entry.Name + ".NOT_K", node_not_k, nodes[1], params);
+    builder.AddDigitalGate(entry.Name + ".AND1", Nodalys::LogicGateType::AND, node_and1, {nodes[0], nodes[6]}, params);
+    builder.AddDigitalGate(entry.Name + ".AND2",
+                           Nodalys::LogicGateType::AND,
+                           node_and2,
+                           {node_not_k, nodes[5]},
+                           params);
+    builder.AddDigitalGate(entry.Name + ".OR", Nodalys::LogicGateType::OR, node_d, {node_and1, node_and2}, params);
+    builder.AddDigitalDFlipFlop(entry.Name, nodes[5], nodes[6], node_d, nodes[2], params, nodes[3], nodes[4]);
 }
 
 } // namespace
 
 /**
- * @brief   Adds a logic gate: the inverter and the buffer have one input; every other gate is one device that
- *          AddLogicGate() builds.
+ * @brief   Adds a logic gate: the inverter and the buffer have one input; every other gate is one event-driven
+ *          digital device added via `AddDigitalGate()`.
+ * @param[in,out] builder  Nodalys circuit builder receiving the gate device.
+ * @param[in]     entry    Resolved component entry and compiled terminal nodes.
  */
 void AddGatePart(Nodalys::CircuitBuilder &builder, const EntryContext &entry) {
     const auto &logic = static_cast<const LogicPart &>(entry.Part);
     const std::vector<int> &nodes = entry.Nodes;
     switch (entry.Type) {
     case ComponentType::NOT:
-        builder.AddInverter(entry.Name, nodes[1], nodes[0], MakeLogicParams(logic));
+        builder.AddDigitalInverter(entry.Name, nodes[1], nodes[0], MakeDigitalParams(logic));
         break;
     case ComponentType::BUFFER:
-        builder.AddLogicBuffer(entry.Name, nodes[1], nodes[0], MakeLogicParams(logic));
+        builder.AddDigitalBuffer(entry.Name, nodes[1], nodes[0], MakeDigitalParams(logic));
+        break;
+    case ComponentType::TRI_STATE_BUFFER:
+        builder.AddDigitalTriStateBuffer(entry.Name, nodes[2], nodes[0], nodes[1], false, MakeDigitalParams(logic));
         break;
     default:
         AddLogicGate(builder, entry);
@@ -120,6 +138,11 @@ void AddGatePart(Nodalys::CircuitBuilder &builder, const EntryContext &entry) {
     }
 }
 
+/**
+ * @brief   Adds a D, SR, T, or JK flip-flop to the builder, expanding SR, T, and JK around a D flip-flop core.
+ * @param[in,out] builder  Nodalys circuit builder receiving the flip-flop element.
+ * @param[in]     entry    Resolved component entry and compiled terminal nodes.
+ */
 void AddFlipFlopPart(Nodalys::CircuitBuilder &builder, const EntryContext &entry) {
     const std::vector<int> &nodes = entry.Nodes;
     switch (entry.Type) {
@@ -133,14 +156,14 @@ void AddFlipFlopPart(Nodalys::CircuitBuilder &builder, const EntryContext &entry
         ExpandJkFlipFlop(builder, entry);
         break;
     default:
-        builder.AddDFlipFlop(entry.Name,
-                             nodes[4],
-                             nodes[5],
-                             nodes[0],
-                             nodes[1],
-                             MakeLogicParams(static_cast<const LogicPart &>(entry.Part)),
-                             nodes[2],
-                             nodes[3]);
+        builder.AddDigitalDFlipFlop(entry.Name,
+                                    nodes[4],
+                                    nodes[5],
+                                    nodes[0],
+                                    nodes[1],
+                                    MakeDigitalParams(static_cast<const LogicPart &>(entry.Part)),
+                                    nodes[2],
+                                    nodes[3]);
         break;
     }
 }

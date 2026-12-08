@@ -77,6 +77,24 @@ ComputeHarmonicBalance(CompiledCircuit &compiled,
                        const ConvergenceOptions &options,
                        std::vector<DiagnosticMessage> *messages);
 
+[[nodiscard]] std::expected<PowerSweepResult, std::string>
+ComputeHarmonicBalancePowerSweep(CompiledCircuit &compiled,
+                                 const PowerSweepConfig &config,
+                                 const ConvergenceOptions &options,
+                                 std::vector<DiagnosticMessage> *messages);
+
+[[nodiscard]] std::expected<LoadPullResult, std::string>
+ComputeHarmonicBalanceLoadPull(CompiledCircuit &compiled,
+                               const LoadPullConfig &config,
+                               const ConvergenceOptions &options,
+                               std::vector<DiagnosticMessage> *messages);
+
+[[nodiscard]] std::expected<LoopStabilityResult, std::string>
+ComputeLoopStability(CompiledCircuit &compiled,
+                     const LoopStabilityConfig &settings,
+                     const ConvergenceOptions &options,
+                     std::vector<DiagnosticMessage> *messages);
+
 } // namespace Nodalys
 
 #endif // NODALYS_INTERNAL_ANALYSES_H

@@ -30,8 +30,7 @@ struct IconPlacement {
     ImVec2 Center;
     float Size;
     ImU32 Color;
-    /// -1 mirrors the icon horizontally, for Redo.
-    float Flip;
+    float Flip; ///< -1 mirrors the icon horizontally, for Redo.
 
     ImVec2 Point(const float x, const float y) const { return Center + ImVec2(x * Flip, y) * Size; }
 };
@@ -63,6 +62,16 @@ void DrawWireIcon(const IconPlacement &icon) {
                                LINE_THICKNESS);
     icon.DrawList->AddCircleFilled(wire.front(), icon.Size * 0.08f, icon.Color);
     icon.DrawList->AddCircleFilled(wire.back(), icon.Size * 0.08f, icon.Color);
+}
+
+void DrawBusIcon(const IconPlacement &icon) {
+    const std::array<ImVec2, 3> bus = {icon.Point(-0.4f, 0.25f), icon.Point(0.05f, 0.25f), icon.Point(0.05f, -0.35f)};
+    icon.DrawList->AddPolyline(bus.data(),
+                               static_cast<int>(bus.size()),
+                               icon.Color,
+                               ImDrawFlags_None,
+                               LINE_THICKNESS * 2.0f);
+    icon.DrawList->AddLine(icon.Point(0.05f, 0.0f), icon.Point(0.38f, -0.33f), icon.Color, LINE_THICKNESS);
 }
 
 void DrawProbeIcon(const IconPlacement &icon) {
@@ -179,6 +188,9 @@ void DrawToolIcon(ImDrawList *draw_list,
         break;
     case ToolIcon::WIRE:
         DrawWireIcon(placement);
+        break;
+    case ToolIcon::BUS:
+        DrawBusIcon(placement);
         break;
     case ToolIcon::PROBE:
         DrawProbeIcon(placement);
