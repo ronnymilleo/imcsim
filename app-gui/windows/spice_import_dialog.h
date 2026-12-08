@@ -44,6 +44,7 @@ private:
         Core::LibrarySubcircuit Subcircuit;
         bool IsChosen = false;
         std::vector<SavedSubcircuitPin> Pins;
+        std::optional<std::string> NodalysProblem;
     };
 
     bool m_IsOpenRequested = false;

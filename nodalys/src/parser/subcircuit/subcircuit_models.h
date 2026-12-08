@@ -26,6 +26,8 @@ namespace Nodalys {
 [[nodiscard]] std::expected<const TextModel *, std::string>
 UseTextModel(const TextScope &scope, std::string_view name, std::initializer_list<ParsedModel::ModelKind> kinds);
 void ReportIgnoredParameters(ExpansionContext &context, const TextModel &model, const std::set<std::string> &read_keys);
+void ScaleMosfetParameters(MosfetParameters &parameters, double multiplier);
+void ScaleVdmosParameters(VdmosParameters &parameters, double multiplier);
 
 /**
  * @brief   Builds the device parameters an element takes from its model, and reports the parameters of the model that

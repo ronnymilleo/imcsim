@@ -5,6 +5,7 @@
 
 #include "windows/spice_import_dialog.h"
 
+#include "backends/nodalys/spice_block_check.h"
 #include "base/theme.h"
 #include "imgui.h"
 #include "schematic/spice_import.h"
@@ -13,6 +14,7 @@
 #include <algorithm>
 #include <cfloat>
 #include <format>
+#include <map>
 #include <utility>
 
 namespace GUI {
@@ -51,7 +53,17 @@ void SpiceImportDialog::Open(std::string file_name, Core::SpiceLibrary library) 
     const bool is_single = library.Subcircuits.size() == 1;
     for (Core::LibrarySubcircuit &subcircuit : library.Subcircuits) {
         std::vector<SavedSubcircuitPin> pins = SuggestSpicePins(subcircuit);
-        m_Choices.push_back({.Subcircuit = std::move(subcircuit), .IsChosen = is_single, .Pins = std::move(pins)});
+        std::map<std::string, double> defaults;
+        for (const Core::SubcircuitParameter &parameter : subcircuit.Parameters) {
+            defaults[parameter.Name] = parameter.DefaultValue;
+        }
+        std::optional<std::string> nodalys_problem = Core::GetNodalysSpiceBlockCheck().Find(
+            {.Name = subcircuit.Name, .Ports = subcircuit.Ports, .Body = subcircuit.Text},
+            defaults);
+        m_Choices.push_back({.Subcircuit = std::move(subcircuit),
+                             .IsChosen = is_single,
+                             .Pins = std::move(pins),
+                             .NodalysProblem = std::move(nodalys_problem)});
     }
     m_Error.clear();
     m_IsOpenRequested = true;
@@ -134,6 +146,11 @@ void SpiceImportDialog::DrawSubcircuitChoice(Choice &choice) {
     }
     for (const std::string &warning : choice.Subcircuit.Warnings) {
         ImGui::TextColored(GetWarningTextColor(), "%s", warning.c_str());
+    }
+    if (choice.NodalysProblem) {
+        ImGui::TextColored(GetWarningTextColor(), "Nodalys: %s", choice.NodalysProblem->c_str());
+    } else {
+        ImGui::TextDisabled("Nodalys: ready");
     }
     DrawSpicePinTable(choice.Pins, choice.Subcircuit.Ports);
     ImGui::Unindent();

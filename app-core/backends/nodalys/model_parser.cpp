@@ -187,6 +187,32 @@ std::vector<ParameterTarget> ListMosfetTargets(MOSFETParameters &parameters) {
             {"TT", &parameters.BodyTransitTime}};
 }
 
+/**
+ * @brief   The parameters of a VDMOS power MOSFET card and the fields they set.
+ */
+std::vector<ParameterTarget> ListVdmosTargets(MOSFETParameters &parameters) {
+    return {{"VTO", &parameters.ThresholdVoltage},
+            {"KP", &parameters.Transconductance},
+            {"LAMBDA", &parameters.ChannelModulation},
+            {"RD", &parameters.DrainResistance},
+            {"RS", &parameters.SourceResistance},
+            {"RG", &parameters.GateResistance},
+            {"CGS", &parameters.GateSourceCapacitance},
+            {"CGDMIN", &parameters.GateDrainMinCapacitance},
+            {"CGDMAX", &parameters.GateDrainMaxCapacitance},
+            {"A", &parameters.MillerShapeA},
+            {"IS", &parameters.BodySaturationCurrent},
+            {"N", &parameters.BodyEmissionCoefficient},
+            {"RB", &parameters.BodySeriesResistance},
+            {"CBD", &parameters.BodyJunctionCapacitance},
+            {"CJO", &parameters.BodyJunctionCapacitance},
+            {"PB", &parameters.BodyJunctionPotential},
+            {"VJ", &parameters.BodyJunctionPotential},
+            {"MJ", &parameters.BodyGradingCoefficient},
+            {"M", &parameters.BodyGradingCoefficient},
+            {"TT", &parameters.BodyTransitTime}};
+}
+
 } // namespace
 
 /**
@@ -276,6 +302,18 @@ std::expected<MOSFETParameters, std::string> ResolveParameters(const Circuit &ci
     const std::map<std::string, std::string> values = ParameterList((*model)->Text);
     if (const auto level_ok = CheckMosfetLevel(**model, values); !level_ok) {
         return std::unexpected(level_ok.error());
+    }
+    if (IsVdmosLibraryModel(**model)) {
+        MOSFETParameters p{.ThresholdVoltage = (*model)->Kind == ComponentType::PMOS ? -2.0 : 2.0,
+                           .Transconductance = 1.0,
+                           .Width = 1.0,
+                           .Length = 1.0,
+                           .IsVdmos = true};
+        const auto read = ReadParameters(**model, values, ListVdmosTargets(p));
+        if (!read) {
+            return std::unexpected(read.error());
+        }
+        return p;
     }
     // Without W= and L= on a library part, ngspice uses the model's size or its 100 micron instance defaults
     MOSFETParameters p{.Width = 100e-6, .Length = 100e-6};
