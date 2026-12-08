@@ -54,7 +54,7 @@
     - Algorithms: voltage-scaled even/odd telegrapher MNA equations free of half-wave singularities, $\sqrt{f}$ skin-effect and $\omega C \tan\delta$ dielectric dispersion across `.ac`, `.sp`, `.noise`, `.sens ... ac`, and `.hb`, Bosma passive two-port thermal noise, and Bergeron characteristic wave propagation with corner breakpoints in `.tran`.
 
 15. **[S-Parameter Blocks (Touchstone data)](./s_parameter_block.md)**
-    - Algorithms: the wave form $(I - S) v - Z_0 (I + S) i = 0$ that holds for a through, a short and an open, magnitude and unwrapped-phase interpolation with held edges, the real part of the first point at DC, Bosma noise $kT(I - SS^H)$, and the refusal of transient and pole-zero.
+    - Algorithms: the wave form $(I - S) v - Z_0 (I + S) i = 0$ that holds for a through, a short and an open, magnitude and unwrapped-phase interpolation with held edges, the real part of the first point at DC, Bosma noise $kT(I - SS^H)$, SPICE netlist `S<name> <ports> <ref> FILE=<path>` Touchstone v1 loading, and the refusal of transient and pole-zero.
 
 16. **[Thyristor Device (SCR)](./thyristor_device.md)**
     - Algorithms: a latching switch fired by gate current or forward breakover and held on by its anode current, the on-state datasheet line $V_0 + R_T I$ stamped as a conductance with a threshold source, and the natural commutation predicted as a transient breakpoint.
@@ -182,7 +182,7 @@
 | Feature / Tool | Status in `Nodalys` | Description |
 | :--- | :---: | :--- |
 | **Standalone CLI (`nodalys`)** | ✅ **Ready** | Command-line tool accepting standard SPICE netlists from arguments or standard input (`stdin`); `--analysis sens` runs both the DC and the AC `.sens` of a netlist ([`ac_sens_analysis.md`](./ac_sens_analysis.md)). |
-| **Multi-Format Export** | ✅ **Ready** | Standalone exporter formatting results into CSV, JSON, SPICE Raw, and Touchstone (.sNp) formats (`--format`), the AC sensitivity included. |
+| **Multi-Format Export** | ✅ **Ready** | Standalone exporter formatting results into CSV, JSON, SPICE Raw, and Touchstone (.sNp) formats (`--format`), including two-port `.sp` noise parameters (`NF_dB`, `Fmin_dB`, `Rn_Ohm`, `GammaOpt`) and AC sensitivity. |
 | **Component Parameter Stepping** | ✅ **Ready** | Steps $R, C, L$ across `.tran`, `.ac`, and `.dc` runs directly through `imcsim` controls. |
 | **Fourier / Spectrum Analysis** | ✅ **Ready** | High-resolution FFT post-processed over `ComputeTransient` waveforms. |
 | **Live Simulation Mode** | ✅ **Ready** | Live transient paced against the clock (`simulation/live_pace.h`, shared with ngspice), paused and resumed, with changes applied between chunks. |
