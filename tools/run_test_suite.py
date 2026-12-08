@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+import json
 import os
 from pathlib import Path
 import re
@@ -12,7 +13,6 @@ import subprocess
 import sys
 import tempfile
 import time
-import xml.etree.ElementTree as ET
 
 try:
     from merge_coverage import merge_gcda_trees
@@ -61,23 +61,21 @@ def extract_file_stem(file_path: str) -> str:
     return basename if dot <= 0 else basename[:dot]
 
 
-def _is_hidden_tags(tags_text: str) -> bool:
-    return "[." in tags_text
-
-
-def parse_catch2_list_xml(xml_text: str) -> DiscoveredTests:
-    """Parse Catch2 `--list-tests --reporter xml` output, skipping hidden test cases."""
-    root = ET.fromstring(xml_text)
+def parse_catch2_list_json(json_text: str) -> DiscoveredTests:
+    """Parse Catch2 `--list-tests --reporter JSON --verbosity high` output, skipping hidden test cases."""
+    payload = json.loads(json_text)
+    tests = payload.get("listings", {}).get("tests", [])
     count = 0
     stems: set[str] = set()
-    for test_case in root.findall("TestCase"):
-        tags_text = (test_case.findtext("Tags") or "").strip()
-        if _is_hidden_tags(tags_text):
+    for test_case in tests:
+        tags = test_case.get("tags", [])
+        if any(isinstance(tag, str) and tag.startswith(".") for tag in tags):
             continue
         count += 1
-        file_elem = test_case.find("SourceInfo/File")
-        if file_elem is not None and file_elem.text:
-            stems.add(extract_file_stem(file_elem.text.strip()))
+        source_location = test_case.get("source-location") or {}
+        filename = source_location.get("filename", "")
+        if isinstance(filename, str) and filename.strip():
+            stems.add(extract_file_stem(filename.strip()))
     return DiscoveredTests(count=count, stems=frozenset(stems))
 
 
@@ -167,11 +165,11 @@ def build_catch2_command(
 
 
 def _discover_binary_tests(binary: Path, stems: frozenset[str] | None = None) -> DiscoveredTests:
-    cmd = [str(binary), "--list-tests", "--reporter", "xml"]
+    cmd = [str(binary), "--list-tests", "--reporter", "JSON", "--verbosity", "high"]
     if stems is not None:
         cmd.extend(["-#", ",".join(f"[#{stem}]" for stem in sorted(stems))])
     proc = subprocess.run(cmd, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-    return parse_catch2_list_xml(proc.stdout)
+    return parse_catch2_list_json(proc.stdout)
 
 
 def _find_worker_gcda_root(worker_root: Path, gcov_build_dir: Path) -> Path | None:

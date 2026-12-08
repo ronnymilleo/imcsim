@@ -1,5 +1,6 @@
-"""Tests for run_test_suite.py: Catch2 XML parsing, thematic partitioning, and command building."""
+"""Tests for run_test_suite.py: Catch2 JSON parsing, thematic partitioning, and command building."""
 
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -8,36 +9,40 @@ import run_test_suite as rts
 
 
 class RunTestSuiteTests(unittest.TestCase):
-    def test_parses_catch2_xml_and_skips_hidden_benchmarks(self):
-        xml = """<?xml version="1.0" encoding="UTF-8"?>
-<MatchingTests>
-  <TestCase>
-    <Name>Resistor Ohm law</Name>
-    <Tags>[circuit][nodalys]</Tags>
-    <SourceInfo>
-      <File>/__w/imcsim/imcsim/tests/circuit_tests.cpp</File>
-      <Line>12</Line>
-    </SourceInfo>
-  </TestCase>
-  <TestCase>
-    <Name>Windows style path</Name>
-    <Tags>[schematic]</Tags>
-    <SourceInfo>
-      <File>D:\\a\\imcsim\\tests\\editor_window_tests.cpp</File>
-      <Line>20</Line>
-    </SourceInfo>
-  </TestCase>
-  <TestCase>
-    <Name>Dense benchmark</Name>
-    <Tags>[.benchmark][nodalys]</Tags>
-    <SourceInfo>
-      <File>/__w/imcsim/imcsim/tests/nodalys_benchmark_tests.cpp</File>
-      <Line>40</Line>
-    </SourceInfo>
-  </TestCase>
-</MatchingTests>
-"""
-        discovered = rts.parse_catch2_list_xml(xml)
+    def test_parses_catch2_json_and_skips_hidden_benchmarks(self):
+        payload = json.dumps(
+            {
+                "listings": {
+                    "tests": [
+                        {
+                            "name": "Resistor Ohm law",
+                            "tags": ["circuit", "nodalys"],
+                            "source-location": {
+                                "filename": "/__w/imcsim/imcsim/tests/circuit_tests.cpp",
+                                "line": 12,
+                            },
+                        },
+                        {
+                            "name": "Windows style path",
+                            "tags": ["schematic"],
+                            "source-location": {
+                                "filename": "D:\\a\\imcsim\\tests\\editor_window_tests.cpp",
+                                "line": 20,
+                            },
+                        },
+                        {
+                            "name": "Dense benchmark",
+                            "tags": [".benchmark", "nodalys"],
+                            "source-location": {
+                                "filename": "/__w/imcsim/imcsim/tests/nodalys_benchmark_tests.cpp",
+                                "line": 40,
+                            },
+                        },
+                    ]
+                }
+            }
+        )
+        discovered = rts.parse_catch2_list_json(payload)
         self.assertEqual(discovered.count, 2)
         self.assertEqual(discovered.stems, frozenset({"circuit_tests", "editor_window_tests"}))
 
