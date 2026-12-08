@@ -485,6 +485,47 @@ TEST_CASE("Simulation results export to RAW, CSV, and JSON formats", "[nodalys][
         const std::string raw = Nodalys::ExportRaw(sp_res);
         CHECK(raw.contains("Plotname: S-Parameter Analysis"));
         CHECK(raw.contains("Flags: complex"));
+        CHECK_FALSE(csv.contains("NF_dB"));
+        CHECK_FALSE(json.contains("noise_parameters"));
+    }
+
+    SECTION("CSV and JSON export of S-parameter two-port noise parameters") {
+        Nodalys::SParameterResult sp_noise;
+        sp_noise.Frequencies = {1e9, 2e9};
+        sp_noise.ReferenceOhms = {50.0, 50.0};
+        sp_noise
+            .Values = {{0.0, 0.0}, {0.5, 0.0}, {0.5, 0.0}, {0.0, 0.0}, {0.1, 0.0}, {0.4, 0.0}, {0.4, 0.0}, {0.1, 0.0}};
+        sp_noise.NoiseParameters = {
+            Nodalys::TwoPortNoise{.NoiseFigureDecibels = 6.0,
+                                  .MinimumNoiseFigureDecibels = 5.5,
+                                  .NoiseResistanceOhms = 25.0,
+                                  .OptimumReflection = {0.2, -0.1}},
+            std::nullopt,
+        };
+
+        const std::string csv_mixed = Nodalys::ExportCsv(sp_noise);
+        CHECK(csv_mixed.contains(",NF_dB,Fmin_dB,Rn_Ohm,GammaOpt_re,GammaOpt_im\n"));
+        CHECK(csv_mixed.contains(",6,5.5,25,0.2,-0.1\n"));
+        CHECK(csv_mixed.contains(",,,,,\n"));
+
+        const std::string json_mixed = Nodalys::ExportJson(sp_noise);
+        CHECK(json_mixed.contains("\"noise_parameters\": [\n"));
+        CHECK(json_mixed.contains(
+            "{\"nf_db\": 6, \"fmin_db\": 5.5, \"rn_ohms\": 25, \"gamma_opt\": {\"re\": 0.2, \"im\": -0.1}}"));
+        CHECK(json_mixed.contains("    null\n"));
+
+        // When every entry is nullopt, noise columns and fields stay omitted
+        sp_noise.NoiseParameters[0] = std::nullopt;
+        CHECK_FALSE(Nodalys::ExportCsv(sp_noise).contains("NF_dB"));
+        CHECK_FALSE(Nodalys::ExportJson(sp_noise).contains("noise_parameters"));
+
+        // 1-port result leaves noise columns and fields omitted
+        Nodalys::SParameterResult one_port;
+        one_port.Frequencies = {1e9};
+        one_port.ReferenceOhms = {50.0};
+        one_port.Values = {{0.5, 0.0}};
+        CHECK_FALSE(Nodalys::ExportCsv(one_port).contains("NF_dB"));
+        CHECK_FALSE(Nodalys::ExportJson(one_port).contains("noise_parameters"));
     }
 
     SECTION("Pole-Zero result export (RAW, CSV, JSON)") {

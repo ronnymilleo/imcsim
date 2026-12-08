@@ -13,6 +13,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <expected>
+#include <filesystem>
 #include <format>
 #include <fstream>
 #include <istream>
@@ -126,7 +127,10 @@ ParseOptions(const int argc, const char *const *argv, CliOptions &options, std::
         std::format("Parsing netlist: {}\n", session.Options.InputFile == "-" ? "<stdin>" : session.Options.InputFile));
 
     const auto parse_start = std::chrono::steady_clock::now();
-    std::expected<ParsedNetlist, std::string> parsed = Nodalys::ParseNetlist(text);
+    const std::filesystem::path base_directory = session.Options.InputFile == "-"
+                                                   ? std::filesystem::path{}
+                                                   : std::filesystem::path(session.Options.InputFile).parent_path();
+    std::expected<ParsedNetlist, std::string> parsed = Nodalys::ParseNetlist(text, base_directory);
     const auto parse_end = std::chrono::steady_clock::now();
 
     if (!parsed) {

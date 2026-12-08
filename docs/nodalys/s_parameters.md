@@ -9,6 +9,8 @@
 - [`app-core/backends/nodalys/nodalys_backend.cpp`](../../app-core/backends/nodalys/nodalys_backend.cpp) (`NodalysBackend::RunSParameters`)
 - [`nodalys/include/nodalys/results.h`](../../nodalys/include/nodalys/results.h) (`SParameterResult`)
 - [`nodalys/src/export/exporters.cpp`](../../nodalys/src/export/exporters.cpp) (`ExportTouchstone`)
+- [`nodalys/src/export/csv_exporter.cpp`](../../nodalys/src/export/csv_exporter.cpp) (`ExportCsv(const SParameterResult &)`)
+- [`nodalys/src/export/json_exporter.cpp`](../../nodalys/src/export/json_exporter.cpp) (`ExportJson(const SParameterResult &)`)
 - [`nodalys/tests/analyses/sp_analysis_tests.cpp`](../../nodalys/tests/analyses/sp_analysis_tests.cpp) (one port, Z and Y, sweeps, errors, exports)
 - [`nodalys/tests/analyses/sp_noise_tests.cpp`](../../nodalys/tests/analyses/sp_noise_tests.cpp) (noise parameters against closed forms and the noise analysis)
 - [`tests/backend_comparison_tests.cpp`](../../tests/backend_comparison_tests.cpp) (`Both backends agree on S-parameters`)
@@ -215,4 +217,4 @@ The table below summarizes verified test cases comparing analytical RF theory, `
 
 A single port is written as `.s1p`: one pair of numbers after each frequency. The exported file is directly compatible with Keysight ADS, Cadence AWR Microwave Office, Qucs, and scikit-rf.
 
-The CSV (`-f csv`) and JSON (`-f json`) exports carry the impedance and admittance matrices after the S matrix: CSV columns `Z11_re,Z11_im,...,Y11_re,Y11_im,...` (empty where the matrix is absent) and the JSON arrays `impedance` and `admittance`, one entry per frequency, `null` where absent.
+The CSV (`-f csv`) and JSON (`-f json`) exports carry the impedance and admittance matrices after the S matrix: CSV columns `Z11_re,Z11_im,...,Y11_re,Y11_im,...` (empty where the matrix is absent) and the JSON arrays `impedance` and `admittance`, one entry per frequency, `null` where absent. When `SParameterResult::NoiseParameters` has at least one value (two-port runs), CSV appends `,NF_dB,Fmin_dB,Rn_Ohm,GammaOpt_re,GammaOpt_im` (with empty cells `,,,,,` where `std::nullopt`) and JSON adds `"noise_parameters": [...]` with `{"nf_db": ..., "fmin_db": ..., "rn_ohms": ..., "gamma_opt": {"re": ..., "im": ...}}` or `null`. Single-port and $N>2$-port exports leave those columns and fields out.
