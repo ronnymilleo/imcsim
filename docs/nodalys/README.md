@@ -67,6 +67,9 @@
 18. **[MOSFET Device (level 1, body diode)](./mosfet_device.md)**
     - Algorithms: the Shichman-Hodges square law with the source and drain swapped for a reversed channel, and a body diode that is a diode device of its own inside the MOSFET, with its saturation current, emission coefficient, series resistance, junction capacitance and transit time.
     - Verification: the default level 1 junction, the drop of the series resistance, the reverse recovery charge $T_T I_F$ of a hard turn-off and the temperature law of the diode.
+19. **[Behavioral RF IC Block (`RfBlockDevice`)](./rf_block.md)**
+    - Algorithms: unilateral three-terminal (`in`, `out`, `ref`) matched port conductances $G_{\text{in}}, G_{\text{out}}$, IEEE 290 K two-port noise figure, and smooth $C^\infty$ odd-symmetric compression calibrated to optional input $P_{1\text{dB}}$ and $\text{IIP}_3$ for single-tone and two-tone Harmonic Balance.
+    - Verification: S-parameter gain/isolation/match, two-port noise extraction across 1/3/6 dB, single-tone HB $P_{1\text{dB}}$ sweep, two-tone HB $\text{IIP}_3$ sweep, and transient compression.
 
 19. **[Transfer-Function Sources (`LAPLACE` $H(s)$ and `ZDOMAIN` $H(z)$)](./transfer_function_sources.md)**
     - Algorithms: controllable canonical MNA state-space realization for proper rational $H(s)$ across DC, AC, SP, Noise, Pole-Zero, Harmonic Balance, and Transient (Trapezoidal and Gear-2), plus zero-order hold Direct Form II Transposed $H(z)$ blocks with sample-instant breakpoints and step-rejection rollback.
