@@ -241,6 +241,13 @@ struct MosfetSpec {
     MosfetParameters Params;
 };
 
+/// Specification for magnetic coupling between two or more inductors (`K` element).
+struct MutualInductanceSpec {
+    std::string Name;
+    std::vector<std::string> Inductors;
+    double CouplingK = 0.0;
+};
+
 /// Specification for a `.nodeset` DC operating-point hint directive.
 struct NodesetSpec {
     NodeId Node = 0;
@@ -397,6 +404,7 @@ struct CircuitDescription {
                                      LogicGateSpec,
                                      MesfetSpec,
                                      MosfetSpec,
+                                     MutualInductanceSpec,
                                      NodesetSpec,
                                      PotentiometerSpec,
                                      RelaySpec,

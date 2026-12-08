@@ -279,7 +279,7 @@ TEST_CASE("A text with an element, a directive or a model the engine cannot simu
     CHECK_THAT(cswitch, ContainsSubstring("BLOCK"));
     CHECK_THAT(cswitch, ContainsSubstring("W1 OUT IN 0 V1 WMOD"));
     CHECK_THAT(cswitch, ContainsSubstring("current-controlled switch"));
-    CHECK_THAT(refusal("K1 L1 L2 0.9\n"), ContainsSubstring("coupled inductors"));
+    CHECK_THAT(refusal("O1 IN 0 OUT 0 LMOD\n"), ContainsSubstring("lossy transmission line"));
     CHECK_THAT(refusal("V2 OUT 0 WOBBLE(0 1 0)\n"), ContainsSubstring("WOBBLE"));
     CHECK_THAT(refusal("V2 OUT 0 PULSE(0 {NOPE} 0 1n 1n 1u 2u)\n"), ContainsSubstring("NOPE"));
     CHECK_THAT(refusal(".func twice(x) {2*x}\nR1 IN OUT 1\n"), ContainsSubstring(".func"));

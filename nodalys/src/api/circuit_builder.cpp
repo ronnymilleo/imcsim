@@ -164,6 +164,41 @@ CircuitBuilder &CircuitBuilder::AddInductor(std::string name,
 }
 
 /**
+ * @brief   Adds a magnetic coupling coefficient between two inductors (`K` element).
+ * @param[in] name        Element designator.
+ * @param[in] inductor_a  First coupled inductor designator.
+ * @param[in] inductor_b  Second coupled inductor designator.
+ * @param[in] coupling_k  Dimensionless magnetic coupling coefficient \f$k \in [-1, 1]\f$.
+ * @return  Reference to this builder for chaining.
+ */
+CircuitBuilder &CircuitBuilder::AddMutualInductance(std::string name,
+                                                    std::string inductor_a,
+                                                    std::string inductor_b,
+                                                    const double coupling_k) {
+    return AddMutualInductance(std::move(name),
+                               std::vector<std::string>{std::move(inductor_a), std::move(inductor_b)},
+                               coupling_k);
+}
+
+/**
+ * @brief   Adds pairwise magnetic coupling across a list of inductors (`K` element).
+ * @details Couples every distinct pair `(i, j)` in `inductors` with `coupling_k`, matching SPICE `K<name> L1 L2 ... k`.
+ * @param[in] name        Element designator.
+ * @param[in] inductors   Two or more coupled inductor designators.
+ * @param[in] coupling_k  Dimensionless magnetic coupling coefficient \f$k \in [-1, 1]\f$.
+ * @return  Reference to this builder for chaining.
+ */
+CircuitBuilder &
+CircuitBuilder::AddMutualInductance(std::string name, std::vector<std::string> inductors, const double coupling_k) {
+    m_Impl->Description.Elements.push_back(MutualInductanceSpec{
+        .Name = std::move(name),
+        .Inductors = std::move(inductors),
+        .CouplingK = coupling_k,
+    });
+    return *this;
+}
+
+/**
  * @brief   Adds a uniform two-port TEM transmission line (lossless or dispersive lossy).
  * @param[in] name    Element designator.
  * @param[in] p1_pos  Port 1 positive terminal node.

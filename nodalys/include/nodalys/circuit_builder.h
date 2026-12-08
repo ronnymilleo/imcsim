@@ -12,6 +12,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace Nodalys {
 
@@ -43,6 +44,9 @@ public:
     AddCapacitor(std::string name, NodeId n1, NodeId n2, double capacitance_farads, double initial_voltage = 0.0);
     CircuitBuilder &
     AddInductor(std::string name, NodeId n1, NodeId n2, double inductance_henries, double initial_current = 0.0);
+    CircuitBuilder &
+    AddMutualInductance(std::string name, std::string inductor_a, std::string inductor_b, double coupling_k);
+    CircuitBuilder &AddMutualInductance(std::string name, std::vector<std::string> inductors, double coupling_k);
     CircuitBuilder &AddTransmissionLine(std::string name,
                                         NodeId p1_pos,
                                         NodeId p1_neg,

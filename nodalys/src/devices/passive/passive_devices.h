@@ -1,6 +1,6 @@
 /**
  * @file    passive_devices.h
- * @brief   Linear passive MNA devices: resistors, capacitors, inductors, and coupled inductors.
+ * @brief   Linear passive MNA devices: resistors, capacitors, and inductors.
  */
 
 #ifndef NODALYS_PASSIVE_DEVICES_H
@@ -72,54 +72,6 @@ private:
     /// Companion model of the last stamp: conductance and current source, for the results.
     double m_LastConductance = 0.0;
     double m_EquivalentCurrent = 0.0;
-};
-
-/**
- * @class   CoupledInductorDevice
- * @brief   Two coupled inductors as a pair of branch unknowns (the transformer windings): v1 = L1 di1/dt + M di2/dt
- *          and v2 = M di1/dt + L2 di2/dt, with the companion built from the fluxes of the windings, which gives
- *          exact shorts at the operating point.
- */
-class CoupledInductorDevice : public Device, public TransientDevice {
-public:
-    CoupledInductorDevice(int primary_a,
-                          int primary_b,
-                          int secondary_a,
-                          int secondary_b,
-                          int branch1,
-                          int branch2,
-                          double primary_inductance,
-                          double secondary_inductance,
-                          double mutual);
-
-    void Stamp(MnaSystem &sys, const std::vector<double> &x, const TimeContext &time) override;
-    void StampAc(MnaSystem &reactive, const std::vector<double> &x_dc) const override;
-    double TerminalCurrent(int terminal, const std::vector<double> &x) const override;
-    std::complex<double> AcTerminalCurrent(int terminal,
-                                           const std::vector<double> &x_dc,
-                                           const std::vector<std::complex<double>> &x_ac,
-                                           double omega) const override;
-    void AcceptStep(const std::vector<double> &x) override;
-    void RejectStep() override;
-
-    [[nodiscard]] DeviceRoles GetRoles() override { return {.Transient = this}; }
-
-    [[nodiscard]] std::unique_ptr<Device> Clone() const override;
-
-private:
-    int m_PrimaryA;
-    int m_PrimaryB;
-    int m_SecondaryA;
-    int m_SecondaryB;
-    int m_Branch1;
-    int m_Branch2;
-    double m_L1;
-    double m_L2;
-    double m_M;
-    ChargeHistory m_History1; ///< Fluxes of the two windings and their voltages at the last accepted points.
-    ChargeHistory m_History2;
-    ChargeHistory m_SavedHistory1;
-    ChargeHistory m_SavedHistory2;
 };
 
 /**
