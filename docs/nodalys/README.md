@@ -161,7 +161,7 @@
 
 | Category | Components / Models | `ngspice` | `Nodalys` | Notes |
 | :--- | :--- | :---: | :---: | :--- |
-| **Passives** | Resistor, Capacitor, Inductor | ✅ | ✅ **Ready** | Exact companion models; Norton charge integration with initial conditions (`uic`). |
+| **Passives** | Resistor, Capacitor, Inductor, Mutual Inductance (`K`) | ✅ | ✅ **Ready** | Exact companion models; Norton charge integration with initial conditions (`uic`); N-winding `MutualInductorDevice` supporting pairwise `K` coupling across DC, AC, transient, pole-zero, and harmonic balance with PSD coupling-matrix validation. |
 | **Transmission Lines** | Lossless & Dispersive Lossy (`TL` / `T`) | Lossless `T` / `LTRA` (no skin/$\tan\delta$ HB) | ✅ **Ready** | Telegrapher model with $\sqrt{f}$ skin effect and $\tan\delta$ dielectric loss in DC/AC/SP/Noise/AC-Sens/HB, plus Bergeron transient for lossless lines ([`transmission_line.md`](./transmission_line.md)). |
 | **Sources** | DC/AC Voltage & Current, Clock, Pulse, Sine, EXP, PWL, SFFM, AM | ✅ | ✅ **Ready** | Waveform generators; the transient lands on the corners of each. |
 | **Noise & Random Sources** | `TRNOISE`, `TRRANDOM` | ✅ | ✅ **Ready** | Held at their DC level outside a transient; in a transient, white, $1/f$ and telegraph noise and the uniform, Gaussian, exponential and Poisson draws from a `std::mt19937_64` seeded by the run seed. The draws are written out in [`random_draws.cpp`](../../nodalys/src/devices/sources/random_draws.cpp) (top 53 bits for the uniform number, Box-Muller, inversion, Knuth), not taken from the standard distributions, so a seed gives the same run on Linux, Windows and macOS up to the last digit of `log` and `cos`. The values differ from those of `ngspice`. |
