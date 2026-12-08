@@ -5,12 +5,12 @@
 
 #include "plots/loop_stability_view.h"
 
+#include "base/export_color.h"
 #include "base/node_colors.h"
 #include "plots/complex_plane.h"
 #include "spice/spice_value.h"
 #include <algorithm>
 #include <cmath>
-#include <cstdint>
 #include <format>
 #include <numbers>
 #include <optional>
@@ -32,12 +32,6 @@ constexpr double ENCIRCLEMENT_THRESHOLD_RAD = std::numbers::pi;
 constexpr int READING_DIGITS = 4;
 
 constexpr ExportColor REFERENCE_LINE_COLOR{140, 145, 155};
-
-ExportColor ToExportColor(const ImU32 color) {
-    return {static_cast<std::uint8_t>((color >> IM_COL32_R_SHIFT) & 0xFF),
-            static_cast<std::uint8_t>((color >> IM_COL32_G_SHIFT) & 0xFF),
-            static_cast<std::uint8_t>((color >> IM_COL32_B_SHIFT) & 0xFF)};
-}
 
 /**
  * @brief   Accumulates the net winding angle of `1 + T(jw)` around the origin across the positive-frequency sweep.

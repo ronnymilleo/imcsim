@@ -7,6 +7,7 @@
 #include "plots/harmonic_balance_view.h"
 
 #include "base/csv_fields.h"
+#include "base/export_color.h"
 #include "base/node_colors.h"
 #include "imgui.h"
 #include "implot.h"
@@ -15,7 +16,6 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <cstdint>
 #include <cstdlib>
 #include <format>
 #include <numbers>
@@ -98,12 +98,6 @@ std::vector<double> EvaluatePhasorSum(const std::span<const std::complex<double>
         }
     }
     return values;
-}
-
-ExportColor ToExportColor(const ImU32 color) {
-    return {static_cast<std::uint8_t>((color >> IM_COL32_R_SHIFT) & 0xFF),
-            static_cast<std::uint8_t>((color >> IM_COL32_G_SHIFT) & 0xFF),
-            static_cast<std::uint8_t>((color >> IM_COL32_B_SHIFT) & 0xFF)};
 }
 
 /// Fallback current colors when building figures headless without an active ImPlot context.

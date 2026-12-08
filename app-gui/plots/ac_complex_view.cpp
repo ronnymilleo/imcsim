@@ -5,13 +5,13 @@
 
 #include "plots/ac_complex_view.h"
 
+#include "base/export_color.h"
 #include "base/node_colors.h"
 #include "results/parameter_step.h"
 #include "results/trace_math_samples.h"
 #include "schematic/probing.h"
 #include "spice/spice_value.h"
 #include <cmath>
-#include <cstdint>
 #include <format>
 #include <utility>
 
@@ -20,12 +20,6 @@ namespace GUI {
 namespace {
 
 constexpr int READING_DIGITS = 4;
-
-ExportColor ToExportColor(const ImU32 color) {
-    return {static_cast<std::uint8_t>((color >> IM_COL32_R_SHIFT) & 0xFF),
-            static_cast<std::uint8_t>((color >> IM_COL32_G_SHIFT) & 0xFF),
-            static_cast<std::uint8_t>((color >> IM_COL32_B_SHIFT) & 0xFF)};
-}
 
 void AppendSweepLoci(const Core::ACSweep &sweep,
                      Schematic &schematic,
