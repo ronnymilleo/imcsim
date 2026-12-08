@@ -177,6 +177,29 @@ double EvaluateCoeffNumber(const std::string_view token, const ParameterLookup &
     return 0.0;
 }
 
+std::string_view ReadNextCoefficientToken(const std::string_view text, std::size_t &pos) {
+    while (pos < text.size() && IsLineDelimiter(text[pos])) {
+        ++pos;
+    }
+    if (pos >= text.size()) {
+        return {};
+    }
+    const std::size_t start = pos;
+    int depth = 0;
+    while (pos < text.size()) {
+        const char ch = text[pos];
+        if (ch == '(' || ch == '{') {
+            ++depth;
+        } else if ((ch == ')' || ch == '}') && depth > 0) {
+            --depth;
+        } else if (depth == 0 && IsLineDelimiter(ch)) {
+            break;
+        }
+        ++pos;
+    }
+    return TrimSpaces(text.substr(start, pos - start));
+}
+
 } // namespace
 
 /**
@@ -188,31 +211,10 @@ double EvaluateCoeffNumber(const std::string_view token, const ParameterLookup &
 std::expected<std::vector<double>, std::string> ParseCoefficientList(const std::string_view text,
                                                                      const ParameterLookup &lookup) {
     const std::string_view inner = StripParensOrBraces(text);
-    if (inner.empty()) {
-        return std::unexpected("coefficient list cannot be empty");
-    }
     std::vector<double> values;
     std::size_t pos = 0;
-    while (pos < inner.size()) {
-        while (pos < inner.size() && IsLineDelimiter(inner[pos])) {
-            ++pos;
-        }
-        if (pos >= inner.size()) {
-            break;
-        }
-        const std::size_t start = pos;
-        int depth = 0;
-        while (pos < inner.size()) {
-            if (inner[pos] == '(' || inner[pos] == '{') {
-                ++depth;
-            } else if ((inner[pos] == ')' || inner[pos] == '}') && depth > 0) {
-                --depth;
-            } else if (depth == 0 && IsLineDelimiter(inner[pos])) {
-                break;
-            }
-            ++pos;
-        }
-        const std::string_view item = TrimSpaces(inner.substr(start, pos - start));
+    for (std::string_view item = ReadNextCoefficientToken(inner, pos); !item.empty();
+         item = ReadNextCoefficientToken(inner, pos)) {
         std::string err;
         const double value = EvaluateCoeffNumber(item, lookup, err);
         if (!err.empty()) {
