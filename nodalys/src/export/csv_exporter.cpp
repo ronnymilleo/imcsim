@@ -43,6 +43,52 @@ void WritePortMatrixRow(std::ostringstream &ss, const std::optional<PortMatrix> 
     }
 }
 
+bool HasNoiseParameters(const SParameterResult &result) {
+    return result.NoiseParameters.size() == result.Frequencies.size()
+        && std::ranges::any_of(result.NoiseParameters,
+                               [](const std::optional<TwoPortNoise> &noise) { return noise.has_value(); });
+}
+
+void WriteTwoPortNoiseRow(std::ostringstream &ss, const std::optional<TwoPortNoise> &noise) {
+    if (noise) {
+        ss << std::format(",{:.8g},{:.8g},{:.8g},{:.8g},{:.8g}",
+                          noise->NoiseFigureDecibels,
+                          noise->MinimumNoiseFigureDecibels,
+                          noise->NoiseResistanceOhms,
+                          noise->OptimumReflection.real(),
+                          noise->OptimumReflection.imag());
+    } else {
+        ss << ",,,,,";
+    }
+}
+
+void WriteSParameterRow(std::ostringstream &ss,
+                        const SParameterResult &result,
+                        const std::size_t pt,
+                        const bool has_matrices,
+                        const bool has_noise) {
+    constexpr double RAD_TO_DEG = 180.0 / std::numbers::pi;
+    const int ports = result.GetPortCount();
+    ss << std::format("{:.8g}", result.Frequencies[pt]);
+    for (int i = 1; i <= ports; ++i) {
+        for (int j = 1; j <= ports; ++j) {
+            const auto s = result.Get(pt, i, j);
+            const double mag = std::abs(s);
+            const double mag_db = 20.0 * std::log10(std::max(mag, 1e-15));
+            const double phase_deg = std::arg(s) * RAD_TO_DEG;
+            ss << std::format(",{:.8g},{:.8g},{:.8g},{:.8g}", mag_db, phase_deg, s.real(), s.imag());
+        }
+    }
+    if (has_matrices) {
+        WritePortMatrixRow(ss, result.ImpedanceMatrices[pt], ports);
+        WritePortMatrixRow(ss, result.AdmittanceMatrices[pt], ports);
+    }
+    if (has_noise) {
+        WriteTwoPortNoiseRow(ss, result.NoiseParameters[pt]);
+    }
+    ss << "\n";
+}
+
 void WriteHarmonicPhasorCell(std::ostringstream &ss,
                              const std::vector<std::complex<double>> &phasors,
                              const std::size_t harmonic) {
@@ -304,29 +350,18 @@ std::string ExportCsv(const SParameterResult &result) {
     }
     const bool has_matrices = result.ImpedanceMatrices.size() == result.Frequencies.size()
                            && result.AdmittanceMatrices.size() == result.Frequencies.size();
+    const bool has_noise = HasNoiseParameters(result);
     if (has_matrices) {
         WritePortMatrixHeader(ss, 'Z', ports);
         WritePortMatrixHeader(ss, 'Y', ports);
     }
+    if (has_noise) {
+        ss << ",NF_dB,Fmin_dB,Rn_Ohm,GammaOpt_re,GammaOpt_im";
+    }
     ss << "\n";
 
-    constexpr double RAD_TO_DEG = 180.0 / std::numbers::pi;
     for (std::size_t pt = 0; pt < result.Frequencies.size(); ++pt) {
-        ss << std::format("{:.8g}", result.Frequencies[pt]);
-        for (int i = 1; i <= ports; ++i) {
-            for (int j = 1; j <= ports; ++j) {
-                const auto s = result.Get(pt, i, j);
-                const double mag = std::abs(s);
-                const double mag_db = 20.0 * std::log10(std::max(mag, 1e-15));
-                const double phase_deg = std::arg(s) * RAD_TO_DEG;
-                ss << std::format(",{:.8g},{:.8g},{:.8g},{:.8g}", mag_db, phase_deg, s.real(), s.imag());
-            }
-        }
-        if (has_matrices) {
-            WritePortMatrixRow(ss, result.ImpedanceMatrices[pt], ports);
-            WritePortMatrixRow(ss, result.AdmittanceMatrices[pt], ports);
-        }
-        ss << "\n";
+        WriteSParameterRow(ss, result, pt, has_matrices, has_noise);
     }
     return ss.str();
 }

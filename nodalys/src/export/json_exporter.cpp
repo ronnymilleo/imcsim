@@ -6,6 +6,7 @@
 #include "nodalys/exporters.h"
 
 #include "export/json_writers.h"
+#include <algorithm>
 #include <complex>
 #include <format>
 #include <numbers>
@@ -36,6 +37,49 @@ void WritePortMatrices(std::ostringstream &ss, const std::vector<std::optional<P
             ss << "null";
         }
         ss << (pt + 1 < matrices.size() ? ",\n" : "\n");
+    }
+    ss << "  ]";
+}
+
+/**
+ * @brief   Writes the two-port noise parameters at every frequency as an array, with null where absent.
+ */
+void WriteTwoPortNoiseList(std::ostringstream &ss, const std::vector<std::optional<TwoPortNoise>> &noise_parameters) {
+    ss << "[\n";
+    for (std::size_t pt = 0; pt < noise_parameters.size(); ++pt) {
+        ss << "    ";
+        if (const std::optional<TwoPortNoise> &noise = noise_parameters[pt]) {
+            ss << std::format("{{\"nf_db\": {:.8g}, \"fmin_db\": {:.8g}, \"rn_ohms\": {:.8g}, "
+                              "\"gamma_opt\": {{\"re\": {:.8g}, \"im\": {:.8g}}}}}",
+                              noise->NoiseFigureDecibels,
+                              noise->MinimumNoiseFigureDecibels,
+                              noise->NoiseResistanceOhms,
+                              noise->OptimumReflection.real(),
+                              noise->OptimumReflection.imag());
+        } else {
+            ss << "null";
+        }
+        ss << (pt + 1 < noise_parameters.size() ? ",\n" : "\n");
+    }
+    ss << "  ]";
+}
+
+void WriteScatteringValues(std::ostringstream &ss, const SParameterResult &result) {
+    const int ports = result.GetPortCount();
+    ss << "[\n";
+    for (std::size_t pt = 0; pt < result.Frequencies.size(); ++pt) {
+        ss << "    [";
+        for (int i = 1; i <= ports; ++i) {
+            for (int j = 1; j <= ports; ++j) {
+                const auto s = result.Get(pt, i, j);
+                if (i > 1 || j > 1) {
+                    ss << ", ";
+                }
+                ss << "{\"re\": " << std::format("{:.8g}", s.real()) << ", \"im\": " << std::format("{:.8g}", s.imag())
+                   << "}";
+            }
+        }
+        ss << (pt + 1 < result.Frequencies.size() ? "],\n" : "]\n");
     }
     ss << "  ]";
 }
@@ -233,29 +277,20 @@ std::string ExportJson(const SParameterResult &result) {
     WriteJsonDoubleArray(ss, result.ReferenceOhms);
     ss << ",\n  \"frequencies\": ";
     WriteJsonDoubleArray(ss, result.Frequencies);
-    ss << ",\n  \"values\": [\n";
-    const int ports = result.GetPortCount();
-    for (std::size_t pt = 0; pt < result.Frequencies.size(); ++pt) {
-        ss << "    [";
-        for (int i = 1; i <= ports; ++i) {
-            for (int j = 1; j <= ports; ++j) {
-                const auto s = result.Get(pt, i, j);
-                if (i > 1 || j > 1) {
-                    ss << ", ";
-                }
-                ss << "{\"re\": " << std::format("{:.8g}", s.real()) << ", \"im\": " << std::format("{:.8g}", s.imag())
-                   << "}";
-            }
-        }
-        ss << (pt + 1 < result.Frequencies.size() ? "],\n" : "]\n");
-    }
-    ss << "  ]";
+    ss << ",\n  \"values\": ";
+    WriteScatteringValues(ss, result);
     if (result.ImpedanceMatrices.size() == result.Frequencies.size()
         && result.AdmittanceMatrices.size() == result.Frequencies.size()) {
         ss << ",\n  \"impedance\": ";
         WritePortMatrices(ss, result.ImpedanceMatrices);
         ss << ",\n  \"admittance\": ";
         WritePortMatrices(ss, result.AdmittanceMatrices);
+    }
+    if (result.NoiseParameters.size() == result.Frequencies.size()
+        && std::ranges::any_of(result.NoiseParameters,
+                               [](const std::optional<TwoPortNoise> &noise) { return noise.has_value(); })) {
+        ss << ",\n  \"noise_parameters\": ";
+        WriteTwoPortNoiseList(ss, result.NoiseParameters);
     }
     ss << "\n}\n";
     return ss.str();
