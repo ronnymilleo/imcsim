@@ -5,6 +5,7 @@
 
 #include "plots/plot_figures.h"
 
+#include "base/export_color.h"
 #include "base/node_colors.h"
 #include "base/theme.h"
 #include "plots/plot_helpers.h"
@@ -13,7 +14,6 @@
 #include "spice/spice_value.h"
 #include <algorithm>
 #include <cmath>
-#include <cstdint>
 #include <format>
 #include <limits>
 #include <utility>
@@ -26,12 +26,6 @@ namespace {
 constexpr double MIN_BIT_LABEL_SHARE = 0.03;
 /// Gain from the input source to the output below which the input-referred noise is left out: -120 dB.
 constexpr double MIN_INPUT_GAIN = 1e-6;
-
-ExportColor ToExportColor(const ImU32 color) {
-    return {static_cast<std::uint8_t>((color >> IM_COL32_R_SHIFT) & 0xFF),
-            static_cast<std::uint8_t>((color >> IM_COL32_G_SHIFT) & 0xFF),
-            static_cast<std::uint8_t>((color >> IM_COL32_B_SHIFT) & 0xFF)};
-}
 
 /**
  * @struct  ExportAxes

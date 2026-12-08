@@ -5,6 +5,7 @@
 
 #include "schematic/schematic_drawing.h"
 
+#include "base/export_color.h"
 #include "base/node_colors.h"
 #include "base/svg_writer.h"
 #include "base/theme.h"
@@ -56,12 +57,6 @@ constexpr float JUNCTION_RADIUS = 3.0f;
 /// Symbols and wires are black on white for print; probes keep the colors of their traces.
 constexpr ImU32 PRINT_LINE_COLOR = IM_COL32(30, 30, 30, 255);
 constexpr ExportColor PRINT_BACKGROUND = {255, 255, 255};
-
-ExportColor ToExportColor(const ImU32 color) {
-    return {static_cast<std::uint8_t>((color >> IM_COL32_R_SHIFT) & 0xFF),
-            static_cast<std::uint8_t>((color >> IM_COL32_G_SHIFT) & 0xFF),
-            static_cast<std::uint8_t>((color >> IM_COL32_B_SHIFT) & 0xFF)};
-}
 
 /**
  * @brief   Wires, junctions, parts with their labels, terminal numbers and probes, at the export zoom from the origin.

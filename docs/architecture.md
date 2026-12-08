@@ -75,7 +75,7 @@ flowchart TD
     app_gui_overlays -->|24| app_gui_results
     app_gui_overlays -->|14| app_gui_schematic
     app_gui_overlays -->|11| app_gui_ui_elements
-    app_gui_plots -->|15| app_gui_base
+    app_gui_plots -->|19| app_gui_base
     app_gui_plots -->|22| app_gui_results
     app_gui_plots -->|10| app_gui_schematic
     app_gui_results -->|6| app_gui_base
@@ -87,7 +87,7 @@ flowchart TD
     app_gui_root -->|2| app_gui_results
     app_gui_root -->|6| app_gui_schematic
     app_gui_root -->|10| app_gui_windows
-    app_gui_schematic -->|24| app_gui_base
+    app_gui_schematic -->|25| app_gui_base
     app_gui_schematic -->|1| app_gui_canvas
     app_gui_schematic -->|75| app_gui_ui_elements
     app_gui_ui_elements -->|7| app_gui_base
