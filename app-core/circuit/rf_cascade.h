@@ -14,6 +14,9 @@
 
 namespace Core {
 
+class Circuit;
+class RfBlock;
+
 /**
  * @enum    PowerReference
  * @brief   The port a datasheet power such as IP3 or P1dB is given at.
@@ -114,9 +117,24 @@ struct Cascade {
     ChainFigures Total;
 };
 
+/**
+ * @struct  SchematicRfChain
+ * @brief   RF IC blocks extracted from a circuit in signal order, together with their supply and LO noise totals.
+ */
+struct SchematicRfChain {
+    std::vector<RfStage> Stages;
+    double TotalSupplyCurrentAmps = 0.0;
+    std::optional<double> WorstLoPhaseNoiseDbcHz;
+    std::optional<double> WorstLoPhaseNoiseOffsetHz;
+};
+
 // Figures
 [[nodiscard]] std::expected<ChainFigures, std::string> ComputeStageFigures(const RfStage &stage);
 [[nodiscard]] std::expected<Cascade, std::string> ComputeCascade(std::span<const RfStage> stages);
+
+// Schematic conversion
+[[nodiscard]] RfStage ToRfStage(const RfBlock &block);
+[[nodiscard]] SchematicRfChain CollectRfChain(const Circuit &circuit);
 
 } // namespace Core
 

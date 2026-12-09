@@ -57,6 +57,11 @@ public:
                                        std::vector<NodeId> port_nodes,
                                        NodeId reference,
                                        SParameterBlockParameters params);
+    CircuitBuilder &AddRfBlock(std::string name,
+                               NodeId in_node,
+                               NodeId out_node,
+                               NodeId ref_node,
+                               const RfBlockParameters &params = {});
 
     // Independent Sources (Voltage & Current)
     CircuitBuilder &

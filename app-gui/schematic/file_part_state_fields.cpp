@@ -11,6 +11,7 @@
 #include "circuit/components/logic_input.h"
 #include "circuit/components/net_label.h"
 #include "circuit/components/potentiometer.h"
+#include "circuit/components/rf_block.h"
 #include "circuit/components/subcircuit.h"
 #include "circuit/components/subcircuit_pin.h"
 #include "circuit/components/switch.h"
@@ -340,6 +341,94 @@ std::expected<void, std::string> ReadTransferFunctionFields(const nlohmann::json
     return {};
 }
 
+std::expected<void, std::string>
+ReadOptionalDoubleField(const nlohmann::json &object, const char *key, std::optional<double> &target) {
+    const auto it = object.find(key);
+    if (it == object.end() || it->is_null()) {
+        target.reset();
+        return {};
+    }
+    if (!it->is_number()) {
+        return std::unexpected(std::format("has an RF block {} that is not a number", key));
+    }
+    target = it->get<double>();
+    return {};
+}
+
+/**
+ * @brief   An RF IC block saves its datasheet parameters in a nested "rf_block" object.
+ */
+void WriteRfBlockParameters(const Core::Component &component, nlohmann::json &object) {
+    if (component.GetType() != Core::ComponentType::RF_BLOCK) {
+        return;
+    }
+    const Core::RfBlockParameters &params = static_cast<const Core::RfBlock &>(component).GetParameters();
+    nlohmann::json rf = {
+        {"gain_db", params.GainDecibels},
+        {"nf_db", params.NoiseFigureDecibels},
+        {"zin", params.InputImpedanceOhms},
+        {"zout", params.OutputImpedanceOhms},
+        {"lo_phase_noise_offset_hz", params.LoPhaseNoiseOffsetHz},
+        {"supply_current_a", params.SupplyCurrentAmps},
+    };
+    if (params.InputP1dBDbm) {
+        rf["p1db_dbm"] = *params.InputP1dBDbm;
+    }
+    if (params.InputIip3Dbm) {
+        rf["iip3_dbm"] = *params.InputIip3Dbm;
+    }
+    if (params.LoPhaseNoiseDbcHz) {
+        rf["lo_phase_noise_dbc_hz"] = *params.LoPhaseNoiseDbcHz;
+    }
+    object["rf_block"] = std::move(rf);
+}
+
+std::expected<void, std::string> ReadRfBlockParameters(const nlohmann::json &object, Core::Component &component) {
+    if (component.GetType() != Core::ComponentType::RF_BLOCK) {
+        return {};
+    }
+    const auto it = object.find("rf_block");
+    if (it == object.end()) {
+        return {};
+    }
+    if (!it->is_object()) {
+        return std::unexpected("has RF block settings that are not an object");
+    }
+    Core::RfBlockParameters params;
+    params.InputP1dBDbm.reset();
+    params.InputIip3Dbm.reset();
+    params.LoPhaseNoiseDbcHz.reset();
+    if (const auto required = FirstError({
+            ReadOptionalNumber(*it, "gain_db", params.GainDecibels, "has an RF block gain that is not a number"),
+            ReadOptionalNumber(*it, "nf_db", params.NoiseFigureDecibels, "has an RF block NF that is not a number"),
+            ReadOptionalNumber(*it, "zin", params.InputImpedanceOhms, "has an RF block Zin that is not a number"),
+            ReadOptionalNumber(*it, "zout", params.OutputImpedanceOhms, "has an RF block Zout that is not a number"),
+            ReadOptionalNumber(*it,
+                               "lo_phase_noise_offset_hz",
+                               params.LoPhaseNoiseOffsetHz,
+                               "has an RF block LO offset that is not a number"),
+            ReadOptionalNumber(*it,
+                               "supply_current_a",
+                               params.SupplyCurrentAmps,
+                               "has an RF block supply current that is not a number"),
+        });
+        !required) {
+        return required;
+    }
+    for (const auto &[key, target] : {std::pair{"p1db_dbm", &params.InputP1dBDbm},
+                                      std::pair{"iip3_dbm", &params.InputIip3Dbm},
+                                      std::pair{"lo_phase_noise_dbc_hz", &params.LoPhaseNoiseDbcHz}}) {
+        if (const auto opt = ReadOptionalDoubleField(*it, key, *target); !opt) {
+            return opt;
+        }
+    }
+    if (!Core::RfBlock::IsValidParameters(params)) {
+        return std::unexpected("has RF block parameters outside valid ranges");
+    }
+    static_cast<Core::RfBlock &>(component).SetParameters(params);
+    return {};
+}
+
 /**
  * @struct  StateCodec
  * @brief   The functions that write and read one piece of state, side by side so a key is never added to one only.
@@ -359,6 +448,7 @@ constexpr auto STATE_CODECS = std::to_array<StateCodec>({
     {&WriteWiper, &ReadWiper},
     {&WriteLogicInputState, &ReadLogicInputState},
     {&WriteTransferFunctionFields, &ReadTransferFunctionFields},
+    {&WriteRfBlockParameters, &ReadRfBlockParameters},
 });
 
 } // namespace

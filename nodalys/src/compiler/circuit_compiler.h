@@ -125,6 +125,7 @@ private:
     void Lower(const PotentiometerSpec &spec);
     void Lower(const RelaySpec &spec);
     void Lower(const ResistorSpec &spec);
+    void Lower(const RfBlockSpec &spec);
     void Lower(const SParameterBlockSpec &spec);
     void Lower(const SwitchSpec &spec);
     void Lower(const ThyristorSpec &spec);

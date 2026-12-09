@@ -311,6 +311,8 @@ private:
             return AddTouchstoneBlock(*m_Builder, entry), std::expected<void, std::string>{};
         case ComponentFamily::TRANSFER_FUNCTION:
             return AddTransferFunctionBlock(*m_Builder, entry), std::expected<void, std::string>{};
+        case ComponentFamily::RF_BLOCK:
+            return AddRfBlock(*m_Builder, entry), std::expected<void, std::string>{};
         case ComponentFamily::AMPLIFIER:
             return AddOpAmp(*m_Builder, entry), std::expected<void, std::string>{};
         case ComponentFamily::BLOCK:

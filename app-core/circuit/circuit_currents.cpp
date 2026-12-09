@@ -46,6 +46,7 @@ constexpr auto FIXED_PROBES = std::to_array<FixedProbes>({
     {.Type = ComponentType::TRANSMISSION_LINE, .Probes = {{{0, "P1"}, {2, "P2"}}}, .Count = 2},
     {.Type = ComponentType::TOUCHSTONE_ONE_PORT, .Probes = {{{0, "P1"}}}, .Count = 1},
     {.Type = ComponentType::TOUCHSTONE_TWO_PORT, .Probes = {{{0, "P1"}, {1, "P2"}}}, .Count = 2},
+    {.Type = ComponentType::RF_BLOCK, .Probes = {{{0, "IN"}, {1, "OUT"}}}, .Count = 2},
     {.Type = ComponentType::NPN, .Probes = {{{0, "C"}, {1, "B"}, {2, "E"}}}, .Count = 3},
     {.Type = ComponentType::PNP, .Probes = {{{0, "C"}, {1, "B"}, {2, "E"}}}, .Count = 3},
     {.Type = ComponentType::NMOS, .Probes = {{{0, "D"}, {1, "G"}, {2, "S"}}}, .Count = 3},

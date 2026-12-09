@@ -362,6 +362,14 @@ constexpr auto COMPONENT_TRAITS = std::to_array<ComponentTraits>({
         .Family = ComponentFamily::TRANSFER_FUNCTION,
     },
     {
+        .Type = ComponentType::RF_BLOCK,
+        .TypeName = "RfBlock",
+        .NamePrefix = "RF",
+        .Unit = "",
+        .AcceptedValues = ValueRule::NONE,
+        .Family = ComponentFamily::RF_BLOCK,
+    },
+    {
         .Type = ComponentType::AND,
         .TypeName = "And",
         .NamePrefix = "U",

@@ -11,11 +11,14 @@
 #include "circuit/rf_cascade.h"
 #include "windows/app_window.h"
 #include <expected>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
 
 namespace GUI {
+
+class Schematic;
 
 /**
  * @class   LinkBudgetWindow
@@ -26,15 +29,23 @@ namespace GUI {
  */
 class LinkBudgetWindow : public AppWindow {
 public:
-    LinkBudgetWindow();
+    explicit LinkBudgetWindow(Schematic *schematic = nullptr);
     ~LinkBudgetWindow() override = default;
 
     // Chain
     std::span<const Core::RfStage> GetStages() const;
     void SetStages(std::vector<Core::RfStage> stages);
+    bool ImportFromSchematic();
+    std::optional<double> GetImportedSupplyCurrentAmps() const;
+    std::optional<double> GetImportedLoPhaseNoiseDbcHz() const;
 
 private:
+    Schematic *m_Schematic = nullptr;
     std::vector<Core::RfStage> m_Stages;
+    std::optional<double> m_ImportedSupplyCurrentAmps;
+    std::optional<double> m_ImportedLoPhaseNoiseDbcHz;
+    std::optional<double> m_ImportedLoPhaseNoiseOffsetHz;
+    std::string m_ImportMessage;
     Core::LinkSettings m_Link;
     bool m_IsNoiseFigureFromChain = true; ///< Whether the receiver takes the noise figure of the chain.
     ValueField m_Distance;
