@@ -74,16 +74,19 @@ std::expected<ZDomainSourceParameters, std::string> NormalizeZDomainParameters(Z
     return params;
 }
 
-/**
- * @brief   Checks the datasheet parameters of an RF IC block before building its device.
- * @param[in] p  Parameters of the RF block.
- * @return  What is wrong, or nothing when the block can be simulated.
- */
-std::optional<std::string> CheckRfBlock(const RfBlockParameters &p) {
-    if (!std::isfinite(p.GainDecibels) || !std::isfinite(std::pow(10.0, p.GainDecibels / 10.0))) {
+bool IsValidDecibels(const double decibels) {
+    return std::isfinite(decibels) && std::isfinite(std::pow(10.0, decibels / 10.0));
+}
+
+bool IsValidOptionalDecibels(const std::optional<double> &decibels) {
+    return !decibels || IsValidDecibels(*decibels);
+}
+
+std::optional<std::string> CheckRfGainAndPorts(const RfBlockParameters &p) {
+    if (!IsValidDecibels(p.GainDecibels)) {
         return "gain must be a finite number";
     }
-    if (!IsFiniteNonNegative(p.NoiseFigureDecibels) || !std::isfinite(std::pow(10.0, p.NoiseFigureDecibels / 10.0))) {
+    if (!IsFiniteNonNegative(p.NoiseFigureDecibels) || !IsValidDecibels(p.NoiseFigureDecibels)) {
         return "noise figure must be finite and non-negative";
     }
     if (!IsFinitePositive(p.InputImpedanceOhms)) {
@@ -92,10 +95,14 @@ std::optional<std::string> CheckRfBlock(const RfBlockParameters &p) {
     if (!IsFinitePositive(p.OutputImpedanceOhms)) {
         return "output impedance must be positive";
     }
-    if (p.InputP1dBDbm && (!std::isfinite(*p.InputP1dBDbm) || !std::isfinite(std::pow(10.0, *p.InputP1dBDbm / 10.0)))) {
+    return std::nullopt;
+}
+
+std::optional<std::string> CheckRfLinearityAndBias(const RfBlockParameters &p) {
+    if (!IsValidOptionalDecibels(p.InputP1dBDbm)) {
         return "input P1dB must be finite when set";
     }
-    if (p.InputIip3Dbm && (!std::isfinite(*p.InputIip3Dbm) || !std::isfinite(std::pow(10.0, *p.InputIip3Dbm / 10.0)))) {
+    if (!IsValidOptionalDecibels(p.InputIip3Dbm)) {
         return "input IIP3 must be finite when set";
     }
     if (p.LoPhaseNoiseDbcHz && !std::isfinite(*p.LoPhaseNoiseDbcHz)) {
@@ -108,6 +115,18 @@ std::optional<std::string> CheckRfBlock(const RfBlockParameters &p) {
         return "supply current must be non-negative";
     }
     return std::nullopt;
+}
+
+/**
+ * @brief   Checks the datasheet parameters of an RF IC block before building its device.
+ * @param[in] p  Parameters of the RF block.
+ * @return  What is wrong, or nothing when the block can be simulated.
+ */
+std::optional<std::string> CheckRfBlock(const RfBlockParameters &p) {
+    if (const std::optional<std::string> problem = CheckRfGainAndPorts(p)) {
+        return problem;
+    }
+    return CheckRfLinearityAndBias(p);
 }
 
 } // namespace

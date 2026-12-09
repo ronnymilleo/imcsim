@@ -84,6 +84,8 @@ private:
     void DrawValuedPart(Core::Component &component);
     bool DrawModeledPart(Core::Component &component);
     bool DrawSettingPart(Core::Component &component);
+    bool DrawSwitchingPart(Core::Component &component);
+    bool DrawLogicSettingPart(Core::Component &component);
 };
 
 } // namespace GUI

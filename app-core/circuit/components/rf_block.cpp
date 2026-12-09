@@ -81,6 +81,35 @@ constexpr auto RF_BLOCK_PRESETS = std::to_array<RfBlockPreset>({
     },
 });
 
+bool IsFinitePositive(const double value) {
+    return std::isfinite(value) && value > 0.0;
+}
+
+bool IsFiniteNonNegative(const double value) {
+    return std::isfinite(value) && value >= 0.0;
+}
+
+bool IsValidDecibels(const double decibels) {
+    return std::isfinite(decibels) && std::isfinite(std::pow(10.0, decibels / 10.0));
+}
+
+bool IsValidOptionalDecibels(const std::optional<double> &decibels) {
+    return !decibels || IsValidDecibels(*decibels);
+}
+
+bool IsValidGainAndPorts(const RfBlockParameters &parameters) {
+    return IsValidDecibels(parameters.GainDecibels) && IsFiniteNonNegative(parameters.NoiseFigureDecibels)
+        && IsValidDecibels(parameters.NoiseFigureDecibels) && IsFinitePositive(parameters.InputImpedanceOhms)
+        && IsFinitePositive(parameters.OutputImpedanceOhms);
+}
+
+bool IsValidLinearityAndBias(const RfBlockParameters &parameters) {
+    const bool valid_lo = !parameters.LoPhaseNoiseDbcHz || std::isfinite(*parameters.LoPhaseNoiseDbcHz);
+    return IsValidOptionalDecibels(parameters.InputP1dBDbm) && IsValidOptionalDecibels(parameters.InputIip3Dbm)
+        && valid_lo && IsFinitePositive(parameters.LoPhaseNoiseOffsetHz)
+        && IsFiniteNonNegative(parameters.SupplyCurrentAmps);
+}
+
 } // namespace
 
 /**
@@ -122,18 +151,7 @@ void RfBlock::SetParameters(const RfBlockParameters &parameters) {
  *          figure is finite without overflowing power conversions.
  */
 bool RfBlock::IsValidParameters(const RfBlockParameters &parameters) {
-    const auto is_valid_power = [](const std::optional<double> &power_dbm) {
-        return !power_dbm || (std::isfinite(*power_dbm) && std::isfinite(std::pow(10.0, *power_dbm / 10.0)));
-    };
-    return std::isfinite(parameters.GainDecibels) && std::isfinite(std::pow(10.0, parameters.GainDecibels / 10.0))
-        && std::isfinite(parameters.NoiseFigureDecibels) && parameters.NoiseFigureDecibels >= 0.0
-        && std::isfinite(std::pow(10.0, parameters.NoiseFigureDecibels / 10.0))
-        && is_valid_power(parameters.InputP1dBDbm) && is_valid_power(parameters.InputIip3Dbm)
-        && std::isfinite(parameters.InputImpedanceOhms) && parameters.InputImpedanceOhms > 0.0
-        && std::isfinite(parameters.OutputImpedanceOhms) && parameters.OutputImpedanceOhms > 0.0
-        && (!parameters.LoPhaseNoiseDbcHz || std::isfinite(*parameters.LoPhaseNoiseDbcHz))
-        && std::isfinite(parameters.LoPhaseNoiseOffsetHz) && parameters.LoPhaseNoiseOffsetHz > 0.0
-        && std::isfinite(parameters.SupplyCurrentAmps) && parameters.SupplyCurrentAmps >= 0.0;
+    return IsValidGainAndPorts(parameters) && IsValidLinearityAndBias(parameters);
 }
 
 /**

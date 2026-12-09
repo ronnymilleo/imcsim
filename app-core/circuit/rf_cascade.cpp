@@ -200,55 +200,84 @@ std::unordered_map<int, std::vector<int>> BuildSignalAdjacency(const Circuit &ci
     return adjacency;
 }
 
-std::vector<std::size_t> OrderRfBlocksInSignalOrder(const std::vector<RfBlockEntry> &blocks, const Circuit &circuit) {
-    const std::size_t count = blocks.size();
-    if (count <= 1) {
-        return count == 1 ? std::vector<std::size_t>{0} : std::vector<std::size_t>{};
-    }
+struct RfDependencyGraph {
+    std::vector<std::vector<std::size_t>> Outgoing;
+    std::vector<std::size_t> Indegree;
+};
 
-    const std::unordered_map<int, std::vector<int>> adjacency = BuildSignalAdjacency(circuit);
+std::unordered_map<int, std::vector<std::size_t>> MapBlocksByInput(const std::vector<RfBlockEntry> &blocks) {
     std::unordered_map<int, std::vector<std::size_t>> blocks_at_input;
-    for (std::size_t index = 0; index < count; ++index) {
+    for (std::size_t index = 0; index < blocks.size(); ++index) {
         if (blocks[index].InNode > 0) {
             blocks_at_input[blocks[index].InNode].push_back(index);
         }
     }
+    return blocks_at_input;
+}
 
-    std::vector<std::vector<std::size_t>> outgoing(count);
-    std::vector<std::size_t> indegree(count, 0);
-    for (std::size_t source = 0; source < count; ++source) {
-        if (blocks[source].OutNode <= 0) {
+void RecordTargetsAtNode(const std::size_t source,
+                         const int node,
+                         const std::unordered_map<int, std::vector<std::size_t>> &blocks_at_input,
+                         std::unordered_set<std::size_t> &seen_targets,
+                         RfDependencyGraph &graph) {
+    const auto target_it = blocks_at_input.find(node);
+    if (target_it == blocks_at_input.end()) {
+        return;
+    }
+    for (const std::size_t target : target_it->second) {
+        if (target != source && seen_targets.insert(target).second) {
+            graph.Outgoing[source].push_back(target);
+            ++graph.Indegree[target];
+        }
+    }
+}
+
+void FindReachableTargets(const std::size_t source,
+                          const int start_node,
+                          const std::unordered_map<int, std::vector<int>> &adjacency,
+                          const std::unordered_map<int, std::vector<std::size_t>> &blocks_at_input,
+                          RfDependencyGraph &graph) {
+    if (start_node <= 0) {
+        return;
+    }
+    std::unordered_set<int> visited;
+    std::queue<int> frontier;
+    std::unordered_set<std::size_t> seen_targets;
+    visited.insert(start_node);
+    frontier.push(start_node);
+    while (!frontier.empty()) {
+        const int node = frontier.front();
+        frontier.pop();
+        RecordTargetsAtNode(source, node, blocks_at_input, seen_targets, graph);
+        const auto edge_it = adjacency.find(node);
+        if (edge_it == adjacency.end()) {
             continue;
         }
-        std::unordered_set<int> visited;
-        std::queue<int> frontier;
-        std::unordered_set<std::size_t> seen_targets;
-        visited.insert(blocks[source].OutNode);
-        frontier.push(blocks[source].OutNode);
-        while (!frontier.empty()) {
-            const int node = frontier.front();
-            frontier.pop();
-            if (const auto target_it = blocks_at_input.find(node); target_it != blocks_at_input.end()) {
-                for (const std::size_t target : target_it->second) {
-                    if (target != source && seen_targets.insert(target).second) {
-                        outgoing[source].push_back(target);
-                        ++indegree[target];
-                    }
-                }
-            }
-            if (const auto edge_it = adjacency.find(node); edge_it != adjacency.end()) {
-                for (const int next : edge_it->second) {
-                    if (visited.insert(next).second) {
-                        frontier.push(next);
-                    }
-                }
+        for (const int next : edge_it->second) {
+            if (visited.insert(next).second) {
+                frontier.push(next);
             }
         }
     }
+}
 
+RfDependencyGraph BuildDependencyGraph(const std::vector<RfBlockEntry> &blocks, const Circuit &circuit) {
+    const std::unordered_map<int, std::vector<int>> adjacency = BuildSignalAdjacency(circuit);
+    const std::unordered_map<int, std::vector<std::size_t>> blocks_at_input = MapBlocksByInput(blocks);
+    const std::size_t count = blocks.size();
+    RfDependencyGraph graph{.Outgoing = std::vector<std::vector<std::size_t>>(count),
+                            .Indegree = std::vector<std::size_t>(count, 0)};
+    for (std::size_t source = 0; source < count; ++source) {
+        FindReachableTargets(source, blocks[source].OutNode, adjacency, blocks_at_input, graph);
+    }
+    return graph;
+}
+
+std::vector<std::size_t> TopologicalOrder(RfDependencyGraph &graph) {
+    const std::size_t count = graph.Indegree.size();
     std::priority_queue<std::size_t, std::vector<std::size_t>, std::greater<>> ready;
     for (std::size_t index = 0; index < count; ++index) {
-        if (indegree[index] == 0) {
+        if (graph.Indegree[index] == 0) {
             ready.push(index);
         }
     }
@@ -260,8 +289,8 @@ std::vector<std::size_t> OrderRfBlocksInSignalOrder(const std::vector<RfBlockEnt
         ready.pop();
         emitted[current] = true;
         order.push_back(current);
-        for (const std::size_t next : outgoing[current]) {
-            if (--indegree[next] == 0) {
+        for (const std::size_t next : graph.Outgoing[current]) {
+            if (--graph.Indegree[next] == 0) {
                 ready.push(next);
             }
         }
@@ -272,6 +301,15 @@ std::vector<std::size_t> OrderRfBlocksInSignalOrder(const std::vector<RfBlockEnt
         }
     }
     return order;
+}
+
+std::vector<std::size_t> OrderRfBlocksInSignalOrder(const std::vector<RfBlockEntry> &blocks, const Circuit &circuit) {
+    const std::size_t count = blocks.size();
+    if (count <= 1) {
+        return count == 1 ? std::vector<std::size_t>{0} : std::vector<std::size_t>{};
+    }
+    RfDependencyGraph graph = BuildDependencyGraph(blocks, circuit);
+    return TopologicalOrder(graph);
 }
 
 } // namespace
