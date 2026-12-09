@@ -9,8 +9,15 @@
 #include "parser/syntax/element_arguments.h"
 #include <expected>
 #include <string>
+#include <string_view>
 
 namespace Nodalys {
+
+class TextScope;
+
+// Expression resolution
+[[nodiscard]] std::expected<std::string, std::string> ResolveSubcircuitExpression(TextScope &scope,
+                                                                                  std::string_view text);
 
 // Source element handlers
 [[nodiscard]] std::expected<void, std::string> AddSourceLine(const ElementLine &element);

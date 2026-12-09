@@ -116,6 +116,7 @@ private:
     void Lower(const InductorSpec &spec);
     void Lower(const InitialVoltageSpec &spec);
     void Lower(const JfetSpec &spec);
+    void Lower(const LaplaceSourceSpec &spec);
     void Lower(const LogicGateSpec &spec);
     void Lower(const MesfetSpec &spec);
     void Lower(const MosfetSpec &spec);
@@ -132,6 +133,7 @@ private:
     void Lower(const VccsSpec &spec);
     void Lower(const VcvsSpec &spec);
     void Lower(const VdmosSpec &spec);
+    void Lower(const ZDomainSourceSpec &spec);
 
     // Finalization helpers
     void InstallSource(const std::string &name, std::unique_ptr<IndependentSourceDevice> source, SourceSpec spec);

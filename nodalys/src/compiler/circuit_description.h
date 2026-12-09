@@ -211,6 +211,17 @@ struct JfetSpec {
     double Area = 1.0;
 };
 
+/// Specification for a continuous-time Laplace transfer-function source (`E`/`G` `LAPLACE`).
+struct LaplaceSourceSpec {
+    std::string Name;
+    NodeId OutPos = 0;
+    NodeId OutNeg = 0;
+    NodeId CtrlPos = 0;
+    NodeId CtrlNeg = 0;
+    bool IsVoltage = true;
+    LaplaceSourceParameters Params;
+};
+
 /// Specification for a smooth continuous-time logic gate (`U` element).
 struct LogicGateSpec {
     std::string Name;
@@ -375,6 +386,17 @@ struct VdmosSpec {
     VdmosParameters Params;
 };
 
+/// Specification for a discrete-time Z-domain transfer-function source (`E`/`G` `ZDOMAIN`).
+struct ZDomainSourceSpec {
+    std::string Name;
+    NodeId OutPos = 0;
+    NodeId OutNeg = 0;
+    NodeId CtrlPos = 0;
+    NodeId CtrlNeg = 0;
+    bool IsVoltage = true;
+    ZDomainSourceParameters Params;
+};
+
 /**
  * @struct  CircuitDescription
  * @brief   Passive description of a circuit collected before MNA unknown allocation and branch binding.
@@ -401,6 +423,7 @@ struct CircuitDescription {
                                      InductorSpec,
                                      InitialVoltageSpec,
                                      JfetSpec,
+                                     LaplaceSourceSpec,
                                      LogicGateSpec,
                                      MesfetSpec,
                                      MosfetSpec,
@@ -416,7 +439,8 @@ struct CircuitDescription {
                                      TransmissionLineSpec,
                                      VccsSpec,
                                      VcvsSpec,
-                                     VdmosSpec>;
+                                     VdmosSpec,
+                                     ZDomainSourceSpec>;
 
     int CircuitNodeCount = 0;
     int MaxNode = 0;

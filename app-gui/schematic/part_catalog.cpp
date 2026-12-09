@@ -42,6 +42,7 @@ constexpr auto CONTROLLED = std::to_array({ComponentType::VCVS,
                                            ComponentType::BEHAVIORAL_CURRENT});
 constexpr auto TOUCHSTONE_BLOCKS =
     std::to_array({ComponentType::TOUCHSTONE_TWO_PORT, ComponentType::TOUCHSTONE_ONE_PORT});
+constexpr auto TRANSFER_FUNCTIONS = std::to_array({ComponentType::LAPLACE_BLOCK, ComponentType::Z_DOMAIN_BLOCK});
 constexpr auto ADJUSTABLE = std::to_array({ComponentType::POTENTIOMETER, ComponentType::TRANSFORMER});
 constexpr auto SWITCHES = std::to_array({ComponentType::SWITCH,
                                          ComponentType::PUSH_BUTTON,
@@ -88,6 +89,7 @@ const auto CONTROL_SECTION = std::to_array<RailEntry>({
     {.Name = "Adjustable parts", .Parts = ADJUSTABLE},
     {.Name = "Switches and fuses", .Parts = SWITCHES},
     {.Name = "Touchstone blocks", .Parts = TOUCHSTONE_BLOCKS},
+    {.Name = "Transfer functions", .Parts = TRANSFER_FUNCTIONS},
 });
 const auto LOGIC_SECTION = std::to_array<RailEntry>({
     {.Name = "Logic inputs and outputs", .Parts = LOGIC_IO},

@@ -168,6 +168,32 @@ public:
     CircuitBuilder &AddBehavioralVoltage(std::string name, NodeId pos, NodeId neg, const std::string &expression);
     CircuitBuilder &AddBehavioralCurrent(std::string name, NodeId pos, NodeId neg, const std::string &expression);
 
+    // Transfer-Function Sources (Laplace H(s) and Z-domain H(z))
+    CircuitBuilder &AddLaplaceVoltage(std::string name,
+                                      NodeId out_pos,
+                                      NodeId out_neg,
+                                      NodeId ctrl_pos,
+                                      NodeId ctrl_neg,
+                                      LaplaceSourceParameters params);
+    CircuitBuilder &AddLaplaceCurrent(std::string name,
+                                      NodeId out_pos,
+                                      NodeId out_neg,
+                                      NodeId ctrl_pos,
+                                      NodeId ctrl_neg,
+                                      LaplaceSourceParameters params);
+    CircuitBuilder &AddZDomainVoltage(std::string name,
+                                      NodeId out_pos,
+                                      NodeId out_neg,
+                                      NodeId ctrl_pos,
+                                      NodeId ctrl_neg,
+                                      ZDomainSourceParameters params);
+    CircuitBuilder &AddZDomainCurrent(std::string name,
+                                      NodeId out_pos,
+                                      NodeId out_neg,
+                                      NodeId ctrl_pos,
+                                      NodeId ctrl_neg,
+                                      ZDomainSourceParameters params);
+
     // Semiconductor Devices
     CircuitBuilder &
     AddDiode(std::string name, NodeId anode, NodeId cathode, const DiodeParameters &params, double area = 1.0);

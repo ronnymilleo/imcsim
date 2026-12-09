@@ -68,6 +68,10 @@
     - Algorithms: the Shichman-Hodges square law with the source and drain swapped for a reversed channel, and a body diode that is a diode device of its own inside the MOSFET, with its saturation current, emission coefficient, series resistance, junction capacitance and transit time.
     - Verification: the default level 1 junction, the drop of the series resistance, the reverse recovery charge $T_T I_F$ of a hard turn-off and the temperature law of the diode.
 
+19. **[Transfer-Function Sources (`LAPLACE` $H(s)$ and `ZDOMAIN` $H(z)$)](./transfer_function_sources.md)**
+    - Algorithms: controllable canonical MNA state-space realization for proper rational $H(s)$ across DC, AC, SP, Noise, Pole-Zero, Harmonic Balance, and Transient (Trapezoidal and Gear-2), plus zero-order hold Direct Form II Transposed $H(z)$ blocks with sample-instant breakpoints and step-rejection rollback.
+    - Verification: analytical 1st/2nd-order filters, closed-loop integrators, Nyquist frequency response, step-rejection invariance, and SPICE `LAPLACE`/`ZDOMAIN` netlist and subcircuit parsing.
+
 ---
 
 ## Architecture & Modular Layout
@@ -166,6 +170,7 @@
 | **Sources** | DC/AC Voltage & Current, Clock, Pulse, Sine, EXP, PWL, SFFM, AM | ✅ | ✅ **Ready** | Waveform generators; the transient lands on the corners of each. |
 | **Noise & Random Sources** | `TRNOISE`, `TRRANDOM` | ✅ | ✅ **Ready** | Held at their DC level outside a transient; in a transient, white, $1/f$ and telegraph noise and the uniform, Gaussian, exponential and Poisson draws from a `std::mt19937_64` seeded by the run seed. The draws are written out in [`random_draws.cpp`](../../nodalys/src/devices/sources/random_draws.cpp) (top 53 bits for the uniform number, Box-Muller, inversion, Knuth), not taken from the standard distributions, so a seed gives the same run on Linux, Windows and macOS up to the last digit of `log` and `cos`. The values differ from those of `ngspice`. |
 | **Behavioral Sources** | `B` element | ✅ | ✅ **Ready** | An expression of node voltages, currents and time with exact derivatives for Newton, the operators and functions of `ngspice`; what `ngspice` reads and `Nodalys` does not (`limit`, the random functions, `hertz`) is refused by name before the run ([`behavioral_source.md`](./behavioral_source.md)). |
+| **Transfer-Function Sources** | `LAPLACE` $H(s)$, `ZDOMAIN` $H(z)$ | `LAPLACE` (convolution) | ✅ **Ready** | Controllable canonical state-space $H(s)$ (DC, AC, SP, Noise, PZ, HB, Transient) and zero-order hold $H(z)$ (DC, AC, SP, Noise, HB, Transient) ([`transfer_function_sources.md`](./transfer_function_sources.md)). |
 | **Fuses** | `imcsim_fuse` subcircuit | ✅ | ✅ **Ready** | Native device with a thermal state and a latch, with the blow time of `ngspice` within 3 % ([`fuse_device.md`](./fuse_device.md)). |
 | **Controlled Sources** | VCVS, VCCS, CCCS, CCVS | ✅ | ✅ **Ready** | Stamped into linear MNA system; zero-voltage current probes handled natively. |
 | **Semiconductors** | Diode, Zener, LED, BJT (NPN/PNP), MOSFET (NMOS/PMOS) | ✅ | ✅ **Ready** | Shockley diode, Gummel-Poon BJT, Shichman-Hodges Level-1 MOSFET with charge depletion/diffusion, and a body diode with series resistance, junction capacitance and reverse recovery ([`mosfet_device.md`](./mosfet_device.md)). |

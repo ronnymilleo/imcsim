@@ -10,6 +10,7 @@
 #include "circuit/components/logic_part.h"
 #include "circuit/components/subcircuit.h"
 #include "circuit/components/touchstone_block.h"
+#include "circuit/components/transfer_function_block.h"
 #include "circuit/components/transmission_line.h"
 #include <array>
 #include <format>
@@ -79,6 +80,10 @@ constexpr auto OTHER_UNSUPPORTED_PARTS = std::to_array<UnsupportedPart>({
     {.Analysis = AnalysisKind::POLE_ZERO,
      .Type = ComponentType::TOUCHSTONE_TWO_PORT,
      .Reason = TOUCHSTONE_POLE_ZERO_REASON},
+    {.Analysis = AnalysisKind::POLE_ZERO,
+     .Type = ComponentType::Z_DOMAIN_BLOCK,
+     .Reason = "Pole-zero analysis does not support Z-domain blocks: discrete-time filters live in the z-plane "
+               "rather than the continuous s-plane"},
 });
 
 /**

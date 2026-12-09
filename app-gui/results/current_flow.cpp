@@ -70,7 +70,8 @@ std::optional<double> GetProbedTerminalCurrent(const Core::Component &component,
     }
     const Core::ComponentType type = component.GetType();
     if ((type != Core::ComponentType::RELAY && type != Core::ComponentType::TRANSFORMER
-         && type != Core::ComponentType::TRANSMISSION_LINE)
+         && type != Core::ComponentType::TRANSMISSION_LINE && type != Core::ComponentType::LAPLACE_BLOCK
+         && type != Core::ComponentType::Z_DOMAIN_BLOCK)
         || terminal % 2 == 0) {
         return std::nullopt;
     }
