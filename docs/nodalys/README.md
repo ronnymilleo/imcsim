@@ -105,6 +105,7 @@
 │       ├── linear/                    BasicDenseMatrix (LU), FFT, and QZ generalized eigenvalue solver
 │       ├── mna/                       MnaSystem (real and complex matrix assembly)
 │       ├── newton/                    Damped Newton-Raphson, Gmin/Source stepping
+│       ├── parallel/                  Per-batch std::jthread worker team for independent indexed items
 │       ├── parser/                    SPICE netlist parser, and the expansion of subcircuits kept as SPICE text
 │       └── text/                      SPICE number and case-insensitive text helpers
 └── app-core/backends/nodalys/         imcsim Integration Bridge
@@ -127,6 +128,7 @@
 | `src/mna/` | Real and complex Modified Nodal Analysis (MNA) matrix assembly, transpose solve, dynamic $G_{\min}$ stabilization, and residual verification. |
 | `src/linear/` | `BasicDenseMatrix<Scalar>` (LU decomposition), Moler-Stewart QZ generalized eigenvalue solver (`ComputeGeneralizedEigenvalues`), and internal radix-2 Cooley-Tukey FFT (`FftPlan`, `RealToHarmonics`, `HarmonicsToReal`). |
 | `src/newton/` | Damped nonlinear Newton-Raphson driver with semiconductor junction damping (`pnjlim`, `fetlim`), logic output limiting, and fallback homotopy strategies (*Gmin stepping* and *Source stepping*). |
+| `src/parallel/` | `RunBatch`, a per-batch team of `std::jthread` workers that runs independent indexed items over a deterministic static partition, with optional cancellation and progress; the AC frequency sweep is its first user. |
 | `src/devices/` | Device models: linear passives, independent/controlled/behavioral sources, hysteretic switches, relays, transformers, fuses, ideal & Boyle op-amps, nonlinear semiconductors (Shockley diode, Gummel-Poon BJT, Shichman-Hodges Level-1 MOSFET), and smooth continuous logic gates. |
 | `src/expression/` | The language of the behavioral source: a recursive-descent parser to a flat program, forward-mode automatic differentiation, and the value and partial derivatives of every operator and function ([`behavioral_source.md`](./behavioral_source.md)). |
 | `src/analyses/` | Complete numerical solvers for DC Operating Point, DC Sweep (1D/2D), Time-Domain Transient, AC Small-Signal Sweep, DC Transfer Function, AC Adjoint Noise, Multiport S-Parameters, Pole-Zero, DC and AC Sensitivity, and Harmonic Balance. |
@@ -140,6 +142,33 @@
 | :--- | :--- |
 | [`compiler.h`](../../app-core/backends/nodalys/compiler.h) / [`compiler.cpp`](../../app-core/backends/nodalys/compiler.cpp) | Translates `Core::Circuit` components, hierarchical subcircuits, parameter expressions, and logic parts directly into `Nodalys::CircuitBuilder`. |
 | [`nodalys_backend.h`](../../app-core/backends/nodalys/nodalys_backend.h) / [`nodalys_backend.cpp`](../../app-core/backends/nodalys/nodalys_backend.cpp) | Implements `Core::SimulationBackend`, reporting capabilities and executing analyses directly on Nodalys with live chunk streaming and diagnostic forwarding. |
+
+### 3. Parallel Execution Model
+
+Batched analyses run on a **per-batch team of `std::jthread` workers** (`src/parallel/parallel_batch.h`), the same shape
+`app-core` already uses for truth tables, parameter steps and Monte Carlo (`simulation/parallel_runs.h`). The team splits
+the items into contiguous static ranges, one per worker, so the partition is a pure function of the item count and the
+team size; a team of one runs serially on the calling thread. The AC frequency sweep is the first user: the operating
+point and reactive system are built serially, then each worker solves its frequencies with its own deep copy of the MNA
+system (the complex LU cache is mutable state, so it cannot be shared) and writes results by frequency index.
+
+The standard alternatives were weighed and rejected for this codebase. The C++17 parallel algorithms (PSTL) are not
+usably shipped by two of the three CI toolchains: Apple's libc++ gates them behind `-fexperimental-library` and the
+`libc++experimental.a` static library (whose dispatch backend objects are built for a macOS newer than the project's 26.0
+deployment target), and libstdc++'s parallel backend requires oneTBB, an external dependency the CI does not install and
+that Nodalys's zero-dependency rule forbids; only MSVC ships PSTL natively. PSTL also offers no cancellation or progress
+hooks and reports failures through exceptions, which the solver avoids in favor of `std::expected`. The sender/receiver
+`std::execution` (P2300) is a **C++26** feature, not C++23, with uneven early support across the three toolchains, and it is
+a low-level async framework that would take more code than a `jthread` team to express a cancellable, progress-reporting
+batch.
+
+A **persistent thread pool** was deferred rather than chosen: spawning a team per analysis costs tens of microseconds per
+thread, negligible beside the hundreds of LU factorizations a sweep performs, while a pool adds lifetime/shutdown
+complexity and risks oversubscription alongside the teams `app-core` already runs. A pool becomes worth it when many small
+batches run per second (interactive live AC re-runs, or the batched solve API of jay #83 driving many short sweeps), or
+when a single shared scheduler should cap total concurrency across `app-core` runs and Nodalys internals. The static
+partition is what lets jay #91 guarantee identical numbers on any core count: each frequency is an independent solve
+written back by index, so the result is bitwise identical regardless of scheduling, as the AC equivalence tests assert.
 
 ---
 
@@ -257,6 +286,7 @@ Measured on one development machine with `./out/release/bin/imcsim-tests "[.benc
 | **SPICE-Text Subcircuits** | `.subckt` / `X` | Vendor `.subckt` models kept as SPICE text, with parameters, `{expressions}`, `.model` cards, and nested blocks ([`subcircuit_text.md`](./subcircuit_text.md)). |
 | **Node Initial Conditions** | `.ic`, `.nodeset` | Node `.ic` clamped in transient startup OP ([`transient_analysis.md`](./transient_analysis.md)) and `.nodeset` two-pass pull/release ([`dc_analysis.md`](./dc_analysis.md), 1.7). |
 | **Parallel Monte Carlo, Parameter Steps & Truth Tables** | — | Independent runs dispatched across worker threads via `RunBatch` ([`parallel_runs.h`](../../app-core/simulation/parallel_runs.h)) when `SupportsConcurrentRuns` is true. |
+| **Parallel AC Sweep** | `.ac` | Frequency points dispatched across a per-batch `std::jthread` team ([`parallel_batch.h`](../../nodalys/src/parallel/parallel_batch.h)) with a static partition; bitwise identical to the serial sweep on any core count. |
 | **Transmission Lines & Differential Ports** | `T`, `P` | Differential `CircuitPort` (`NegativeNode`), lossless Bergeron `.tran`, and dispersive skin-effect / $\tan\delta$ telegrapher lines in `.ac`, `.sp`, `.noise`, `.sens ... ac`, and `.hb` ([`transmission_line.md`](./transmission_line.md)). |
 
 #### Phase 1 — Remaining Performance Parity
