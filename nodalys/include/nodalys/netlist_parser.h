@@ -11,6 +11,7 @@
 #include "nodalys/types.h"
 
 #include <expected>
+#include <filesystem>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -73,7 +74,8 @@ struct ParsedNetlist {
 };
 
 // Parsing
-[[nodiscard]] std::expected<ParsedNetlist, std::string> ParseNetlist(std::string_view netlist_text);
+[[nodiscard]] std::expected<ParsedNetlist, std::string> ParseNetlist(std::string_view netlist_text,
+                                                                     const std::filesystem::path &base_directory = {});
 [[nodiscard]] std::optional<double> ParseSpiceNumber(std::string_view text);
 
 } // namespace Nodalys

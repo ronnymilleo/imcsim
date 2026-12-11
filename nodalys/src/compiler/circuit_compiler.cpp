@@ -51,6 +51,7 @@ std::expected<CompiledCircuit, std::string> CircuitCompiler::Compile(CircuitDesc
     }
 
     BuildDigitalEngine();
+    BuildInductors();
     MaterializeNodeDirectives();
     BindBehavioralCurrents();
     BindControlBranches();

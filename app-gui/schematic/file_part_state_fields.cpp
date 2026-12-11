@@ -11,13 +11,17 @@
 #include "circuit/components/logic_input.h"
 #include "circuit/components/net_label.h"
 #include "circuit/components/potentiometer.h"
+#include "circuit/components/rf_block.h"
 #include "circuit/components/subcircuit.h"
 #include "circuit/components/subcircuit_pin.h"
 #include "circuit/components/switch.h"
+#include "circuit/components/transfer_function_block.h"
 #include "nlohmann/json.hpp"
 #include "schematic/file_json.h"
 #include <array>
+#include <cmath>
 #include <optional>
+#include <vector>
 
 namespace GUI {
 
@@ -238,6 +242,193 @@ std::expected<void, std::string> ReadLogicInputState(const nlohmann::json &objec
     return {};
 }
 
+std::expected<bool, std::string> ReadNumberArray(const nlohmann::json &object,
+                                                 const char *key,
+                                                 std::vector<double> &target,
+                                                 const std::string_view error_text) {
+    if (!object.contains(key)) {
+        return false;
+    }
+    const nlohmann::json &entry = object.at(key);
+    if (!entry.is_array() || entry.empty()) {
+        return std::unexpected(std::string(error_text));
+    }
+    std::vector<double> values;
+    values.reserve(entry.size());
+    for (const nlohmann::json &item : entry) {
+        if (!item.is_number()) {
+            return std::unexpected(std::string(error_text));
+        }
+        const double value = item.get<double>();
+        if (!std::isfinite(value)) {
+            return std::unexpected(std::string(error_text));
+        }
+        values.push_back(value);
+    }
+    target = std::move(values);
+    return true;
+}
+
+/**
+ * @brief   Writes numerator, denominator, and (for Z-domain) sample rate of a transfer-function block.
+ */
+void WriteTransferFunctionFields(const Core::Component &component, nlohmann::json &object) {
+    if (component.GetType() == Core::ComponentType::LAPLACE_BLOCK) {
+        const auto &block = static_cast<const Core::LaplaceBlock &>(component);
+        object["numerator"] = block.GetNumerator();
+        object["denominator"] = block.GetDenominator();
+        return;
+    }
+    if (component.GetType() == Core::ComponentType::Z_DOMAIN_BLOCK) {
+        const auto &block = static_cast<const Core::ZDomainBlock &>(component);
+        object["numerator"] = block.GetNumerator();
+        object["denominator"] = block.GetDenominator();
+        object["sample_rate_hz"] = block.GetSampleRateHz();
+    }
+}
+
+std::expected<void, std::string> ReadTransferFunctionFields(const nlohmann::json &object, Core::Component &component) {
+    const Core::ComponentType type = component.GetType();
+    if (!Core::IsTransferFunctionBlock(type)) {
+        return {};
+    }
+    if (type == Core::ComponentType::LAPLACE_BLOCK) {
+        auto &block = static_cast<Core::LaplaceBlock &>(component);
+        std::vector<double> numerator = block.GetNumerator();
+        std::vector<double> denominator = block.GetDenominator();
+        const auto read_num = ReadNumberArray(object, "numerator", numerator, "has invalid numerator coefficients");
+        if (!read_num) {
+            return std::unexpected(read_num.error());
+        }
+        const auto read_den =
+            ReadNumberArray(object, "denominator", denominator, "has invalid denominator coefficients");
+        if (!read_den) {
+            return std::unexpected(read_den.error());
+        }
+        if (!Core::LaplaceBlock::IsValidTransferFunction(numerator, denominator)) {
+            return std::unexpected("has an improper or invalid Laplace transfer function");
+        }
+        block.SetNumerator(std::move(numerator));
+        block.SetDenominator(std::move(denominator));
+        return {};
+    }
+    auto &block = static_cast<Core::ZDomainBlock &>(component);
+    std::vector<double> numerator = block.GetNumerator();
+    std::vector<double> denominator = block.GetDenominator();
+    double sample_rate = block.GetSampleRateHz();
+    const auto read_num = ReadNumberArray(object, "numerator", numerator, "has invalid numerator coefficients");
+    if (!read_num) {
+        return std::unexpected(read_num.error());
+    }
+    const auto read_den = ReadNumberArray(object, "denominator", denominator, "has invalid denominator coefficients");
+    if (!read_den) {
+        return std::unexpected(read_den.error());
+    }
+    const auto read_fs = ReadOptionalNumber(object,
+                                            "sample_rate_hz",
+                                            sample_rate,
+                                            "has a sample rate that is not a positive number",
+                                            [](const double value) { return std::isfinite(value) && value > 0.0; });
+    if (!read_fs) {
+        return std::unexpected(read_fs.error());
+    }
+    if (!Core::ZDomainBlock::IsValidTransferFunction(numerator, denominator, sample_rate)) {
+        return std::unexpected("has an invalid Z-domain transfer function");
+    }
+    block.SetNumerator(std::move(numerator));
+    block.SetDenominator(std::move(denominator));
+    block.SetSampleRateHz(sample_rate);
+    return {};
+}
+
+std::expected<void, std::string>
+ReadOptionalDoubleField(const nlohmann::json &object, const char *key, std::optional<double> &target) {
+    const auto it = object.find(key);
+    if (it == object.end() || it->is_null()) {
+        target.reset();
+        return {};
+    }
+    if (!it->is_number()) {
+        return std::unexpected(std::format("has an RF block {} that is not a number", key));
+    }
+    target = it->get<double>();
+    return {};
+}
+
+/**
+ * @brief   An RF IC block saves its datasheet parameters in a nested "rf_block" object.
+ */
+void WriteRfBlockParameters(const Core::Component &component, nlohmann::json &object) {
+    if (component.GetType() != Core::ComponentType::RF_BLOCK) {
+        return;
+    }
+    const Core::RfBlockParameters &params = static_cast<const Core::RfBlock &>(component).GetParameters();
+    nlohmann::json rf = {
+        {"gain_db", params.GainDecibels},
+        {"nf_db", params.NoiseFigureDecibels},
+        {"zin", params.InputImpedanceOhms},
+        {"zout", params.OutputImpedanceOhms},
+        {"lo_phase_noise_offset_hz", params.LoPhaseNoiseOffsetHz},
+        {"supply_current_a", params.SupplyCurrentAmps},
+    };
+    if (params.InputP1dBDbm) {
+        rf["p1db_dbm"] = *params.InputP1dBDbm;
+    }
+    if (params.InputIip3Dbm) {
+        rf["iip3_dbm"] = *params.InputIip3Dbm;
+    }
+    if (params.LoPhaseNoiseDbcHz) {
+        rf["lo_phase_noise_dbc_hz"] = *params.LoPhaseNoiseDbcHz;
+    }
+    object["rf_block"] = std::move(rf);
+}
+
+std::expected<void, std::string> ReadRfBlockParameters(const nlohmann::json &object, Core::Component &component) {
+    if (component.GetType() != Core::ComponentType::RF_BLOCK) {
+        return {};
+    }
+    const auto it = object.find("rf_block");
+    if (it == object.end()) {
+        return {};
+    }
+    if (!it->is_object()) {
+        return std::unexpected("has RF block settings that are not an object");
+    }
+    Core::RfBlockParameters params;
+    params.InputP1dBDbm.reset();
+    params.InputIip3Dbm.reset();
+    params.LoPhaseNoiseDbcHz.reset();
+    if (const auto required = FirstError({
+            ReadOptionalNumber(*it, "gain_db", params.GainDecibels, "has an RF block gain that is not a number"),
+            ReadOptionalNumber(*it, "nf_db", params.NoiseFigureDecibels, "has an RF block NF that is not a number"),
+            ReadOptionalNumber(*it, "zin", params.InputImpedanceOhms, "has an RF block Zin that is not a number"),
+            ReadOptionalNumber(*it, "zout", params.OutputImpedanceOhms, "has an RF block Zout that is not a number"),
+            ReadOptionalNumber(*it,
+                               "lo_phase_noise_offset_hz",
+                               params.LoPhaseNoiseOffsetHz,
+                               "has an RF block LO offset that is not a number"),
+            ReadOptionalNumber(*it,
+                               "supply_current_a",
+                               params.SupplyCurrentAmps,
+                               "has an RF block supply current that is not a number"),
+        });
+        !required) {
+        return required;
+    }
+    for (const auto &[key, target] : {std::pair{"p1db_dbm", &params.InputP1dBDbm},
+                                      std::pair{"iip3_dbm", &params.InputIip3Dbm},
+                                      std::pair{"lo_phase_noise_dbc_hz", &params.LoPhaseNoiseDbcHz}}) {
+        if (const auto opt = ReadOptionalDoubleField(*it, key, *target); !opt) {
+            return opt;
+        }
+    }
+    if (!Core::RfBlock::IsValidParameters(params)) {
+        return std::unexpected("has RF block parameters outside valid ranges");
+    }
+    static_cast<Core::RfBlock &>(component).SetParameters(params);
+    return {};
+}
+
 /**
  * @struct  StateCodec
  * @brief   The functions that write and read one piece of state, side by side so a key is never added to one only.
@@ -256,6 +447,8 @@ constexpr auto STATE_CODECS = std::to_array<StateCodec>({
     {&WriteSwitchState, &ReadSwitchState},
     {&WriteWiper, &ReadWiper},
     {&WriteLogicInputState, &ReadLogicInputState},
+    {&WriteTransferFunctionFields, &ReadTransferFunctionFields},
+    {&WriteRfBlockParameters, &ReadRfBlockParameters},
 });
 
 } // namespace

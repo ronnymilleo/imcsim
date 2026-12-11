@@ -23,11 +23,13 @@
 #include "circuit/components/op_amp.h"
 #include "circuit/components/potentiometer.h"
 #include "circuit/components/relay.h"
+#include "circuit/components/rf_block.h"
 #include "circuit/components/source.h"
 #include "circuit/components/subcircuit.h"
 #include "circuit/components/switch.h"
 #include "circuit/components/thyristor.h"
 #include "circuit/components/touchstone_block.h"
+#include "circuit/components/transfer_function_block.h"
 #include "circuit/components/transformer.h"
 #include "circuit/components/transmission_line.h"
 #include "circuit/components/voltage_controlled_switch.h"
@@ -582,6 +584,42 @@ std::string FormatTouchstoneBlock(const TouchstoneBlock &block, const std::vecto
                        file.empty() ? std::string("without a file") : std::format("\"{}\"", file));
 }
 
+std::string FormatTransferFunctionBlock(const Component &component, const std::vector<int> &nodes) {
+    if (component.GetType() == ComponentType::LAPLACE_BLOCK) {
+        const auto &block = static_cast<const LaplaceBlock &>(component);
+        return std::format("E-{} {} {} {} {} LAPLACE {{{}}}\n",
+                           block.GetName(),
+                           nodes[2],
+                           nodes[3],
+                           nodes[0],
+                           nodes[1],
+                           block.FormatLaplaceExpression());
+    }
+    const auto &block = static_cast<const ZDomainBlock &>(component);
+    return std::format("E-{} {} {} {} {} ZDOMAIN FS={} NUM=({}) DEN=({})\n",
+                       block.GetName(),
+                       nodes[2],
+                       nodes[3],
+                       nodes[0],
+                       nodes[1],
+                       FormatSpiceValue(block.GetSampleRateHz()),
+                       FormatCoefficientList(block.GetNumerator()),
+                       FormatCoefficientList(block.GetDenominator()));
+}
+
+std::string FormatRfBlock(const RfBlock &block, const std::vector<int> &nodes) {
+    const RfBlockParameters &params = block.GetParameters();
+    return std::format("* {} {} {} {} RF block: G={}dB NF={}dB Zin={} Zout={}: simulated by Nodalys only\n",
+                       block.GetName(),
+                       nodes[0],
+                       nodes[1],
+                       nodes[2],
+                       params.GainDecibels,
+                       params.NoiseFigureDecibels,
+                       params.InputImpedanceOhms,
+                       params.OutputImpedanceOhms);
+}
+
 /**
  * @brief   Resistors, reactive parts, potentiometers and switches, which write a plain value or a fixed resistance.
  */
@@ -697,6 +735,10 @@ FormatPart(const Circuit &circuit, const Component &component, const std::vector
         return FormatTransmissionLine(static_cast<const TransmissionLine &>(component), nodes);
     case ComponentFamily::NETWORK_DATA:
         return FormatTouchstoneBlock(static_cast<const TouchstoneBlock &>(component), nodes);
+    case ComponentFamily::TRANSFER_FUNCTION:
+        return FormatTransferFunctionBlock(component, nodes);
+    case ComponentFamily::RF_BLOCK:
+        return FormatRfBlock(static_cast<const RfBlock &>(component), nodes);
     case ComponentFamily::AMPLIFIER:
         return FormatOpAmpPart(static_cast<const OpAmp &>(component), nodes, extras);
     case ComponentFamily::BLOCK:

@@ -126,6 +126,8 @@ void PartEditor::LoadFields(const Core::Component &component) {
     LoadLogicFields(m_Logic, component);
     LoadElectromechanicalFields(m_Electromechanical, component);
     LoadTouchstoneFields(m_Touchstone);
+    LoadTransferFunctionFields(m_TransferFunction, component);
+    LoadRfBlockFields(m_RfBlock, component);
     m_LoadedSelection = m_Schematic->GetSelectionVersion();
 }
 
@@ -269,6 +271,31 @@ bool PartEditor::DrawModeledPart(Core::Component &component) {
  * of a value; false for the others.
  */
 bool PartEditor::DrawSettingPart(Core::Component &component) {
+    if (DrawSwitchingPart(component) || DrawLogicSettingPart(component)) {
+        return true;
+    }
+    const Core::ComponentType type = component.GetType();
+    if (Core::IsTouchstoneBlock(type)) {
+        DrawTouchstoneBlock(static_cast<Core::TouchstoneBlock &>(component), m_Touchstone, *m_Schematic);
+    } else if (Core::IsTransferFunctionBlock(type)) {
+        DrawTransferFunctionBlock(component, m_TransferFunction, *m_Schematic);
+    } else if (type == Core::ComponentType::RF_BLOCK) {
+        DrawRfBlock(static_cast<Core::RfBlock &>(component), m_RfBlock, *m_Schematic);
+    } else if (type == Core::ComponentType::LOOP_PROBE) {
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextDisabled("0 V series probe for Loop stability (.stb); keeps DC bias and loading unchanged in all "
+                            "other analyses");
+        ImGui::PopTextWrapPos();
+    } else {
+        return false;
+    }
+    return true;
+}
+
+/**
+ * @brief   Switches, relays, fuses, and thyristor-family parts; false for other kinds.
+ */
+bool PartEditor::DrawSwitchingPart(Core::Component &component) {
     const Core::ComponentType type = component.GetType();
     if (Core::IsSwitch(type)) {
         DrawSwitch(static_cast<Core::Switch &>(component), *m_Schematic);
@@ -284,7 +311,18 @@ bool PartEditor::DrawSettingPart(Core::Component &component) {
         DrawThyristor(static_cast<Core::Thyristor &>(component), m_Electromechanical, *m_Schematic);
     } else if (type == Core::ComponentType::DIAC) {
         DrawDiac(static_cast<Core::Diac &>(component), m_Electromechanical, *m_Schematic);
-    } else if (Core::IsLogicPart(type)) {
+    } else {
+        return false;
+    }
+    return true;
+}
+
+/**
+ * @brief   Digital gates, flip-flops, clocks, logic inputs/outputs, and 7-segment displays; false for other kinds.
+ */
+bool PartEditor::DrawLogicSettingPart(Core::Component &component) {
+    const Core::ComponentType type = component.GetType();
+    if (Core::IsLogicPart(type)) {
         DrawLogicPart(static_cast<Core::LogicPart &>(component), m_Logic, *m_Schematic);
     } else if (type == Core::ComponentType::CLOCK) {
         DrawClock(static_cast<Core::Clock &>(component), m_Logic, *m_Schematic);
@@ -294,13 +332,6 @@ bool PartEditor::DrawSettingPart(Core::Component &component) {
         DrawLogicOutput(static_cast<Core::LogicOutput &>(component), m_Logic, *m_Schematic);
     } else if (type == Core::ComponentType::SEVEN_SEGMENT) {
         DrawSevenSegment(static_cast<Core::SevenSegmentDisplay &>(component), m_Logic, *m_Schematic);
-    } else if (Core::IsTouchstoneBlock(type)) {
-        DrawTouchstoneBlock(static_cast<Core::TouchstoneBlock &>(component), m_Touchstone, *m_Schematic);
-    } else if (type == Core::ComponentType::LOOP_PROBE) {
-        ImGui::PushTextWrapPos(0.0f);
-        ImGui::TextDisabled("0 V series probe for Loop stability (.stb); keeps DC bias and loading unchanged in all "
-                            "other analyses");
-        ImGui::PopTextWrapPos();
     } else {
         return false;
     }

@@ -5,19 +5,23 @@
 
 #include "parser/subcircuit/subcircuit_elements.h"
 
+#include "parser/subcircuit/subcircuit_element_devices.h"
 #include "parser/subcircuit/subcircuit_element_sources.h"
 #include "parser/subcircuit/subcircuit_models.h"
 #include "parser/syntax/element_arguments.h"
-#include "text/text_case.h"
 
 #include <cctype>
+#include <cmath>
 #include <cstddef>
 #include <format>
 #include <functional>
 #include <initializer_list>
 #include <map>
 #include <optional>
+#include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 namespace Nodalys {
 
@@ -144,230 +148,28 @@ Result AddStorageLine(const ElementLine &element) {
     return {};
 }
 
-/**
- * @brief   Reads the area and parallel multiplier `M=` of a semiconductor line.
- */
-std::expected<double, std::string>
-ReadArea(const TextScope &scope, const Arguments &arguments, const std::size_t area_position) {
-    if (const Result checked = CheckOptions(arguments, {"AREA", "M"}); !checked) {
-        return std::unexpected(checked.error());
+Result AddMutualLine(const ElementLine &element) {
+    constexpr std::size_t MIN_TOKENS = 4;
+    if (element.Tokens.size() < MIN_TOKENS) {
+        return std::unexpected("it is written K<name> <L1> <L2> [<L3> ...] <k>");
     }
-    if (const Result counted = CheckPositionalCount(arguments, area_position + 1); !counted) {
-        return std::unexpected(counted.error());
+    const auto coupling_k = element.Scope.Evaluate(element.Tokens.back());
+    if (!coupling_k) {
+        return std::unexpected(coupling_k.error());
     }
-    double area = 1.0;
-    const auto option = arguments.Options.find("AREA");
-    const std::optional<std::string> area_text =
-        option != arguments.Options.end()
-            ? std::optional(option->second)
-            : (arguments.Positional.size() > area_position ? std::optional(arguments.Positional[area_position])
-                                                           : std::nullopt);
-    if (area_text) {
-        const auto value = scope.Evaluate(*area_text);
-        if (!value) {
-            return std::unexpected(value.error());
+    if (!std::isfinite(*coupling_k) || std::fabs(*coupling_k) > 1.0) {
+        return std::unexpected(std::format("coupling factor {} must be finite and satisfy |k| <= 1", *coupling_k));
+    }
+    std::vector<std::string> inductors;
+    inductors.reserve(element.Tokens.size() - 2);
+    for (std::size_t idx = 1; idx + 1 < element.Tokens.size(); ++idx) {
+        if (element.Tokens[idx].find('=') != std::string::npos) {
+            return std::unexpected(std::format("'{}' is not an inductor name", element.Tokens[idx]));
         }
-        area = *value;
+        inductors.push_back(element.Scope.MakeName(element.Tokens[idx]));
     }
-    const auto multiplier = ReadPositiveMultiplier(scope, arguments);
-    if (!multiplier) {
-        return std::unexpected(multiplier.error());
-    }
-    return area * *multiplier;
-}
-
-Result AddDiodeLine(const ElementLine &element) {
-    constexpr std::size_t NODES = 2;
-    if (const Result nodes = CheckNodeCount(element, NODES + 1); !nodes) {
-        return nodes;
-    }
-    const auto model =
-        UseTextModel(element.Scope, element.Tokens[FIRST_NODE_INDEX + NODES], {ParsedModel::ModelKind::DIODE});
-    if (!model) {
-        return std::unexpected(model.error());
-    }
-    const auto area = ReadArea(element.Scope, SplitArguments(element.Tokens, FIRST_NODE_INDEX + NODES + 1), 0);
-    if (!area) {
-        return std::unexpected(area.error());
-    }
-    const DiodeParameters parameters = UseModelParameters(element.Scope.GetContext(), **model, BuildDiodeParameters);
-    element.GetBuilder().AddDiode(element.Name, element.ResolveNode(0), element.ResolveNode(1), parameters, *area);
+    element.GetBuilder().AddMutualInductance(element.Name, std::move(inductors), *coupling_k);
     return {};
-}
-
-/**
- * @brief   Tells where the model of a bipolar transistor line is: the word after its three nodes, unless no model has
- *          that name and a word follows it, which makes it the substrate node and the next word the model.
- * @note    The line must have its three nodes and one word after them.
- */
-std::size_t FindBjtModelIndex(const ElementLine &element) {
-    constexpr std::size_t AFTER_NODES = FIRST_NODE_INDEX + 3;
-    const bool is_substrate = element.Scope.FindModel(ToUpper(element.Tokens[AFTER_NODES])) == nullptr
-                           && element.Tokens.size() > AFTER_NODES + 1;
-    return is_substrate ? AFTER_NODES + 1 : AFTER_NODES;
-}
-
-Result AddBjtLine(const ElementLine &element) {
-    constexpr std::size_t NODES = 3;
-    if (const Result nodes = CheckNodeCount(element, NODES + 1); !nodes) {
-        return nodes;
-    }
-    const std::size_t model_index = FindBjtModelIndex(element);
-    const auto model = UseTextModel(element.Scope,
-                                    element.Tokens[model_index],
-                                    {ParsedModel::ModelKind::BJT_NPN, ParsedModel::ModelKind::BJT_PNP});
-    if (!model) {
-        return std::unexpected(model.error());
-    }
-    const auto area = ReadArea(element.Scope, SplitArguments(element.Tokens, model_index + 1), 0);
-    if (!area) {
-        return std::unexpected(area.error());
-    }
-    const BjtParameters parameters = UseModelParameters(element.Scope.GetContext(), **model, BuildBjtParameters);
-    element.GetBuilder().AddBjt(element.Name,
-                                element.ResolveNode(0),
-                                element.ResolveNode(1),
-                                element.ResolveNode(2),
-                                (*model)->Card.Kind != ParsedModel::ModelKind::BJT_PNP,
-                                parameters,
-                                *area);
-    return {};
-}
-
-Result AddJfetLine(const ElementLine &element) {
-    constexpr std::size_t NODES = 3;
-    if (const Result nodes = CheckNodeCount(element, NODES + 1); !nodes) {
-        return nodes;
-    }
-    const auto model = UseTextModel(element.Scope,
-                                    element.Tokens[FIRST_NODE_INDEX + NODES],
-                                    {ParsedModel::ModelKind::JFET_N, ParsedModel::ModelKind::JFET_P});
-    if (!model) {
-        return std::unexpected(model.error());
-    }
-    const auto area = ReadArea(element.Scope, SplitArguments(element.Tokens, FIRST_NODE_INDEX + NODES + 1), 0);
-    if (!area) {
-        return std::unexpected(area.error());
-    }
-    const JfetParameters parameters = UseModelParameters(element.Scope.GetContext(), **model, BuildJfetParameters);
-    element.GetBuilder().AddJfet(element.Name,
-                                 element.ResolveNode(0),
-                                 element.ResolveNode(1),
-                                 element.ResolveNode(2),
-                                 (*model)->Card.Kind == ParsedModel::ModelKind::JFET_P,
-                                 parameters,
-                                 *area);
-    return {};
-}
-
-Result AddMesfetLine(const ElementLine &element) {
-    constexpr std::size_t NODES = 3;
-    if (const Result nodes = CheckNodeCount(element, NODES + 1); !nodes) {
-        return nodes;
-    }
-    const auto model = UseTextModel(element.Scope,
-                                    element.Tokens[FIRST_NODE_INDEX + NODES],
-                                    {ParsedModel::ModelKind::MESFET_N, ParsedModel::ModelKind::MESFET_P});
-    if (!model) {
-        return std::unexpected(model.error());
-    }
-    const auto area = ReadArea(element.Scope, SplitArguments(element.Tokens, FIRST_NODE_INDEX + NODES + 1), 0);
-    if (!area) {
-        return std::unexpected(area.error());
-    }
-    const MesfetParameters parameters = UseModelParameters(element.Scope.GetContext(), **model, BuildMesfetParameters);
-    element.GetBuilder().AddMesfet(element.Name,
-                                   element.ResolveNode(0),
-                                   element.ResolveNode(1),
-                                   element.ResolveNode(2),
-                                   (*model)->Card.Kind == ParsedModel::ModelKind::MESFET_P,
-                                   parameters,
-                                   *area);
-    return {};
-}
-
-Result AddVdmosInstance(const ElementLine &element, const TextModel &model, const Arguments &arguments) {
-    if (const Result checked = CheckOptions(arguments, {"M"}); !checked) {
-        return checked;
-    }
-    const auto multiplier = ReadPositiveMultiplier(element.Scope, arguments);
-    if (!multiplier) {
-        return std::unexpected(multiplier.error());
-    }
-    VdmosParameters parameters = UseModelParameters(element.Scope.GetContext(), model, BuildVdmosParameters);
-    ScaleVdmosParameters(parameters, *multiplier);
-    element.GetBuilder().AddVdmos(element.Name,
-                                  element.ResolveNode(0),
-                                  element.ResolveNode(1),
-                                  element.ResolveNode(2),
-                                  model.Card.Kind == ParsedModel::ModelKind::VDMOS_P,
-                                  parameters);
-    return {};
-}
-
-Result AddLevel1MosfetInstance(const ElementLine &element, const TextModel &model, const Arguments &arguments) {
-    if (const Result checked = CheckOptions(arguments, {"L", "W", "M"}); !checked) {
-        return checked;
-    }
-    const auto multiplier = ReadPositiveMultiplier(element.Scope, arguments);
-    if (!multiplier) {
-        return std::unexpected(multiplier.error());
-    }
-    MosfetParameters parameters = UseModelParameters(element.Scope.GetContext(), model, BuildMosfetParameters);
-    for (const auto &[key, text] : arguments.Options) {
-        if (key == "M") {
-            continue;
-        }
-        const auto value = element.Scope.Evaluate(text);
-        if (!value) {
-            return std::unexpected(value.error());
-        }
-        (key == "L" ? parameters.Length : parameters.Width) = *value;
-    }
-    ScaleMosfetParameters(parameters, *multiplier);
-    element.GetBuilder().AddMosfet(element.Name,
-                                   element.ResolveNode(0),
-                                   element.ResolveNode(1),
-                                   element.ResolveNode(2),
-                                   model.Card.Kind != ParsedModel::ModelKind::MOSFET_PMOS,
-                                   parameters);
-    return {};
-}
-
-Result DispatchMosfetOrVdmos(const ElementLine &element, const TextModel &model, const Arguments &arguments) {
-    if (model.Card.Kind == ParsedModel::ModelKind::VDMOS_N || model.Card.Kind == ParsedModel::ModelKind::VDMOS_P) {
-        return AddVdmosInstance(element, model, arguments);
-    }
-    return AddLevel1MosfetInstance(element, model, arguments);
-}
-
-Result AddMosfetLine(const ElementLine &element) {
-    std::size_t positional_after_name = 0;
-    while (FIRST_NODE_INDEX + positional_after_name < element.Tokens.size()
-           && element.Tokens[FIRST_NODE_INDEX + positional_after_name].find('=') == std::string::npos) {
-        ++positional_after_name;
-    }
-    const std::size_t nodes = (positional_after_name == 4) ? 3 : 4;
-    if (const Result checked_nodes = CheckNodeCount(element, nodes + 1); !checked_nodes) {
-        return checked_nodes;
-    }
-    const auto model = (nodes == 3) ? UseTextModel(element.Scope,
-                                                   element.Tokens[FIRST_NODE_INDEX + nodes],
-                                                   {ParsedModel::ModelKind::VDMOS_N, ParsedModel::ModelKind::VDMOS_P})
-                                    : UseTextModel(element.Scope,
-                                                   element.Tokens[FIRST_NODE_INDEX + nodes],
-                                                   {ParsedModel::ModelKind::MOSFET_NMOS,
-                                                    ParsedModel::ModelKind::MOSFET_PMOS,
-                                                    ParsedModel::ModelKind::VDMOS_N,
-                                                    ParsedModel::ModelKind::VDMOS_P});
-    if (!model) {
-        return std::unexpected(model.error());
-    }
-    const Arguments arguments = SplitArguments(element.Tokens, FIRST_NODE_INDEX + nodes + 1);
-    if (const Result counted = CheckPositionalCount(arguments, 0); !counted) {
-        return counted;
-    }
-    return DispatchMosfetOrVdmos(element, **model, arguments);
 }
 
 Result AddSwitchLine(const ElementLine &element) {
@@ -425,8 +227,6 @@ Result AddTransmissionLine(const ElementLine &element) {
  */
 std::string_view DescribeUnsupportedLetter(const char letter) {
     switch (letter) {
-    case 'K':
-        return "coupled inductors";
     case 'O':
         return "a lossy transmission line";
     case 'U':
@@ -450,6 +250,7 @@ const std::map<char, Handler> &GetHandlers() {
         {'R', AddResistorLine},
         {'C', AddStorageLine},
         {'L', AddStorageLine},
+        {'K', AddMutualLine},
         {'V', AddSourceLine},
         {'I', AddSourceLine},
         {'E', AddVoltageControlledLine},
@@ -471,7 +272,7 @@ const std::map<char, Handler> &GetHandlers() {
 } // namespace
 
 /**
- * @brief   Adds one element line to the circuit: R, C, L, V, I, E, G, H, F, B, D, Q, M or S.
+ * @brief   Adds one element line to the circuit: R, C, L, K, V, I, E, G, H, F, B, D, J, Z, Q, M, S or T.
  * @details Any other element letter, and any option the element has no use for, is refused with the reason, since a
  *          line dropped without a word would change the circuit without anyone knowing.
  * @param[in,out] scope   Scope the line is in, which leads to the builder of the expansion.

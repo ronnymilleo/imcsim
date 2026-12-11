@@ -261,6 +261,22 @@ struct FuseParameters {
 };
 
 /**
+ * @struct  LaplaceSourceParameters
+ * @brief   Rational transfer function coefficients \f$H(s) = \frac{\sum_{k=0}^{m} b_k s^k}{\sum_{k=0}^{n} a_k s^k}\f$
+ *          in ascending powers of \f$s\f$ (\f$b_0 + b_1 s + \dots + b_m s^m\f$).
+ */
+struct LaplaceSourceParameters {
+    std::vector<double> Numerator;   ///< Ascending coefficients \f$(b_0, b_1, \dots, b_m)\f$.
+    std::vector<double> Denominator; ///< Ascending coefficients \f$(a_0, a_1, \dots, a_n)\f$, \f$m \le n\f$.
+
+    /**
+     * @brief   Compares two LaplaceSourceParameters values for equality.
+     * @return  True when both numerator and denominator coefficients match.
+     */
+    bool operator==(const LaplaceSourceParameters &) const = default;
+};
+
+/**
  * @struct  SmoothLogicParameters
  * @brief   Physical and analog parameters for C^inf smooth continuous logic gates.
  */
@@ -333,6 +349,32 @@ struct TransmissionLineParameters {
 };
 
 /**
+ * @struct  RfBlockParameters
+ * @brief   Behavioral datasheet specifications for a unilateral two-port RF IC block.
+ * @details Models matched input and output impedances (\f$Z_{\text{in}}\f$, \f$Z_{\text{out}}\f$), power gain,
+ *          two-port noise figure at \f$T_0 = 290\f$ K, and smooth odd-symmetric compression calibrated to optional
+ *          input \f$P_{1\text{dB}}\f$ and \f$\text{IIP}_3\f$. Local oscillator phase noise and supply current are
+ *          validated datasheet fields carried for system-level chain analysis.
+ */
+struct RfBlockParameters {
+    double GainDecibels = 15.0;                 ///< Small-signal matched power gain in dB.
+    double NoiseFigureDecibels = 3.0;           ///< Two-port noise figure in dB (\f$\ge 0\f$).
+    std::optional<double> InputP1dBDbm = -10.0; ///< Optional input 1 dB compression point in dBm.
+    std::optional<double> InputIip3Dbm = 0.0;   ///< Optional input third-order intercept point in dBm.
+    double InputImpedanceOhms = 50.0;           ///< Matched input port impedance in Ohms (\f$> 0\f$).
+    double OutputImpedanceOhms = 50.0;          ///< Matched output port impedance in Ohms (\f$> 0\f$).
+    std::optional<double> LoPhaseNoiseDbcHz;    ///< Optional LO phase noise density in dBc/Hz.
+    double LoPhaseNoiseOffsetHz = 1e6;          ///< Offset frequency for LO phase noise in Hertz (\f$> 0\f$).
+    double SupplyCurrentAmps = 0.02;            ///< Quiescent DC supply current in Amperes (\f$\ge 0\f$).
+
+    /**
+     * @brief   Compares two RfBlockParameters values for equality.
+     * @return  True when all fields match.
+     */
+    bool operator==(const RfBlockParameters &) const = default;
+};
+
+/**
  * @struct  SParameterPoint
  * @brief   The scattering matrix of a linear N-port at one frequency, as a network analyzer measures it.
  */
@@ -366,6 +408,25 @@ struct SParameterBlockParameters {
      * @return  True when all fields match.
      */
     bool operator==(const SParameterBlockParameters &) const = default;
+};
+
+/**
+ * @struct  ZDomainSourceParameters
+ * @brief   Discrete-time rational transfer function
+ *          \f$H(z) = \frac{\sum_{k=0}^{m} b_k z^{-k}}{\sum_{k=0}^{n} a_k z^{-k}}\f$ evaluated with zero-order hold at
+ *          `SampleRateHz`.
+ */
+struct ZDomainSourceParameters {
+    std::vector<double> Numerator; ///< Ascending \f$z^{-1}\f$ coefficients \f$(b_0, b_1, \dots, b_m)\f$.
+    /// Ascending \f$z^{-1}\f$ coefficients \f$(a_0, a_1, \dots, a_n)\f$, \f$a_0 \ne 0\f$.
+    std::vector<double> Denominator;
+    double SampleRateHz = 1e3; ///< Uniform sampling frequency \f$f_s\f$ in Hertz.
+
+    /**
+     * @brief   Compares two ZDomainSourceParameters values for equality.
+     * @return  True when all coefficients and the sample rate match.
+     */
+    bool operator==(const ZDomainSourceParameters &) const = default;
 };
 
 } // namespace Nodalys

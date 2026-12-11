@@ -15,15 +15,19 @@ namespace Nodalys {
 namespace {
 
 /**
- * @brief   Follows the parentheses, braces and single quotes of a line, inside which a separator splits nothing.
+ * @brief   Follows the parentheses, braces and quotes of a line, inside which a separator splits nothing.
  */
 class Grouping {
 public:
     void Follow(const char character) {
-        if (character == '\'') {
-            m_IsQuoted = !m_IsQuoted;
-        } else if (m_IsQuoted) {
+        if (m_Quote != '\0') {
+            if (character == m_Quote) {
+                m_Quote = '\0';
+            }
             return;
+        }
+        if (character == '\'' || character == '"') {
+            m_Quote = character;
         } else if (character == '(' || character == '{') {
             ++m_Depth;
         } else if (character == ')' || character == '}') {
@@ -31,11 +35,11 @@ public:
         }
     }
 
-    bool IsOpen() const { return m_IsQuoted || m_Depth > 0; }
+    bool IsOpen() const { return m_Quote != '\0' || m_Depth > 0; }
 
 private:
     int m_Depth = 0;
-    bool m_IsQuoted = false;
+    char m_Quote = '\0';
 };
 
 bool IsSpace(const char character) {
@@ -47,17 +51,20 @@ bool IsSpace(const char character) {
  */
 std::string_view StripInlineComment(const std::string_view line) {
     int depth = 0;
-    bool is_quoted = false;
+    char quote = '\0';
     for (std::size_t index = 0; index < line.size(); ++index) {
         const char character = line[index];
-        if (character == '\'') {
-            is_quoted = !is_quoted;
-        } else if (!is_quoted && character == '{') {
+        if (quote != '\0') {
+            if (character == quote) {
+                quote = '\0';
+            }
+        } else if (character == '\'' || character == '"') {
+            quote = character;
+        } else if (character == '{') {
             ++depth;
-        } else if (!is_quoted && character == '}') {
+        } else if (character == '}') {
             --depth;
-        } else if (!is_quoted && depth <= 0
-                   && (character == ';' || (character == '$' && (index == 0 || IsSpace(line[index - 1]))))) {
+        } else if (depth <= 0 && (character == ';' || (character == '$' && (index == 0 || IsSpace(line[index - 1]))))) {
             return line.substr(0, index);
         }
     }

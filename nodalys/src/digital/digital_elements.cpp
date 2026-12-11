@@ -16,6 +16,31 @@ DigitalLevel NormalizeInput(const DigitalLevel level) {
     return (level == DigitalLevel::LOW || level == DigitalLevel::HIGH) ? level : DigitalLevel::UNKNOWN;
 }
 
+DigitalLevel ReadNormalizedInput(const std::vector<DigitalLevel> &inputs,
+                                 const std::size_t index,
+                                 const DigitalLevel fallback = DigitalLevel::LOW) {
+    return index < inputs.size() ? NormalizeInput(inputs[index]) : fallback;
+}
+
+DigitalLevel ActiveLevel(const bool is_active_low) {
+    return is_active_low ? DigitalLevel::LOW : DigitalLevel::HIGH;
+}
+
+DigitalLevel InactiveLevel(const bool is_active_low) {
+    return is_active_low ? DigitalLevel::HIGH : DigitalLevel::LOW;
+}
+
+bool IsRisingClockEdge(const DigitalLevel previous, const DigitalLevel current, const bool is_dc) {
+    return !is_dc && previous == DigitalLevel::LOW && current == DigitalLevel::HIGH;
+}
+
+void ShiftInSerialBit(std::array<DigitalLevel, 8> &shift_bits, const DigitalLevel serial_in) {
+    for (std::size_t bit = shift_bits.size() - 1; bit > 0; --bit) {
+        shift_bits[bit] = shift_bits[bit - 1];
+    }
+    shift_bits[0] = serial_in;
+}
+
 DigitalLevel EvaluateAnd(const std::vector<DigitalLevel> &inputs) {
     if (inputs.empty()) {
         return DigitalLevel::UNKNOWN;
@@ -69,8 +94,8 @@ DigitalLevel EvaluateXor(const std::vector<DigitalLevel> &inputs) {
 
 std::vector<DigitalLevel>
 EvaluateSrLatch(const std::vector<DigitalLevel> &inputs, DigitalElementState &state, const bool is_dc) {
-    const DigitalLevel set = inputs.size() > 0 ? NormalizeInput(inputs[0]) : DigitalLevel::LOW;
-    const DigitalLevel reset = inputs.size() > 1 ? NormalizeInput(inputs[1]) : DigitalLevel::LOW;
+    const DigitalLevel set = ReadNormalizedInput(inputs, 0);
+    const DigitalLevel reset = ReadNormalizedInput(inputs, 1);
     if (set == DigitalLevel::HIGH && reset == DigitalLevel::HIGH) {
         state.StoredQ = DigitalLevel::UNKNOWN;
         return {DigitalLevel::LOW, DigitalLevel::LOW};
@@ -117,16 +142,16 @@ ResolveAsyncDff(const DigitalLevel set, const DigitalLevel reset, DigitalElement
 
 std::vector<DigitalLevel>
 EvaluateDFlipFlop(const std::vector<DigitalLevel> &inputs, DigitalElementState &state, const bool is_dc) {
-    const DigitalLevel d = inputs.size() > 0 ? NormalizeInput(inputs[0]) : DigitalLevel::LOW;
-    const DigitalLevel clk = inputs.size() > 1 ? NormalizeInput(inputs[1]) : DigitalLevel::LOW;
-    const DigitalLevel set = inputs.size() > 2 ? NormalizeInput(inputs[2]) : DigitalLevel::LOW;
-    const DigitalLevel reset = inputs.size() > 3 ? NormalizeInput(inputs[3]) : DigitalLevel::LOW;
+    const DigitalLevel d = ReadNormalizedInput(inputs, 0);
+    const DigitalLevel clk = ReadNormalizedInput(inputs, 1);
+    const DigitalLevel set = ReadNormalizedInput(inputs, 2);
+    const DigitalLevel reset = ReadNormalizedInput(inputs, 3);
     const DigitalLevel prev_clk = state.LastClock;
     state.LastClock = clk;
     if (const std::vector<DigitalLevel> async_out = ResolveAsyncDff(set, reset, state); !async_out.empty()) {
         return async_out;
     }
-    if (!is_dc && prev_clk == DigitalLevel::LOW && clk == DigitalLevel::HIGH) {
+    if (IsRisingClockEdge(prev_clk, clk, is_dc)) {
         state.StoredQ = d;
     }
     return {state.StoredQ, InvertDigitalLevel(state.StoredQ)};
@@ -134,14 +159,12 @@ EvaluateDFlipFlop(const std::vector<DigitalLevel> &inputs, DigitalElementState &
 
 std::vector<DigitalLevel> EvaluateTriStateBuffer(const std::vector<DigitalLevel> &inputs,
                                                  const bool active_low_enable) {
-    const DigitalLevel data = !inputs.empty() ? NormalizeInput(inputs[0]) : DigitalLevel::UNKNOWN;
-    const DigitalLevel enable = inputs.size() > 1 ? NormalizeInput(inputs[1]) : DigitalLevel::LOW;
-    const bool is_disabled = active_low_enable ? (enable == DigitalLevel::HIGH) : (enable == DigitalLevel::LOW);
-    if (is_disabled) {
+    const DigitalLevel data = ReadNormalizedInput(inputs, 0, DigitalLevel::UNKNOWN);
+    const DigitalLevel enable = ReadNormalizedInput(inputs, 1);
+    if (enable == InactiveLevel(active_low_enable)) {
         return {DigitalLevel::HIGH_Z};
     }
-    const bool is_enabled = active_low_enable ? (enable == DigitalLevel::LOW) : (enable == DigitalLevel::HIGH);
-    return {is_enabled ? data : DigitalLevel::UNKNOWN};
+    return {enable == ActiveLevel(active_low_enable) ? data : DigitalLevel::UNKNOWN};
 }
 
 std::vector<DigitalLevel> ApplyModeToOutputs(std::vector<DigitalLevel> outputs, const DigitalOutputMode mode) {
@@ -153,13 +176,13 @@ std::vector<DigitalLevel> ApplyModeToOutputs(std::vector<DigitalLevel> outputs, 
 
 std::vector<DigitalLevel>
 ResolveShiftRegisterOutputs(const DigitalElement &element, const DigitalElementState &state, const DigitalLevel oe) {
-    const bool oe_disabled = element.ActiveLowEnable ? (oe == DigitalLevel::HIGH) : (oe == DigitalLevel::LOW);
-    const bool oe_enabled = element.ActiveLowEnable ? (oe == DigitalLevel::LOW) : (oe == DigitalLevel::HIGH);
+    const bool is_oe_disabled = (oe == InactiveLevel(element.ActiveLowEnable));
+    const bool is_oe_enabled = (oe == ActiveLevel(element.ActiveLowEnable));
     std::vector<DigitalLevel> outputs(9, DigitalLevel::UNKNOWN);
     for (std::size_t i = 0; i < 8; ++i) {
-        if (oe_disabled) {
+        if (is_oe_disabled) {
             outputs[i] = DigitalLevel::HIGH_Z;
-        } else if (oe_enabled) {
+        } else if (is_oe_enabled) {
             const DigitalLevel bit =
                 element.InvertParallelOutputs ? InvertDigitalLevel(state.LatchBits[i]) : state.LatchBits[i];
             outputs[i] = ApplyOutputMode(bit, element.OutputMode);
@@ -173,28 +196,24 @@ std::vector<DigitalLevel> EvaluateShiftRegister8(const DigitalElement &element,
                                                  const std::vector<DigitalLevel> &inputs,
                                                  DigitalElementState &state,
                                                  const bool is_dc) {
-    const DigitalLevel ser = !inputs.empty() ? NormalizeInput(inputs[0]) : DigitalLevel::LOW;
-    const DigitalLevel srclk = inputs.size() > 1 ? NormalizeInput(inputs[1]) : DigitalLevel::LOW;
-    const DigitalLevel rclk = inputs.size() > 2 ? NormalizeInput(inputs[2]) : DigitalLevel::LOW;
-    const DigitalLevel srclr = inputs.size() > 3 ? NormalizeInput(inputs[3])
-                                                 : (element.ActiveLowClear ? DigitalLevel::HIGH : DigitalLevel::LOW);
-    const DigitalLevel oe = inputs.size() > 4 ? NormalizeInput(inputs[4])
-                                              : (element.ActiveLowEnable ? DigitalLevel::LOW : DigitalLevel::HIGH);
+    const DigitalLevel ser = ReadNormalizedInput(inputs, 0);
+    const DigitalLevel srclk = ReadNormalizedInput(inputs, 1);
+    const DigitalLevel rclk = ReadNormalizedInput(inputs, 2);
+    const DigitalLevel srclr = ReadNormalizedInput(inputs, 3, InactiveLevel(element.ActiveLowClear));
+    const DigitalLevel oe = ReadNormalizedInput(inputs, 4, ActiveLevel(element.ActiveLowEnable));
+
     const DigitalLevel prev_srclk = state.LastClock;
     const DigitalLevel prev_rclk = state.LastLatchClock;
     state.LastClock = srclk;
     state.LastLatchClock = rclk;
-    if (!is_dc && prev_rclk == DigitalLevel::LOW && rclk == DigitalLevel::HIGH) {
+
+    if (IsRisingClockEdge(prev_rclk, rclk, is_dc)) {
         state.LatchBits = state.ShiftBits;
     }
-    const bool clear_active = element.ActiveLowClear ? (srclr == DigitalLevel::LOW) : (srclr == DigitalLevel::HIGH);
-    if (clear_active) {
+    if (srclr == ActiveLevel(element.ActiveLowClear)) {
         state.ShiftBits.fill(DigitalLevel::LOW);
-    } else if (!is_dc && prev_srclk == DigitalLevel::LOW && srclk == DigitalLevel::HIGH) {
-        for (std::size_t bit = 7; bit > 0; --bit) {
-            state.ShiftBits[bit] = state.ShiftBits[bit - 1];
-        }
-        state.ShiftBits[0] = ser;
+    } else if (IsRisingClockEdge(prev_srclk, srclk, is_dc)) {
+        ShiftInSerialBit(state.ShiftBits, ser);
     }
     return ResolveShiftRegisterOutputs(element, state, oe);
 }

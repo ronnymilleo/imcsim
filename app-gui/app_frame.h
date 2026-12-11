@@ -108,7 +108,7 @@ private:
     SimulationWindow m_SimulationWindow{m_Schematic, m_AnalysisControls, m_AnalysisSettings};
     OutputWindow m_OutputWindow{m_Schematic, m_Results, m_AnalysisControls, m_Playback, m_Preferences};
     PreferencesWindow m_PreferencesWindow{m_Preferences};
-    LinkBudgetWindow m_LinkBudgetWindow;
+    LinkBudgetWindow m_LinkBudgetWindow{&m_Schematic};
 
     // Preferences
     void ApplyPreferences();

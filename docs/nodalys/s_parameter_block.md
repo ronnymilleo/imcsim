@@ -4,8 +4,11 @@
 - [`nodalys/src/devices/passive/s_parameter_block_device.h`](../../nodalys/src/devices/passive/s_parameter_block_device.h) / [`s_parameter_block_device.cpp`](../../nodalys/src/devices/passive/s_parameter_block_device.cpp) (`SParameterBlockDevice`)
 - [`nodalys/src/devices/passive/s_parameter_table.h`](../../nodalys/src/devices/passive/s_parameter_table.h) / [`s_parameter_table.cpp`](../../nodalys/src/devices/passive/s_parameter_table.cpp) (interpolation, edge rule, DC matrix)
 - [`nodalys/src/compiler/circuit_lowering.cpp`](../../nodalys/src/compiler/circuit_lowering.cpp) (`Lower(const SParameterBlockSpec &)`)
+- [`nodalys/src/parser/syntax/touchstone_parser.h`](../../nodalys/src/parser/syntax/touchstone_parser.h) / [`touchstone_parser.cpp`](../../nodalys/src/parser/syntax/touchstone_parser.cpp) (standalone Touchstone version 1 parser in `Nodalys`)
+- [`nodalys/src/parser/netlist/netlist_elements.cpp`](../../nodalys/src/parser/netlist/netlist_elements.cpp) (`S<name> ... FILE=<path>` netlist element parsing)
 - [`app-core/simulation/touchstone_import.cpp`](../../app-core/simulation/touchstone_import.cpp) / [`touchstone_export.cpp`](../../app-core/simulation/touchstone_export.cpp) / [`touchstone_format.cpp`](../../app-core/simulation/touchstone_format.cpp) (Touchstone version 1 reader, writer and the format they share, in `imcsim`)
 - [`nodalys/tests/devices/s_parameter_block_tests.cpp`](../../nodalys/tests/devices/s_parameter_block_tests.cpp)
+- [`nodalys/tests/parser/touchstone_netlist_tests.cpp`](../../nodalys/tests/parser/touchstone_netlist_tests.cpp)
 
 ---
 
@@ -13,7 +16,21 @@
 
 An $N$-port block holds a table of scattering matrices $S(f_k)$ at increasing frequencies $f_k$, every port referred to
 one real impedance $Z_0$ and to one shared reference terminal. It is added with
-`CircuitBuilder::AddSParameterBlock(name, port_nodes, reference, params)`; the matrices are stored row by row.
+`CircuitBuilder::AddSParameterBlock(name, port_nodes, reference, params)` or in a SPICE netlist as:
+
+```spice
+S<name> <p1> [<p2> ... <pN>] <ref> FILE=<path>
+```
+
+Lines starting with `S` are disambiguated from voltage-controlled switches (`S<name> a b cp cn <model>`) by the
+presence of a `FILE=` token (case-insensitive key, with optional single or double quotes around `<path>`). Relative
+paths resolve against the netlist file's directory when parsed from a file via `ParseNetlist(..., base_directory)` or
+the `nodalys` CLI. The Touchstone version 1 parser (`ParseTouchstone` in `touchstone_parser.cpp`) reads `.s1p`,
+`.s2p` (`S11 S21 S12 S22` mapped to row-major), and `.sNp` ($N \ge 3$) files with option line
+`# [HZ|KHZ|MHZ|GHZ] [S] [MA|DB|RI] [R <ohms>]` (defaults `GHZ S MA R 50`), strips `!` comments, skips trailing
+two-port Touchstone v1 noise rows, and rejects non-`S` parameters, Touchstone 2.0 `[...]` keywords, port-count
+mismatches against the `.sNp` extension, non-positive reference impedances, and non-increasing or negative frequencies.
+The matrices are stored row by row.
 
 The device allocates one branch current $i_k$ per port, positive into its positive terminal. With the power waves
 $a = (v + Z_0 i)/(2\sqrt{Z_0})$ and $b = (v - Z_0 i)/(2\sqrt{Z_0})$, the definition $b = S a$ gives one row per port:

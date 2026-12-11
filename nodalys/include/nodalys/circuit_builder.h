@@ -12,6 +12,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace Nodalys {
 
@@ -43,6 +44,9 @@ public:
     AddCapacitor(std::string name, NodeId n1, NodeId n2, double capacitance_farads, double initial_voltage = 0.0);
     CircuitBuilder &
     AddInductor(std::string name, NodeId n1, NodeId n2, double inductance_henries, double initial_current = 0.0);
+    CircuitBuilder &
+    AddMutualInductance(std::string name, std::string inductor_a, std::string inductor_b, double coupling_k);
+    CircuitBuilder &AddMutualInductance(std::string name, std::vector<std::string> inductors, double coupling_k);
     CircuitBuilder &AddTransmissionLine(std::string name,
                                         NodeId p1_pos,
                                         NodeId p1_neg,
@@ -53,6 +57,11 @@ public:
                                        std::vector<NodeId> port_nodes,
                                        NodeId reference,
                                        SParameterBlockParameters params);
+    CircuitBuilder &AddRfBlock(std::string name,
+                               NodeId in_node,
+                               NodeId out_node,
+                               NodeId ref_node,
+                               const RfBlockParameters &params = {});
 
     // Independent Sources (Voltage & Current)
     CircuitBuilder &
@@ -163,6 +172,32 @@ public:
     // Behavioral Sources (an expression of voltages and currents, SPICE B)
     CircuitBuilder &AddBehavioralVoltage(std::string name, NodeId pos, NodeId neg, const std::string &expression);
     CircuitBuilder &AddBehavioralCurrent(std::string name, NodeId pos, NodeId neg, const std::string &expression);
+
+    // Transfer-Function Sources (Laplace H(s) and Z-domain H(z))
+    CircuitBuilder &AddLaplaceVoltage(std::string name,
+                                      NodeId out_pos,
+                                      NodeId out_neg,
+                                      NodeId ctrl_pos,
+                                      NodeId ctrl_neg,
+                                      LaplaceSourceParameters params);
+    CircuitBuilder &AddLaplaceCurrent(std::string name,
+                                      NodeId out_pos,
+                                      NodeId out_neg,
+                                      NodeId ctrl_pos,
+                                      NodeId ctrl_neg,
+                                      LaplaceSourceParameters params);
+    CircuitBuilder &AddZDomainVoltage(std::string name,
+                                      NodeId out_pos,
+                                      NodeId out_neg,
+                                      NodeId ctrl_pos,
+                                      NodeId ctrl_neg,
+                                      ZDomainSourceParameters params);
+    CircuitBuilder &AddZDomainCurrent(std::string name,
+                                      NodeId out_pos,
+                                      NodeId out_neg,
+                                      NodeId ctrl_pos,
+                                      NodeId ctrl_neg,
+                                      ZDomainSourceParameters params);
 
     // Semiconductor Devices
     CircuitBuilder &

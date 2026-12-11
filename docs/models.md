@@ -111,6 +111,7 @@ in these points:
   voltage-controlled switches and relays.
 - A transmission line (`TL`) is simulated natively on Nodalys only; see Transmission lines below.
 - A Touchstone block (`SNP`) is simulated natively on Nodalys only; see Touchstone blocks below.
+- An RF IC block (`RF`) is simulated natively on Nodalys only; see RF IC blocks below.
 - The transient lands a time point on every corner of a source waveform (each edge of a pulse or clock, each point of
   a piecewise linear source, the delays of the exponential and AM sources) and keeps it in the results, so a pulse
   narrower than the time step still shows; ngspice does the same with its breakpoints.
@@ -468,6 +469,25 @@ What the file may hold:
   (magnitude and angle, decibels and angle, or real and imaginary parts) and the reference impedance, with the defaults
   of the format (`# GHz S MA R 50`) for what it leaves out. Only the first option line counts. Files of Y-, Z-, H- or
   G-parameters and Touchstone 2.0 keywords (`[Version]` and the like) are refused with the reason.
+
+## RF IC blocks
+
+An RF IC block (`RF1`, `RF2`...) is a three-terminal (`IN`, `OUT`, `REF`) behavioral model of an LNA, driver, power
+amplifier, or mixer specified directly from datasheet figures:
+
+- **Gain (dB)**, **Input Z (Ω)**, **Output Z (Ω)**: matched input and output conductances with non-inverting
+  unilateral forward transconductance giving $S_{11} = S_{22} = S_{12} = 0$ and $S_{21} = +10^{G_{\text{dB}}/20}$ when
+  terminated in $Z_{\text{in}}$ and $Z_{\text{out}}$.
+- **Noise figure (dB)**: excess output current noise at $T_0 = 290\text{ K}$, matching both `.noise` and two-port
+  S-parameter noise extraction ($NF$, $F_{\min}$, $R_n$, $\Gamma_{\text{opt}}$).
+- **Input P1dB (dBm)** and **Input IIP3 (dBm)** (both optional): calibrate a smooth $C^\infty$ odd-symmetric compression
+  curve so single-tone Harmonic Balance hits exact 1 dB gain compression at `Input P1dB` and two-tone Harmonic Balance
+  recovers `Input IIP3` (leave both blank for a purely linear block).
+- **LO phase noise (dBc/Hz)**, **LO offset (Hz)**, and **Supply current (A)**: datasheet fields carried into the
+  system-level **Link Budget** window (`Import from schematic`), which sums total DC supply current and reports the
+  worst LO phase noise alongside the Friis cascade.
+
+Presets (**LNA**, **Wideband Driver**, **Power Amplifier**, **Mixer**) populate typical values; ngspice refuses the part.
 - Comments after `!`, anywhere.
 - One frequency per point, increasing; a two-port lists S11 S21 S12 S22, as the format says. The noise parameters some
   two-port files add after the S-parameters are skipped.

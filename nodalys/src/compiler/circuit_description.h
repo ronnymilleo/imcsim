@@ -211,6 +211,17 @@ struct JfetSpec {
     double Area = 1.0;
 };
 
+/// Specification for a continuous-time Laplace transfer-function source (`E`/`G` `LAPLACE`).
+struct LaplaceSourceSpec {
+    std::string Name;
+    NodeId OutPos = 0;
+    NodeId OutNeg = 0;
+    NodeId CtrlPos = 0;
+    NodeId CtrlNeg = 0;
+    bool IsVoltage = true;
+    LaplaceSourceParameters Params;
+};
+
 /// Specification for a smooth continuous-time logic gate (`U` element).
 struct LogicGateSpec {
     std::string Name;
@@ -239,6 +250,13 @@ struct MosfetSpec {
     NodeId Source = 0;
     bool IsNmos = true;
     MosfetParameters Params;
+};
+
+/// Specification for magnetic coupling between two or more inductors (`K` element).
+struct MutualInductanceSpec {
+    std::string Name;
+    std::vector<std::string> Inductors;
+    double CouplingK = 0.0;
 };
 
 /// Specification for a `.nodeset` DC operating-point hint directive.
@@ -284,6 +302,15 @@ struct ResistorSpec {
     NodeId N1 = 0;
     NodeId N2 = 0;
     double Resistance = 0.0;
+};
+
+/// Specification for a behavioral unilateral two-port RF IC block.
+struct RfBlockSpec {
+    std::string Name;
+    NodeId InNode = 0;
+    NodeId OutNode = 0;
+    NodeId RefNode = 0;
+    RfBlockParameters Params;
 };
 
 /// Specification for a linear N-port given by a table of scattering matrices, every port referred to one node.
@@ -368,6 +395,17 @@ struct VdmosSpec {
     VdmosParameters Params;
 };
 
+/// Specification for a discrete-time Z-domain transfer-function source (`E`/`G` `ZDOMAIN`).
+struct ZDomainSourceSpec {
+    std::string Name;
+    NodeId OutPos = 0;
+    NodeId OutNeg = 0;
+    NodeId CtrlPos = 0;
+    NodeId CtrlNeg = 0;
+    bool IsVoltage = true;
+    ZDomainSourceParameters Params;
+};
+
 /**
  * @struct  CircuitDescription
  * @brief   Passive description of a circuit collected before MNA unknown allocation and branch binding.
@@ -394,13 +432,16 @@ struct CircuitDescription {
                                      InductorSpec,
                                      InitialVoltageSpec,
                                      JfetSpec,
+                                     LaplaceSourceSpec,
                                      LogicGateSpec,
                                      MesfetSpec,
                                      MosfetSpec,
+                                     MutualInductanceSpec,
                                      NodesetSpec,
                                      PotentiometerSpec,
                                      RelaySpec,
                                      ResistorSpec,
+                                     RfBlockSpec,
                                      SParameterBlockSpec,
                                      SwitchSpec,
                                      ThyristorSpec,
@@ -408,7 +449,8 @@ struct CircuitDescription {
                                      TransmissionLineSpec,
                                      VccsSpec,
                                      VcvsSpec,
-                                     VdmosSpec>;
+                                     VdmosSpec,
+                                     ZDomainSourceSpec>;
 
     int CircuitNodeCount = 0;
     int MaxNode = 0;

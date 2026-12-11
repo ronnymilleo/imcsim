@@ -30,6 +30,10 @@ TEST_CASE("Each kind of element names as many nodes as it has terminals", "[netl
     CHECK(Nodalys::ListElementNodes(MakeLine("U1 y a b NAND VTH=2")) == Names{"y", "a", "b"});
     // A behavioral source also names the nodes its expression reads
     CHECK(Nodalys::ListElementNodes(MakeLine("B1 out 0 V=2*v(in, ref)")) == Names{"out", "0", "in", "ref"});
+    // Switch vs S-parameter block disambiguation on 'S' lines
+    CHECK(Nodalys::ListElementNodes(MakeLine("S1 a b cp cn SWMOD")) == Names{"a", "b", "cp", "cn"});
+    CHECK(Nodalys::ListElementNodes(MakeLine("S1 in 0 FILE=load.s1p")) == Names{"in", "0"});
+    CHECK(Nodalys::ListElementNodes(MakeLine("SNP1 p1 p2 ref file=\"a b/c.s2p\"")) == Names{"p1", "p2", "ref"});
     CHECK(Nodalys::ListElementNodes(MakeLine("R1 a")).empty());
 }
 

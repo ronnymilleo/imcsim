@@ -383,6 +383,25 @@ Nodalys::SParameterBlockParameters ToNodalys(const TouchstoneData &data) {
 }
 
 /**
+ * @brief   Turns the datasheet specifications of an RF IC block into Nodalys parameters.
+ * @param[in] parameters  Datasheet parameters of the RF block.
+ * @return  Equivalent Nodalys RF block parameters.
+ */
+Nodalys::RfBlockParameters ToNodalys(const RfBlockParameters &parameters) {
+    return {
+        .GainDecibels = parameters.GainDecibels,
+        .NoiseFigureDecibels = parameters.NoiseFigureDecibels,
+        .InputP1dBDbm = parameters.InputP1dBDbm,
+        .InputIip3Dbm = parameters.InputIip3Dbm,
+        .InputImpedanceOhms = parameters.InputImpedanceOhms,
+        .OutputImpedanceOhms = parameters.OutputImpedanceOhms,
+        .LoPhaseNoiseDbcHz = parameters.LoPhaseNoiseDbcHz,
+        .LoPhaseNoiseOffsetHz = parameters.LoPhaseNoiseOffsetHz,
+        .SupplyCurrentAmps = parameters.SupplyCurrentAmps,
+    };
+}
+
+/**
  * @brief   Turns an op-amp macromodel specification set into Nodalys's Boyle op-amp parameters.
  * @param[in] parameters  Op-amp datasheet specifications.
  * @return  Equivalent Nodalys Boyle macromodel parameters.

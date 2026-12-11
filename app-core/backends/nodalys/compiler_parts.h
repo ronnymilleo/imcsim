@@ -29,6 +29,7 @@ AddSemiconductor(Nodalys::CircuitBuilder &builder, const Circuit &top_circuit, c
 void AddTransformer(Nodalys::CircuitBuilder &builder, const EntryContext &entry);
 void AddTransmissionLine(Nodalys::CircuitBuilder &builder, const EntryContext &entry);
 void AddTouchstoneBlock(Nodalys::CircuitBuilder &builder, const EntryContext &entry);
+void AddRfBlock(Nodalys::CircuitBuilder &builder, const EntryContext &entry);
 void AddOpAmp(Nodalys::CircuitBuilder &builder, const EntryContext &entry);
 
 } // namespace Core

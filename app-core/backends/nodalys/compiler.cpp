@@ -13,6 +13,7 @@
 #include "circuit/components/behavioral_source.h"
 #include "circuit/components/controlled_source.h"
 #include "circuit/components/subcircuit.h"
+#include "circuit/components/transfer_function_block.h"
 #include "circuit/spice_library.h"
 #include "circuit/subcircuit.h"
 #include <algorithm>
@@ -177,6 +178,32 @@ std::expected<EntryContext, std::string> ResolveEntry(const CompileScope &scope,
     return context;
 }
 
+/**
+ * @brief   Adds a Laplace \f$H(s)\f$ or Z-domain \f$H(z)\f$ transfer-function block to `builder`.
+ */
+void AddTransferFunctionBlock(Nodalys::CircuitBuilder &builder, const EntryContext &entry) {
+    const std::vector<int> &nodes = entry.Nodes;
+    if (entry.Type == ComponentType::LAPLACE_BLOCK) {
+        const auto &block = static_cast<const LaplaceBlock &>(entry.Part);
+        builder.AddLaplaceVoltage(entry.Name,
+                                  nodes[2],
+                                  nodes[3],
+                                  nodes[0],
+                                  nodes[1],
+                                  {.Numerator = block.GetNumerator(), .Denominator = block.GetDenominator()});
+        return;
+    }
+    const auto &block = static_cast<const ZDomainBlock &>(entry.Part);
+    builder.AddZDomainVoltage(entry.Name,
+                              nodes[2],
+                              nodes[3],
+                              nodes[0],
+                              nodes[1],
+                              {.Numerator = block.GetNumerator(),
+                               .Denominator = block.GetDenominator(),
+                               .SampleRateHz = block.GetSampleRateHz()});
+}
+
 class CircuitCompiler {
 public:
     explicit CircuitCompiler(const Circuit &circuit) : m_Circuit(circuit) {}
@@ -282,6 +309,10 @@ private:
             return AddTransmissionLine(*m_Builder, entry), std::expected<void, std::string>{};
         case ComponentFamily::NETWORK_DATA:
             return AddTouchstoneBlock(*m_Builder, entry), std::expected<void, std::string>{};
+        case ComponentFamily::TRANSFER_FUNCTION:
+            return AddTransferFunctionBlock(*m_Builder, entry), std::expected<void, std::string>{};
+        case ComponentFamily::RF_BLOCK:
+            return AddRfBlock(*m_Builder, entry), std::expected<void, std::string>{};
         case ComponentFamily::AMPLIFIER:
             return AddOpAmp(*m_Builder, entry), std::expected<void, std::string>{};
         case ComponentFamily::BLOCK:

@@ -282,21 +282,6 @@ void CircuitCompiler::Lower(IndependentSourceSpec &spec) {
     InstallSource(spec.Name, std::move(source), std::move(spec.Spec));
 }
 
-void CircuitCompiler::Lower(const InductorSpec &spec) {
-    const int branch = AllocateBranch();
-    const bool has_ic = (spec.InitialCurrent != 0.0);
-    if (has_ic) {
-        m_Compiled.HasInitialConditions = true;
-    }
-    Device *dev = AddDevice(std::make_unique<InductorDevice>(MapNode(spec.N1),
-                                                             MapNode(spec.N2),
-                                                             branch,
-                                                             spec.Inductance,
-                                                             spec.InitialCurrent,
-                                                             has_ic));
-    RegisterElement(spec.Name, dev);
-}
-
 void CircuitCompiler::Lower(const InitialVoltageSpec &spec) {
     const int mapped = MapNode(spec.Node);
     if (mapped >= 0) {

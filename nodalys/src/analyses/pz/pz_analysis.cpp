@@ -140,8 +140,9 @@ std::expected<PoleZeroResult, std::string> ComputePoleZero(CompiledCircuit &comp
     for (const std::unique_ptr<Device> &device : compiled.Devices) {
         if (const FrequencyDevice *freq = device->AsFrequency(); freq != nullptr && !freq->SupportsPoleZero()) {
             return std::unexpected(
-                "Pole-zero analysis does not support transmission lines or S-parameter blocks: a distributed delay "
-                "line has infinitely many poles and zeros, and a table of measured S-parameters has none it can name");
+                "Pole-zero analysis does not support transmission lines, S-parameter blocks, or Z-domain blocks: "
+                "distributed delay lines have infinitely many poles and zeros, S-parameter tables have none to place, "
+                "and Z-domain blocks live in the discrete z-plane rather than the continuous s-plane");
         }
     }
     const int out_node = settings.OutputNode;

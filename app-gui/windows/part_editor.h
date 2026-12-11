@@ -11,10 +11,12 @@
 #include "schematic/preferences.h"
 #include "schematic/schematic.h"
 #include "windows/part_editor_blocks.h"
+#include "windows/part_editor_dependent_sources.h"
 #include "windows/part_editor_electromechanical.h"
 #include "windows/part_editor_logic.h"
 #include "windows/part_editor_models.h"
 #include "windows/part_editor_passives.h"
+#include "windows/part_editor_rf_block.h"
 #include "windows/part_editor_sources.h"
 #include "windows/part_editor_touchstone.h"
 #include <array>
@@ -69,6 +71,8 @@ private:
     LogicFields m_Logic;
     BlockFields m_Blocks;
     TouchstoneFields m_Touchstone;
+    TransferFunctionFields m_TransferFunction;
+    RfBlockFields m_RfBlock;
     std::string m_ExpressionText; ///< The expression of a behavioral source being typed, kept while it does not parse.
     /// Parameters of the block being edited, which a resistor, capacitor or inductor can take its value from.
     std::vector<std::string> m_BlockParameters;
@@ -80,6 +84,8 @@ private:
     void DrawValuedPart(Core::Component &component);
     bool DrawModeledPart(Core::Component &component);
     bool DrawSettingPart(Core::Component &component);
+    bool DrawSwitchingPart(Core::Component &component);
+    bool DrawLogicSettingPart(Core::Component &component);
 };
 
 } // namespace GUI

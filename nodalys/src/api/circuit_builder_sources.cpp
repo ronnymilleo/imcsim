@@ -412,4 +412,29 @@ CircuitBuilder &CircuitBuilder::AddCurrentProbe(std::string probe_name, const No
     return *this;
 }
 
+/**
+ * @brief   Adds a behavioral unilateral two-port RF IC block.
+ * @param[in] name      Element designator.
+ * @param[in] in_node   Input port node.
+ * @param[in] out_node  Output port node.
+ * @param[in] ref_node  Shared reference terminal node.
+ * @param[in] params    Datasheet specifications (gain, noise figure, P1dB, IIP3, impedances, LO phase noise, supply).
+ * @return  Reference to this builder for chaining.
+ */
+CircuitBuilder &CircuitBuilder::AddRfBlock(std::string name,
+                                           const NodeId in_node,
+                                           const NodeId out_node,
+                                           const NodeId ref_node,
+                                           const RfBlockParameters &params) {
+    m_Impl->Description.TrackNodes({in_node, out_node, ref_node});
+    m_Impl->Description.Elements.push_back(RfBlockSpec{
+        .Name = std::move(name),
+        .InNode = in_node,
+        .OutNode = out_node,
+        .RefNode = ref_node,
+        .Params = params,
+    });
+    return *this;
+}
+
 } // namespace Nodalys

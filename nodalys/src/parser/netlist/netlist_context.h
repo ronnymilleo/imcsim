@@ -12,6 +12,7 @@
 #include "parser/netlist/netlist_deck.h"
 #include "parser/netlist/netlist_nodes.h"
 
+#include <filesystem>
 #include <optional>
 #include <string>
 #include <vector>
@@ -55,6 +56,8 @@ struct DeckContext {
     /// The sources of the subcircuit instances, which are placed before the other lines are read.
     std::vector<BlockSource> BlockSources;
     DeckSettings Settings;
+    /// Base directory for resolving relative paths in external file references (e.g., `FILE=`).
+    std::filesystem::path BaseDirectory;
 };
 
 } // namespace Nodalys

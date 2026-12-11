@@ -54,7 +54,7 @@
     - Algorithms: voltage-scaled even/odd telegrapher MNA equations free of half-wave singularities, $\sqrt{f}$ skin-effect and $\omega C \tan\delta$ dielectric dispersion across `.ac`, `.sp`, `.noise`, `.sens ... ac`, and `.hb`, Bosma passive two-port thermal noise, and Bergeron characteristic wave propagation with corner breakpoints in `.tran`.
 
 15. **[S-Parameter Blocks (Touchstone data)](./s_parameter_block.md)**
-    - Algorithms: the wave form $(I - S) v - Z_0 (I + S) i = 0$ that holds for a through, a short and an open, magnitude and unwrapped-phase interpolation with held edges, the real part of the first point at DC, Bosma noise $kT(I - SS^H)$, and the refusal of transient and pole-zero.
+    - Algorithms: the wave form $(I - S) v - Z_0 (I + S) i = 0$ that holds for a through, a short and an open, magnitude and unwrapped-phase interpolation with held edges, the real part of the first point at DC, Bosma noise $kT(I - SS^H)$, SPICE netlist `S<name> <ports> <ref> FILE=<path>` Touchstone v1 loading, and the refusal of transient and pole-zero.
 
 16. **[Thyristor Device (SCR)](./thyristor_device.md)**
     - Algorithms: a latching switch fired by gate current or forward breakover and held on by its anode current, the on-state datasheet line $V_0 + R_T I$ stamped as a conductance with a threshold source, and the natural commutation predicted as a transient breakpoint.
@@ -67,6 +67,13 @@
 18. **[MOSFET Device (level 1, body diode)](./mosfet_device.md)**
     - Algorithms: the Shichman-Hodges square law with the source and drain swapped for a reversed channel, and a body diode that is a diode device of its own inside the MOSFET, with its saturation current, emission coefficient, series resistance, junction capacitance and transit time.
     - Verification: the default level 1 junction, the drop of the series resistance, the reverse recovery charge $T_T I_F$ of a hard turn-off and the temperature law of the diode.
+19. **[Behavioral RF IC Block (`RfBlockDevice`)](./rf_block.md)**
+    - Algorithms: unilateral three-terminal (`in`, `out`, `ref`) matched port conductances $G_{\text{in}}, G_{\text{out}}$, IEEE 290 K two-port noise figure, and smooth $C^\infty$ odd-symmetric compression calibrated to optional input $P_{1\text{dB}}$ and $\text{IIP}_3$ for single-tone and two-tone Harmonic Balance.
+    - Verification: S-parameter gain/isolation/match, two-port noise extraction across 1/3/6 dB, single-tone HB $P_{1\text{dB}}$ sweep, two-tone HB $\text{IIP}_3$ sweep, and transient compression.
+
+19. **[Transfer-Function Sources (`LAPLACE` $H(s)$ and `ZDOMAIN` $H(z)$)](./transfer_function_sources.md)**
+    - Algorithms: controllable canonical MNA state-space realization for proper rational $H(s)$ across DC, AC, SP, Noise, Pole-Zero, Harmonic Balance, and Transient (Trapezoidal and Gear-2), plus zero-order hold Direct Form II Transposed $H(z)$ blocks with sample-instant breakpoints and step-rejection rollback.
+    - Verification: analytical 1st/2nd-order filters, closed-loop integrators, Nyquist frequency response, step-rejection invariance, and SPICE `LAPLACE`/`ZDOMAIN` netlist and subcircuit parsing.
 
 ---
 
@@ -161,11 +168,12 @@
 
 | Category | Components / Models | `ngspice` | `Nodalys` | Notes |
 | :--- | :--- | :---: | :---: | :--- |
-| **Passives** | Resistor, Capacitor, Inductor | ✅ | ✅ **Ready** | Exact companion models; Norton charge integration with initial conditions (`uic`). |
+| **Passives** | Resistor, Capacitor, Inductor, Mutual Inductance (`K`) | ✅ | ✅ **Ready** | Exact companion models; Norton charge integration with initial conditions (`uic`); N-winding `MutualInductorDevice` supporting pairwise `K` coupling across DC, AC, transient, pole-zero, and harmonic balance with PSD coupling-matrix validation. |
 | **Transmission Lines** | Lossless & Dispersive Lossy (`TL` / `T`) | Lossless `T` / `LTRA` (no skin/$\tan\delta$ HB) | ✅ **Ready** | Telegrapher model with $\sqrt{f}$ skin effect and $\tan\delta$ dielectric loss in DC/AC/SP/Noise/AC-Sens/HB, plus Bergeron transient for lossless lines ([`transmission_line.md`](./transmission_line.md)). |
 | **Sources** | DC/AC Voltage & Current, Clock, Pulse, Sine, EXP, PWL, SFFM, AM | ✅ | ✅ **Ready** | Waveform generators; the transient lands on the corners of each. |
 | **Noise & Random Sources** | `TRNOISE`, `TRRANDOM` | ✅ | ✅ **Ready** | Held at their DC level outside a transient; in a transient, white, $1/f$ and telegraph noise and the uniform, Gaussian, exponential and Poisson draws from a `std::mt19937_64` seeded by the run seed. The draws are written out in [`random_draws.cpp`](../../nodalys/src/devices/sources/random_draws.cpp) (top 53 bits for the uniform number, Box-Muller, inversion, Knuth), not taken from the standard distributions, so a seed gives the same run on Linux, Windows and macOS up to the last digit of `log` and `cos`. The values differ from those of `ngspice`. |
 | **Behavioral Sources** | `B` element | ✅ | ✅ **Ready** | An expression of node voltages, currents and time with exact derivatives for Newton, the operators and functions of `ngspice`; what `ngspice` reads and `Nodalys` does not (`limit`, the random functions, `hertz`) is refused by name before the run ([`behavioral_source.md`](./behavioral_source.md)). |
+| **Transfer-Function Sources** | `LAPLACE` $H(s)$, `ZDOMAIN` $H(z)$ | `LAPLACE` (convolution) | ✅ **Ready** | Controllable canonical state-space $H(s)$ (DC, AC, SP, Noise, PZ, HB, Transient) and zero-order hold $H(z)$ (DC, AC, SP, Noise, HB, Transient) ([`transfer_function_sources.md`](./transfer_function_sources.md)). |
 | **Fuses** | `imcsim_fuse` subcircuit | ✅ | ✅ **Ready** | Native device with a thermal state and a latch, with the blow time of `ngspice` within 3 % ([`fuse_device.md`](./fuse_device.md)). |
 | **Controlled Sources** | VCVS, VCCS, CCCS, CCVS | ✅ | ✅ **Ready** | Stamped into linear MNA system; zero-voltage current probes handled natively. |
 | **Semiconductors** | Diode, Zener, LED, BJT (NPN/PNP), MOSFET (NMOS/PMOS) | ✅ | ✅ **Ready** | Shockley diode, Gummel-Poon BJT, Shichman-Hodges Level-1 MOSFET with charge depletion/diffusion, and a body diode with series resistance, junction capacitance and reverse recovery ([`mosfet_device.md`](./mosfet_device.md)). |
@@ -182,7 +190,7 @@
 | Feature / Tool | Status in `Nodalys` | Description |
 | :--- | :---: | :--- |
 | **Standalone CLI (`nodalys`)** | ✅ **Ready** | Command-line tool accepting standard SPICE netlists from arguments or standard input (`stdin`); `--analysis sens` runs both the DC and the AC `.sens` of a netlist ([`ac_sens_analysis.md`](./ac_sens_analysis.md)). |
-| **Multi-Format Export** | ✅ **Ready** | Standalone exporter formatting results into CSV, JSON, SPICE Raw, and Touchstone (.sNp) formats (`--format`), the AC sensitivity included. |
+| **Multi-Format Export** | ✅ **Ready** | Standalone exporter formatting results into CSV, JSON, SPICE Raw, and Touchstone (.sNp) formats (`--format`), including two-port `.sp` noise parameters (`NF_dB`, `Fmin_dB`, `Rn_Ohm`, `GammaOpt`) and AC sensitivity. |
 | **Component Parameter Stepping** | ✅ **Ready** | Steps $R, C, L$ across `.tran`, `.ac`, and `.dc` runs directly through `imcsim` controls. |
 | **Fourier / Spectrum Analysis** | ✅ **Ready** | High-resolution FFT post-processed over `ComputeTransient` waveforms. |
 | **Live Simulation Mode** | ✅ **Ready** | Live transient paced against the clock (`simulation/live_pace.h`, shared with ngspice), paused and resumed, with changes applied between chunks. |

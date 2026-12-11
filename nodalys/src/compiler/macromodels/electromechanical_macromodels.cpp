@@ -6,6 +6,7 @@
 #include "compiler/macromodels/electromechanical_macromodels.h"
 
 #include "compiler/circuit_compiler.h"
+#include "devices/passive/mutual_inductor_device.h"
 #include "devices/passive/passive_devices.h"
 #include "devices/passive/switch_device.h"
 #include <algorithm>
@@ -76,15 +77,17 @@ void CompileTransformer(CircuitCompiler &compiler, const TransformerSpec &spec) 
     const int b1 = compiler.AllocateBranch();
     const int b2 = compiler.AllocateBranch();
     const double mutual = spec.CouplingK * std::sqrt(spec.PrimaryInductance * spec.SecondaryInductance);
-    compiler.AddDevice(std::make_unique<CoupledInductorDevice>(pri_mid,
-                                                               up2,
-                                                               sec_mid,
-                                                               us2,
-                                                               b1,
-                                                               b2,
-                                                               spec.PrimaryInductance,
-                                                               spec.SecondaryInductance,
-                                                               mutual));
+    std::vector<MutualWinding> windings = {
+        {.NodeA = pri_mid, .NodeB = up2, .Branch = b1},
+        {.NodeA = sec_mid, .NodeB = us2, .Branch = b2},
+    };
+    std::vector<double> inductance_matrix = {
+        spec.PrimaryInductance,
+        mutual,
+        mutual,
+        spec.SecondaryInductance,
+    };
+    compiler.AddDevice(std::make_unique<MutualInductorDevice>(std::move(windings), std::move(inductance_matrix)));
     compiler.AddCurrentReadout(spec.Name + ".P", {{primary, 0}});
     compiler.AddCurrentReadout(spec.Name + ".S", {{secondary, 0}});
 }
