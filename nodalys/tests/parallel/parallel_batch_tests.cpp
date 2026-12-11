@@ -29,7 +29,10 @@ struct ThreadLog {
     }
 };
 
-/// The contiguous range the runner assigns to worker `w` of a team of `team` over `count` items.
+/**
+ * @brief   The contiguous range the runner assigns to worker `w` of a team of `team` over `count` items, written
+ *          independently of the implementation so the test checks the partition against a separate formula.
+ */
 std::vector<std::size_t> ExpectedRange(const std::size_t count, const std::size_t team, const std::size_t worker) {
     std::vector<std::size_t> range;
     for (std::size_t index = (count * worker) / team; index < (count * (worker + 1)) / team; ++index) {
