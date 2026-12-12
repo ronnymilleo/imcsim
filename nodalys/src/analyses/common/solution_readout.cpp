@@ -29,4 +29,34 @@ std::vector<double> ReadCurrentValues(const CompiledCircuit &compiled, const std
     return currents;
 }
 
+/**
+ * @brief   Reads the named current of every component that the circuit reports, at a solution.
+ * @param[in] compiled  Compiled circuit with the terminals of each current.
+ * @param[in] x         Solution vector of the DC or transient solve.
+ * @return  The currents with their names, in the order of the circuit's currents.
+ */
+std::vector<ComponentCurrent> ReadComponentCurrents(const CompiledCircuit &compiled, const std::vector<double> &x) {
+    const std::vector<double> values = ReadCurrentValues(compiled, x);
+    std::vector<ComponentCurrent> currents;
+    currents.reserve(values.size());
+    for (std::size_t index = 0; index < values.size(); ++index) {
+        currents.push_back({compiled.Currents[index].Name, values[index]});
+    }
+    return currents;
+}
+
+/**
+ * @brief   Reads the voltage of every circuit node at a solution, ground included.
+ * @param[in] compiled  Compiled circuit with the node layout.
+ * @param[in] x         Solution vector of the DC or transient solve.
+ * @return  The voltages indexed by node number; node 0 is ground and stays 0 V.
+ */
+std::vector<double> ReadNodeVoltages(const CompiledCircuit &compiled, const std::vector<double> &x) {
+    std::vector<double> voltages(static_cast<std::size_t>(compiled.CircuitNodeCount), 0.0);
+    for (int node = 1; node < compiled.CircuitNodeCount; ++node) {
+        voltages[static_cast<std::size_t>(node)] = x[static_cast<std::size_t>(compiled.System->NodeIndex(node))];
+    }
+    return voltages;
+}
+
 } // namespace Nodalys
