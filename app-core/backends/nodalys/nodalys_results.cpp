@@ -5,34 +5,17 @@
 
 #include "backends/nodalys/nodalys_results.h"
 
-#include "backends/nodalys/compiler.h"
-#include "circuit/components/switch.h"
 #include "simulation/ac_sensitivity.h"
-#include "simulation/live_pace.h"
 #include "simulation/pole_zero.h"
 #include "simulation/ratings.h"
 #include <format>
 #include <optional>
-#include <set>
 #include <utility>
 #include <vector>
 
 namespace Core {
 
 namespace {
-
-/// What the netlist of ngspice puts before the name of a switch to name its resistor, as a live change does.
-constexpr std::string_view SWITCH_RESISTOR_PREFIX = "R-";
-
-std::set<std::string> FindSwitchElements(const Circuit &circuit) {
-    std::set<std::string> elements;
-    for (const Component *part : CollectParts(circuit)) {
-        if (IsSwitch(part->GetType())) {
-            elements.insert(std::format("{}{}", SWITCH_RESISTOR_PREFIX, part->GetName()));
-        }
-    }
-    return elements;
-}
 
 /**
  * @brief   Keeps the rows of the nodes of the circuit and drops the rest.
@@ -94,78 +77,6 @@ ToTwoPortNoise(const std::vector<std::optional<Nodalys::TwoPortNoise>> &paramete
 }
 
 } // namespace
-
-/**
- * @brief   Bridges an imcsim RunMonitor to a Nodalys::RunMonitor with live pacing, chunk streaming, and switch aliases.
- * @param[in]     monitor     Caller monitor callbacks and control handle.
- * @param[in,out] live_pacer  Incremental wall-clock pacer state.
- * @param[in]     circuit     Simulated circuit for top-level node count and switch element names.
- * @return  Configured Nodalys::RunMonitor.
- */
-Nodalys::RunMonitor ToNodalysMonitor(const RunMonitor &monitor, LivePacer &live_pacer, const Circuit &circuit) {
-    const int node_count = circuit.GetNodeCount();
-    Nodalys::RunMonitor nodalys_monitor;
-    if (monitor.Control != nullptr) {
-        nodalys_monitor.ShouldStop = [&monitor]() { return monitor.Control->IsCancelled(); };
-        nodalys_monitor.OnProgress = [&monitor](const double progress) { monitor.Control->SetProgress(progress); };
-        nodalys_monitor.TakeLiveChanges = [&monitor, switch_elements = FindSwitchElements(circuit)]() {
-            std::vector<Nodalys::LiveChange> changes;
-            for (const LiveChange &change : monitor.Control->TakeChanges()) {
-                const Nodalys::LiveQuantity quantity = change.Quantity == LiveQuantity::RESISTANCE
-                                                         ? Nodalys::LiveQuantity::RESISTANCE
-                                                         : Nodalys::LiveQuantity::DC_VOLTAGE;
-                std::string element = change.Element;
-                if (switch_elements.contains(element)) {
-                    element.erase(0, SWITCH_RESISTOR_PREFIX.size());
-                }
-                changes.push_back({.Element = std::move(element), .Quantity = quantity, .Value = change.Value});
-            }
-            return changes;
-        };
-    }
-    if (monitor.LivePace > 0.0) {
-        nodalys_monitor.ChunkSpan = GetLiveChunkDuration(monitor.LivePace, monitor.Control);
-        nodalys_monitor.NextChunkSpan = [&monitor]() {
-            return GetLiveChunkDuration(monitor.LivePace, monitor.Control);
-        };
-        nodalys_monitor.AfterChunk = [&monitor, &live_pacer](const double time) {
-            return KeepLivePace(live_pacer, time, monitor.LivePace, monitor.Control);
-        };
-    }
-    if (monitor.OnChunk) {
-        nodalys_monitor.PostTransientChunk = [&monitor, node_count](const Nodalys::TransientResult &chunk) {
-            monitor.OnChunk(ToTransient(chunk, node_count));
-        };
-    }
-    return nodalys_monitor;
-}
-
-/**
- * @brief   Bridges an imcsim RunMonitor to a Nodalys::RunMonitor for an AC or DC sweep.
- * @details The sweep hands over the result made so far, which replaces the previous partial one, so the bridge only
- *          converts it; there is no live pacing or change taking, which belong to a live transient.
- * @param[in] monitor     Caller monitor callbacks and control handle.
- * @param[in] node_count  Top-level node count of the simulated circuit, for the result conversion.
- * @return  Configured Nodalys::RunMonitor.
- */
-Nodalys::RunMonitor ToSweepMonitor(const RunMonitor &monitor, const int node_count) {
-    Nodalys::RunMonitor sweep_monitor;
-    if (monitor.Control != nullptr) {
-        sweep_monitor.ShouldStop = [&monitor]() { return monitor.Control->IsCancelled(); };
-        sweep_monitor.OnProgress = [&monitor](const double progress) { monitor.Control->SetProgress(progress); };
-    }
-    if (monitor.OnAcChunk) {
-        sweep_monitor.PostAcChunk = [&monitor, node_count](const Nodalys::AcSweepResult &partial) {
-            monitor.OnAcChunk(ToACSweep(partial, node_count));
-        };
-    }
-    if (monitor.OnDcChunk) {
-        sweep_monitor.PostDcChunk = [&monitor, node_count](const Nodalys::DcSweepResult &partial) {
-            monitor.OnDcChunk(ToDCSweep(partial, node_count));
-        };
-    }
-    return sweep_monitor;
-}
 
 /**
  * @brief   Converts a Nodalys operating point result to an imcsim OperatingPoint and attaches rating warnings.

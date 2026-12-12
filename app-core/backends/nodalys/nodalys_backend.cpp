@@ -7,6 +7,7 @@
 
 #include "backends/nodalys/compiler.h"
 #include "backends/nodalys/nodalys_configs.h"
+#include "backends/nodalys/nodalys_monitors.h"
 #include "backends/nodalys/nodalys_results.h"
 #include "backends/nodalys/nodalys_unsupported_parts.h"
 #include "circuit/components/source.h"
@@ -194,7 +195,9 @@ TransientRun NodalysBackend::RunTransient(const Circuit &circuit,
  * @param[in] circuit              Circuit to simulate, already checked.
  * @param[in] settings             Swept source and range, and the stepped one.
  * @param[in] temperature_celsius  Simulation temperature in degrees Celsius, or none for 27 C.
- * @return  One curve per stepped value or an error, plus the messages of Nodalys.
+ * @param[in] monitor              Stop request, progress and the sweep made so far, streamed between points.
+ * @return  One curve per stepped value or an error, plus the messages of Nodalys. A stopped run returns the curves
+ *          made until then, with IsComplete false.
  */
 DCSweepRun NodalysBackend::RunDCSweep(const Circuit &circuit,
                                       const DCSweepSettings &settings,
@@ -229,7 +232,9 @@ DCSweepRun NodalysBackend::RunDCSweep(const Circuit &circuit,
  * @param[in] circuit              Circuit to simulate, already checked.
  * @param[in] settings             Frequency range and points per decade.
  * @param[in] temperature_celsius  Simulation temperature in degrees Celsius, or none for 27 C.
- * @return  The magnitude and phase of every node and current or an error, plus the messages of Nodalys.
+ * @param[in] monitor              Stop request, progress and the sweep made so far, streamed in frequency order.
+ * @return  The magnitude and phase of every node and current or an error, plus the messages of Nodalys. A stopped run
+ *          returns the points made until then, with IsComplete false.
  */
 ACSweepRun NodalysBackend::RunACSweep(const Circuit &circuit,
                                       const ACSweepSettings &settings,
