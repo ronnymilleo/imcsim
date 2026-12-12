@@ -8,12 +8,16 @@
 #include "analyses/common/analysis_preamble.h"
 #include "analyses/common/frequency_sweep.h"
 #include "devices/device.h"
+#include "mna/batched_solve.h"
 #include <algorithm>
 #include <cmath>
 #include <complex>
+#include <cstddef>
 #include <format>
 #include <numbers>
+#include <optional>
 #include <utility>
+#include <vector>
 
 namespace Nodalys {
 
@@ -30,39 +34,41 @@ AcSweepResult MakeSweepResult(const CompiledCircuit &compiled, std::vector<doubl
     result.NodeMagnitudesDecibels.resize(static_cast<std::size_t>(compiled.CircuitNodeCount));
     result.NodePhasesDegrees.resize(static_cast<std::size_t>(compiled.CircuitNodeCount));
     for (int node = 1; node < compiled.CircuitNodeCount; ++node) {
-        result.NodeMagnitudesDecibels[static_cast<std::size_t>(node)].reserve(point_count);
-        result.NodePhasesDegrees[static_cast<std::size_t>(node)].reserve(point_count);
+        result.NodeMagnitudesDecibels[static_cast<std::size_t>(node)].resize(point_count);
+        result.NodePhasesDegrees[static_cast<std::size_t>(node)].resize(point_count);
     }
     result.CurrentMagnitudesDecibels.resize(compiled.Currents.size());
     result.CurrentPhasesDegrees.resize(compiled.Currents.size());
     for (std::size_t index = 0; index < compiled.Currents.size(); ++index) {
         result.CurrentMagnitudesDecibels[index].Name = compiled.Currents[index].Name;
-        result.CurrentMagnitudesDecibels[index].Values.reserve(point_count);
+        result.CurrentMagnitudesDecibels[index].Values.resize(point_count);
         result.CurrentPhasesDegrees[index].Name = compiled.Currents[index].Name;
-        result.CurrentPhasesDegrees[index].Values.reserve(point_count);
+        result.CurrentPhasesDegrees[index].Values.resize(point_count);
     }
     return result;
 }
 
-void AddNodeResponses(AcSweepResult &result,
-                      const CompiledCircuit &compiled,
-                      const std::vector<std::complex<double>> &x_ac) {
+void WriteNodeResponses(AcSweepResult &result,
+                        const CompiledCircuit &compiled,
+                        const std::vector<std::complex<double>> &x_ac,
+                        const std::size_t point) {
     for (int node = 1; node < compiled.CircuitNodeCount; ++node) {
         const int unknown = compiled.System->NodeIndex(node);
         const std::complex<double> v =
             unknown < 0 ? std::complex<double>{0.0, 0.0} : x_ac[static_cast<std::size_t>(unknown)];
         const double mag_db = 20.0 * std::log10(std::max(std::abs(v), MIN_MAGNITUDE));
         const double phase_deg = std::arg(v) * RAD_TO_DEG;
-        result.NodeMagnitudesDecibels[static_cast<std::size_t>(node)].push_back(mag_db);
-        result.NodePhasesDegrees[static_cast<std::size_t>(node)].push_back(phase_deg);
+        result.NodeMagnitudesDecibels[static_cast<std::size_t>(node)][point] = mag_db;
+        result.NodePhasesDegrees[static_cast<std::size_t>(node)][point] = phase_deg;
     }
 }
 
-void AddCurrentResponses(AcSweepResult &result,
-                         const CompiledCircuit &compiled,
-                         const std::vector<double> &x_dc,
-                         const std::vector<std::complex<double>> &x_ac,
-                         const double omega) {
+void WriteCurrentResponses(AcSweepResult &result,
+                           const CompiledCircuit &compiled,
+                           const std::vector<double> &x_dc,
+                           const std::vector<std::complex<double>> &x_ac,
+                           const double omega,
+                           const std::size_t point) {
     for (std::size_t index = 0; index < compiled.Currents.size(); ++index) {
         std::complex<double> current{0.0, 0.0};
         for (const CurrentContribution &contribution : compiled.Currents[index].Contributions) {
@@ -70,25 +76,66 @@ void AddCurrentResponses(AcSweepResult &result,
         }
         const double mag_db = 20.0 * std::log10(std::max(std::abs(current), MIN_MAGNITUDE));
         const double phase_deg = std::arg(current) * RAD_TO_DEG;
-        result.CurrentMagnitudesDecibels[index].Values.push_back(mag_db);
-        result.CurrentPhasesDegrees[index].Values.push_back(phase_deg);
+        result.CurrentMagnitudesDecibels[index].Values[point] = mag_db;
+        result.CurrentPhasesDegrees[index].Values[point] = phase_deg;
     }
+}
+
+/**
+ * @brief   Solves every frequency of the sweep through the batched solve API, writing the responses by frequency index.
+ * @details The DC and reactive systems are shared read-only and the symbolic ordering is computed once for the whole
+ *          sweep (see MnaSystem::SolveAcBatch); each frequency factors and solves in its own worker workspace, so no
+ *          worker deep-copies the MNA system. A singular matrix is recorded per frequency and the lowest failing index
+ *          is returned, which is the one a serial sweep hits first.
+ * @param[in]     compiled     Compiled circuit whose devices and node layout the readout uses.
+ * @param[in]     reactive     Reactive system linearized at the operating point.
+ * @param[in]     x_dc         Operating point the sweep is linearized around.
+ * @param[in,out] result       Pre-sized sweep result whose value vectors are filled by frequency index.
+ * @param[in]     max_threads  Upper bound on the worker team, or 0 for the hardware concurrency.
+ * @return  The lowest frequency index whose matrix was singular, or nothing when every frequency solved.
+ */
+std::optional<std::size_t> SweepFrequencies(const CompiledCircuit &compiled,
+                                            const MnaSystem &reactive,
+                                            const std::vector<double> &x_dc,
+                                            AcSweepResult &result,
+                                            const std::size_t max_threads) {
+    const std::size_t point_count = result.Frequencies.size();
+    std::vector<double> omegas(point_count);
+    for (std::size_t point = 0; point < point_count; ++point) {
+        omegas[point] = 2.0 * std::numbers::pi * result.Frequencies[point];
+    }
+    std::vector<std::vector<std::complex<double>>> solutions;
+    BatchedSolveReport report;
+    SolveAcBatch(*compiled.System, reactive, omegas, max_threads, solutions, report);
+    for (std::size_t point = 0; point < point_count; ++point) {
+        if (!report.Succeeded[point]) {
+            continue;
+        }
+        WriteNodeResponses(result, compiled, solutions[point], point);
+        WriteCurrentResponses(result, compiled, x_dc, solutions[point], omegas[point], point);
+    }
+    return report.FirstFailure;
 }
 
 } // namespace
 
 /**
  * @brief   Computes the small-signal response of every node and current over a range of frequencies.
- * @param[in,out] compiled  Compiled circuit with its matrix and devices.
- * @param[in]     settings  Sweep type and frequency range.
- * @param[in]     options   Numerical limits of the operating point.
- * @param[out]    messages  Diagnostic messages collected during the analysis; may be null.
+ * @details The operating point and the reactive system are built serially; the frequency loop then runs on a worker
+ *          team (see SweepFrequencies), or serially on the calling thread when `max_threads` is 1.
+ * @param[in,out] compiled     Compiled circuit with its matrix and devices.
+ * @param[in]     settings     Sweep type and frequency range.
+ * @param[in]     options      Numerical limits of the operating point.
+ * @param[out]    messages     Diagnostic messages collected during the analysis; may be null.
+ * @param[in]     max_threads  Upper bound on the worker team, or 0 for the hardware concurrency; 1 forces a serial
+ *                             sweep on the calling thread.
  * @return  The magnitudes in decibels and the phases in degrees at each frequency, or an error description.
  */
 std::expected<AcSweepResult, std::string> ComputeACSweep(CompiledCircuit &compiled,
                                                          const AcSweepConfig &settings,
                                                          const ConvergenceOptions &options,
-                                                         std::vector<DiagnosticMessage> *messages) {
+                                                         std::vector<DiagnosticMessage> *messages,
+                                                         const std::size_t max_threads) {
     if (!IsValidSweepRange(settings.StartFrequency, settings.StopFrequency, settings.PointsPerDecade)) {
         return std::unexpected("The AC sweep has invalid frequency settings; check start, stop and points per decade");
     }
@@ -106,16 +153,10 @@ std::expected<AcSweepResult, std::string> ComputeACSweep(CompiledCircuit &compil
                                                                settings.StopFrequency,
                                                                settings.PointsPerDecade);
     AcSweepResult result = MakeSweepResult(compiled, frequencies);
-
-    std::vector<std::complex<double>> x_ac(static_cast<std::size_t>(compiled.System->GetSize()));
-    for (const double frequency : result.Frequencies) {
-        const double omega = 2.0 * std::numbers::pi * frequency;
-        if (!compiled.System->SolveAc(reactive, omega, x_ac)) {
-            return std::unexpected(
-                std::format("The Nodalys AC solver encountered a singular matrix at f = {} Hz", frequency));
-        }
-        AddNodeResponses(result, compiled, x_ac);
-        AddCurrentResponses(result, compiled, *x_dc, x_ac, omega);
+    const std::optional<std::size_t> failed = SweepFrequencies(compiled, reactive, *x_dc, result, max_threads);
+    if (failed) {
+        return std::unexpected(std::format("The Nodalys AC solver encountered a singular matrix at f = {} Hz",
+                                           result.Frequencies[*failed]));
     }
 
     if (messages) {

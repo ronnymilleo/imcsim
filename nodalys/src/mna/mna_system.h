@@ -28,6 +28,7 @@
 #ifndef NODALYS_MNA_SYSTEM_H
 #define NODALYS_MNA_SYSTEM_H
 
+#include "linear/sparse_matrix.h"
 #include "nodalys/types.h"
 #include <complex>
 #include <cstdint>
@@ -155,6 +156,7 @@ public:
     }
 
     [[nodiscard]] DenseMatrix ToDenseMatrix() const;
+    const SparseMatrix &AssembledRealMatrix() const;
     const std::vector<double> &Rhs() const;
     bool IsNodeUnknown(int index) const;
     void AddA(int row, int col, double value);
