@@ -27,6 +27,21 @@ namespace GUI {
 namespace {
 
 /**
+ * @brief   The number of points a curve holds, which a streamed or stopped sweep may leave partial.
+ * @param[in] curve  One curve of the sweep.
+ * @return  The points of its first non-ground node voltage, or of its first current when there is no such node.
+ */
+std::size_t CurvePointCount(const Core::DCSweepCurve &curve) {
+    if (curve.NodeVoltages.size() > 1) {
+        return curve.NodeVoltages[1].size();
+    }
+    if (!curve.Currents.empty()) {
+        return curve.Currents.front().Values.size();
+    }
+    return 0;
+}
+
+/**
  * @brief   Labels every curve of each shown trace with the value of the stepped source, so the curves of a family tell
  *          apart.
  * @details The labels of a trace go where its curves are furthest apart, which is the end for most traces but the peak
@@ -46,6 +61,9 @@ void LabelCurves(const Core::DCSweep &sweep,
         // Labels closer than a line of text to one already drawn are skipped, so none is drawn over another
         std::vector<float> drawn;
         for (std::size_t curve = 0; curve < family.Curves.size(); ++curve) {
+            if (sample >= family.Curves[curve]->size()) {
+                continue;
+            }
             const double y = (*family.Curves[curve])[sample];
             if (!std::isfinite(y)) {
                 continue;
@@ -166,13 +184,17 @@ void DCSweepTab::DrawPlot(const Core::DCSweep &sweep, const std::vector<std::vec
     std::vector<PlottedTrace> plotted;
     for (std::size_t curve_index = 0; curve_index < sweep.Curves.size(); ++curve_index) {
         const Core::DCSweepCurve &curve = sweep.Curves[curve_index];
+        // A streamed or stopped sweep carries partial curves: plot only the points the curve has, not the whole axis
+        const std::size_t points = std::min(CurvePointCount(curve), sweep.SweptValues.size());
+        const std::vector<double> xs(sweep.SweptValues.begin(),
+                                     sweep.SweptValues.begin() + static_cast<std::ptrdiff_t>(points));
         const std::string suffix = stepped ? " at " + FormatStepLabel(sweep, curve) : "";
-        PlotNodes(sweep.SweptValues, curve.NodeVoltages, m_Schematic, "V", suffix, plotted);
+        PlotNodes(xs, curve.NodeVoltages, m_Schematic, "V", suffix, plotted);
         if (show_currents) {
-            PlotCurrents(sweep.SweptValues, curve.Currents, m_Schematic, "A", suffix, plotted);
+            PlotCurrents(xs, curve.Currents, m_Schematic, "A", suffix, plotted);
         }
         if (curve_index < math.size()) {
-            PlotMath(sweep.SweptValues, math[curve_index], suffix, plotted);
+            PlotMath(xs, math[curve_index], suffix, plotted);
         }
     }
     if (stepped) {
