@@ -246,12 +246,15 @@ MonteCarloDrawOutcome<Result> RunOneMonteCarloDraw(const Core::MonteCarloSetting
 /**
  * @brief   Runs the nominal circuit and then each draw, and goes on past a run that fails to converge, since a random
  *          draw may land on values the solver cannot handle; the nominal run has to work.
- * @details A stop keeps the runs made. Only the first runs keep their traces; every run keeps its measurements.
+ * @details A stop keeps the runs made. Only the first runs keep their traces; every run keeps its measurements. Each
+ *          draw owns its random stream (MixSeed of the seed and the run number) and its outcome is folded into the
+ *          table in run order, so the table and its statistics are identical on any thread count.
  * @param[in]     settings     Monte Carlo seed, distribution and run count.
  * @param[in]     circuit      Nominal circuit to simulate and vary.
  * @param[in,out] control      Cancellation and progress handle shared with the worker thread.
  * @param[in]     run_circuit  Callable simulating one circuit instance.
  * @param[in]     measure      Callable extracting table measurements from each converged result.
+ * @param[in]     max_threads  Upper bound on the draw team, or 0 for the hardware concurrency; 1 runs serially.
  * @return  Kept trace family (or nominal/stop failure), full run table and simulator messages.
  */
 template <typename Result, typename RunCircuit, typename Measure>
@@ -259,7 +262,8 @@ MonteCarloRuns<Result> RunMonteCarlo(const Core::MonteCarloSettings &settings,
                                      const Core::Circuit &circuit,
                                      Core::RunControl &control,
                                      const RunCircuit &run_circuit,
-                                     const Measure &measure) {
+                                     const Measure &measure,
+                                     const std::size_t max_threads = 0) {
     MonteCarloDraws<Result> draws{
         .Family = {.Parameter = MONTE_CARLO_PARAMETER, .Unit = "", .Values = {}, .Results = {}},
         .Table = MakeMonteCarloTable(circuit, settings)};
@@ -295,7 +299,8 @@ MonteCarloRuns<Result> RunMonteCarlo(const Core::MonteCarloSettings &settings,
             return true;
         },
         1,
-        total_runs);
+        total_runs,
+        max_threads);
 
     for (std::size_t draw_index = 0; draw_index < draw_count; ++draw_index) {
         std::optional<MonteCarloDrawOutcome<Result>> &slot = outcomes[draw_index];
