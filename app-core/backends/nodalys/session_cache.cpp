@@ -58,20 +58,17 @@ std::string FirstToken(const std::string &line) {
 }
 
 /**
- * @brief   The value changes that bring the kept model to the new circuit, or nothing when it cannot be reused.
- * @details The netlists are compared line by line: only element lines of reusable parts may differ, and the element
- *          must be the same on both sides. Any other difference (topology, models, subcircuits, options, markers,
- *          sources, capacitors, potentiometers) means a rebuild, which is always correct, only slower. The changes
- *          carry the names the Nodalys model knows, which for a switch is the part name without the netlist's "R-".
+ * @brief   The reusable elements whose netlist lines differ, or nothing when a line the model cannot take differs.
+ * @details Only element lines of reusable parts may differ, and the element must be the same on both sides. Any other
+ *          difference (topology, models, subcircuits, options, markers, sources, capacitors, potentiometers) means a
+ *          rebuild, which is always correct, only slower.
  */
-std::optional<std::vector<Nodalys::LiveChange>>
-DiffReusableValues(const std::string &old_netlist, const std::string &new_netlist, const Circuit &circuit) {
-    const std::vector<std::string> old_lines = SplitLines(old_netlist);
-    const std::vector<std::string> new_lines = SplitLines(new_netlist);
+std::optional<std::set<std::string>> ChangedReusableElements(const std::vector<std::string> &old_lines,
+                                                             const std::vector<std::string> &new_lines,
+                                                             const std::set<std::string> &reusable) {
     if (old_lines.size() != new_lines.size()) {
         return std::nullopt;
     }
-    const std::set<std::string> reusable = ReusableElementNames(circuit);
     std::set<std::string> changed;
     for (std::size_t index = 0; index < new_lines.size(); ++index) {
         if (old_lines[index] == new_lines[index]) {
@@ -84,6 +81,15 @@ DiffReusableValues(const std::string &old_netlist, const std::string &new_netlis
         }
         changed.insert(element);
     }
+    return changed;
+}
+
+/**
+ * @brief   The changes that bring the kept model to the circuit's current values of the changed elements.
+ * @details The changes carry the names the Nodalys model knows, which for a switch is the part name without the
+ *          netlist's "R-".
+ */
+std::vector<Nodalys::LiveChange> ValueChangesFor(const Circuit &circuit, const std::set<std::string> &changed) {
     std::vector<Nodalys::LiveChange> changes;
     for (const CircuitEntry &entry : circuit.GetEntries()) {
         const Component &part = *entry.Part;
@@ -103,6 +109,19 @@ DiffReusableValues(const std::string &old_netlist, const std::string &new_netlis
         }
     }
     return changes;
+}
+
+/**
+ * @brief   The value changes that bring the kept model to the new circuit, or nothing when it cannot be reused.
+ */
+std::optional<std::vector<Nodalys::LiveChange>>
+DiffReusableValues(const std::string &old_netlist, const std::string &new_netlist, const Circuit &circuit) {
+    const std::optional<std::set<std::string>> changed =
+        ChangedReusableElements(SplitLines(old_netlist), SplitLines(new_netlist), ReusableElementNames(circuit));
+    if (!changed) {
+        return std::nullopt;
+    }
+    return ValueChangesFor(circuit, *changed);
 }
 
 } // namespace
