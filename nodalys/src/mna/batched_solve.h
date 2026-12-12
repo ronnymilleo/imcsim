@@ -53,13 +53,6 @@ struct BatchedSolveWorkspace {
     std::vector<Scalar> Solution;     ///< Solution of the system this workspace last solved.
 };
 
-/// Fills the workspace matrix with the contributions of system `index` and sets its right-hand side; the solver
-/// assembles the matrix afterwards, so the assembler may leave contributions pending. It must be a pure function of
-/// `index`: every system is assembled twice, once to record its sparsity pattern and once to solve, each time into a
-/// matrix reset to size 0.
-template <typename Scalar>
-using BatchedSystemAssembler = std::function<void(std::size_t index, BatchedSolveWorkspace<Scalar> &workspace)>;
-
 /**
  * @struct  BatchedSolveControl
  * @brief   Thread bound, cancellation/progress hooks and the per-system completion callback of a batched solve.
@@ -71,6 +64,13 @@ struct BatchedSolveControl {
     /// publishing ordered results serializes them itself. Empty when nobody watches.
     std::function<void(std::size_t index)> OnSolved = nullptr;
 };
+
+/// Fills the workspace matrix with the contributions of system `index` and sets its right-hand side; the solver
+/// assembles the matrix afterwards, so the assembler may leave contributions pending. It must be a pure function of
+/// `index`: every system is assembled twice, once to record its sparsity pattern and once to solve, each time into a
+/// matrix reset to size 0.
+template <typename Scalar>
+using BatchedSystemAssembler = std::function<void(std::size_t index, BatchedSolveWorkspace<Scalar> &workspace)>;
 
 // Batched equilibrated solves
 [[nodiscard]] BatchedSolveReport SolveSparseBatch(std::size_t count,

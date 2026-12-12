@@ -443,7 +443,10 @@ RunSweepInChunks(const SweepChunkPlan &plan,
         if (scale->empty()) {
             return "ngspice returned no points for the sweep";
         }
-        const bool is_complete = ReachedSweepEnd(scale->back(), plan.FinalValue, plan.IsAscending);
+        // The last stretch runs without a stop, so it ends where ngspice ends, which accumulated step arithmetic
+        // may put a hair short of the configured end; an earlier stretch can also reach the end of a short sweep.
+        const bool is_complete =
+            stretch == plan.Thresholds.size() || ReachedSweepEnd(scale->back(), plan.FinalValue, plan.IsAscending);
         if (const std::optional<std::string> error = publish(is_complete, scale->size())) {
             return error;
         }
@@ -693,11 +696,12 @@ ACSweepRun NgspiceBackend::RunACSweep(const Circuit &circuit,
                                              settings.PointsPerDecade,
                                              FormatSpiceValue(settings.StartFrequency),
                                              FormatSpiceValue(settings.StopFrequency));
-    const auto read_result = [&circuit, &settings] {
+    // The chunked execute publishes whether the sweep reached its end; a synchronous run always does
+    bool is_complete = true;
+    const auto read_result = [&circuit, &is_complete] {
         std::expected<ACSweep, std::string> result = ReadACSweep(circuit);
         if (result) {
-            result->IsComplete = !result->Frequencies.empty()
-                              && ReachedSweepEnd(result->Frequencies.back(), settings.StopFrequency, true);
+            result->IsComplete = is_complete;
         }
         return result;
     };
@@ -710,7 +714,8 @@ ACSweepRun NgspiceBackend::RunACSweep(const Circuit &circuit,
             plan,
             monitor,
             messages,
-            [&](const bool is_complete, const std::size_t points) -> std::optional<std::string> {
+            [&](const bool complete, const std::size_t points) -> std::optional<std::string> {
+                is_complete = complete;
                 if (monitor.Control != nullptr) {
                     monitor.Control->SetProgress(
                         std::min(1.0, static_cast<double>(points) / static_cast<double>(plan.EstimatedPoints)));
@@ -722,7 +727,7 @@ ACSweepRun NgspiceBackend::RunACSweep(const Circuit &circuit,
                 if (!partial) {
                     return partial.error();
                 }
-                partial->IsComplete = is_complete;
+                partial->IsComplete = complete;
                 monitor.OnAcChunk(std::move(*partial));
                 return std::nullopt;
             });
@@ -757,12 +762,13 @@ DCSweepRun NgspiceBackend::RunDCSweep(const Circuit &circuit,
     if (HasLogicPart(circuit) && EnsureInitialized()) {
         RaiseEventBreakpoint();
     }
-    const bool is_ascending = settings.Swept.Stop >= settings.Swept.Start;
-    const auto read_result = [&circuit, &settings, is_ascending] {
+    // The chunked execute publishes whether the sweep reached its end; a synchronous run always does. The last
+    // point ngspice makes can sit a hair short of the configured end, so the value alone cannot tell completion.
+    bool is_complete = true;
+    const auto read_result = [&circuit, &settings, &is_complete] {
         std::expected<DCSweep, std::string> result = ReadDCSweep(circuit, settings);
         if (result) {
-            result->IsComplete = settings.Stepped || result->SweptValues.empty()
-                              || ReachedSweepEnd(result->SweptValues.back(), settings.Swept.Stop, is_ascending);
+            result->IsComplete = is_complete;
         }
         return result;
     };
@@ -777,7 +783,8 @@ DCSweepRun NgspiceBackend::RunDCSweep(const Circuit &circuit,
             plan,
             monitor,
             messages,
-            [&](const bool is_complete, const std::size_t points) -> std::optional<std::string> {
+            [&](const bool complete, const std::size_t points) -> std::optional<std::string> {
+                is_complete = complete;
                 if (monitor.Control != nullptr) {
                     monitor.Control->SetProgress(
                         std::min(1.0, static_cast<double>(points) / static_cast<double>(plan.EstimatedPoints)));
@@ -789,7 +796,7 @@ DCSweepRun NgspiceBackend::RunDCSweep(const Circuit &circuit,
                 if (!partial) {
                     return partial.error();
                 }
-                partial->IsComplete = is_complete;
+                partial->IsComplete = complete;
                 monitor.OnDcChunk(std::move(*partial));
                 return std::nullopt;
             });

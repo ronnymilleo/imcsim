@@ -30,6 +30,47 @@ namespace {
 constexpr double MIN_MAGNITUDE = 1e-15;
 constexpr double RAD_TO_DEG = 180.0 / std::numbers::pi;
 
+/**
+ * @struct  SweepOutcome
+ * @brief   What the frequency sweep ended with: the lowest singular frequency, or a stop that keeps the prefix.
+ */
+struct SweepOutcome {
+    std::optional<std::size_t> FirstFailure;
+    bool IsStopped = false; ///< True when the monitor stopped the sweep before every frequency was made.
+};
+
+/**
+ * @struct  AcStream
+ * @brief   Ordered publication of the frequencies solved so far: workers complete out of order, but a plot grows in
+ *          sweep order, so only the contiguous completed prefix goes out, under one mutex that serializes the readout
+ *          and the chunks.
+ */
+struct AcStream {
+    const RunMonitor &Monitor;
+    AcSweepResult &Result;
+    const CompiledCircuit &Compiled;
+    const std::vector<double> &XDc;
+    const std::vector<double> &Omegas;
+    const std::vector<std::vector<std::complex<double>>> &Solutions;
+    std::mutex Mutex;
+    std::vector<std::uint8_t> IsDone; ///< Per frequency, solved and read out; touched only under the mutex.
+    std::size_t Prefix = 0;           ///< Contiguous completed frequencies, the ones a chunk may carry.
+    SweepStream Stream;
+
+    AcStream(const RunMonitor &monitor,
+             AcSweepResult &result,
+             const CompiledCircuit &compiled,
+             const std::vector<double> &x_dc,
+             const std::vector<double> &omegas,
+             const std::vector<std::vector<std::complex<double>>> &solutions)
+        : Monitor(monitor), Result(result), Compiled(compiled), XDc(x_dc), Omegas(omegas), Solutions(solutions),
+          IsDone(result.Frequencies.size(), 0) {}
+
+    void Complete(std::size_t point);
+
+    SweepOutcome Finish(const BatchedSolveReport &report, const RunMonitor &monitor);
+};
+
 AcSweepResult MakeSweepResult(const CompiledCircuit &compiled, std::vector<double> frequencies) {
     AcSweepResult result;
     result.Frequencies = std::move(frequencies);
@@ -106,6 +147,10 @@ AcSweepResult SliceSweep(const AcSweepResult &result, const std::size_t points) 
     chunk.NodeMagnitudesDecibels.resize(result.NodeMagnitudesDecibels.size());
     chunk.NodePhasesDegrees.resize(result.NodePhasesDegrees.size());
     for (std::size_t node = 0; node < result.NodeMagnitudesDecibels.size(); ++node) {
+        // Ground stays empty, and an empty vector has no prefix to copy
+        if (result.NodeMagnitudesDecibels[node].empty()) {
+            continue;
+        }
         chunk.NodeMagnitudesDecibels[node].assign(result.NodeMagnitudesDecibels[node].begin(),
                                                   result.NodeMagnitudesDecibels[node].begin()
                                                       + static_cast<std::ptrdiff_t>(points));
@@ -135,10 +180,14 @@ AcSweepResult SliceSweep(const AcSweepResult &result, const std::size_t points) 
 void TruncateSweep(AcSweepResult &result, const std::size_t points) {
     result.Frequencies.resize(points);
     for (std::vector<double> &node : result.NodeMagnitudesDecibels) {
-        node.resize(points);
+        if (!node.empty()) {
+            node.resize(points);
+        }
     }
     for (std::vector<double> &node : result.NodePhasesDegrees) {
-        node.resize(points);
+        if (!node.empty()) {
+            node.resize(points);
+        }
     }
     for (ComponentTrace &current : result.CurrentMagnitudesDecibels) {
         current.Values.resize(points);
@@ -150,38 +199,53 @@ void TruncateSweep(AcSweepResult &result, const std::size_t points) {
 }
 
 /**
- * @struct  AcStream
- * @brief   Ordered publication of the frequencies solved so far: workers complete out of order, but a plot grows in
- *          sweep order, so only the contiguous completed prefix goes out, under one mutex that serializes the readout
- *          and the chunks.
+ * @brief   Records a solved frequency, advances the contiguous completed prefix reading its points out, and streams
+ *          the prefix when due. Runs on the worker that solved the frequency, serialized by the mutex.
+ * @param[in] point  Frequency that just solved.
  */
-struct AcStream {
-    const RunMonitor &Monitor;
-    std::mutex Mutex;
-    std::vector<std::uint8_t> IsDone; ///< Per frequency, solved and read out; touched only under the mutex.
-    std::size_t Prefix = 0;           ///< Contiguous completed frequencies, the ones a chunk may carry.
-    SweepStream Stream;
-
-    explicit AcStream(const RunMonitor &monitor, const std::size_t count) : Monitor(monitor), IsDone(count, 0) {}
-};
+void AcStream::Complete(const std::size_t point) {
+    const std::lock_guard<std::mutex> lock(Mutex);
+    IsDone[point] = 1;
+    const std::size_t count = Result.Frequencies.size();
+    while (Prefix < count && IsDone[Prefix] != 0) {
+        WritePointResponses(Result, Compiled, XDc, Solutions[Prefix], Omegas[Prefix], Prefix);
+        ++Prefix;
+    }
+    if (Monitor.PostAcChunk && Stream.IsDue(Prefix)) {
+        Monitor.PostAcChunk(SliceSweep(Result, Prefix));
+        Stream.Sent = Prefix;
+        Stream.LastSend = std::chrono::steady_clock::now();
+    }
+}
 
 /**
- * @struct  SweepOutcome
- * @brief   What the frequency sweep ended with: the lowest singular frequency, or a stop that keeps the prefix.
+ * @brief   Ends the sweep after the team has joined: a stop keeps the completed prefix, and the points past it that
+ *          solved are read out (without streaming the prefix is zero, so every point is read out here).
+ * @param[in] report   Per-frequency success of the batch.
+ * @param[in] monitor  The sweep's monitor, asked once more whether the run was stopped.
+ * @return  The lowest failing frequency and whether the monitor stopped the sweep.
  */
-struct SweepOutcome {
-    std::optional<std::size_t> FirstFailure;
-    bool IsStopped = false; ///< True when the monitor stopped the sweep before every frequency was made.
-};
+SweepOutcome AcStream::Finish(const BatchedSolveReport &report, const RunMonitor &monitor) {
+    const std::size_t count = Result.Frequencies.size();
+    if (monitor.ShouldStop && monitor.ShouldStop() && Prefix < count) {
+        TruncateSweep(Result, Prefix);
+        return SweepOutcome{.FirstFailure = std::nullopt, .IsStopped = true};
+    }
+    for (std::size_t point = Prefix; point < count; ++point) {
+        if (report.Succeeded[point]) {
+            WritePointResponses(Result, Compiled, XDc, Solutions[point], Omegas[point], point);
+        }
+    }
+    return SweepOutcome{.FirstFailure = report.FirstFailure, .IsStopped = false};
+}
 
 /**
  * @brief   Solves every frequency of the sweep through the batched solve API, writing the responses by frequency index.
  * @details The DC and reactive systems are shared read-only and the symbolic ordering is computed once for the whole
  *          sweep (see SolveAcBatch); each frequency factors and solves in its own worker workspace. With a monitor,
- *          each solved frequency advances the contiguous completed prefix under a mutex, which also reads the point
- *          out and streams the prefix as a partial result at the stream's pace; a stop keeps the prefix and truncates
- *          the result to it. Without a monitor the readout is a serial post-pass. A singular matrix is recorded per
- *          frequency and the lowest failing index is returned, which is the one a serial sweep hits first.
+ *          each solved frequency advances the contiguous completed prefix, which goes out as a partial result at the
+ *          stream's pace; a stop keeps the prefix. A singular matrix is recorded per frequency and the lowest failing
+ *          index is returned, which is the one a serial sweep hits first.
  * @param[in]     compiled     Compiled circuit whose devices and node layout the readout uses.
  * @param[in]     reactive     Reactive system linearized at the operating point.
  * @param[in]     x_dc         Operating point the sweep is linearized around.
@@ -212,49 +276,41 @@ SweepOutcome SweepFrequencies(const CompiledCircuit &compiled,
             monitor.OnProgress(static_cast<double>(done) / static_cast<double>(point_count));
         };
     }
-    std::optional<AcStream> stream;
+    AcStream stream(monitor, result, compiled, x_dc, omegas, solutions);
     if (monitor.PostAcChunk || monitor.ShouldStop) {
-        stream.emplace(monitor, point_count);
-        control.OnSolved = [&](const std::size_t point) {
-            AcStream &ac_stream = *stream;
-            const std::lock_guard<std::mutex> lock(ac_stream.Mutex);
-            ac_stream.IsDone[point] = 1;
-            while (ac_stream.Prefix < point_count && ac_stream.IsDone[ac_stream.Prefix] != 0) {
-                const std::size_t ready = ac_stream.Prefix;
-                WritePointResponses(result, compiled, x_dc, solutions[ready], omegas[ready], ready);
-                ++ac_stream.Prefix;
-            }
-            if (ac_stream.Monitor.PostAcChunk && ac_stream.Stream.IsDue(ac_stream.Prefix)) {
-                ac_stream.Monitor.PostAcChunk(SliceSweep(result, ac_stream.Prefix));
-                ac_stream.Stream.Sent = ac_stream.Prefix;
-                ac_stream.Stream.LastSend = std::chrono::steady_clock::now();
-            }
-        };
+        control.OnSolved = [&stream](const std::size_t point) { stream.Complete(point); };
     }
 
     BatchedSolveReport report;
     SolveAcBatch(*compiled.System, reactive, omegas, control, solutions, report);
+    return stream.Finish(report, monitor);
+}
 
-    const bool is_cancelled = monitor.ShouldStop && monitor.ShouldStop();
-    if (stream) {
-        // The team has joined, so the prefix and the solutions are stable without the mutex here.
-        if (is_cancelled && stream->Prefix < point_count) {
-            TruncateSweep(result, stream->Prefix);
-            return SweepOutcome{.FirstFailure = std::nullopt, .IsStopped = true};
+/**
+ * @brief   Turns the sweep outcome into the result or the error, with the diagnostic message of each ending.
+ * @param[in,out] result    The sweep made, truncated to the completed prefix when the run was stopped.
+ * @param[in]     outcome   The lowest failing frequency and whether the monitor stopped the sweep.
+ * @param[out]    messages  Diagnostic messages collected during the analysis; may be null.
+ * @return  The sweep, incomplete when stopped, or the singular-matrix error naming the lowest failing frequency.
+ */
+std::expected<AcSweepResult, std::string>
+FinishAcSweep(AcSweepResult &result, const SweepOutcome &outcome, std::vector<DiagnosticMessage> *messages) {
+    if (outcome.IsStopped) {
+        if (messages) {
+            messages->push_back(
+                {std::format("nodalys: AC sweep stopped after {} frequency points", result.Frequencies.size()), false});
         }
-        for (std::size_t point = stream->Prefix; point < point_count; ++point) {
-            if (report.Succeeded[point]) {
-                WritePointResponses(result, compiled, x_dc, solutions[point], omegas[point], point);
-            }
-        }
-    } else {
-        for (std::size_t point = 0; point < point_count; ++point) {
-            if (report.Succeeded[point]) {
-                WritePointResponses(result, compiled, x_dc, solutions[point], omegas[point], point);
-            }
-        }
+        return result;
     }
-    return SweepOutcome{.FirstFailure = report.FirstFailure, .IsStopped = false};
+    if (outcome.FirstFailure) {
+        return std::unexpected(std::format("The Nodalys AC solver encountered a singular matrix at f = {} Hz",
+                                           result.Frequencies[*outcome.FirstFailure]));
+    }
+    if (messages) {
+        messages->push_back(
+            {std::format("nodalys: AC sweep computed {} frequency points", result.Frequencies.size()), false});
+    }
+    return result;
 }
 
 } // namespace
@@ -298,23 +354,7 @@ std::expected<AcSweepResult, std::string> ComputeACSweep(CompiledCircuit &compil
                                                                settings.PointsPerDecade);
     AcSweepResult result = MakeSweepResult(compiled, frequencies);
     const SweepOutcome outcome = SweepFrequencies(compiled, reactive, *x_dc, result, max_threads, monitor);
-    if (outcome.IsStopped) {
-        if (messages) {
-            messages->push_back(
-                {std::format("nodalys: AC sweep stopped after {} frequency points", result.Frequencies.size()), false});
-        }
-        return result;
-    }
-    if (outcome.FirstFailure) {
-        return std::unexpected(std::format("The Nodalys AC solver encountered a singular matrix at f = {} Hz",
-                                           result.Frequencies[*outcome.FirstFailure]));
-    }
-
-    if (messages) {
-        messages->push_back(
-            {std::format("nodalys: AC sweep computed {} frequency points", result.Frequencies.size()), false});
-    }
-    return result;
+    return FinishAcSweep(result, outcome, messages);
 }
 
 } // namespace Nodalys

@@ -115,8 +115,8 @@ void AppendPoint(DcSweepCurve &curve,
 }
 
 /**
- * @brief   Reports the point just made and streams the sweep made so far, then honours a stop request.
- * @param[in,out] publication  Streaming state; its done count advances and a stop marks it stopped.
+ * @brief   Reports the point just made and streams the sweep made so far.
+ * @param[in,out] publication  Streaming state; its done count advances.
  */
 void PublishPoint(SweepPublication &publication) {
     ++publication.DonePoints;
@@ -128,9 +128,6 @@ void PublishPoint(SweepPublication &publication) {
         monitor.PostDcChunk(publication.Sweep);
         publication.Stream.Sent = publication.DonePoints;
         publication.Stream.LastSend = std::chrono::steady_clock::now();
-    }
-    if (monitor.ShouldStop && monitor.ShouldStop()) {
-        publication.IsStopped = true;
     }
 }
 
@@ -149,6 +146,11 @@ std::optional<std::string> SweepCurve(SweepRun &run, SweepPublication &publicati
     curve.NodeVoltages.resize(static_cast<std::size_t>(run.Compiled.CircuitNodeCount));
     publication.Sweep.Curves.push_back(std::move(curve));
     for (const double swept_value : run.SweptValues) {
+        // The stop is honoured before the next point is solved, so the curve keeps exactly the points made
+        if (publication.Monitor.ShouldStop && publication.Monitor.ShouldStop()) {
+            publication.IsStopped = true;
+            return std::nullopt;
+        }
         if (!SetSourceValue(run.Swept, swept_value)) {
             return std::format("Nodalys cannot sweep the source {}", run.SweptName);
         }
@@ -163,9 +165,6 @@ std::optional<std::string> SweepCurve(SweepRun &run, SweepPublication &publicati
                     ReadNodeVoltages(run.Compiled, run.Solution),
                     ReadCurrents(run.Compiled, run.Solution));
         PublishPoint(publication);
-        if (publication.IsStopped) {
-            return std::nullopt;
-        }
     }
     return std::nullopt;
 }
@@ -186,6 +185,47 @@ std::optional<std::string> RunSteppedCurves(SweepRun &run,
         }
     }
     return std::nullopt;
+}
+
+/**
+ * @brief   Builds the empty result of a DC sweep: its sources, units and the swept values every curve follows.
+ * @param[in] settings        Swept source and range, and the stepped source and range when there is one.
+ * @param[in] swept           The swept source device, for its unit.
+ * @param[in] stepped_device  The stepped source device, or null when none is stepped.
+ * @return  The result with its axis and no curves yet, incomplete until the sweep ends.
+ */
+DcSweepResult MakeDcSweepResult(const DcSweepConfig &settings, Device &swept, Device *stepped_device) {
+    return DcSweepResult{.SweptSource = settings.SweptSource,
+                         .SweptUnit = SourceUnit(&swept),
+                         .SweptValues =
+                             GenerateSweepValues(settings.SweptStart, settings.SweptStop, settings.SweptStep),
+                         .SteppedSource = stepped_device != nullptr ? settings.SteppedSource : std::string{},
+                         .SteppedUnit = stepped_device != nullptr ? SourceUnit(stepped_device) : std::string{},
+                         .IsComplete = false};
+}
+
+/**
+ * @brief   Ends the sweep: a stop keeps the curves made, the last one possibly partial; otherwise the sweep is whole.
+ * @param[in,out] sweep        The curves made so far.
+ * @param[in]     publication  Streaming state telling whether the monitor stopped the sweep.
+ * @param[in]     run          The sweep run, whose last outcome the diagnostics describe.
+ * @param[out]    messages     Diagnostic messages collected during the analysis; may be null.
+ * @return  The sweep, incomplete when stopped.
+ */
+std::expected<DcSweepResult, std::string> FinishDcSweep(DcSweepResult &sweep,
+                                                        const SweepPublication &publication,
+                                                        const SweepRun &run,
+                                                        std::vector<DiagnosticMessage> *messages) {
+    if (publication.IsStopped) {
+        if (messages) {
+            messages->push_back(
+                {std::format("nodalys: DC sweep stopped after {} points", publication.DonePoints), false});
+        }
+        return sweep;
+    }
+    sweep.IsComplete = true;
+    DescribeOutcome(run.LastOutcome, "DC sweep", messages);
+    return sweep;
 }
 
 } // namespace
@@ -245,11 +285,7 @@ std::expected<DcSweepResult, std::string> ComputeDCSweep(CompiledCircuit &compil
         stepped_device = *stepped;
     }
 
-    DcSweepResult sweep{.SweptSource = settings.SweptSource,
-                        .SweptUnit = SourceUnit(*swept),
-                        .SweptValues = GenerateSweepValues(settings.SweptStart, settings.SweptStop, settings.SweptStep),
-                        .SteppedSource = stepped_device != nullptr ? settings.SteppedSource : std::string{},
-                        .SteppedUnit = stepped_device != nullptr ? SourceUnit(stepped_device) : std::string{}};
+    DcSweepResult sweep = MakeDcSweepResult(settings, **swept, stepped_device);
     if (sweep.SweptValues.empty()) {
         return std::unexpected("The DC sweep has no points; check its start, stop and step");
     }
@@ -267,16 +303,7 @@ std::expected<DcSweepResult, std::string> ComputeDCSweep(CompiledCircuit &compil
     if (const std::optional<std::string> error = RunSteppedCurves(run, publication, stepped_device, step_values)) {
         return std::unexpected(*error);
     }
-    if (publication.IsStopped) {
-        sweep.IsComplete = false;
-        if (messages) {
-            messages->push_back(
-                {std::format("nodalys: DC sweep stopped after {} points", publication.DonePoints), false});
-        }
-        return sweep;
-    }
-    DescribeOutcome(run.LastOutcome, "DC sweep", messages);
-    return sweep;
+    return FinishDcSweep(sweep, publication, run, messages);
 }
 
 } // namespace Nodalys

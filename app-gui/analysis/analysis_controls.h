@@ -136,8 +136,12 @@ private:
     void RunTransientAnalysis(const Core::Circuit &circuit, const RunRepeat &repeat);
     void StartSingleTransient(const Core::Circuit &circuit, const Core::TransientSettings &settings);
     std::function<void(Core::Transient)> MakeChunkSink(Core::RunControl &control, std::size_t circuit_version);
+    template <typename Sweep, typename Store>
+    std::function<void(Sweep)> MakeSweepSink(Core::RunControl &control, std::size_t circuit_version, Store store);
     void RunACSweepAnalysis(const Core::Circuit &circuit, const RunRepeat &repeat);
+    void StartSingleACSweep(const Core::Circuit &circuit, const Core::ACSweepSettings &settings);
     void RunDCSweepAnalysis(const Core::Circuit &circuit, const RunRepeat &repeat);
+    void StartSingleDCSweep(const Core::Circuit &circuit, const Core::DCSweepSettings &settings);
     void RunNoiseAnalysis(const Core::Circuit &circuit);
     void RunTransferFunctionAnalysis(const Core::Circuit &circuit);
     void RunSensitivityAnalysis(const Core::Circuit &circuit);

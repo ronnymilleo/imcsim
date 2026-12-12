@@ -47,6 +47,12 @@ When direct Newton-Raphson fails to converge from $\mathbf{x}^{(0)} = \mathbf{0}
 ### 1.6 DC Sweep (`.dc`) with Homotopic Continuation
 In [`ComputeDCSweep`](../../nodalys/src/analyses/dc/dc_analysis.cpp), only the first point of each sweep curve requires a cold start ([`ComputeOperatingPoint`](../../nodalys/src/analyses/dc/dc_analysis.cpp)). Every subsequent point $k = 1, 2, \dots, M$ seeds `SolveNewton` directly with the converged vector $\mathbf{x}_{k-1}$ from the preceding source value, typically converging in 2–4 iterations.
 
+**Streaming and cancel.** With a `RunMonitor`, the sweep publishes the result made so far through `PostDcChunk` as its
+points are solved, at the pace of [`sweep_stream.h`](../../nodalys/src/analyses/common/sweep_stream.h) (a wall-clock
+interval or a point cap). `ShouldStop` is asked before each point; a stop keeps the curves made, the last one possibly
+partial (with a stepped source, the completed curves plus the partial current one), and returns them with `IsComplete`
+false instead of an error. `OnProgress` reports the share of points made.
+
 ### 1.7 Nodesets (`.nodeset`)
 A circuit with several stable operating points (a latch, a flip-flop of transistors, a Schmitt trigger) has no single answer for Newton-Raphson to find: it lands on the one nearest where it starts. `CircuitBuilder::SetNodeset(node, voltage)` (SPICE `.nodeset V(node)=value`) is the guess that picks it, and it is a guess, not a held value, as in SPICE:
 
