@@ -125,7 +125,7 @@
 | Module / Directory | Responsibility |
 | :--- | :--- |
 | `include/nodalys/` | Public C++23 interface exporting `CircuitBuilder`, `Circuit`, `AddSubcircuitText`, `ParseNetlist`, and free analysis functions in [`analyses.h`](../../nodalys/include/nodalys/analyses.h) (`ComputeOperatingPoint`, `ComputeTransient`, `ComputeDCSweep`, `ComputeACSweep`, `ComputeTransferFunction`, `ComputeNoise`, `ComputeSParameters`, `ComputePoleZero`, `ComputeSensitivity`, `ComputeAcSensitivity`, `ComputeHarmonicBalance`). |
-| `src/mna/` | Real and complex Modified Nodal Analysis (MNA) matrix assembly, transpose solve, dynamic $G_{\min}$ stabilization, residual verification, and the batched sparse solve (`batched_solve.h`): many systems sharing one sparsity pattern factored on a worker team with one symbolic ordering and per-worker numeric workspaces. |
+| `src/mna/` | Real and complex Modified Nodal Analysis (MNA) matrix assembly, transpose solve, dynamic $G_{\min}$ stabilization, residual verification, and the batched sparse solve (`batched_solve.h`): many systems sharing one sparsity pattern factored on a worker team with one symbolic ordering (plus one union ordering on pattern drift) and per-worker numeric workspaces. |
 | `src/linear/` | `BasicDenseMatrix<Scalar>` (LU decomposition), Moler-Stewart QZ generalized eigenvalue solver (`ComputeGeneralizedEigenvalues`), and internal radix-2 Cooley-Tukey FFT (`FftPlan`, `RealToHarmonics`, `HarmonicsToReal`). |
 | `src/newton/` | Damped nonlinear Newton-Raphson driver with semiconductor junction damping (`pnjlim`, `fetlim`), logic output limiting, and fallback homotopy strategies (*Gmin stepping* and *Source stepping*). |
 | `src/parallel/` | `RunBatch`, a per-batch team of `std::jthread` workers that runs independent indexed items over a deterministic static partition, with optional cancellation and progress; the batched sparse solve (and through it the AC frequency sweep) is its first user. |
@@ -172,6 +172,31 @@ batches run per second (interactive live AC re-runs, or the batched solve API of
 when a single shared scheduler should cap total concurrency across `app-core` runs and Nodalys internals. The static
 partition is what lets jay #91 guarantee identical numbers on any core count: each frequency is an independent solve
 written back by index, so the result is bitwise identical regardless of scheduling, as the AC equivalence tests assert.
+
+### Reproducibility
+
+On one platform, the same inputs and the same seed give **bitwise identical results on any core count**, for stable and
+drifting sparsity patterns alike:
+
+- The batch runner splits items into contiguous static ranges and every result is written by index; nothing is
+  accumulated in completion order. The `app-core` runners (truth table, parameter step, Monte Carlo) take items from an
+  atomic counter but fold their outcomes in index order, so their tables, messages and statistics do not depend on the
+  schedule either.
+- The batched sparse solve derives its orderings from the batch alone: the shared ordering from system 0's pattern, and
+  one ordering from the **union of all patterns** for systems of the shared size whose pattern drifts (a system whose
+  size differs gets an ordering of its own pattern). An ordering is only a column permutation and the factorization
+  reads the matrix's own structure, so the superset ordering stays correct. Every system is assembled into a fresh
+  matrix, so no worker history leaks into its factorization. `SymbolicAnalysisCount` reports the orderings computed:
+  1 without drift, 2 with drift, independent of the partition.
+- Random streams are seeded per run: Monte Carlo run *k* draws from `MixSeed(seed, k)` (SplitMix64-style), independent
+  of scheduling, and transient `TRNOISE`/`TRRANDOM` sources draw from a `std::mt19937_64` seeded by
+  `TransientConfig.Seed`. **Seed 0 means a fresh transient noise sequence on every run**; reproducible noise needs a
+  nonzero seed.
+
+Across platforms (Linux, Windows, macOS) the `mt19937_64` bits and the hand-written draw arithmetic
+([`random_draws.cpp`](../../nodalys/src/devices/sources/random_draws.cpp),
+[`monte_carlo.cpp`](../../app-core/simulation/monte_carlo.cpp)) are fixed; only the last digit of `log`, `sqrt` and `cos`
+may differ between math libraries. Solver convergence tolerances (`ConvergenceOptions`) are unchanged by any of this.
 
 ---
 
