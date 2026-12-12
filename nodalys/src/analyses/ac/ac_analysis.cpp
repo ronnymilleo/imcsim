@@ -8,9 +8,8 @@
 #include "analyses/common/analysis_preamble.h"
 #include "analyses/common/frequency_sweep.h"
 #include "devices/device.h"
-#include "parallel/parallel_batch.h"
+#include "mna/batched_solve.h"
 #include <algorithm>
-#include <atomic>
 #include <cmath>
 #include <complex>
 #include <cstddef>
@@ -26,16 +25,6 @@ namespace {
 
 constexpr double MIN_MAGNITUDE = 1e-15;
 constexpr double RAD_TO_DEG = 180.0 / std::numbers::pi;
-
-/**
- * @struct  AcWorkspace
- * @brief   Per-worker factorization state: each frequency solve refactorizes the complex LU, so workers share no cache.
- */
-struct AcWorkspace {
-    MnaSystem Dc;
-    MnaSystem Reactive;
-    std::vector<std::complex<double>> Solution;
-};
 
 AcSweepResult MakeSweepResult(const CompiledCircuit &compiled, std::vector<double> frequencies) {
     AcSweepResult result;
@@ -93,29 +82,11 @@ void WriteCurrentResponses(AcSweepResult &result,
 }
 
 /**
- * @brief   Maps each frequency index to the worker that owns it under the runner's static partition.
- * @details Every worker then touches only its own workspace, so the workspaces need no locking.
- * @param[in] count  Number of frequency points.
- * @param[in] team   Number of workers in the team.
- * @return  A vector of size `count` whose entry `i` is the index of the worker that owns frequency `i`.
- */
-std::vector<std::size_t> MakeWorkerOf(const std::size_t count, const std::size_t team) {
-    std::vector<std::size_t> worker_of(count);
-    for (std::size_t worker = 0; worker < team; ++worker) {
-        const BatchRange range = GetBatchRange(count, team, worker);
-        for (std::size_t index = range.Begin; index < range.End; ++index) {
-            worker_of[index] = worker;
-        }
-    }
-    return worker_of;
-}
-
-/**
- * @brief   Solves every frequency of the sweep on a worker team, writing the responses by frequency index.
- * @details Each worker owns a deep copy of the DC and reactive systems, so the complex LU cache is never shared; the
- *          devices are read-only during the sweep and stay shared. A singular matrix is recorded per frequency and the
- *          lowest failing index is returned, which is the one a serial sweep hits first. The remaining frequencies
- *          still run so that lowest index is found even when a later worker fails first.
+ * @brief   Solves every frequency of the sweep through the batched solve API, writing the responses by frequency index.
+ * @details The DC and reactive systems are shared read-only and the symbolic ordering is computed once for the whole
+ *          sweep (see MnaSystem::SolveAcBatch); each frequency factors and solves in its own worker workspace, so no
+ *          worker deep-copies the MNA system. A singular matrix is recorded per frequency and the lowest failing index
+ *          is returned, which is the one a serial sweep hits first.
  * @param[in]     compiled     Compiled circuit whose devices and node layout the readout uses.
  * @param[in]     reactive     Reactive system linearized at the operating point.
  * @param[in]     x_dc         Operating point the sweep is linearized around.
@@ -129,32 +100,21 @@ std::optional<std::size_t> SweepFrequencies(const CompiledCircuit &compiled,
                                             AcSweepResult &result,
                                             const std::size_t max_threads) {
     const std::size_t point_count = result.Frequencies.size();
-    const std::size_t team = GetBatchThreadCount(point_count, max_threads);
-    const std::size_t system_size = static_cast<std::size_t>(compiled.System->GetSize());
-    std::vector<AcWorkspace> workspaces;
-    workspaces.reserve(team);
-    for (std::size_t worker = 0; worker < team; ++worker) {
-        workspaces.push_back(
-            {.Dc = *compiled.System, .Reactive = reactive, .Solution = std::vector<std::complex<double>>(system_size)});
+    std::vector<double> omegas(point_count);
+    for (std::size_t point = 0; point < point_count; ++point) {
+        omegas[point] = 2.0 * std::numbers::pi * result.Frequencies[point];
     }
-    const std::vector<std::size_t> worker_of = MakeWorkerOf(point_count, team);
-    std::atomic<std::size_t> first_failure = point_count;
-    RunBatch(point_count, max_threads, BatchMonitor{}, [&](const std::size_t point) {
-        AcWorkspace &workspace = workspaces[worker_of[point]];
-        const double omega = 2.0 * std::numbers::pi * result.Frequencies[point];
-        if (!workspace.Dc.SolveAc(workspace.Reactive, omega, workspace.Solution)) {
-            std::size_t expected = first_failure.load(std::memory_order_relaxed);
-            while (point < expected
-                   && !first_failure.compare_exchange_weak(expected, point, std::memory_order_relaxed)) {
-            }
-            return true;
+    std::vector<std::vector<std::complex<double>>> solutions;
+    BatchedSolveReport report;
+    SolveAcBatch(*compiled.System, reactive, omegas, max_threads, solutions, report);
+    for (std::size_t point = 0; point < point_count; ++point) {
+        if (!report.Succeeded[point]) {
+            continue;
         }
-        WriteNodeResponses(result, compiled, workspace.Solution, point);
-        WriteCurrentResponses(result, compiled, x_dc, workspace.Solution, omega, point);
-        return true;
-    });
-    const std::size_t failed = first_failure.load(std::memory_order_relaxed);
-    return failed < point_count ? std::optional<std::size_t>{failed} : std::nullopt;
+        WriteNodeResponses(result, compiled, solutions[point], point);
+        WriteCurrentResponses(result, compiled, x_dc, solutions[point], omegas[point], point);
+    }
+    return report.FirstFailure;
 }
 
 } // namespace
