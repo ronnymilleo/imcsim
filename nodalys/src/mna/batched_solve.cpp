@@ -1,16 +1,19 @@
 /**
  * @file    batched_solve.cpp
- * @brief   Solves a batch of real or complex sparse systems that share one sparsity pattern, computing the symbolic
- *          ordering once and giving each worker its own numeric factorization workspace.
+ * @brief   Solves a batch of real or complex sparse systems with one shared symbolic ordering, a union ordering for
+ *          pattern drift, and per-worker numeric factorization workspaces.
  */
 
 #include "mna/batched_solve.h"
 
 #include "mna/mna_solve.h"
 #include "mna/mna_system.h"
+#include <algorithm>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
+#include <utility>
 #include <vector>
 
 namespace Nodalys {
@@ -22,14 +25,24 @@ struct SharedPattern {
     int Size = 0;
     std::vector<int> ColPtr;
     std::vector<int> RowIndices;
+
+    bool operator==(const SharedPattern &) const = default;
 };
 
-/// The ordering state every worker reads: the shared ordering, the pattern it belongs to, and how many orderings the
-/// batch has computed (one shared plus a private one per worker whose pattern drifted).
+/// One system whose pattern differs from the shared one, recorded by the pattern pass.
+struct DriftedSystem {
+    std::size_t Index = 0;
+    SharedPattern Pattern;
+};
+
+/// The read-only ordering state every worker reads, and how many orderings the batch computed.
 struct BatchSymbolics {
     SparseSymbolic Shared;
     SharedPattern Pattern;
-    std::atomic<std::uint64_t> AnalysisCount{1};
+    /// Union ordering for drifting systems of the shared size; empty when no drifting system needs one.
+    SparseSymbolic Drift;
+    std::vector<SparseSymbolic> SizeDrift; ///< One ordering per drifting system whose size differs from the shared one.
+    std::uint64_t AnalysisCount = 1;
 };
 
 /**
@@ -50,6 +63,11 @@ std::vector<std::size_t> MakeWorkerOf(const std::size_t count, const std::size_t
     return worker_of;
 }
 
+template <typename Scalar>
+SharedPattern CapturePattern(const BasicSparseMatrix<Scalar> &matrix) {
+    return {.Size = matrix.Size(), .ColPtr = matrix.ColPtr(), .RowIndices = matrix.RowIndices()};
+}
+
 /**
  * @brief   Derives the shared ordering and captures the pattern it belongs to from the first assembled system.
  * @param[in]     matrix     Assembled matrix of system 0, whose pattern every other system is expected to share.
@@ -59,7 +77,7 @@ template <typename Scalar>
 void DeriveSharedSymbolics(const BasicSparseMatrix<Scalar> &matrix, BatchSymbolics &symbolics) {
     symbolics.Shared =
         ComputeFillReducingOrdering(matrix.Size(), matrix.ColPtr(), matrix.RowIndices(), matrix.PatternVersion());
-    symbolics.Pattern = {.Size = matrix.Size(), .ColPtr = matrix.ColPtr(), .RowIndices = matrix.RowIndices()};
+    symbolics.Pattern = CapturePattern(matrix);
 }
 
 template <typename Scalar>
@@ -69,31 +87,91 @@ bool MatchesSharedPattern(const BasicSparseMatrix<Scalar> &matrix, const SharedP
 }
 
 /**
- * @brief   Picks the ordering a system factors with: the shared one when its pattern matches, else a private ordering
- *          cached on the worker.
- * @details The pattern is compared structurally rather than by `PatternVersion()` alone, because each matrix instance
- *          counts its own resets and assemblies, so two instances with the same pattern can carry different tokens. A
- *          drift (a frequency stamp opening a new slot at some omega, say) falls back to a private ordering keyed by
- *          this workspace's own pattern version, which is meaningful within one instance, so the drift costs one
- *          ordering per worker and the batch still solves every system, exactly as the per-cache flow does.
- * @param[in,out] workspace  Worker workspace whose matrix is assembled; its private ordering is refreshed on a drift.
- * @param[in,out] symbolics  Shared ordering and the running analysis count, incremented on a fresh private ordering.
- * @return  The ordering to factor with, owned by `symbolics` or `workspace` and valid for this call.
+ * @brief   Assembles one system into a fresh matrix and records it when its pattern drifts from the shared one.
+ * @param[in,out] workspace  Worker workspace; its matrix is reset so no earlier system's slots leak in.
+ * @param[in]     assemble   Fills the workspace matrix and right-hand side of system `index`.
+ * @param[in]     index      Index of the system to record.
+ * @param[in]     shared     Pattern of system 0, the one every other system is expected to share.
+ * @param[out]    drifts     This worker's list of drifting systems, appended in index order.
  */
 template <typename Scalar>
-const SparseSymbolic *SelectSymbolic(BatchedSolveWorkspace<Scalar> &workspace, BatchSymbolics &symbolics) {
-    if (MatchesSharedPattern(workspace.Matrix, symbolics.Pattern)) {
-        return &symbolics.Shared;
+void RecordSystemPattern(BatchedSolveWorkspace<Scalar> &workspace,
+                         const BatchedSystemAssembler<Scalar> &assemble,
+                         const std::size_t index,
+                         const SharedPattern &shared,
+                         std::vector<DriftedSystem> &drifts) {
+    workspace.Matrix.Reset(0);
+    assemble(index, workspace);
+    workspace.Matrix.Assemble();
+    if (!MatchesSharedPattern(workspace.Matrix, shared)) {
+        drifts.push_back({.Index = index, .Pattern = CapturePattern(workspace.Matrix)});
     }
-    SparseSymbolic &drifted = workspace.DriftedSymbolic;
-    if (drifted.Size != workspace.Matrix.Size() || drifted.PatternVersion != workspace.Matrix.PatternVersion()) {
-        drifted = ComputeFillReducingOrdering(workspace.Matrix.Size(),
-                                              workspace.Matrix.ColPtr(),
-                                              workspace.Matrix.RowIndices(),
-                                              workspace.Matrix.PatternVersion());
-        symbolics.AnalysisCount.fetch_add(1, std::memory_order_relaxed);
+}
+
+/**
+ * @brief   Adds the slots of one pattern to the union of all drifting patterns, keeping CSC form.
+ * @details Both patterns have the same size. Each column's sorted row list is merged with the union's, so the cost
+ *          is linear in the slot count and no size-by-size grid is ever allocated.
+ * @param[in]     pattern        Pattern of one drifting system.
+ * @param[in,out] union_pattern  Union grown so far; receives the merged slots.
+ */
+void MergePatternIntoUnion(const SharedPattern &pattern, SharedPattern &union_pattern) {
+    const int size = union_pattern.Size;
+    std::vector<int> col_ptr(static_cast<std::size_t>(size + 1), 0);
+    std::vector<int> row_indices;
+    row_indices.reserve(union_pattern.RowIndices.size() + pattern.RowIndices.size());
+    for (int col = 0; col < size; ++col) {
+        const std::size_t column = static_cast<std::size_t>(col);
+        const auto union_begin = union_pattern.RowIndices.begin() + union_pattern.ColPtr[column];
+        const auto union_end = union_pattern.RowIndices.begin() + union_pattern.ColPtr[column + 1];
+        const auto pattern_begin = pattern.RowIndices.begin() + pattern.ColPtr[column];
+        const auto pattern_end = pattern.RowIndices.begin() + pattern.ColPtr[column + 1];
+        std::set_union(union_begin, union_end, pattern_begin, pattern_end, std::back_inserter(row_indices));
+        col_ptr[column + 1] = static_cast<int>(row_indices.size());
     }
-    return &drifted;
+    union_pattern.ColPtr = std::move(col_ptr);
+    union_pattern.RowIndices = std::move(row_indices);
+}
+
+/**
+ * @brief   Computes the orderings the drifting systems factor with, as a pure function of the batch's patterns.
+ * @details Every drifting system of the shared size factors with one ordering derived from the union of all
+ *          patterns, a superset of its own: an ordering is only a column permutation, and the factorization reads
+ *          the matrix's own structure, so a superset ordering stays correct while making the numbers independent
+ *          of which worker owns which system. A system whose size differs cannot share that permutation and gets an
+ *          ordering of its own pattern, in index order. When the union adds no slot to the shared pattern, the
+ *          drifting systems reuse the shared ordering and no extra analysis is counted.
+ * @param[in]     drifted      Drifting systems in index order.
+ * @param[in,out] symbolics    Receives the union ordering, the other-size orderings and the analysis count.
+ * @param[out]    symbolic_of  Entry `i` receives the ordering system `i` factors with; matching entries stay shared.
+ */
+void DeriveDriftSymbolics(const std::vector<DriftedSystem> &drifted,
+                          BatchSymbolics &symbolics,
+                          std::vector<const SparseSymbolic *> &symbolic_of) {
+    SharedPattern union_pattern = symbolics.Pattern;
+    std::vector<std::size_t> same_size;
+    // Room for every drift up front, so the pointers stored in symbolic_of stay valid as SizeDrift grows.
+    symbolics.SizeDrift.reserve(drifted.size());
+    for (const DriftedSystem &system : drifted) {
+        if (system.Pattern.Size == symbolics.Pattern.Size) {
+            MergePatternIntoUnion(system.Pattern, union_pattern);
+            same_size.push_back(system.Index);
+        } else {
+            symbolics.SizeDrift.push_back(
+                ComputeFillReducingOrdering(system.Pattern.Size, system.Pattern.ColPtr, system.Pattern.RowIndices, 0));
+            symbolic_of[system.Index] = &symbolics.SizeDrift.back();
+        }
+    }
+    if (union_pattern != symbolics.Pattern) {
+        symbolics.Drift =
+            ComputeFillReducingOrdering(union_pattern.Size, union_pattern.ColPtr, union_pattern.RowIndices, 0);
+        ++symbolics.AnalysisCount;
+    }
+    symbolics.AnalysisCount += symbolics.SizeDrift.size();
+    const SparseSymbolic *drift_symbolic = symbolics.Drift.ColPerm.empty() ? &symbolics.Shared : &symbolics.Drift;
+    for (const std::size_t index : same_size) {
+        symbolic_of[index] = drift_symbolic;
+    }
 }
 
 template <typename Scalar>
@@ -120,22 +198,24 @@ void NoteLowestFailure(std::atomic<std::size_t> &lowest, const std::size_t index
 }
 
 /**
- * @brief   Assembles, factors and solves one system in its worker workspace, picking the shared or a private ordering.
+ * @brief   Assembles, factors and solves one system in its worker workspace with the ordering picked for its index.
  * @param[in,out] workspace  Worker workspace reused across the systems this worker owns.
  * @param[in]     assemble   Fills the workspace matrix and right-hand side of system `index`.
  * @param[in]     index      Index of the system to solve.
- * @param[in,out] symbolics  Shared ordering and the running analysis count, refreshed on a pattern drift.
+ * @param[in]     symbolic   Ordering this system factors with, shared read-only across the team.
  * @return  True when the system factored and solved; its solution is left in `workspace.Solution`.
  */
 template <typename Scalar>
 bool SolveBatchItem(BatchedSolveWorkspace<Scalar> &workspace,
                     const BatchedSystemAssembler<Scalar> &assemble,
                     const std::size_t index,
-                    BatchSymbolics &symbolics) {
+                    const SparseSymbolic &symbolic) {
+    // A fresh matrix per system keeps a previous system's slots out of this one: extra zero slots can reorder the
+    // factorization's depth-first traversal, which would make the last bits depend on the worker's history.
+    workspace.Matrix.Reset(0);
     assemble(index, workspace);
     workspace.Matrix.Assemble();
-    const SparseSymbolic *symbolic = SelectSymbolic(workspace, symbolics);
-    return FactorAndSolve(workspace, *symbolic);
+    return FactorAndSolve(workspace, symbolic);
 }
 
 /**
@@ -167,7 +247,47 @@ BatchedSolveReport MakeBatchReport(const std::vector<std::uint8_t> &succeeded,
 }
 
 /**
- * @brief   Runs a batch of systems that share one pattern: one shared ordering, per-worker numeric workspaces.
+ * @brief   Runs the pattern pass and derives the ordering every system factors with.
+ * @details The pattern pass sees every system even when the solve pass is cancelled early: the union ordering must
+ *          not depend on where a stop lands. Each worker records only its own drifts, so the lists need no locking.
+ * @param[in]     count        Number of systems.
+ * @param[in]     max_threads  Upper bound on the worker team, or 0 for the hardware concurrency.
+ * @param[in]     assemble     Fills the workspace matrix and right-hand side of each system; pure in `index`.
+ * @param[in,out] workspaces   Per-worker workspaces the pattern pass assembles into.
+ * @param[in]     worker_of    Worker that owns each index under the static partition.
+ * @param[in,out] symbolics    Shared ordering already derived; receives the drift orderings and analysis count.
+ * @return  A vector of size `count` whose entry `i` is the ordering system `i` factors with.
+ */
+template <typename Scalar>
+std::vector<const SparseSymbolic *> PlanBatchOrderings(const std::size_t count,
+                                                       const std::size_t max_threads,
+                                                       const BatchedSystemAssembler<Scalar> &assemble,
+                                                       std::vector<BatchedSolveWorkspace<Scalar>> &workspaces,
+                                                       const std::vector<std::size_t> &worker_of,
+                                                       BatchSymbolics &symbolics) {
+    std::vector<std::vector<DriftedSystem>> drifts(GetBatchThreadCount(count, max_threads));
+    RunBatch(count, max_threads, BatchMonitor{}, [&](const std::size_t index) {
+        if (index > 0) {
+            RecordSystemPattern(workspaces[worker_of[index]],
+                                assemble,
+                                index,
+                                symbolics.Pattern,
+                                drifts[worker_of[index]]);
+        }
+        return true;
+    });
+    // The static ranges tile the indices in worker order, so concatenating the per-worker lists keeps index order.
+    std::vector<DriftedSystem> drifted;
+    for (const std::vector<DriftedSystem> &worker_drifts : drifts) {
+        drifted.insert(drifted.end(), worker_drifts.begin(), worker_drifts.end());
+    }
+    std::vector<const SparseSymbolic *> symbolic_of(count, &symbolics.Shared);
+    DeriveDriftSymbolics(drifted, symbolics, symbolic_of);
+    return symbolic_of;
+}
+
+/**
+ * @brief   Runs a batch of systems: one shared ordering, a union ordering on drift, per-worker numeric workspaces.
  * @param[in]     count        Number of systems.
  * @param[in]     assemble     Fills the workspace matrix and right-hand side of each system; pure in `index`.
  * @param[out]    solutions    Resized to `count`; entry `i` receives the solution of system `i` when it solved.
@@ -185,7 +305,6 @@ BatchedSolveReport SolveBatchImpl(const std::size_t count,
     if (count == 0) {
         return BatchedSolveReport{};
     }
-
     const std::size_t team = GetBatchThreadCount(count, max_threads);
     std::vector<BatchedSolveWorkspace<Scalar>> workspaces(team);
     assemble(0, workspaces[0]);
@@ -193,12 +312,14 @@ BatchedSolveReport SolveBatchImpl(const std::size_t count,
     BatchSymbolics symbolics;
     DeriveSharedSymbolics(workspaces[0].Matrix, symbolics);
     const std::vector<std::size_t> worker_of = MakeWorkerOf(count, team);
+    const std::vector<const SparseSymbolic *> symbolic_of =
+        PlanBatchOrderings(count, max_threads, assemble, workspaces, worker_of, symbolics);
 
     std::vector<std::uint8_t> succeeded(count, 0);
     std::atomic<std::size_t> first_failure = count;
     RunBatch(count, max_threads, monitor, [&](const std::size_t index) {
         BatchedSolveWorkspace<Scalar> &workspace = workspaces[worker_of[index]];
-        if (SolveBatchItem(workspace, assemble, index, symbolics)) {
+        if (SolveBatchItem(workspace, assemble, index, *symbolic_of[index])) {
             solutions[index] = workspace.Solution;
             succeeded[index] = 1;
         } else {
@@ -206,20 +327,23 @@ BatchedSolveReport SolveBatchImpl(const std::size_t count,
         }
         return true;
     });
-
-    return MakeBatchReport(succeeded, symbolics.AnalysisCount.load(std::memory_order_relaxed), first_failure, count);
+    return MakeBatchReport(succeeded, symbolics.AnalysisCount, first_failure, count);
 }
 
 } // namespace
 
 /**
- * @brief   Solves `count` real sparse systems that share one sparsity pattern, computing the symbolic ordering once.
- * @details System 0 is assembled serially to derive the shared ordering; the batch then runs on a worker team (see
- *          RunBatch), each worker factoring and solving its systems in its own workspace with row equilibration and one
- *          iterative refinement pass, exactly as FactorEquilibratedSparse and SolveSparseEquilibrated do one by one. A
- *          system whose pattern drifts from the shared one falls back to a private ordering per worker and still
- * solves. A singular system is recorded per index and the lowest failing index is reported, the one a serial sweep hits
- *          first; the remaining systems still run so that lowest index is found even when a later worker fails first.
+ * @brief   Solves `count` real sparse systems with orderings that do not depend on the worker partition.
+ * @details System 0 is assembled serially to derive the shared ordering; a pattern pass then assembles every other
+ *          system once to record its sparsity pattern, and the solve pass runs on a worker team (see RunBatch) where
+ *          each system is assembled again into a fresh matrix and factored and solved in its worker's numeric
+ *          workspace with row equilibration and one iterative refinement pass, exactly as FactorEquilibratedSparse
+ *          and SolveSparseEquilibrated do one by one. Systems matching the shared pattern use the shared ordering;
+ *          drifting systems of the shared size use one ordering derived from the union of all patterns, and systems
+ *          whose size differs use an ordering of their own pattern, so the numbers are bitwise identical on any core
+ *          count. A singular system is recorded per index and the lowest failing index is reported, the one a serial
+ *          sweep hits first; the remaining systems still run so that lowest index is found even when a later worker
+ *          fails first. Cancellation skips solves only: the pattern pass always runs to completion.
  * @param[in]     count        Number of systems; an empty batch returns without calling `assemble`.
  * @param[in]     assemble     Fills the workspace matrix and right-hand side of system `index`; pure in `index`.
  * @param[out]    solutions    Resized to `count`; entry `i` receives the solution of system `i` when it solved.
@@ -237,14 +361,14 @@ BatchedSolveReport SolveSparseBatch(const std::size_t count,
 }
 
 /**
- * @brief   Solves `count` complex sparse systems that share one sparsity pattern, computing the symbolic ordering once.
+ * @brief   Solves `count` complex sparse systems with orderings that do not depend on the worker partition.
  * @details The complex counterpart of the real batched solve, used by the AC sweep where each frequency is one system
  *          \f$Y(j\omega)\f$ assembled from the same DC and reactive matrices. The semantics match the real overload:
- *          one shared ordering, per-worker numeric workspaces, a private ordering on a pattern drift, and the lowest
+ *          one shared ordering, a union ordering on a pattern drift, per-worker numeric workspaces, and the lowest
  *          failing index reported while the remaining systems still run.
  * @param[in]     count        Number of systems; an empty batch returns without calling `assemble`.
  * @param[in]     assemble     Fills the workspace complex matrix and right-hand side of system `index`; pure in
- * `index`.
+ *                             `index`.
  * @param[out]    solutions    Resized to `count`; entry `i` receives the solution of system `i` when it solved.
  * @param[in]     max_threads  Upper bound on the worker team, or 0 for the hardware concurrency; 1 runs serially on the
  *                             calling thread.
@@ -260,13 +384,13 @@ BatchedSolveReport SolveSparseBatch(const std::size_t count,
 }
 
 /**
- * @brief   Solves the small-signal complex AC system at many frequencies that share one sparsity pattern, computing the
- *          symbolic ordering once for the whole batch.
+ * @brief   Solves the small-signal complex AC system at many frequencies with one symbolic ordering for the whole
+ *          batch, plus a union ordering when a frequency stamp drifts the pattern.
  * @details The DC and reactive matrices are assembled once and shared read-only; each frequency assembles
  *          \f$Y(j\omega) = A_{\text{DC}} + j\omega C_{\text{AC}} + \Delta Y_{\text{freq}}(\omega)\f$ into its own
- * worker workspace and factors and solves with the shared ordering (see SolveSparseBatch). This is distinct from
- *          MnaSystem::SolveAcMultiple, which solves many right-hand sides at one omega with a single factorization;
- * here each frequency is its own system with its own factorization.
+ * worker workspace and factors and solves with the ordering picked for its index (see SolveSparseBatch). This is
+ *          distinct from MnaSystem::SolveAcMultiple, which solves many right-hand sides at one omega with a single
+ *          factorization; here each frequency is its own system with its own factorization.
  * @param[in]     dc           System whose assembled real matrix holds the DC conductance/Jacobian.
  * @param[in]     reactive     Reactive system holding the reactive coefficients, the AC excitation and frequency
  * stamps.
@@ -301,7 +425,8 @@ bool SolveAcBatch(const MnaSystem &dc,
     const std::vector<FrequencyStamp> &stamps = reactive.FrequencyStamps();
     const BatchedSystemAssembler<std::complex<double>> assemble =
         [&](const std::size_t index, BatchedSolveWorkspace<std::complex<double>> &workspace) {
-            AssembleAcSparseMatrix(dc_matrix, reactive_matrix, omegas[index], stamps, workspace.Matrix, true);
+            // The batch resets the matrix per system, so there is no locked pattern to reuse here.
+            AssembleAcSparseMatrix(dc_matrix, reactive_matrix, omegas[index], stamps, workspace.Matrix, false);
             workspace.Rhs = rhs;
         };
     report = SolveSparseBatch(count, assemble, solutions, max_threads, BatchMonitor{});
