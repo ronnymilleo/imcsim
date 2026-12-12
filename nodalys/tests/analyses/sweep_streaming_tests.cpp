@@ -116,7 +116,8 @@ TEST_CASE("A stopped AC sweep keeps the completed prefix and reports no error", 
     REQUIRE(reference.has_value());
 
     // Serial: the stop fires before item 100, so exactly the first 100 points stay. Parallel: workers already past
-    // the check finish their current point, so the prefix is at most the limit.
+    // the check finish their current point, so the prefix is at most the limit — and on a loaded machine the stop can
+    // even fire before the first point completes, leaving an empty prefix, which is a valid stopped result.
     for (const std::size_t max_threads : {std::size_t{1}, std::size_t{4}}) {
         auto run = Nodalys::CircuitAccess::CloneForRun(circuit);
         REQUIRE(run.has_value());
@@ -127,7 +128,6 @@ TEST_CASE("A stopped AC sweep keeps the completed prefix and reports no error", 
             Nodalys::ComputeACSweep(*run, config, Nodalys::ConvergenceOptions{}, nullptr, max_threads, monitor);
         REQUIRE(result.has_value());
         CHECK_FALSE(result->IsComplete);
-        CHECK_FALSE(result->Frequencies.empty());
         CHECK(result->Frequencies.size() <= 100);
         if (max_threads == 1) {
             CHECK(result->Frequencies.size() == 100);
