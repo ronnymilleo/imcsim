@@ -17,7 +17,8 @@
 namespace Core {
 
 OperatingPointRun RunOperatingPoint(const Circuit &circuit,
-                                    const std::optional<ParameterValue> &parameter = std::nullopt);
+                                    const std::optional<ParameterValue> &parameter = std::nullopt,
+                                    bool allow_warm_restart = false);
 TransientRun RunTransient(const Circuit &circuit,
                           const TransientSettings &settings,
                           const std::optional<ParameterValue> &parameter = std::nullopt,
@@ -25,11 +26,13 @@ TransientRun RunTransient(const Circuit &circuit,
 ACSweepRun RunACSweep(const Circuit &circuit,
                       const ACSweepSettings &settings,
                       const std::optional<ParameterValue> &parameter = std::nullopt,
-                      const RunMonitor &monitor = {});
+                      const RunMonitor &monitor = {},
+                      bool allow_warm_restart = false);
 DCSweepRun RunDCSweep(const Circuit &circuit,
                       const DCSweepSettings &settings,
                       const std::optional<ParameterValue> &parameter = std::nullopt,
-                      const RunMonitor &monitor = {});
+                      const RunMonitor &monitor = {},
+                      bool allow_warm_restart = false);
 NoiseRun RunNoise(const Circuit &circuit, const NoiseSettings &settings);
 TransferFunctionRun RunTransferFunction(const Circuit &circuit, const TransferFunctionSettings &settings);
 SensitivityRun RunSensitivity(const Circuit &circuit, const SensitivitySettings &settings);

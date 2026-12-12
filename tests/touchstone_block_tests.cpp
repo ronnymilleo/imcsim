@@ -254,7 +254,8 @@ TEST_CASE("ngspice refuses Touchstone blocks, and Nodalys runs them in the frequ
 
     // The matched source of 2 V sends 1 V into port 1, of which the matched load takes S21; between the points the
     // phase moves in a straight line with frequency
-    const Core::ACSweepRun run = backend.RunACSweep(circuit, {.StartFrequency = 1e6, .StopFrequency = 4e6}, {}, {});
+    const Core::ACSweepRun run =
+        backend.RunACSweep(circuit, {.StartFrequency = 1e6, .StopFrequency = 4e6}, {}, {}, false);
     REQUIRE(run.Result.has_value());
     const Core::ACSweep &sweep = *run.Result;
     REQUIRE_FALSE(sweep.Frequencies.empty());

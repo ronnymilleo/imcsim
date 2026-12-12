@@ -23,7 +23,8 @@ public:
     const BackendCapabilities &GetCapabilities() const override;
 
     OperatingPointRun RunOperatingPoint(const Circuit &circuit,
-                                        const std::optional<double> &temperature_celsius) override;
+                                        const std::optional<double> &temperature_celsius,
+                                        bool allow_warm_restart) override;
     TransientRun RunTransient(const Circuit &circuit,
                               const TransientSettings &settings,
                               const std::optional<double> &temperature_celsius,
@@ -31,11 +32,13 @@ public:
     ACSweepRun RunACSweep(const Circuit &circuit,
                           const ACSweepSettings &settings,
                           const std::optional<double> &temperature_celsius,
-                          const RunMonitor &monitor) override;
+                          const RunMonitor &monitor,
+                          bool allow_warm_restart) override;
     DCSweepRun RunDCSweep(const Circuit &circuit,
                           const DCSweepSettings &settings,
                           const std::optional<double> &temperature_celsius,
-                          const RunMonitor &monitor) override;
+                          const RunMonitor &monitor,
+                          bool allow_warm_restart) override;
     NoiseRun RunNoise(const Circuit &circuit, const NoiseSettings &settings) override;
     TransferFunctionRun RunTransferFunction(const Circuit &circuit, const TransferFunctionSettings &settings) override;
     SensitivityRun RunSensitivity(const Circuit &circuit, const SensitivitySettings &settings) override;

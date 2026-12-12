@@ -133,6 +133,7 @@ private:
     void Refuse(Analysis analysis, std::string message);
     void StartAnalysis(Analysis analysis, const Core::Circuit &circuit, const RunRepeat &repeat);
     void RunOperatingPointAnalysis(const Core::Circuit &circuit, const RunRepeat &repeat);
+    void StartSingleOperatingPoint(const Core::Circuit &circuit);
     void RunTransientAnalysis(const Core::Circuit &circuit, const RunRepeat &repeat);
     void StartSingleTransient(const Core::Circuit &circuit, const Core::TransientSettings &settings);
     std::function<void(Core::Transient)> MakeChunkSink(Core::RunControl &control, std::size_t circuit_version);

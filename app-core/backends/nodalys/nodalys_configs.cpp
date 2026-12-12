@@ -6,10 +6,15 @@
 #include "backends/nodalys/nodalys_configs.h"
 
 #include "backends/nodalys/nodalys_results.h"
+#include "circuit/solver_options.h"
+#include <nodalys/circuit.h>
 
 namespace Core {
 
 namespace {
+
+/// The temperature a run simulates at when none is given, the SPICE default.
+constexpr double SIMULATION_TEMPERATURE_CELSIUS = 27.0;
 
 Nodalys::MixingTruncation ToNodalysTruncation(const MixingTruncation truncation) {
     switch (truncation) {
@@ -34,6 +39,54 @@ std::vector<Nodalys::CircuitPort> ToNodalysPorts(const Circuit &circuit) {
         ports.push_back({.Number = port.Number, .Node = port.Node, .ReferenceOhms = port.ReferenceOhms});
     }
     return ports;
+}
+
+/**
+ * @brief   Sets the temperature of a compiled circuit for a run, when the run or the circuit asks for one.
+ * @param[in,out] compiled             Compiled circuit to set the temperature of.
+ * @param[in]     circuit              Circuit whose solver options carry the nominal temperature.
+ * @param[in]     temperature_celsius  Simulation temperature in degrees Celsius, or none for the nominal one.
+ */
+void ApplyRunTemperature(Nodalys::Circuit &compiled,
+                         const Circuit &circuit,
+                         const std::optional<double> &temperature_celsius) {
+    const double nominal_celsius = circuit.GetSolverOptions().NominalTemperatureCelsius;
+    if (temperature_celsius || nominal_celsius != DEFAULT_NOMINAL_TEMPERATURE_CELSIUS) {
+        compiled.SetTemperature(temperature_celsius.value_or(SIMULATION_TEMPERATURE_CELSIUS), nominal_celsius);
+    }
+}
+
+/**
+ * @brief   The tolerances of the circuit as Nodalys reads them.
+ * @param[in] circuit  Circuit whose solver options carry the tolerances.
+ * @return  The convergence options for a Nodalys solve.
+ */
+Nodalys::ConvergenceOptions ToConvergenceOptions(const Circuit &circuit) {
+    const SolverOptions &solver = circuit.GetSolverOptions();
+    Nodalys::ConvergenceOptions options;
+    options.RelTol = solver.RelativeTolerance;
+    options.CurrentAbsTol = solver.CurrentToleranceAmperes;
+    options.VoltageAbsTol = solver.VoltageToleranceVolts;
+    return options;
+}
+
+/**
+ * @brief   The configuration of a Nodalys DC sweep from the swept and optional stepped source settings.
+ * @param[in] settings  Swept source and range, and the stepped source and range when there is one.
+ * @return  Configured Nodalys::DcSweepConfig.
+ */
+Nodalys::DcSweepConfig ToDcSweepConfig(const DCSweepSettings &settings) {
+    Nodalys::DcSweepConfig config{.SweptSource = settings.Swept.Source,
+                                  .SweptStart = settings.Swept.Start,
+                                  .SweptStop = settings.Swept.Stop,
+                                  .SweptStep = settings.Swept.Step};
+    if (settings.Stepped) {
+        config.SteppedSource = settings.Stepped->Source;
+        config.SteppedStart = settings.Stepped->Start;
+        config.SteppedStop = settings.Stepped->Stop;
+        config.SteppedStep = settings.Stepped->Step;
+    }
+    return config;
 }
 
 /**

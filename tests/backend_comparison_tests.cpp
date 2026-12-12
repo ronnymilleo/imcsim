@@ -75,9 +75,9 @@ Core::NgspiceBackend &Ngspice() {
  */
 void CheckOperatingPointParity(const Core::Circuit &circuit) {
     Core::NodalysBackend nodalys;
-    const Core::OperatingPointRun expected = Ngspice().RunOperatingPoint(circuit, std::nullopt);
+    const Core::OperatingPointRun expected = Ngspice().RunOperatingPoint(circuit, std::nullopt, false);
     REQUIRE(expected.Result.has_value());
-    const Core::OperatingPointRun actual = nodalys.RunOperatingPoint(circuit, std::nullopt);
+    const Core::OperatingPointRun actual = nodalys.RunOperatingPoint(circuit, std::nullopt, false);
     INFO("nodalys: " + (actual.Result ? std::string("ok") : actual.Result.error()));
     REQUIRE(actual.Result.has_value());
     REQUIRE(actual.Result->NodeVoltages.size() == expected.Result->NodeVoltages.size());
@@ -104,9 +104,9 @@ void CheckOperatingPointParity(const Core::Circuit &circuit) {
  */
 void CheckDCSweepParity(const Core::Circuit &circuit, const Core::DCSweepSettings &settings) {
     Core::NodalysBackend nodalys;
-    const Core::DCSweepRun expected = Ngspice().RunDCSweep(circuit, settings, std::nullopt, {});
+    const Core::DCSweepRun expected = Ngspice().RunDCSweep(circuit, settings, std::nullopt, {}, false);
     REQUIRE(expected.Result.has_value());
-    const Core::DCSweepRun actual = nodalys.RunDCSweep(circuit, settings, std::nullopt, {});
+    const Core::DCSweepRun actual = nodalys.RunDCSweep(circuit, settings, std::nullopt, {}, false);
     INFO("nodalys: " + (actual.Result ? std::string("ok") : actual.Result.error()));
     REQUIRE(actual.Result.has_value());
     REQUIRE(actual.Result->SweptValues.size() == expected.Result->SweptValues.size());
@@ -209,10 +209,10 @@ void CheckTransientParity(const Core::Circuit &circuit,
  */
 void CheckACSweepParity(const Core::Circuit &circuit, const Core::ACSweepSettings &settings) {
     Core::NodalysBackend nodalys;
-    const Core::ACSweepRun expected = Ngspice().RunACSweep(circuit, settings, std::nullopt, {});
+    const Core::ACSweepRun expected = Ngspice().RunACSweep(circuit, settings, std::nullopt, {}, false);
     INFO("ngspice: " + (expected.Result ? std::string("ok") : expected.Result.error()));
     REQUIRE(expected.Result.has_value());
-    const Core::ACSweepRun actual = nodalys.RunACSweep(circuit, settings, std::nullopt, {});
+    const Core::ACSweepRun actual = nodalys.RunACSweep(circuit, settings, std::nullopt, {}, false);
     INFO("nodalys: " + (actual.Result ? std::string("ok") : actual.Result.error()));
     REQUIRE(actual.Result.has_value());
     REQUIRE(actual.Result->Frequencies.size() == expected.Result->Frequencies.size());
@@ -625,7 +625,7 @@ TEST_CASE("A run on ngspice warns about the body diode figures level 1 leaves ou
     };
 
     // A ready model keeps the level 1 junction, so nothing is left out
-    const Core::OperatingPointRun ready = Ngspice().RunOperatingPoint(circuit, std::nullopt);
+    const Core::OperatingPointRun ready = Ngspice().RunOperatingPoint(circuit, std::nullopt, false);
     REQUIRE(ready.Result.has_value());
     CHECK_FALSE(std::ranges::any_of(ready.Messages, is_body_diode_warning));
 
@@ -633,7 +633,7 @@ TEST_CASE("A run on ngspice warns about the body diode figures level 1 leaves ou
     parameters.BodyEmissionCoefficient = 1.3;
     parameters.BodyTransitTime = 50e-9;
     transistor.SetCustomParameters(parameters);
-    const Core::OperatingPointRun on_ngspice = Ngspice().RunOperatingPoint(circuit, std::nullopt);
+    const Core::OperatingPointRun on_ngspice = Ngspice().RunOperatingPoint(circuit, std::nullopt, false);
     REQUIRE(on_ngspice.Result.has_value());
     const auto warning = std::ranges::find_if(on_ngspice.Messages, is_body_diode_warning);
     REQUIRE(warning != on_ngspice.Messages.end());
@@ -642,7 +642,7 @@ TEST_CASE("A run on ngspice warns about the body diode figures level 1 leaves ou
     CHECK_FALSE(warning->Text.contains("RB"));
 
     Core::NodalysBackend nodalys;
-    const Core::OperatingPointRun on_nodalys = nodalys.RunOperatingPoint(circuit, std::nullopt);
+    const Core::OperatingPointRun on_nodalys = nodalys.RunOperatingPoint(circuit, std::nullopt, false);
     REQUIRE(on_nodalys.Result.has_value());
     CHECK_FALSE(std::ranges::any_of(on_nodalys.Messages, is_body_diode_warning));
 }

@@ -150,7 +150,7 @@ TEST_CASE("Every example either runs on Nodalys or is flagged unsupported", "[ex
             continue;
         }
 
-        const Core::OperatingPointRun operating_point = nodalys.RunOperatingPoint(circuit, std::nullopt);
+        const Core::OperatingPointRun operating_point = nodalys.RunOperatingPoint(circuit, std::nullopt, false);
         INFO((operating_point.Result ? std::string{} : operating_point.Result.error()));
         REQUIRE(operating_point.Result.has_value());
         const GUI::SavedMeasurements measurements = schematic.SaveMeasurements();
@@ -173,12 +173,13 @@ TEST_CASE("Every example either runs on Nodalys or is flagged unsupported", "[ex
                 {.Swept = settings.SweptRange,
                  .Stepped = settings.StepSource ? std::optional(settings.SteppedRange) : std::nullopt},
                 std::nullopt,
-                {});
+                {},
+                false);
             INFO((dc_sweep.Result ? std::string{} : dc_sweep.Result.error()));
             CHECK(dc_sweep.Result.has_value());
         }
         if (settings.Selected == GUI::Analysis::AC_SWEEP) {
-            const Core::ACSweepRun ac_sweep = nodalys.RunACSweep(circuit, settings.ACSweep, std::nullopt, {});
+            const Core::ACSweepRun ac_sweep = nodalys.RunACSweep(circuit, settings.ACSweep, std::nullopt, {}, false);
             INFO((ac_sweep.Result ? std::string{} : ac_sweep.Result.error()));
             CHECK(ac_sweep.Result.has_value());
         }

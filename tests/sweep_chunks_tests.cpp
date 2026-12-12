@@ -101,13 +101,14 @@ TEST_CASE("The Nodalys AC sweep streams growing partial results and ends complet
     // Enough points that each worker's static range outlasts the stream's point cap, so a chunk goes out mid-sweep
     filter.Settings.PointsPerDecade = 50'000;
     Core::NodalysBackend backend;
-    const Core::ACSweepRun reference = backend.RunACSweep(filter.Circuit, filter.Settings, std::nullopt, {});
+    const Core::ACSweepRun reference = backend.RunACSweep(filter.Circuit, filter.Settings, std::nullopt, {}, false);
     REQUIRE(reference.Result.has_value());
 
     Core::RunControl control;
     ReceivedSweep<Core::ACSweep> received{&control};
     received.Monitor.OnAcChunk = [&received](Core::ACSweep partial) { received.Chunks.push_back(std::move(partial)); };
-    const Core::ACSweepRun run = backend.RunACSweep(filter.Circuit, filter.Settings, std::nullopt, received.Monitor);
+    const Core::ACSweepRun run =
+        backend.RunACSweep(filter.Circuit, filter.Settings, std::nullopt, received.Monitor, false);
     REQUIRE(run.Result.has_value());
     CHECK(run.Result->IsComplete);
     CHECK(run.Result->Frequencies == reference.Result->Frequencies);
@@ -127,7 +128,7 @@ TEST_CASE("The Nodalys AC sweep stopped from a chunk keeps the partial result", 
     // with a short sweep the prefix can jump to the end in one pass and the first chunk would already be complete
     filter.Settings.PointsPerDecade = 50'000;
     Core::NodalysBackend backend;
-    const Core::ACSweepRun reference = backend.RunACSweep(filter.Circuit, filter.Settings, std::nullopt, {});
+    const Core::ACSweepRun reference = backend.RunACSweep(filter.Circuit, filter.Settings, std::nullopt, {}, false);
     REQUIRE(reference.Result.has_value());
 
     Core::RunControl control;
@@ -136,7 +137,8 @@ TEST_CASE("The Nodalys AC sweep stopped from a chunk keeps the partial result", 
         received.Chunks.push_back(std::move(partial));
         control.Cancel();
     };
-    const Core::ACSweepRun run = backend.RunACSweep(filter.Circuit, filter.Settings, std::nullopt, received.Monitor);
+    const Core::ACSweepRun run =
+        backend.RunACSweep(filter.Circuit, filter.Settings, std::nullopt, received.Monitor, false);
     REQUIRE(run.Result.has_value());
     CHECK_FALSE(run.Result->IsComplete);
     CHECK_FALSE(run.Result->Frequencies.empty());
@@ -147,7 +149,7 @@ TEST_CASE("The Nodalys AC sweep stopped from a chunk keeps the partial result", 
 TEST_CASE("The Nodalys DC sweep streams growing curves and a stop keeps the partial one", "[sweep_chunks]") {
     const SweptDivider divider;
     Core::NodalysBackend backend;
-    const Core::DCSweepRun reference = backend.RunDCSweep(divider.Circuit, divider.Settings, std::nullopt, {});
+    const Core::DCSweepRun reference = backend.RunDCSweep(divider.Circuit, divider.Settings, std::nullopt, {}, false);
     REQUIRE(reference.Result.has_value());
 
     Core::RunControl control;
@@ -156,7 +158,8 @@ TEST_CASE("The Nodalys DC sweep streams growing curves and a stop keeps the part
         received.Chunks.push_back(std::move(partial));
         control.Cancel();
     };
-    const Core::DCSweepRun run = backend.RunDCSweep(divider.Circuit, divider.Settings, std::nullopt, received.Monitor);
+    const Core::DCSweepRun run =
+        backend.RunDCSweep(divider.Circuit, divider.Settings, std::nullopt, received.Monitor, false);
     REQUIRE(run.Result.has_value());
     CHECK_FALSE(run.Result->IsComplete);
     CHECK_FALSE(received.Chunks.empty());
@@ -173,13 +176,14 @@ TEST_CASE("The Nodalys DC sweep streams growing curves and a stop keeps the part
 TEST_CASE("The ngspice AC sweep streams growing partial results and ends complete", "[sweep_chunks]") {
     const AcFilter filter;
     Core::NgspiceBackend backend;
-    const Core::ACSweepRun reference = backend.RunACSweep(filter.Circuit, filter.Settings, std::nullopt, {});
+    const Core::ACSweepRun reference = backend.RunACSweep(filter.Circuit, filter.Settings, std::nullopt, {}, false);
     REQUIRE(reference.Result.has_value());
 
     Core::RunControl control;
     ReceivedSweep<Core::ACSweep> received{&control};
     received.Monitor.OnAcChunk = [&received](Core::ACSweep partial) { received.Chunks.push_back(std::move(partial)); };
-    const Core::ACSweepRun run = backend.RunACSweep(filter.Circuit, filter.Settings, std::nullopt, received.Monitor);
+    const Core::ACSweepRun run =
+        backend.RunACSweep(filter.Circuit, filter.Settings, std::nullopt, received.Monitor, false);
     REQUIRE(run.Result.has_value());
     CHECK(run.Result->IsComplete);
     CHECK(run.Result->Frequencies == reference.Result->Frequencies);
@@ -195,7 +199,7 @@ TEST_CASE("The ngspice AC sweep streams growing partial results and ends complet
 TEST_CASE("The ngspice AC sweep stopped between checkpoints keeps its points", "[sweep_chunks]") {
     const AcFilter filter;
     Core::NgspiceBackend backend;
-    const Core::ACSweepRun reference = backend.RunACSweep(filter.Circuit, filter.Settings, std::nullopt, {});
+    const Core::ACSweepRun reference = backend.RunACSweep(filter.Circuit, filter.Settings, std::nullopt, {}, false);
     REQUIRE(reference.Result.has_value());
 
     Core::RunControl control;
@@ -204,7 +208,8 @@ TEST_CASE("The ngspice AC sweep stopped between checkpoints keeps its points", "
         received.Chunks.push_back(std::move(partial));
         control.Cancel();
     };
-    const Core::ACSweepRun run = backend.RunACSweep(filter.Circuit, filter.Settings, std::nullopt, received.Monitor);
+    const Core::ACSweepRun run =
+        backend.RunACSweep(filter.Circuit, filter.Settings, std::nullopt, received.Monitor, false);
     REQUIRE(run.Result.has_value());
     CHECK_FALSE(run.Result->IsComplete);
     CHECK_FALSE(run.Result->Frequencies.empty());
@@ -215,7 +220,7 @@ TEST_CASE("The ngspice AC sweep stopped between checkpoints keeps its points", "
 TEST_CASE("The ngspice DC sweep streams growing curves and a stop keeps the partial one", "[sweep_chunks]") {
     const SweptDivider divider;
     Core::NgspiceBackend backend;
-    const Core::DCSweepRun reference = backend.RunDCSweep(divider.Circuit, divider.Settings, std::nullopt, {});
+    const Core::DCSweepRun reference = backend.RunDCSweep(divider.Circuit, divider.Settings, std::nullopt, {}, false);
     REQUIRE(reference.Result.has_value());
 
     Core::RunControl control;
@@ -224,7 +229,8 @@ TEST_CASE("The ngspice DC sweep streams growing curves and a stop keeps the part
         received.Chunks.push_back(std::move(partial));
         control.Cancel();
     };
-    const Core::DCSweepRun run = backend.RunDCSweep(divider.Circuit, divider.Settings, std::nullopt, received.Monitor);
+    const Core::DCSweepRun run =
+        backend.RunDCSweep(divider.Circuit, divider.Settings, std::nullopt, received.Monitor, false);
     REQUIRE(run.Result.has_value());
     CHECK_FALSE(run.Result->IsComplete);
     CHECK_FALSE(received.Chunks.empty());
@@ -252,7 +258,8 @@ TEST_CASE("The ngspice DC sweep with a stepped source runs in one piece, ignorin
     ReceivedSweep<Core::DCSweep> received{&control};
     received.Monitor.OnDcChunk = [&received](Core::DCSweep partial) { received.Chunks.push_back(std::move(partial)); };
     Core::NgspiceBackend backend;
-    const Core::DCSweepRun run = backend.RunDCSweep(divider.Circuit, divider.Settings, std::nullopt, received.Monitor);
+    const Core::DCSweepRun run =
+        backend.RunDCSweep(divider.Circuit, divider.Settings, std::nullopt, received.Monitor, false);
     REQUIRE(run.Result.has_value());
     CHECK(run.Result->IsComplete);
     CHECK(received.Chunks.empty());

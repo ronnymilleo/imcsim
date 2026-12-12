@@ -155,7 +155,11 @@ TEST_CASE("ngspice refuses transfer-function blocks while Nodalys simulates them
 
         const double fc = 1000.0 / (2.0 * std::numbers::pi);
         const Core::ACSweepRun ac =
-            backend.RunACSweep(circuit, {.StartFrequency = fc, .StopFrequency = fc, .PointsPerDecade = 1}, {}, {});
+            backend.RunACSweep(circuit,
+                               {.StartFrequency = fc, .StopFrequency = fc, .PointsPerDecade = 1},
+                               {},
+                               {},
+                               false);
         REQUIRE(ac.Result.has_value());
         CHECK_THAT(ac.Result->NodeMagnitudesDecibels[2][0], WithinAbs(-3.0103, 1e-3));
 
@@ -205,7 +209,8 @@ TEST_CASE("ngspice refuses transfer-function blocks while Nodalys simulates them
             backend.RunACSweep(circuit,
                                {.StartFrequency = 2.5e3, .StopFrequency = 5.0e3, .PointsPerDecade = 1},
                                {},
-                               {});
+                               {},
+                               false);
         REQUIRE(ac.Result.has_value());
         CHECK_THAT(ac.Result->NodePhasesDegrees[2][0], WithinAbs(-45.0, 1e-6));
 
