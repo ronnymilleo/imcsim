@@ -60,23 +60,33 @@ struct BatchedSolveWorkspace {
 template <typename Scalar>
 using BatchedSystemAssembler = std::function<void(std::size_t index, BatchedSolveWorkspace<Scalar> &workspace)>;
 
+/**
+ * @struct  BatchedSolveControl
+ * @brief   Thread bound, cancellation/progress hooks and the per-system completion callback of a batched solve.
+ */
+struct BatchedSolveControl {
+    std::size_t MaxThreads = 0; ///< Upper bound on the worker team, or 0 for the hardware concurrency; 1 is serial.
+    BatchMonitor Monitor;       ///< Cancellation and progress of the solve pass; the pattern pass always completes.
+    /// Receives the index of each system that solved, on the worker that solved it, possibly concurrently; a caller
+    /// publishing ordered results serializes them itself. Empty when nobody watches.
+    std::function<void(std::size_t index)> OnSolved = nullptr;
+};
+
 // Batched equilibrated solves
 [[nodiscard]] BatchedSolveReport SolveSparseBatch(std::size_t count,
                                                   const BatchedSystemAssembler<double> &assemble,
                                                   std::vector<std::vector<double>> &solutions,
-                                                  std::size_t max_threads,
-                                                  const BatchMonitor &monitor);
+                                                  const BatchedSolveControl &control = {});
 [[nodiscard]] BatchedSolveReport SolveSparseBatch(std::size_t count,
                                                   const BatchedSystemAssembler<std::complex<double>> &assemble,
                                                   std::vector<std::vector<std::complex<double>>> &solutions,
-                                                  std::size_t max_threads,
-                                                  const BatchMonitor &monitor);
+                                                  const BatchedSolveControl &control = {});
 
 // AC batched solve
 bool SolveAcBatch(const MnaSystem &dc,
                   const MnaSystem &reactive,
                   const std::vector<double> &omegas,
-                  std::size_t max_threads,
+                  const BatchedSolveControl &control,
                   std::vector<std::vector<std::complex<double>>> &solutions,
                   BatchedSolveReport &report);
 

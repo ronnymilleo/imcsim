@@ -39,12 +39,13 @@ std::expected<OperatingPointResult, std::string> ComputeOperatingPoint(const Cir
 std::expected<DcSweepResult, std::string> ComputeDCSweep(const Circuit &circuit,
                                                          const DcSweepConfig &config,
                                                          const ConvergenceOptions &options,
-                                                         std::vector<DiagnosticMessage> *messages) {
+                                                         std::vector<DiagnosticMessage> *messages,
+                                                         const RunMonitor &monitor) {
     std::expected<CompiledCircuit, std::string> run = CircuitAccess::CloneForRun(circuit);
     if (!run) {
         return std::unexpected(run.error());
     }
-    return ComputeDCSweep(*run, config, options, messages);
+    return ComputeDCSweep(*run, config, options, messages, monitor);
 }
 
 /**
@@ -86,12 +87,13 @@ std::expected<TransientResult, std::string> ComputeTransient(const Circuit &circ
 std::expected<AcSweepResult, std::string> ComputeACSweep(const Circuit &circuit,
                                                          const AcSweepConfig &config,
                                                          const ConvergenceOptions &options,
-                                                         std::vector<DiagnosticMessage> *messages) {
+                                                         std::vector<DiagnosticMessage> *messages,
+                                                         const RunMonitor &monitor) {
     std::expected<CompiledCircuit, std::string> run = CircuitAccess::CloneForRun(circuit);
     if (!run) {
         return std::unexpected(run.error());
     }
-    return ComputeACSweep(*run, config, options, messages);
+    return ComputeACSweep(*run, config, options, messages, 0, monitor);
 }
 
 /**
