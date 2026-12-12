@@ -2,8 +2,9 @@
 
 **Implementation files:**
 - [`nodalys/src/analyses/ac/ac_analysis.cpp`](../../nodalys/src/analyses/ac/ac_analysis.cpp) (`ComputeACSweep`)
-- [`nodalys/src/mna/mna_system.cpp`](../../nodalys/src/mna/mna_system.cpp) (`MnaSystem::SolveAc`, `MnaSystem::SolveAcMultiple`)
-- [`nodalys/src/linear/dense_matrix.cpp`](../../nodalys/src/linear/dense_matrix.cpp) (`BasicDenseMatrix<std::complex<double>>`)
+- [`nodalys/src/mna/mna_system.cpp`](../../nodalys/src/mna/mna_system.cpp) (`MnaSystem::SolveAc`, `MnaSystem::SolveAcMultiple`, `MnaSystem::AssembledRealMatrix`)
+- [`nodalys/src/mna/batched_solve.cpp`](../../nodalys/src/mna/batched_solve.cpp) (`SolveSparseBatch`, `SolveAcBatch`, sharing one symbolic ordering)
+- [`nodalys/src/mna/mna_solve.cpp`](../../nodalys/src/mna/mna_solve.cpp) (`AssembleAcSparseMatrix`, `FactorEquilibratedSparse`, `SolveSparseEquilibrated`)
 - [`nodalys/src/devices/passive/passive_devices.cpp`](../../nodalys/src/devices/passive/passive_devices.cpp), [`nodalys/src/devices/sources/controlled_sources.cpp`](../../nodalys/src/devices/sources/controlled_sources.cpp), [`nodalys/src/devices/semiconductors/diode_device.cpp`](../../nodalys/src/devices/semiconductors/diode_device.cpp), [`nodalys/src/devices/semiconductors/bjt_device.cpp`](../../nodalys/src/devices/semiconductors/bjt_device.cpp) and [`nodalys/src/devices/semiconductors/mosfet_device.cpp`](../../nodalys/src/devices/semiconductors/mosfet_device.cpp) (`StampAc`, `AcTerminalCurrent`)
 
 ---
@@ -37,7 +38,16 @@ The grid comes from one function, `MakeFrequencySweep()` ([`nodalys/src/analyses
 At each frequency $f_k$ on the logarithmic grid ($N_{\text{dec}}$ points per decade, $\omega_k = 2\pi f_k$):
 - The real part of node-voltage diagonals receives `Gmin = 1e-12 S`, while the imaginary part remains free of artificial susceptance.
 - Capacitors stamp $+j\omega_k C$ between their terminals; inductors stamp $-j\omega_k L$ on their branch-current diagonal; ideal transformers and controlled sources stamp their linear transfer ratios.
-- `MnaSystem::SolveAc` solves the dense complex system $\mathbf{Y}(j\omega_k)\,\tilde{\mathbf{x}} = \tilde{\mathbf{b}}_{\text{AC}}$ using **complex magnitude row equilibration**, **partial-pivoting $PA = LU$ in $\mathbb{C}$**, and **1 step of complex iterative refinement**.
+- `SolveAcBatch` solves the complex sparse system $\mathbf{Y}(j\omega_k)\,\tilde{\mathbf{x}} = \tilde{\mathbf{b}}_{\text{AC}}$ at every frequency through the batched solve API ([`batched_solve.h`](../../nodalys/src/mna/batched_solve.h)) using **complex magnitude row equilibration**, **partial-pivoting $PA = LU$ in $\mathbb{C}$**, and **1 step of complex iterative refinement**.
+
+The whole sweep shares **one fill-reducing symbolic ordering**. The DC and reactive matrices are assembled once and shared
+read-only; the ordering is computed from the first frequency's sparsity pattern, and each frequency assembles its complex
+matrix into its own worker workspace and factors and solves with that shared ordering on a per-batch `std::jthread` team
+([`parallel_batch.h`](../../nodalys/src/parallel/parallel_batch.h)). A frequency whose pattern drifts from the shared one
+(a frequency-dependent stamp opening a new slot at some $\omega$) falls back to a private ordering per worker and still
+solves, exactly as the per-cache flow does. With a stable sparsity pattern the sweep is bitwise identical to a serial
+one on any core count; a drift costs one private ordering per affected worker and may differ in the last bits across
+core counts. A singular matrix is reported at the lowest failing frequency, the one a serial sweep hits first.
 
 ### 1.4 Magnitude in dB and Phase
 - **Magnitude:** $|H|_{\text{dB}} = 20\log_{10}\bigl(\max(|\tilde{X}(j\omega_k)|, 10^{-15})\bigr)$.
