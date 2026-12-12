@@ -94,18 +94,25 @@ ResolveInputSource(const CompiledCircuit &compiled, const std::string_view name,
 
 /**
  * @brief   Solves the operating point that an analysis linearizes around, and says how it converged.
- * @param[in,out] compiled         Compiled circuit with its matrix and devices.
- * @param[in]     options          Numerical limits of the solve.
- * @param[in]     failure_message  What the analysis says when no operating point is found.
- * @param[out]    messages         Receives the line about the convergence; may be null.
+ * @param[in,out] compiled          Compiled circuit with its matrix and devices.
+ * @param[in]     options           Numerical limits of the solve.
+ * @param[in]     failure_message   What the analysis says when no operating point is found.
+ * @param[out]    messages          Receives the line about the convergence; may be null.
+ * @param[in]     initial_solution  Solution to continue from, of the same size, or null to start cold from the
+ *                                  nodesets; a warm start skips the nodeset pull, as a sweep point does.
  * @return  The solution vector, or the failure message with the fault of a device when one was seen.
  */
 std::expected<std::vector<double>, std::string> SolveOperatingPoint(CompiledCircuit &compiled,
                                                                     const ConvergenceOptions &options,
                                                                     const std::string_view failure_message,
-                                                                    std::vector<DiagnosticMessage> *messages) {
-    std::vector<double> x_dc(static_cast<std::size_t>(compiled.System->GetSize()), 0.0);
-    const NewtonOutcome outcome = SolveNewton(compiled, x_dc, TimeContext{}, options);
+                                                                    std::vector<DiagnosticMessage> *messages,
+                                                                    const std::vector<double> *initial_solution) {
+    const auto size = static_cast<std::size_t>(compiled.System->GetSize());
+    const bool is_warm = initial_solution != nullptr && initial_solution->size() == size;
+    std::vector<double> x_dc = is_warm ? *initial_solution : std::vector<double>(size, 0.0);
+    TimeContext time;
+    time.AppliesNodesets = !is_warm;
+    const NewtonOutcome outcome = SolveNewton(compiled, x_dc, time, options);
     if (!outcome.Converged) {
         return std::unexpected(DescribeFailure(std::string(failure_message), outcome));
     }

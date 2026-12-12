@@ -7,8 +7,10 @@
 
 #include "backends/nodalys/compiler.h"
 #include "backends/nodalys/nodalys_configs.h"
+#include "backends/nodalys/nodalys_monitors.h"
 #include "backends/nodalys/nodalys_results.h"
 #include "backends/nodalys/nodalys_unsupported_parts.h"
+#include "backends/nodalys/session_cache.h"
 #include "circuit/components/source.h"
 #include "simulation/sensitivity.h"
 #include <format>
@@ -31,21 +33,6 @@ constexpr auto NODALYS_ANALYSES = {AnalysisKind::OPERATING_POINT,
                                    AnalysisKind::S_PARAMETERS,
                                    AnalysisKind::HARMONIC_BALANCE,
                                    AnalysisKind::LOOP_STABILITY};
-
-/// The temperature a run simulates at unless it is stepped, which the models are given at unless tnom says otherwise.
-constexpr double SIMULATION_TEMPERATURE_CELSIUS = 27.0;
-
-/**
- * @brief   The tolerances of the circuit as Nodalys reads them.
- */
-Nodalys::ConvergenceOptions ToConvergenceOptions(const Circuit &circuit) {
-    const SolverOptions &solver = circuit.GetSolverOptions();
-    Nodalys::ConvergenceOptions options;
-    options.RelTol = solver.RelativeTolerance;
-    options.CurrentAbsTol = solver.CurrentToleranceAmperes;
-    options.VoltageAbsTol = solver.VoltageToleranceVolts;
-    return options;
-}
 
 /**
  * @brief   The integration method of a transient of the circuit.
@@ -90,10 +77,7 @@ Run RunOnNodalys(const Circuit &circuit,
     for (std::string &warning : compile_warnings) {
         run.Messages.push_back({std::move(warning), false});
     }
-    const double nominal_celsius = circuit.GetSolverOptions().NominalTemperatureCelsius;
-    if (temperature_celsius || nominal_celsius != DEFAULT_NOMINAL_TEMPERATURE_CELSIUS) {
-        compiled->SetTemperature(temperature_celsius.value_or(SIMULATION_TEMPERATURE_CELSIUS), nominal_celsius);
-    }
+    ApplyRunTemperature(*compiled, circuit, temperature_celsius);
     std::vector<Nodalys::DiagnosticMessage> messages;
     auto result = compute(*compiled, &messages);
     for (Nodalys::DiagnosticMessage &message : messages) {
@@ -138,18 +122,31 @@ const BackendCapabilities &NodalysBackend::GetCapabilities() const {
  * @brief   Computes the DC operating point of a circuit.
  * @param[in] circuit              Circuit to simulate, already checked.
  * @param[in] temperature_celsius  Simulation temperature in degrees Celsius, or none for 27 C.
+ * @param[in] allow_warm_restart   True reuses the kept model and warm-starts; only a single interactive run asks.
  * @return  The node voltages and currents or an error, plus the messages of Nodalys.
  */
 OperatingPointRun NodalysBackend::RunOperatingPoint(const Circuit &circuit,
-                                                    const std::optional<double> &temperature_celsius) {
-    return RunOnNodalys<OperatingPointRun>(
+                                                    const std::optional<double> &temperature_celsius,
+                                                    bool allow_warm_restart) {
+    if (!allow_warm_restart) {
+        return RunOnNodalys<OperatingPointRun>(
+            circuit,
+            [options = ToConvergenceOptions(circuit)](const Nodalys::Circuit &compiled,
+                                                      std::vector<Nodalys::DiagnosticMessage> *messages) {
+                return Nodalys::ComputeOperatingPoint(compiled, options, messages);
+            },
+            [&circuit](Nodalys::OperatingPointResult result) { return ToOperatingPoint(circuit, std::move(result)); },
+            temperature_celsius);
+    }
+    return RunWarm<OperatingPointRun>(
         circuit,
-        [options = ToConvergenceOptions(circuit)](const Nodalys::Circuit &compiled,
+        temperature_celsius,
+        m_SessionCache,
+        [options = ToConvergenceOptions(circuit)](Nodalys::LiveSession &kept,
                                                   std::vector<Nodalys::DiagnosticMessage> *messages) {
-            return Nodalys::ComputeOperatingPoint(compiled, options, messages);
+            return kept.ComputeOperatingPoint(options, messages);
         },
-        [&circuit](Nodalys::OperatingPointResult result) { return ToOperatingPoint(circuit, std::move(result)); },
-        temperature_celsius);
+        [&circuit](Nodalys::OperatingPointResult result) { return ToOperatingPoint(circuit, std::move(result)); });
 }
 
 /**
@@ -194,31 +191,43 @@ TransientRun NodalysBackend::RunTransient(const Circuit &circuit,
  * @param[in] circuit              Circuit to simulate, already checked.
  * @param[in] settings             Swept source and range, and the stepped one.
  * @param[in] temperature_celsius  Simulation temperature in degrees Celsius, or none for 27 C.
- * @return  One curve per stepped value or an error, plus the messages of Nodalys.
+ * @param[in] monitor              Stop request, progress and the sweep made so far, streamed between points.
+ * @param[in] allow_warm_restart   True reuses the kept model and warm-starts; only a single interactive run asks.
+ * @return  One curve per stepped value or an error, plus the messages of Nodalys. A stopped run returns the curves
+ *          made until then, with IsComplete false.
  */
 DCSweepRun NodalysBackend::RunDCSweep(const Circuit &circuit,
                                       const DCSweepSettings &settings,
-                                      const std::optional<double> &temperature_celsius) {
-    Nodalys::DcSweepConfig config{.SweptSource = settings.Swept.Source,
-                                  .SweptStart = settings.Swept.Start,
-                                  .SweptStop = settings.Swept.Stop,
-                                  .SweptStep = settings.Swept.Step};
-    if (settings.Stepped) {
-        config.SteppedSource = settings.Stepped->Source;
-        config.SteppedStart = settings.Stepped->Start;
-        config.SteppedStop = settings.Stepped->Stop;
-        config.SteppedStep = settings.Stepped->Step;
+                                      const std::optional<double> &temperature_celsius,
+                                      const RunMonitor &monitor,
+                                      bool allow_warm_restart) {
+    const Nodalys::DcSweepConfig config = ToDcSweepConfig(settings);
+    const Nodalys::RunMonitor sweep_monitor = ToSweepMonitor(monitor, circuit.GetNodeCount());
+    if (!allow_warm_restart) {
+        return RunOnNodalys<DCSweepRun>(
+            circuit,
+            [&config, &sweep_monitor, options = ToConvergenceOptions(circuit)](
+                const Nodalys::Circuit &compiled,
+                std::vector<Nodalys::DiagnosticMessage> *messages) {
+                return Nodalys::ComputeDCSweep(compiled, config, options, messages, sweep_monitor);
+            },
+            [node_count = circuit.GetNodeCount()](Nodalys::DcSweepResult result) {
+                return ToDCSweep(std::move(result), node_count);
+            },
+            temperature_celsius);
     }
-    return RunOnNodalys<DCSweepRun>(
+    return RunWarm<DCSweepRun>(
         circuit,
-        [&config, options = ToConvergenceOptions(circuit)](const Nodalys::Circuit &compiled,
-                                                           std::vector<Nodalys::DiagnosticMessage> *messages) {
-            return Nodalys::ComputeDCSweep(compiled, config, options, messages);
+        temperature_celsius,
+        m_SessionCache,
+        [&config, &sweep_monitor, options = ToConvergenceOptions(circuit)](
+            Nodalys::LiveSession &kept,
+            std::vector<Nodalys::DiagnosticMessage> *messages) {
+            return kept.ComputeDCSweep(config, options, messages, sweep_monitor);
         },
         [node_count = circuit.GetNodeCount()](Nodalys::DcSweepResult result) {
             return ToDCSweep(std::move(result), node_count);
-        },
-        temperature_celsius);
+        });
 }
 
 /**
@@ -226,24 +235,45 @@ DCSweepRun NodalysBackend::RunDCSweep(const Circuit &circuit,
  * @param[in] circuit              Circuit to simulate, already checked.
  * @param[in] settings             Frequency range and points per decade.
  * @param[in] temperature_celsius  Simulation temperature in degrees Celsius, or none for 27 C.
- * @return  The magnitude and phase of every node and current or an error, plus the messages of Nodalys.
+ * @param[in] monitor              Stop request, progress and the sweep made so far, streamed in frequency order.
+ * @param[in] allow_warm_restart   True reuses the kept model and warm-starts; only a single interactive run asks.
+ * @return  The magnitude and phase of every node and current or an error, plus the messages of Nodalys. A stopped run
+ *          returns the points made until then, with IsComplete false.
  */
 ACSweepRun NodalysBackend::RunACSweep(const Circuit &circuit,
                                       const ACSweepSettings &settings,
-                                      const std::optional<double> &temperature_celsius) {
+                                      const std::optional<double> &temperature_celsius,
+                                      const RunMonitor &monitor,
+                                      bool allow_warm_restart) {
     const Nodalys::AcSweepConfig config{.StartFrequency = settings.StartFrequency,
                                         .StopFrequency = settings.StopFrequency,
                                         .PointsPerDecade = settings.PointsPerDecade};
-    return RunOnNodalys<ACSweepRun>(
+    const Nodalys::RunMonitor sweep_monitor = ToSweepMonitor(monitor, circuit.GetNodeCount());
+    if (!allow_warm_restart) {
+        return RunOnNodalys<ACSweepRun>(
+            circuit,
+            [&config, &sweep_monitor, options = ToConvergenceOptions(circuit)](
+                const Nodalys::Circuit &compiled,
+                std::vector<Nodalys::DiagnosticMessage> *messages) {
+                return Nodalys::ComputeACSweep(compiled, config, options, messages, sweep_monitor);
+            },
+            [node_count = circuit.GetNodeCount()](Nodalys::AcSweepResult result) {
+                return ToACSweep(std::move(result), node_count);
+            },
+            temperature_celsius);
+    }
+    return RunWarm<ACSweepRun>(
         circuit,
-        [&config, options = ToConvergenceOptions(circuit)](const Nodalys::Circuit &compiled,
-                                                           std::vector<Nodalys::DiagnosticMessage> *messages) {
-            return Nodalys::ComputeACSweep(compiled, config, options, messages);
+        temperature_celsius,
+        m_SessionCache,
+        [&config, &sweep_monitor, options = ToConvergenceOptions(circuit)](
+            Nodalys::LiveSession &kept,
+            std::vector<Nodalys::DiagnosticMessage> *messages) {
+            return kept.ComputeACSweep(config, options, messages, sweep_monitor);
         },
         [node_count = circuit.GetNodeCount()](Nodalys::AcSweepResult result) {
             return ToACSweep(std::move(result), node_count);
-        },
-        temperature_celsius);
+        });
 }
 
 /**

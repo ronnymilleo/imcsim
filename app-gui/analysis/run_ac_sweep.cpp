@@ -14,6 +14,10 @@ namespace GUI {
 
 void AnalysisControls::RunACSweepAnalysis(const Core::Circuit &circuit, const RunRepeat &repeat) {
     const Core::ACSweepSettings settings = m_Schematic.GetSimulationSettings().ACSweep;
+    if (IsSingleRun(repeat)) {
+        StartSingleACSweep(circuit, settings);
+        return;
+    }
     StartRepeatable<Core::ACSweep>(
         Analysis::AC_SWEEP,
         circuit,
@@ -25,6 +29,36 @@ void AnalysisControls::RunACSweepAnalysis(const Core::Circuit &circuit, const Ru
          .Measure = MeasureACSweep,
          .StoreSingle = [this](std::optional<Core::ACSweep> result) { m_Results.SetACSweep(std::move(result)); },
          .StoreFamily = [this](StepFamily<Core::ACSweep> family) { m_Results.SetACSweepSteps(std::move(family)); }});
+}
+
+/**
+ * @brief   A single AC sweep grows in the results as its frequencies are solved; a stop keeps the points made.
+ */
+void AnalysisControls::StartSingleACSweep(const Core::Circuit &circuit, const Core::ACSweepSettings &settings) {
+    // The partial results arrive while the run goes on, so the old result gives way to the first one
+    m_Results.SetACSweep(std::nullopt);
+    const std::size_t circuit_version = m_Schematic.GetCircuitVersion();
+    StartRun(Analysis::AC_SWEEP,
+             MakeJob<Core::ACSweepRun, KEEPS_PARTIAL_RESULT>(
+                 circuit,
+                 [this, settings, circuit_version](const Core::Circuit &copy, Core::RunControl &control) {
+                     return Core::RunACSweep(
+                         copy,
+                         settings,
+                         std::nullopt,
+                         {.Control = &control,
+                          .OnAcChunk = MakeSweepSink<Core::ACSweep>(
+                              control,
+                              circuit_version,
+                              [this](std::optional<Core::ACSweep> sweep) { m_Results.SetACSweep(std::move(sweep)); })},
+                         true);
+                 },
+                 [this](Core::ACSweepRun run) {
+                     RecordRunOutcome(Analysis::AC_SWEEP,
+                                      StoreResult(std::move(run.Result),
+                                                  [this](auto result) { m_Results.SetACSweep(std::move(result)); }),
+                                      std::move(run.Messages));
+                 }));
 }
 
 } // namespace GUI

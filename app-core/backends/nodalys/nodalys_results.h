@@ -7,8 +7,6 @@
 #define IMCSIM_NODALYS_RESULTS_H
 
 #include "circuit/circuit.h"
-#include "simulation/live_pace.h"
-#include "simulation/run_control.h"
 #include "simulation/simulation_backend.h"
 #include "simulation/simulation_results.h"
 #include <expected>
@@ -17,10 +15,6 @@
 #include <string>
 
 namespace Core {
-
-// Monitor bridging
-[[nodiscard]] Nodalys::RunMonitor
-ToNodalysMonitor(const RunMonitor &monitor, LivePacer &live_pacer, const Circuit &circuit);
 
 // Result conversion
 [[nodiscard]] OperatingPoint ToOperatingPoint(const Circuit &circuit, Nodalys::OperatingPointResult result);

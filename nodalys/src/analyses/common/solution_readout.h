@@ -7,12 +7,17 @@
 #define NODALYS_SOLUTION_READOUT_H
 
 #include "compiler/compiled_circuit.h"
+#include "nodalys/results.h"
 #include <vector>
 
 namespace Nodalys {
 
 // Currents
 std::vector<double> ReadCurrentValues(const CompiledCircuit &compiled, const std::vector<double> &x);
+std::vector<ComponentCurrent> ReadComponentCurrents(const CompiledCircuit &compiled, const std::vector<double> &x);
+
+// Voltages
+std::vector<double> ReadNodeVoltages(const CompiledCircuit &compiled, const std::vector<double> &x);
 
 } // namespace Nodalys
 
