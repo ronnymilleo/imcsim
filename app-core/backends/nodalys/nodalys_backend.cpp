@@ -198,7 +198,8 @@ TransientRun NodalysBackend::RunTransient(const Circuit &circuit,
  */
 DCSweepRun NodalysBackend::RunDCSweep(const Circuit &circuit,
                                       const DCSweepSettings &settings,
-                                      const std::optional<double> &temperature_celsius) {
+                                      const std::optional<double> &temperature_celsius,
+                                      const RunMonitor &monitor) {
     Nodalys::DcSweepConfig config{.SweptSource = settings.Swept.Source,
                                   .SweptStart = settings.Swept.Start,
                                   .SweptStop = settings.Swept.Stop,
@@ -209,11 +210,13 @@ DCSweepRun NodalysBackend::RunDCSweep(const Circuit &circuit,
         config.SteppedStop = settings.Stepped->Stop;
         config.SteppedStep = settings.Stepped->Step;
     }
+    const Nodalys::RunMonitor sweep_monitor = ToSweepMonitor(monitor, circuit.GetNodeCount());
     return RunOnNodalys<DCSweepRun>(
         circuit,
-        [&config, options = ToConvergenceOptions(circuit)](const Nodalys::Circuit &compiled,
-                                                           std::vector<Nodalys::DiagnosticMessage> *messages) {
-            return Nodalys::ComputeDCSweep(compiled, config, options, messages);
+        [&config, &sweep_monitor, options = ToConvergenceOptions(circuit)](
+            const Nodalys::Circuit &compiled,
+            std::vector<Nodalys::DiagnosticMessage> *messages) {
+            return Nodalys::ComputeDCSweep(compiled, config, options, messages, sweep_monitor);
         },
         [node_count = circuit.GetNodeCount()](Nodalys::DcSweepResult result) {
             return ToDCSweep(std::move(result), node_count);
@@ -230,15 +233,18 @@ DCSweepRun NodalysBackend::RunDCSweep(const Circuit &circuit,
  */
 ACSweepRun NodalysBackend::RunACSweep(const Circuit &circuit,
                                       const ACSweepSettings &settings,
-                                      const std::optional<double> &temperature_celsius) {
+                                      const std::optional<double> &temperature_celsius,
+                                      const RunMonitor &monitor) {
     const Nodalys::AcSweepConfig config{.StartFrequency = settings.StartFrequency,
                                         .StopFrequency = settings.StopFrequency,
                                         .PointsPerDecade = settings.PointsPerDecade};
+    const Nodalys::RunMonitor sweep_monitor = ToSweepMonitor(monitor, circuit.GetNodeCount());
     return RunOnNodalys<ACSweepRun>(
         circuit,
-        [&config, options = ToConvergenceOptions(circuit)](const Nodalys::Circuit &compiled,
-                                                           std::vector<Nodalys::DiagnosticMessage> *messages) {
-            return Nodalys::ComputeACSweep(compiled, config, options, messages);
+        [&config, &sweep_monitor, options = ToConvergenceOptions(circuit)](
+            const Nodalys::Circuit &compiled,
+            std::vector<Nodalys::DiagnosticMessage> *messages) {
+            return Nodalys::ComputeACSweep(compiled, config, options, messages, sweep_monitor);
         },
         [node_count = circuit.GetNodeCount()](Nodalys::AcSweepResult result) {
             return ToACSweep(std::move(result), node_count);

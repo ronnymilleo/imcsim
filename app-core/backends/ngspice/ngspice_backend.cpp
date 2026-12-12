@@ -16,8 +16,10 @@
 #include "backends/ngspice/ngspice_read_sensitivity.h"
 #include "backends/ngspice/ngspice_read_transfer_function.h"
 #include "backends/ngspice/ngspice_read_transient.h"
+#include "backends/ngspice/ngspice_vectors.h"
 #include "circuit/components/logic_part.h"
 #include "circuit/components/mosfet.h"
+#include "simulation/analysis_sources.h"
 #include "simulation/live_change.h"
 #include "simulation/live_pace.h"
 #include "simulation/pole_zero.h"
@@ -25,10 +27,15 @@
 #include "spice/spice_value.h"
 #include <algorithm>
 #include <chrono>
+#include <cmath>
+#include <cstddef>
 #include <format>
+#include <functional>
 #include <ngspice/sharedspice.h>
+#include <optional>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace Core {
 
@@ -201,7 +208,7 @@ double GetNextChunkDuration(const RunMonitor &monitor,
 void RemoveChunkMessages(std::vector<SimulatorMessage> &messages) {
     bool has_analysis_line = false;
     std::erase_if(messages, [&has_analysis_line](const SimulatorMessage &message) {
-        if (message.Text.contains("condition met: stop  when time >")
+        if (message.Text.contains("condition met: stop  when")
             || message.Text.starts_with("doAnalyses: pause requested") || message.Text == "run simulation interrupted"
             || message.Text == "simulation interrupted") {
             return true;
@@ -333,6 +340,118 @@ std::optional<std::string> RunInChunks(const Circuit &circuit,
             return std::nullopt;
         }
     }
+}
+
+/**
+ * @struct  SweepChunkPlan
+ * @brief   The stop checkpoints a chunked AC or DC sweep runs through, and the scale it measures progress on.
+ */
+struct SweepChunkPlan {
+    std::string ScaleVector;         ///< ngspice scale vector: "frequency", "v-sweep" or "i-sweep".
+    std::vector<double> Thresholds;  ///< Stop values in run order; the stretch after the last one runs to the end.
+    double FinalValue = 0.0;         ///< Scale value the sweep ends at.
+    bool IsAscending = true;         ///< Direction of the sweep, which picks the stop comparison.
+    std::size_t EstimatedPoints = 0; ///< Points the whole sweep makes, the denominator of progress.
+};
+
+/// Most stretches a chunked sweep is split into, so a long sweep still publishes at a readable pace.
+constexpr std::size_t MAX_SWEEP_STRETCHES = 8;
+/// Points per stretch below which a sweep runs in one piece, too short to stream.
+constexpr std::size_t SWEEP_STRETCH_POINTS = 16;
+
+/**
+ * @brief   Tells whether a scale value reached the end of the sweep, within the share the transient also uses.
+ */
+bool ReachedSweepEnd(const double value, const double final_value, const bool is_ascending) {
+    const double margin = std::abs(final_value) * (1.0 - COMPLETE_SHARE);
+    return is_ascending ? value >= final_value - margin : value <= final_value + margin;
+}
+
+/**
+ * @brief   The stretches of an AC sweep: geometric checkpoints over the decade range, which ngspice sweeps
+ * logarithmically.
+ */
+SweepChunkPlan MakeAcChunkPlan(const ACSweepSettings &settings) {
+    const double ratio = settings.StopFrequency / settings.StartFrequency;
+    const auto points =
+        static_cast<std::size_t>(std::max(1.0, std::round(settings.PointsPerDecade * std::log10(ratio) + 1.0)));
+    const std::size_t stretches = std::clamp<std::size_t>(points / SWEEP_STRETCH_POINTS, 1, MAX_SWEEP_STRETCHES);
+    SweepChunkPlan plan{.ScaleVector = "frequency",
+                        .FinalValue = settings.StopFrequency,
+                        .IsAscending = true,
+                        .EstimatedPoints = points};
+    for (std::size_t stretch = 1; stretch < stretches; ++stretch) {
+        plan.Thresholds.push_back(settings.StartFrequency
+                                  * std::pow(ratio, static_cast<double>(stretch) / static_cast<double>(stretches)));
+    }
+    return plan;
+}
+
+/**
+ * @brief   The stretches of a one-dimensional DC sweep: linear checkpoints over the swept range.
+ */
+SweepChunkPlan MakeDcChunkPlan(const SweepRange &range, const bool is_current_source) {
+    const double span = range.Stop - range.Start;
+    const std::size_t points =
+        range.Step > 0.0 ? static_cast<std::size_t>(std::floor(std::abs(span) / range.Step + 0.5)) + 1 : 1;
+    const std::size_t stretches = std::clamp<std::size_t>(points / SWEEP_STRETCH_POINTS, 1, MAX_SWEEP_STRETCHES);
+    SweepChunkPlan plan{.ScaleVector = is_current_source ? "i-sweep" : "v-sweep",
+                        .FinalValue = range.Stop,
+                        .IsAscending = span >= 0.0,
+                        .EstimatedPoints = points};
+    for (std::size_t stretch = 1; stretch < stretches; ++stretch) {
+        plan.Thresholds.push_back(range.Start + span * static_cast<double>(stretch) / static_cast<double>(stretches));
+    }
+    return plan;
+}
+
+/**
+ * @brief   Runs a loaded AC or DC sweep in stretches between stop checkpoints, publishing what it has made.
+ * @details Like the transient's RunInChunks: each stretch stops when the scale passes a checkpoint, the partial result
+ *          is read and handed over, and the next checkpoint is armed after "delete all" so the old one does not fire
+ *          again at once. The last stretch runs without a stop. A stop request ends the loop between stretches and
+ *          what ngspice has made stays in its plot, which the publisher marks incomplete.
+ * @param[in] plan      Checkpoints and the scale to measure progress on.
+ * @param[in] monitor   Stop request and progress handle.
+ * @param[in] messages  ngspice output so far, checked for errors after each stretch.
+ * @param[in] publish   Receives whether the sweep reached its end and how many points it has; reads the partial result
+ *                      and hands it over, or returns why the plot cannot be read.
+ * @return  Why the run failed on its own account, or nothing; a stop is not a failure.
+ */
+std::optional<std::string>
+RunSweepInChunks(const SweepChunkPlan &plan,
+                 const RunMonitor &monitor,
+                 const std::vector<SimulatorMessage> &messages,
+                 const std::function<std::optional<std::string>(bool, std::size_t)> &publish) {
+    bool is_started = false;
+    for (std::size_t stretch = 0; stretch <= plan.Thresholds.size(); ++stretch) {
+        if (is_started) {
+            SendCommand("delete all");
+        }
+        if (stretch < plan.Thresholds.size()) {
+            SendCommand(std::format("stop when {} {} {}",
+                                    plan.ScaleVector,
+                                    plan.IsAscending ? ">" : "<",
+                                    FormatSpiceValue(plan.Thresholds[stretch])));
+        }
+        SendCommand(is_started ? "resume" : "run");
+        is_started = true;
+        const std::optional<std::vector<double>> scale = ReadRealVector(plan.ScaleVector);
+        if (!scale || HasErrorLine(messages) || NeverSettled(messages)) {
+            return std::nullopt;
+        }
+        if (scale->empty()) {
+            return "ngspice returned no points for the sweep";
+        }
+        const bool is_complete = ReachedSweepEnd(scale->back(), plan.FinalValue, plan.IsAscending);
+        if (const std::optional<std::string> error = publish(is_complete, scale->size())) {
+            return error;
+        }
+        if (is_complete || IsCancelled(monitor.Control)) {
+            return std::nullopt;
+        }
+    }
+    return std::nullopt;
 }
 
 /**
@@ -560,17 +679,57 @@ TransientRun NgspiceBackend::RunTransient(const Circuit &circuit,
  * @param[in] circuit              Circuit to simulate, already checked.
  * @param[in] settings             Frequency range and points per decade, already checked.
  * @param[in] temperature_celsius  Temperature of the run in degrees Celsius, or none for the default one.
- * @return  The magnitude and phase of every node at every frequency or an error, plus every line ngspice printed.
+ * @param[in] monitor              Stop request, progress and the sweep made so far; with one, the sweep runs in
+ *                                 stretches between frequency checkpoints and a stop keeps the points made.
+ * @return  The magnitude and phase of every node at every frequency or an error, plus every line ngspice printed. A
+ *          stopped run returns the points made until then, with IsComplete false.
  */
 ACSweepRun NgspiceBackend::RunACSweep(const Circuit &circuit,
                                       const ACSweepSettings &settings,
-                                      const std::optional<double> &temperature_celsius) {
+                                      const std::optional<double> &temperature_celsius,
+                                      const RunMonitor &monitor) {
     const std::string analysis = std::format("{}.ac dec {} {} {}",
                                              TemperatureCard(temperature_celsius),
                                              settings.PointsPerDecade,
                                              FormatSpiceValue(settings.StartFrequency),
                                              FormatSpiceValue(settings.StopFrequency));
-    return Simulate<ACSweep>(circuit, analysis, "ac", [&circuit] { return ReadACSweep(circuit); });
+    const auto read_result = [&circuit, &settings] {
+        std::expected<ACSweep, std::string> result = ReadACSweep(circuit);
+        if (result) {
+            result->IsComplete = !result->Frequencies.empty()
+                              && ReachedSweepEnd(result->Frequencies.back(), settings.StopFrequency, true);
+        }
+        return result;
+    };
+    if (monitor.Control == nullptr && !monitor.OnAcChunk) {
+        return Simulate<ACSweep>(circuit, analysis, "ac", read_result);
+    }
+    const SweepChunkPlan plan = MakeAcChunkPlan(settings);
+    const auto execute = [&](const std::vector<SimulatorMessage> &messages) {
+        return RunSweepInChunks(
+            plan,
+            monitor,
+            messages,
+            [&](const bool is_complete, const std::size_t points) -> std::optional<std::string> {
+                if (monitor.Control != nullptr) {
+                    monitor.Control->SetProgress(
+                        std::min(1.0, static_cast<double>(points) / static_cast<double>(plan.EstimatedPoints)));
+                }
+                if (!monitor.OnAcChunk) {
+                    return std::nullopt;
+                }
+                std::expected<ACSweep, std::string> partial = ReadACSweep(circuit);
+                if (!partial) {
+                    return partial.error();
+                }
+                partial->IsComplete = is_complete;
+                monitor.OnAcChunk(std::move(*partial));
+                return std::nullopt;
+            });
+    };
+    ACSweepRun run = Simulate<ACSweep>(circuit, analysis, "ac", read_result, execute);
+    RemoveChunkMessages(run.Messages);
+    return run;
 }
 
 /**
@@ -578,13 +737,18 @@ ACSweepRun NgspiceBackend::RunACSweep(const Circuit &circuit,
  * @param[in] circuit              Circuit to simulate, already checked.
  * @param[in] settings             Swept source and range, and optionally a second source stepped once per curve.
  * @param[in] temperature_celsius  Temperature of the run in degrees Celsius, or none for the default one.
+ * @param[in] monitor              Stop request, progress and the sweep made so far; with one, a single-source sweep
+ *                                 runs in stretches between checkpoints and a stop keeps the curve made until then.
+ *                                 A sweep with a stepped source runs in one piece: ngspice makes the whole family in
+ *                                 one run, and its partial curves cannot be told apart mid-run.
  * @return  The node voltages and currents along the sweep, one curve per stepped value, or an error, plus every line
- *          ngspice printed.
+ *          ngspice printed. A stopped run returns what it made, with IsComplete false and the last curve partial.
  * @note    AC and pulse sources are swept through their DC value.
  */
 DCSweepRun NgspiceBackend::RunDCSweep(const Circuit &circuit,
                                       const DCSweepSettings &settings,
-                                      const std::optional<double> &temperature_celsius) {
+                                      const std::optional<double> &temperature_celsius,
+                                      const RunMonitor &monitor) {
     std::string analysis =
         std::format("{}.dc {}", TemperatureCard(temperature_celsius), FormatSweepRange(settings.Swept));
     if (settings.Stepped) {
@@ -593,7 +757,46 @@ DCSweepRun NgspiceBackend::RunDCSweep(const Circuit &circuit,
     if (HasLogicPart(circuit) && EnsureInitialized()) {
         RaiseEventBreakpoint();
     }
-    return Simulate<DCSweep>(circuit, analysis, "dc", [&circuit, &settings] { return ReadDCSweep(circuit, settings); });
+    const bool is_ascending = settings.Swept.Stop >= settings.Swept.Start;
+    const auto read_result = [&circuit, &settings, is_ascending] {
+        std::expected<DCSweep, std::string> result = ReadDCSweep(circuit, settings);
+        if (result) {
+            result->IsComplete = settings.Stepped || result->SweptValues.empty()
+                              || ReachedSweepEnd(result->SweptValues.back(), settings.Swept.Stop, is_ascending);
+        }
+        return result;
+    };
+    const bool is_chunkable = !settings.Stepped && (monitor.Control != nullptr || monitor.OnDcChunk);
+    if (!is_chunkable) {
+        return Simulate<DCSweep>(circuit, analysis, "dc", read_result);
+    }
+    const Component &swept = *FindSweepableSource(circuit, settings.Swept.Source);
+    const SweepChunkPlan plan = MakeDcChunkPlan(settings.Swept, swept.GetType() == ComponentType::CURRENT_SOURCE);
+    const auto execute = [&](const std::vector<SimulatorMessage> &messages) {
+        return RunSweepInChunks(
+            plan,
+            monitor,
+            messages,
+            [&](const bool is_complete, const std::size_t points) -> std::optional<std::string> {
+                if (monitor.Control != nullptr) {
+                    monitor.Control->SetProgress(
+                        std::min(1.0, static_cast<double>(points) / static_cast<double>(plan.EstimatedPoints)));
+                }
+                if (!monitor.OnDcChunk) {
+                    return std::nullopt;
+                }
+                std::expected<DCSweep, std::string> partial = ReadDCSweep(circuit, settings);
+                if (!partial) {
+                    return partial.error();
+                }
+                partial->IsComplete = is_complete;
+                monitor.OnDcChunk(std::move(*partial));
+                return std::nullopt;
+            });
+    };
+    DCSweepRun run = Simulate<DCSweep>(circuit, analysis, "dc", read_result, execute);
+    RemoveChunkMessages(run.Messages);
+    return run;
 }
 
 /**

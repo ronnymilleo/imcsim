@@ -71,13 +71,17 @@ public:
         return {Core::Transient{.Times = {0.0}, .NodeVoltages = {}, .Currents = {}, .Warnings = {}}, {}};
     }
 
-    Core::ACSweepRun
-    RunACSweep(const Core::Circuit &, const Core::ACSweepSettings &, const std::optional<double> &) override {
+    Core::ACSweepRun RunACSweep(const Core::Circuit &,
+                                const Core::ACSweepSettings &,
+                                const std::optional<double> &,
+                                const Core::RunMonitor &) override {
         return {std::unexpected("not run by the fake"), {}};
     }
 
-    Core::DCSweepRun
-    RunDCSweep(const Core::Circuit &, const Core::DCSweepSettings &, const std::optional<double> &) override {
+    Core::DCSweepRun RunDCSweep(const Core::Circuit &,
+                                const Core::DCSweepSettings &,
+                                const std::optional<double> &,
+                                const Core::RunMonitor &) override {
         return {std::unexpected("not run by the fake"), {}};
     }
 

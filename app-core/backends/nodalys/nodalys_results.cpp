@@ -141,6 +141,33 @@ Nodalys::RunMonitor ToNodalysMonitor(const RunMonitor &monitor, LivePacer &live_
 }
 
 /**
+ * @brief   Bridges an imcsim RunMonitor to a Nodalys::RunMonitor for an AC or DC sweep.
+ * @details The sweep hands over the result made so far, which replaces the previous partial one, so the bridge only
+ *          converts it; there is no live pacing or change taking, which belong to a live transient.
+ * @param[in] monitor     Caller monitor callbacks and control handle.
+ * @param[in] node_count  Top-level node count of the simulated circuit, for the result conversion.
+ * @return  Configured Nodalys::RunMonitor.
+ */
+Nodalys::RunMonitor ToSweepMonitor(const RunMonitor &monitor, const int node_count) {
+    Nodalys::RunMonitor sweep_monitor;
+    if (monitor.Control != nullptr) {
+        sweep_monitor.ShouldStop = [&monitor]() { return monitor.Control->IsCancelled(); };
+        sweep_monitor.OnProgress = [&monitor](const double progress) { monitor.Control->SetProgress(progress); };
+    }
+    if (monitor.OnAcChunk) {
+        sweep_monitor.PostAcChunk = [&monitor, node_count](const Nodalys::AcSweepResult &partial) {
+            monitor.OnAcChunk(ToACSweep(partial, node_count));
+        };
+    }
+    if (monitor.OnDcChunk) {
+        sweep_monitor.PostDcChunk = [&monitor, node_count](const Nodalys::DcSweepResult &partial) {
+            monitor.OnDcChunk(ToDCSweep(partial, node_count));
+        };
+    }
+    return sweep_monitor;
+}
+
+/**
  * @brief   Converts a Nodalys operating point result to an imcsim OperatingPoint and attaches rating warnings.
  * @param[in] circuit  Circuit that was simulated.
  * @param[in] result   Raw Nodalys operating point output.
@@ -205,7 +232,8 @@ DCSweep ToDCSweep(Nodalys::DcSweepResult result, const int node_count) {
                   .SweptValues = std::move(result.SweptValues),
                   .SteppedSource = std::move(result.SteppedSource),
                   .SteppedUnit = std::move(result.SteppedUnit),
-                  .Curves = {}};
+                  .Curves = {},
+                  .IsComplete = result.IsComplete};
     for (Nodalys::DcSweepCurve &curve : result.Curves) {
         KeepCircuitNodes(curve.NodeVoltages, node_count);
         sweep.Curves.push_back({.StepValue = curve.StepValue,
@@ -228,7 +256,8 @@ ACSweep ToACSweep(Nodalys::AcSweepResult result, const int node_count) {
                    .NodeMagnitudesDecibels = std::move(result.NodeMagnitudesDecibels),
                    .NodePhasesDegrees = std::move(result.NodePhasesDegrees),
                    .CurrentMagnitudesDecibels = ToTraces(std::move(result.CurrentMagnitudesDecibels)),
-                   .CurrentPhasesDegrees = ToTraces(std::move(result.CurrentPhasesDegrees))};
+                   .CurrentPhasesDegrees = ToTraces(std::move(result.CurrentPhasesDegrees)),
+                   .IsComplete = result.IsComplete};
 }
 
 /**

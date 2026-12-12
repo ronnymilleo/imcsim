@@ -243,12 +243,17 @@ TransientRun RunTransient(const Circuit &circuit,
  * @param[in] settings  Frequency range and points per decade.
  * @param[in] parameter Value of the stepped parameter for this run, a part value or the temperature; none runs the
  *                      circuit as it is.
+ * @param[in] monitor   Where to look for a stop request and report progress, and who receives the sweep made so far;
+ *                      a backend that cannot split the run ignores it.
  * @return  The magnitude and phase of every node at every frequency or an error, plus every line ngspice
- *          printed. Invalid settings and circuits without an AC source are rejected before reaching the backend.
+ *          printed. Invalid settings and circuits without an AC source are rejected before reaching the backend. A
+ *          run that was stopped returns the points made until then, with IsComplete false.
  * @note    Not thread-safe: the backend in use may be a single global instance, as ngspice is.
  */
-ACSweepRun
-RunACSweep(const Circuit &circuit, const ACSweepSettings &settings, const std::optional<ParameterValue> &parameter) {
+ACSweepRun RunACSweep(const Circuit &circuit,
+                      const ACSweepSettings &settings,
+                      const std::optional<ParameterValue> &parameter,
+                      const RunMonitor &monitor) {
     if (const std::optional<std::string> error =
             FindProblem(circuit, CheckACSweepSettings(circuit, settings), AnalysisKind::AC_SWEEP)) {
         return {std::unexpected(*error), {}};
@@ -257,7 +262,7 @@ RunACSweep(const Circuit &circuit, const ACSweepSettings &settings, const std::o
     if (!applied) {
         return {std::unexpected(applied.error()), {}};
     }
-    return GetBackend().RunACSweep(applied->Simulated, settings, applied->Temperature);
+    return GetBackend().RunACSweep(applied->Simulated, settings, applied->Temperature, monitor);
 }
 
 /**
@@ -267,13 +272,18 @@ RunACSweep(const Circuit &circuit, const ACSweepSettings &settings, const std::o
  * @param[in] settings  Swept source and range, and optionally a second source stepped once per curve.
  * @param[in] parameter Value of the stepped parameter for this run, a part value or the temperature; none runs the
  *                      circuit as it is.
+ * @param[in] monitor   Where to look for a stop request and report progress, and who receives the sweep made so far;
+ *                      a backend that cannot split the run ignores it.
  * @return  The node voltages and currents along the sweep, one curve per stepped value, or an error, plus every
- *          line ngspice printed. Invalid settings are rejected before reaching the backend.
+ *          line ngspice printed. Invalid settings are rejected before reaching the backend. A run that was stopped
+ *          returns the curves made until then, with IsComplete false and the last curve possibly partial.
  * @note    AC and pulse sources are swept through their DC value. Not thread-safe: ngspice is a single global
  *          library instance.
  */
-DCSweepRun
-RunDCSweep(const Circuit &circuit, const DCSweepSettings &settings, const std::optional<ParameterValue> &parameter) {
+DCSweepRun RunDCSweep(const Circuit &circuit,
+                      const DCSweepSettings &settings,
+                      const std::optional<ParameterValue> &parameter,
+                      const RunMonitor &monitor) {
     if (const std::optional<std::string> error =
             FindProblem(circuit, CheckDCSweepSettings(circuit, settings), AnalysisKind::DC_SWEEP)) {
         return {std::unexpected(*error), {}};
@@ -282,7 +292,7 @@ RunDCSweep(const Circuit &circuit, const DCSweepSettings &settings, const std::o
     if (!applied) {
         return {std::unexpected(applied.error()), {}};
     }
-    return GetBackend().RunDCSweep(applied->Simulated, settings, applied->Temperature);
+    return GetBackend().RunDCSweep(applied->Simulated, settings, applied->Temperature, monitor);
 }
 
 /**

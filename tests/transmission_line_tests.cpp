@@ -326,7 +326,8 @@ TEST_CASE("Nodalys simulates lossless and lossy transmission lines while ngspice
     const Core::ACSweepRun ac_run =
         backend.RunACSweep(lossy_circuit,
                            {.StartFrequency = 250e6, .StopFrequency = 2.5e9, .PointsPerDecade = 5},
-                           std::nullopt);
+                           std::nullopt,
+                           {});
     REQUIRE(ac_run.Result.has_value());
     CHECK(ac_run.Result->NodeMagnitudesDecibels[3].back() < ac_run.Result->NodeMagnitudesDecibels[3].front());
 

@@ -21,6 +21,7 @@ namespace Core {
 // Monitor bridging
 [[nodiscard]] Nodalys::RunMonitor
 ToNodalysMonitor(const RunMonitor &monitor, LivePacer &live_pacer, const Circuit &circuit);
+[[nodiscard]] Nodalys::RunMonitor ToSweepMonitor(const RunMonitor &monitor, int node_count);
 
 // Result conversion
 [[nodiscard]] OperatingPoint ToOperatingPoint(const Circuit &circuit, Nodalys::OperatingPointResult result);
