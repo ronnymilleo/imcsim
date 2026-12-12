@@ -103,8 +103,9 @@
 │       ├── export/                    CSV, JSON, SPICE Raw, and Touchstone multi-format exporters
 │       ├── expression/                Parser, evaluation and derivatives of behavioral source expressions
 │       ├── linear/                    BasicDenseMatrix (LU), FFT, and QZ generalized eigenvalue solver
-│       ├── mna/                       MnaSystem (real and complex matrix assembly)
+│       ├── mna/                       MnaSystem (real and complex matrix assembly) and the batched sparse solve
 │       ├── newton/                    Damped Newton-Raphson, Gmin/Source stepping
+│       ├── parallel/                  Per-batch std::jthread worker team for independent indexed items
 │       ├── parser/                    SPICE netlist parser, and the expansion of subcircuits kept as SPICE text
 │       └── text/                      SPICE number and case-insensitive text helpers
 └── app-core/backends/nodalys/         imcsim Integration Bridge
@@ -124,9 +125,10 @@
 | Module / Directory | Responsibility |
 | :--- | :--- |
 | `include/nodalys/` | Public C++23 interface exporting `CircuitBuilder`, `Circuit`, `AddSubcircuitText`, `ParseNetlist`, and free analysis functions in [`analyses.h`](../../nodalys/include/nodalys/analyses.h) (`ComputeOperatingPoint`, `ComputeTransient`, `ComputeDCSweep`, `ComputeACSweep`, `ComputeTransferFunction`, `ComputeNoise`, `ComputeSParameters`, `ComputePoleZero`, `ComputeSensitivity`, `ComputeAcSensitivity`, `ComputeHarmonicBalance`). |
-| `src/mna/` | Real and complex Modified Nodal Analysis (MNA) matrix assembly, transpose solve, dynamic $G_{\min}$ stabilization, and residual verification. |
+| `src/mna/` | Real and complex Modified Nodal Analysis (MNA) matrix assembly, transpose solve, dynamic $G_{\min}$ stabilization, residual verification, and the batched sparse solve (`batched_solve.h`): many systems sharing one sparsity pattern factored on a worker team with one symbolic ordering (plus one union ordering on pattern drift) and per-worker numeric workspaces. |
 | `src/linear/` | `BasicDenseMatrix<Scalar>` (LU decomposition), Moler-Stewart QZ generalized eigenvalue solver (`ComputeGeneralizedEigenvalues`), and internal radix-2 Cooley-Tukey FFT (`FftPlan`, `RealToHarmonics`, `HarmonicsToReal`). |
 | `src/newton/` | Damped nonlinear Newton-Raphson driver with semiconductor junction damping (`pnjlim`, `fetlim`), logic output limiting, and fallback homotopy strategies (*Gmin stepping* and *Source stepping*). |
+| `src/parallel/` | `RunBatch`, a per-batch team of `std::jthread` workers that runs independent indexed items over a deterministic static partition, with optional cancellation and progress; the batched sparse solve (and through it the AC frequency sweep) is its first user. |
 | `src/devices/` | Device models: linear passives, independent/controlled/behavioral sources, hysteretic switches, relays, transformers, fuses, ideal & Boyle op-amps, nonlinear semiconductors (Shockley diode, Gummel-Poon BJT, Shichman-Hodges Level-1 MOSFET), and smooth continuous logic gates. |
 | `src/expression/` | The language of the behavioral source: a recursive-descent parser to a flat program, forward-mode automatic differentiation, and the value and partial derivatives of every operator and function ([`behavioral_source.md`](./behavioral_source.md)). |
 | `src/analyses/` | Complete numerical solvers for DC Operating Point, DC Sweep (1D/2D), Time-Domain Transient, AC Small-Signal Sweep, DC Transfer Function, AC Adjoint Noise, Multiport S-Parameters, Pole-Zero, DC and AC Sensitivity, and Harmonic Balance. |
@@ -140,6 +142,61 @@
 | :--- | :--- |
 | [`compiler.h`](../../app-core/backends/nodalys/compiler.h) / [`compiler.cpp`](../../app-core/backends/nodalys/compiler.cpp) | Translates `Core::Circuit` components, hierarchical subcircuits, parameter expressions, and logic parts directly into `Nodalys::CircuitBuilder`. |
 | [`nodalys_backend.h`](../../app-core/backends/nodalys/nodalys_backend.h) / [`nodalys_backend.cpp`](../../app-core/backends/nodalys/nodalys_backend.cpp) | Implements `Core::SimulationBackend`, reporting capabilities and executing analyses directly on Nodalys with live chunk streaming and diagnostic forwarding. |
+
+### 3. Parallel Execution Model
+
+Batched analyses run on a **per-batch team of `std::jthread` workers** (`src/parallel/parallel_batch.h`), the same shape
+`app-core` already uses for truth tables, parameter steps and Monte Carlo (`simulation/parallel_runs.h`). The team splits
+the items into contiguous static ranges, one per worker, so the partition is a pure function of the item count and the
+team size; a team of one runs serially on the calling thread. The batched sparse solve (`src/mna/batched_solve.h`) is the
+first user: it solves many systems that share one sparsity pattern, computing the fill-reducing symbolic ordering once
+and giving each worker its own numeric LU and row-scaling workspace, so no mutable factorization state is shared. The AC
+frequency sweep runs on it: the operating point and reactive system are built serially, the DC and reactive matrices are
+assembled once and shared read-only, and each frequency assembles its complex matrix into its own worker workspace and
+factors and solves with the shared ordering, writing results by frequency index.
+
+The standard alternatives were weighed and rejected for this codebase. The C++17 parallel algorithms (PSTL) are not
+usably shipped by two of the three CI toolchains: Apple's libc++ gates them behind `-fexperimental-library` and the
+`libc++experimental.a` static library (whose dispatch backend objects are built for a macOS newer than the project's 26.0
+deployment target), and libstdc++'s parallel backend requires oneTBB, an external dependency the CI does not install and
+that Nodalys's zero-dependency rule forbids; only MSVC ships PSTL natively. PSTL also offers no cancellation or progress
+hooks and reports failures through exceptions, which the solver avoids in favor of `std::expected`. The sender/receiver
+`std::execution` (P2300) is a **C++26** feature, not C++23, with uneven early support across the three toolchains, and it is
+a low-level async framework that would take more code than a `jthread` team to express a cancellable, progress-reporting
+batch.
+
+A **persistent thread pool** was deferred rather than chosen: spawning a team per analysis costs tens of microseconds per
+thread, negligible beside the hundreds of LU factorizations a sweep performs, while a pool adds lifetime/shutdown
+complexity and risks oversubscription alongside the teams `app-core` already runs. A pool becomes worth it when many small
+batches run per second (interactive live AC re-runs, or the batched solve API of jay #83 driving many short sweeps), or
+when a single shared scheduler should cap total concurrency across `app-core` runs and Nodalys internals. The static
+partition is what lets jay #91 guarantee identical numbers on any core count: each frequency is an independent solve
+written back by index, so the result is bitwise identical regardless of scheduling, as the AC equivalence tests assert.
+
+### Reproducibility
+
+On one platform, the same inputs and the same seed give **bitwise identical results on any core count**, for stable and
+drifting sparsity patterns alike:
+
+- The batch runner splits items into contiguous static ranges and every result is written by index; nothing is
+  accumulated in completion order. The `app-core` runners (truth table, parameter step, Monte Carlo) take items from an
+  atomic counter but fold their outcomes in index order, so their tables, messages and statistics do not depend on the
+  schedule either.
+- The batched sparse solve derives its orderings from the batch alone: the shared ordering from system 0's pattern, and
+  one ordering from the **union of all patterns** for systems of the shared size whose pattern drifts (a system whose
+  size differs gets an ordering of its own pattern). An ordering is only a column permutation and the factorization
+  reads the matrix's own structure, so the superset ordering stays correct. Every system is assembled into a fresh
+  matrix, so no worker history leaks into its factorization. `SymbolicAnalysisCount` reports the orderings computed:
+  1 without drift, 2 with drift, independent of the partition.
+- Random streams are seeded per run: Monte Carlo run *k* draws from `MixSeed(seed, k)` (SplitMix64-style), independent
+  of scheduling, and transient `TRNOISE`/`TRRANDOM` sources draw from a `std::mt19937_64` seeded by
+  `TransientConfig.Seed`. **Seed 0 means a fresh transient noise sequence on every run**; reproducible noise needs a
+  nonzero seed.
+
+Across platforms (Linux, Windows, macOS) the `mt19937_64` bits and the hand-written draw arithmetic
+([`random_draws.cpp`](../../nodalys/src/devices/sources/random_draws.cpp),
+[`monte_carlo.cpp`](../../app-core/simulation/monte_carlo.cpp)) are fixed; only the last digit of `log`, `sqrt` and `cos`
+may differ between math libraries. Solver convergence tolerances (`ConvergenceOptions`) are unchanged by any of this.
 
 ---
 
@@ -257,6 +314,8 @@ Measured on one development machine with `./out/release/bin/imcsim-tests "[.benc
 | **SPICE-Text Subcircuits** | `.subckt` / `X` | Vendor `.subckt` models kept as SPICE text, with parameters, `{expressions}`, `.model` cards, and nested blocks ([`subcircuit_text.md`](./subcircuit_text.md)). |
 | **Node Initial Conditions** | `.ic`, `.nodeset` | Node `.ic` clamped in transient startup OP ([`transient_analysis.md`](./transient_analysis.md)) and `.nodeset` two-pass pull/release ([`dc_analysis.md`](./dc_analysis.md), 1.7). |
 | **Parallel Monte Carlo, Parameter Steps & Truth Tables** | — | Independent runs dispatched across worker threads via `RunBatch` ([`parallel_runs.h`](../../app-core/simulation/parallel_runs.h)) when `SupportsConcurrentRuns` is true. |
+| **Parallel AC Sweep** | `.ac` | Frequency points dispatched across a per-batch `std::jthread` team ([`parallel_batch.h`](../../nodalys/src/parallel/parallel_batch.h)) with a static partition and one shared symbolic ordering; bitwise identical to the serial sweep on any core count while the sparsity pattern is stable. |
+| **Batched Sparse Solve** | — | Many real or complex systems sharing one sparsity pattern solved on a worker team with one symbolic ordering and per-worker numeric workspaces ([`batched_solve.h`](../../nodalys/src/mna/batched_solve.h)); the AC sweep runs on it, and Monte Carlo and power sweeps can adopt it. |
 | **Transmission Lines & Differential Ports** | `T`, `P` | Differential `CircuitPort` (`NegativeNode`), lossless Bergeron `.tran`, and dispersive skin-effect / $\tan\delta$ telegrapher lines in `.ac`, `.sp`, `.noise`, `.sens ... ac`, and `.hb` ([`transmission_line.md`](./transmission_line.md)). |
 
 #### Phase 1 — Remaining Performance Parity
