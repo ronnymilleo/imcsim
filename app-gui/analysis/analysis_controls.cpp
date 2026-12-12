@@ -58,10 +58,11 @@ void AnalysisControls::RunSelected() {
 /**
  * @brief   Asks the run in progress to stop.
  * @note    A transient keeps the points made until the end of its current chunk. A live one only pauses, so
- *          ContinueLive() can take it on; stopping it once paused ends it. The other runs stop between their steps (the
+ *          ContinueLive() can take it on; stopping it once paused ends it. A single AC or DC sweep keeps the points
+ *          made until the stop, which its plot shows as a partial sweep. The other runs stop between their steps (the
  *          values of a stepped analysis, the combinations of a truth table) and drop their result, so a single
  *          simulation ends before the stop shows; IsStopping() is true until then. A Monte Carlo analysis keeps the
- * runs made.
+ *          runs made.
  */
 void AnalysisControls::StopRun() {
     if (m_IsLiveRun && !m_Service.IsPaused()) {

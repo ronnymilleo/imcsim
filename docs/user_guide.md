@@ -228,9 +228,10 @@ How to read what imcsim measures, plots and exports. The [README](../README.md) 
   schematic shows the newest point. The statistics and the cursors work on the
   points in the window. The SVG image is the window; a CSV table can be of the window or of the whole run, as Export
   asks. The math channels are worked out over the whole run, so an integral starts at the start of the simulation, and
-  they wait, grayed out, for the end of a run that is still going on. The spectrum uses the whole run too. The other analyses stop between their steps (the values
-  of a stepped analysis, the combinations of a truth table) and drop their result, and a single simulation finishes
-  first; a Monte Carlo analysis keeps the runs made ("Stopped after 40 of 100 runs"). Editing the circuit also stops the run and drops what it made, since the answer would no longer fit.
+  they wait, grayed out, for the end of a run that is still going on. The spectrum uses the whole run too. A single AC
+  or DC sweep also grows while it runs: its plot opens with the first points and extends as more arrive, and Stop keeps
+  the sweep made so far, the last DC curve possibly partial. The other analyses stop between their steps (the values
+  of a stepped analysis, the combinations of a truth table) and drop their result; a Monte Carlo analysis keeps the runs made ("Stopped after 40 of 100 runs"). Editing the circuit also stops the run and drops what it made, since the answer would no longer fit.
 - **Status bar**: below the schematic, how the last run went first ("Transient done · 2000 time steps in 41ms", with
   warnings, or failed, followed by the reason, which then takes the whole line), then the keys of the current mode, shortened at a word
   when the window is narrow, and the grid position of the cursor on the right. Click the result for the
