@@ -106,3 +106,26 @@ TEST_CASE("A bounded team runs every item exactly once and never exceeds its bou
         }
     }
 }
+
+TEST_CASE("A concurrent batch marks its threads, so an inner analysis knows to stay serial", "[parallel_runs]") {
+    CHECK_FALSE(Core::IsInsideConcurrentBatch());
+
+    std::mutex mutex;
+    std::vector<bool> flags;
+    Core::RunBatch(8, true, nullptr, [&](const std::size_t) {
+        const bool inside = Core::IsInsideConcurrentBatch();
+        const std::lock_guard lock(mutex);
+        flags.push_back(inside);
+        return true;
+    });
+    REQUIRE(flags.size() == 8);
+    CHECK(std::ranges::all_of(flags, [](const bool inside) { return inside; }));
+    CHECK_FALSE(Core::IsInsideConcurrentBatch());
+
+    // A serial batch leaves the flag off: a lone stepped run still sweeps on all cores
+    Core::RunBatch(4, false, nullptr, [&](const std::size_t) {
+        CHECK_FALSE(Core::IsInsideConcurrentBatch());
+        return true;
+    });
+    CHECK_FALSE(Core::IsInsideConcurrentBatch());
+}

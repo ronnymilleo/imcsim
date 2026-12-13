@@ -9,6 +9,7 @@
 #include "backends/nodalys/nodalys_results.h"
 #include "circuit/components/switch.h"
 #include "simulation/live_pace.h"
+#include "simulation/parallel_runs.h"
 #include <format>
 #include <set>
 #include <string>
@@ -89,6 +90,8 @@ Nodalys::RunMonitor ToNodalysMonitor(const RunMonitor &monitor, LivePacer &live_
  */
 Nodalys::RunMonitor ToSweepMonitor(const RunMonitor &monitor, const int node_count) {
     Nodalys::RunMonitor sweep_monitor;
+    // A sweep started from a batch item stays serial: the outer team already occupies the cores
+    sweep_monitor.MaxThreads = IsInsideConcurrentBatch() ? 1 : 0;
     if (monitor.Control != nullptr) {
         sweep_monitor.ShouldStop = [&monitor]() { return monitor.Control->IsCancelled(); };
         sweep_monitor.OnProgress = [&monitor](const double progress) { monitor.Control->SetProgress(progress); };
