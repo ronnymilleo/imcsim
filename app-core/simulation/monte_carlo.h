@@ -42,6 +42,18 @@ constexpr int DEFAULT_MONTE_CARLO_RUNS = 100;
 constexpr double TOLERANCE_SIGMAS = 3.0;
 
 /**
+ * @enum    MonteCarloSampling
+ * @brief   How the draws of the runs spread over the tolerance space.
+ * @details Random draws each run on its own. A Latin hypercube splits the space of each dimension into as many
+ *          strata as there are runs and places one draw in each, so the runs cover the spread evenly and fewer of
+ *          them give the same confidence; the strata of a seed are fixed, so any run can still be made alone.
+ */
+enum class MonteCarloSampling {
+    RANDOM,
+    LATIN_HYPERCUBE,
+};
+
+/**
  * @struct  MonteCarloSettings
  * @brief   How the runs of a Monte Carlo analysis are drawn: how many, how the values spread and the seed.
  * @details Seed zero means none was chosen yet; the settings panel picks a random one when Monte Carlo is first
@@ -51,6 +63,7 @@ struct MonteCarloSettings {
     bool Enabled = false;
     int Runs = DEFAULT_MONTE_CARLO_RUNS;
     ToleranceDistribution Distribution = ToleranceDistribution::GAUSSIAN;
+    MonteCarloSampling Sampling = MonteCarloSampling::RANDOM;
     unsigned int Seed = 0;
 
     /**
@@ -75,6 +88,8 @@ struct MonteCarloCircuit {
 std::mt19937_64 MakeRunEngine(unsigned int seed, int run);
 double DrawUniform(std::mt19937_64 &engine);
 double DrawStandardNormal(std::mt19937_64 &engine);
+double DrawToleranceQuantile(std::mt19937_64 &engine, ToleranceDistribution distribution);
+double FactorFromQuantile(double quantile, ToleranceDistribution distribution, double tolerance_percent);
 double DrawToleranceFactor(std::mt19937_64 &engine, ToleranceDistribution distribution, double tolerance_percent);
 
 // Parts
@@ -89,6 +104,7 @@ MonteCarloCircuit BuildMonteCarloCircuit(const Circuit &circuit, const MonteCarl
 
 // Names
 const char *GetDistributionName(ToleranceDistribution distribution);
+const char *GetSamplingName(MonteCarloSampling sampling);
 
 } // namespace Core
 

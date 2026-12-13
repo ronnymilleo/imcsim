@@ -552,6 +552,7 @@ TEST_CASE("Simulation settings load back unchanged", "[schematic_file]") {
     settings.MonteCarlo = {.Enabled = true,
                            .Runs = 250,
                            .Distribution = Core::ToleranceDistribution::UNIFORM,
+                           .Sampling = Core::MonteCarloSampling::LATIN_HYPERCUBE,
                            .Seed = 4'000'000'000U};
     settings.Solver = {.RelativeTolerance = 1e-4,
                        .CurrentToleranceAmperes = 1e-13,
@@ -1001,6 +1002,7 @@ TEST_CASE("A part keeps its tolerance, and loads without one", "[schematic_file]
     elements.push_back(GUI::CreateElement(Core::ComponentType::RESISTOR, {2, 4}, GUI::Rotation::R0));
     elements.back()->GetComponent().SetName("R1");
     elements.back()->GetComponent().SetTolerance(5.0);
+    elements.back()->GetComponent().SetMatchGroup("lot");
     elements.push_back(GUI::CreateElement(Core::ComponentType::VOLTAGE_SOURCE, {6, 4}, GUI::Rotation::R0));
     elements.back()->GetComponent().SetName("Vin1");
     elements.back()->GetComponent().SetTolerance(2.5);
@@ -1014,7 +1016,9 @@ TEST_CASE("A part keeps its tolerance, and loads without one", "[schematic_file]
     CHECK(loaded.Warnings.empty());
     REQUIRE(loaded.Elements.size() == 3);
     CHECK(loaded.Elements[0]->GetComponent().GetTolerance() == 5.0);
+    CHECK(loaded.Elements[0]->GetComponent().GetMatchGroup() == "lot");
     CHECK(loaded.Elements[1]->GetComponent().GetTolerance() == 2.5);
+    CHECK(loaded.Elements[1]->GetComponent().GetMatchGroup().empty());
     CHECK_FALSE(loaded.Elements[2]->GetComponent().HasTolerance());
     // A part without one writes no key, so files of circuits without tolerances stay as they were
     CHECK(saved.find("\"tolerance\"") != std::string::npos);
@@ -1026,6 +1030,14 @@ TEST_CASE("A part keeps its tolerance, and loads without one", "[schematic_file]
     const std::string too_large =
         R"({"type": "Resistor", "x": 1, "y": 1, "rotation": 0, "name": "R1", "value": 1e3, "tolerance": 100})";
     CHECK(LoadOrFail(Document(too_large, "")).Warnings.size() == 1);
+}
+
+TEST_CASE("A match group that is not text is reset with a warning", "[schematic_file]") {
+    const std::string bad_group =
+        R"({"type": "Resistor", "x": 1, "y": 1, "rotation": 0, "name": "R1", "value": 1e3, "match_group": 7})";
+    const GUI::LoadedSchematic loaded = LoadOrFail(Document(bad_group, ""));
+    CHECK(loaded.Warnings.size() == 1);
+    CHECK(loaded.Elements.empty());
 }
 
 TEST_CASE("Invalid Monte Carlo settings fall back to their defaults with a warning", "[schematic_file]") {

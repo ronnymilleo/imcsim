@@ -127,6 +127,20 @@ std::optional<Core::ToleranceDistribution> ParseDistributionName(const std::stri
     return std::nullopt;
 }
 
+const char *ToFileName(const Core::MonteCarloSampling sampling) {
+    return sampling == Core::MonteCarloSampling::LATIN_HYPERCUBE ? "latin_hypercube" : "random";
+}
+
+std::optional<Core::MonteCarloSampling> ParseSamplingName(const std::string_view name) {
+    if (name == "random") {
+        return Core::MonteCarloSampling::RANDOM;
+    }
+    if (name == "latin_hypercube") {
+        return Core::MonteCarloSampling::LATIN_HYPERCUBE;
+    }
+    return std::nullopt;
+}
+
 const char *ToFileName(const Core::IntegrationMethod method) {
     switch (method) {
     case Core::IntegrationMethod::TRAPEZOIDAL:
@@ -695,6 +709,7 @@ nlohmann::json WriteMonteCarloSettings(const SimulationSettings &settings) {
         {"enabled", monte_carlo.Enabled},
         {"runs", monte_carlo.Runs},
         {"distribution", ToFileName(monte_carlo.Distribution)},
+        {"sampling", ToFileName(monte_carlo.Sampling)},
         {"seed", monte_carlo.Seed},
     };
 }
@@ -725,6 +740,19 @@ std::expected<void, std::string> ReadMonteCarloSettings(const nlohmann::json &ob
             return std::unexpected("have an unknown distribution");
         }
         monte_carlo.Distribution = *distribution;
+    }
+    std::string sampling_name;
+    const std::expected<bool, std::string> has_sampling =
+        ReadOptionalString(object, "sampling", sampling_name, "have an unknown sampling");
+    if (!has_sampling) {
+        return std::unexpected(has_sampling.error());
+    }
+    if (*has_sampling) {
+        const std::optional<Core::MonteCarloSampling> sampling = ParseSamplingName(sampling_name);
+        if (!sampling) {
+            return std::unexpected("have an unknown sampling");
+        }
+        monte_carlo.Sampling = *sampling;
     }
     double seed = 0.0;
     const std::expected<bool, std::string> has_seed =

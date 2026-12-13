@@ -8,10 +8,14 @@
 #include "circuit/components/source.h"
 #include "circuit/components/subcircuit.h"
 #include "circuit/subcircuit.h"
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <format>
+#include <map>
 #include <numbers>
+#include <numeric>
+#include <utility>
 
 namespace Core {
 
@@ -30,6 +34,100 @@ constexpr int MANTISSA_DISCARDED_BITS = 11;
 constexpr double MANTISSA_SCALE = 1.0 / 9007199254740992.0;
 
 constexpr double PERCENT = 100.0;
+
+/// Probability below -TOLERANCE_SIGMAS of the standard normal, which the Gaussian draws never pass.
+constexpr double GAUSSIAN_TAIL_PROBABILITY = 0.0013498980316300933;
+
+/// Coefficients of Acklam's rational approximation of the inverse normal CDF, relative error below 1.15e-9.
+constexpr double ACKLAM_A[] = {-3.969683028665376e+01,
+                               2.209460984245205e+02,
+                               -2.759285104469687e+02,
+                               1.383577518672690e+02,
+                               -3.066479806614716e+01,
+                               2.506628277459239e+00};
+constexpr double ACKLAM_B[] = {-5.447609879822406e+01,
+                               1.615858368580409e+02,
+                               -1.556989798598866e+02,
+                               6.680131188771972e+01,
+                               -1.328068155288572e+01};
+constexpr double ACKLAM_C[] = {-7.784894002430293e-03,
+                               -3.223964580411365e-01,
+                               -2.400758277161838e+00,
+                               -2.549732539343734e+00,
+                               4.374664141464968e+00,
+                               2.938163982698783e+00};
+constexpr double ACKLAM_D[] = {7.784695709041462e-03,
+                               3.224671290700398e-01,
+                               2.445134137142996e+00,
+                               3.754408661907416e+00};
+/// Where the tail approximation takes over from the central one.
+constexpr double ACKLAM_TAIL_BOUND = 0.02425;
+
+/**
+ * @brief   The standard normal value whose CDF is the probability, by Acklam's rational approximation.
+ * @details Only the arithmetic, the square root and the logarithm it uses may differ between platforms in their last
+ *          bits, as the Box-Muller draw already does; the rational form itself is fixed.
+ */
+double InverseNormalCdf(const double probability) {
+    const double p = std::clamp(probability, GAUSSIAN_TAIL_PROBABILITY, 1.0 - GAUSSIAN_TAIL_PROBABILITY);
+    if (p < ACKLAM_TAIL_BOUND || p > 1.0 - ACKLAM_TAIL_BOUND) {
+        const double q = std::sqrt(-2.0 * std::log(p < ACKLAM_TAIL_BOUND ? p : 1.0 - p));
+        const double value =
+            (((((ACKLAM_C[0] * q + ACKLAM_C[1]) * q + ACKLAM_C[2]) * q + ACKLAM_C[3]) * q + ACKLAM_C[4]) * q
+             + ACKLAM_C[5])
+            / ((((ACKLAM_D[0] * q + ACKLAM_D[1]) * q + ACKLAM_D[2]) * q + ACKLAM_D[3]) * q + 1.0);
+        return p < ACKLAM_TAIL_BOUND ? value : -value;
+    }
+    const double q = p - 0.5;
+    const double r = q * q;
+    return (((((ACKLAM_A[0] * r + ACKLAM_A[1]) * r + ACKLAM_A[2]) * r + ACKLAM_A[3]) * r + ACKLAM_A[4]) * r
+            + ACKLAM_A[5])
+         * q / (((((ACKLAM_B[0] * r + ACKLAM_B[1]) * r + ACKLAM_B[2]) * r + ACKLAM_B[3]) * r + ACKLAM_B[4]) * r + 1.0);
+}
+
+/**
+ * @struct  Hypercube
+ * @brief   The dimensions of a Latin hypercube and the stratum order of each, fixed by the seed and the run count.
+ */
+struct Hypercube {
+    std::vector<std::size_t> PartDimension;     ///< Dimension of each varied part, in FindVariedParts() order.
+    std::vector<std::vector<int>> Permutations; ///< Per dimension, the stratum each run takes, a permutation of 0..N-1.
+};
+
+/**
+ * @brief   Builds the dimensions and the stratum orders of a Latin hypercube over the varied parts.
+ * @details Parts of a match group share a dimension, so they share a stratum and draw together; a part without a
+ *          group is a dimension of its own. Each dimension's order is a Fisher-Yates shuffle from its own stream
+ *          (the seed mixed with a negative run number), so it depends on the seed and the run count alone.
+ */
+Hypercube MakeHypercube(const Circuit &circuit, const MonteCarloSettings &settings) {
+    Hypercube cube;
+    std::map<std::string, std::size_t> dimensions;
+    for (const Component *part : FindVariedParts(circuit)) {
+        const std::string key = part->GetMatchGroup().empty() ? "p:" + part->GetName() : "g:" + part->GetMatchGroup();
+        const auto found = dimensions.find(key);
+        std::size_t dimension = 0;
+        if (found != dimensions.end()) {
+            dimension = found->second;
+        } else {
+            dimension = cube.Permutations.size();
+            dimensions.emplace(key, dimension);
+            cube.Permutations.emplace_back();
+        }
+        cube.PartDimension.push_back(dimension);
+    }
+    for (std::size_t index = 0; index < cube.Permutations.size(); ++index) {
+        std::vector<int> &order = cube.Permutations[index];
+        order.resize(static_cast<std::size_t>(settings.Runs));
+        std::iota(order.begin(), order.end(), 0);
+        std::mt19937_64 engine = MakeRunEngine(settings.Seed, -1 - static_cast<int>(index));
+        for (int position = settings.Runs - 1; position > 0; --position) {
+            const int other = static_cast<int>(DrawUniform(engine) * (position + 1));
+            std::swap(order[static_cast<std::size_t>(position)], order[static_cast<std::size_t>(other)]);
+        }
+    }
+    return cube;
+}
 
 std::uint64_t MixSeed(const unsigned int seed, const int run) {
     std::uint64_t state = (static_cast<std::uint64_t>(seed) << 32) + static_cast<std::uint64_t>(run) * GOLDEN_GAMMA;
@@ -106,6 +204,36 @@ double DrawStandardNormal(std::mt19937_64 &engine) {
 }
 
 /**
+ * @brief   Draws the underlying number of a tolerance, before the tolerance scales it.
+ * @param[in,out] engine        Source of the bits.
+ * @param[in] distribution      How the values spread.
+ * @return  A uniform number in [0, 1) for the uniform distribution, or a standard normal within TOLERANCE_SIGMAS for
+ *          the Gaussian one. Parts that draw together share this number, each scaling it by its own tolerance.
+ */
+double DrawToleranceQuantile(std::mt19937_64 &engine, const ToleranceDistribution distribution) {
+    if (distribution == ToleranceDistribution::UNIFORM) {
+        return DrawUniform(engine);
+    }
+    return DrawStandardNormal(engine);
+}
+
+/**
+ * @brief   Turns an underlying draw into the factor a value is multiplied by.
+ * @param[in] quantile            The underlying draw, as DrawToleranceQuantile() gives it.
+ * @param[in] distribution        How the values spread.
+ * @param[in] tolerance_percent   Tolerance in percent.
+ * @return  A factor from 1 - tolerance to 1 + tolerance.
+ */
+double
+FactorFromQuantile(const double quantile, const ToleranceDistribution distribution, const double tolerance_percent) {
+    const double fraction = tolerance_percent / PERCENT;
+    if (distribution == ToleranceDistribution::UNIFORM) {
+        return 1.0 + fraction * (2.0 * quantile - 1.0);
+    }
+    return 1.0 + fraction * quantile / TOLERANCE_SIGMAS;
+}
+
+/**
  * @brief   Draws the factor a value is multiplied by.
  * @param[in,out] engine            Source of the bits.
  * @param[in] distribution          How the values spread.
@@ -114,11 +242,7 @@ double DrawStandardNormal(std::mt19937_64 &engine) {
  */
 double
 DrawToleranceFactor(std::mt19937_64 &engine, const ToleranceDistribution distribution, const double tolerance_percent) {
-    const double fraction = tolerance_percent / PERCENT;
-    if (distribution == ToleranceDistribution::UNIFORM) {
-        return 1.0 + fraction * (2.0 * DrawUniform(engine) - 1.0);
-    }
-    return 1.0 + fraction * DrawStandardNormal(engine) / TOLERANCE_SIGMAS;
+    return FactorFromQuantile(DrawToleranceQuantile(engine, distribution), distribution, tolerance_percent);
 }
 
 /**
@@ -241,6 +365,25 @@ std::optional<std::string> CheckMonteCarlo(const Circuit &circuit, const MonteCa
 MonteCarloCircuit BuildMonteCarloCircuit(const Circuit &circuit, const MonteCarloSettings &settings, const int run) {
     MonteCarloCircuit built;
     std::mt19937_64 engine = MakeRunEngine(settings.Seed, run);
+    // A Latin hypercube places one draw of this run in each dimension's stratum; the dimensions are the match groups
+    std::vector<double> dimension_quantiles;
+    std::vector<std::size_t> part_dimension;
+    if (settings.Sampling == MonteCarloSampling::LATIN_HYPERCUBE && run > 0) {
+        const Hypercube cube = MakeHypercube(circuit, settings);
+        part_dimension = cube.PartDimension;
+        const double strata = static_cast<double>(settings.Runs);
+        for (const std::vector<int> &order : cube.Permutations) {
+            const double uniform =
+                (static_cast<double>(order[static_cast<std::size_t>(run - 1)]) + DrawUniform(engine)) / strata;
+            dimension_quantiles.push_back(
+                settings.Distribution == ToleranceDistribution::UNIFORM
+                    ? uniform
+                    : std::clamp(InverseNormalCdf(uniform), -TOLERANCE_SIGMAS, TOLERANCE_SIGMAS));
+        }
+    }
+    // Parts of a match group share the draw of the first of them, so they move together, each within its own tolerance
+    std::map<std::string, double> group_quantiles;
+    std::size_t varied_index = 0;
     for (const CircuitEntry &entry : circuit.GetEntries()) {
         if (!IsVaried(*entry.Part)) {
             built.Simulated.Add(*entry.Part, entry.Nodes);
@@ -248,10 +391,26 @@ MonteCarloCircuit BuildMonteCarloCircuit(const Circuit &circuit, const MonteCarl
         }
         std::unique_ptr<Component> copy = entry.Part->Clone();
         if (run > 0) {
+            double quantile = 0.0;
+            if (settings.Sampling == MonteCarloSampling::LATIN_HYPERCUBE) {
+                quantile = dimension_quantiles[part_dimension[varied_index]];
+            } else {
+                const std::string &group = entry.Part->GetMatchGroup();
+                const auto shared = group_quantiles.find(group);
+                if (!group.empty() && shared != group_quantiles.end()) {
+                    quantile = shared->second;
+                } else {
+                    quantile = DrawToleranceQuantile(engine, settings.Distribution);
+                    if (!group.empty()) {
+                        group_quantiles.emplace(group, quantile);
+                    }
+                }
+            }
             const double factor =
-                DrawToleranceFactor(engine, settings.Distribution, entry.Part->GetTolerance().value_or(0.0));
+                FactorFromQuantile(quantile, settings.Distribution, entry.Part->GetTolerance().value_or(0.0));
             copy->SetValue(entry.Part->GetValue() * factor);
         }
+        ++varied_index;
         built.Values.push_back(copy->GetValue());
         built.Simulated.Add(*copy, entry.Nodes);
         built.Parts.push_back(std::move(copy));
@@ -271,6 +430,22 @@ const char *GetDistributionName(const ToleranceDistribution distribution) {
         return "Gaussian";
     case ToleranceDistribution::UNIFORM:
         return "Uniform";
+    default:
+        return "";
+    }
+}
+
+/**
+ * @brief   Names a sampling as the settings panel shows it.
+ * @param[in] sampling  Sampling to name.
+ * @return  "Random" or "Latin hypercube".
+ */
+const char *GetSamplingName(const MonteCarloSampling sampling) {
+    switch (sampling) {
+    case MonteCarloSampling::RANDOM:
+        return "Random";
+    case MonteCarloSampling::LATIN_HYPERCUBE:
+        return "Latin hypercube";
     default:
         return "";
     }
