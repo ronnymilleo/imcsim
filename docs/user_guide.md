@@ -724,6 +724,11 @@ drawn on its own.
 runs before it were made. **New seed** picks another one. The seed is saved with the schematic, so a saved analysis can
 be repeated.
 
+**On the Nodalys backend**, when the circuit is made of resistors, capacitors, inductors, sources, switches and logic
+inputs, the draws of a run reuse one compiled model per worker thread: each draw applies its values to the kept model
+instead of recompiling the circuit, and starts from the same cold state, so the results are identical on any thread
+count. A circuit with other parts (diodes, transistors, blocks) compiles per draw, as before.
+
 **Blocks.** The parts inside a block are not varied yet: a block with a toleranced part refuses the run and names the
 block and the parts; clear their tolerance, or take the parts out of the block.
 
