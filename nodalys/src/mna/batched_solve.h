@@ -1,7 +1,7 @@
 /**
  * @file    batched_solve.h
- * @brief   Solves a batch of real or complex sparse systems that share one sparsity pattern, computing the symbolic
- *          ordering once and giving each worker its own numeric factorization workspace.
+ * @brief   Solves a batch of real or complex sparse systems with one shared symbolic ordering, a union ordering for
+ *          pattern drift, and per-worker numeric factorization workspaces.
  */
 
 #ifndef NODALYS_BATCHED_SOLVE_H
@@ -31,7 +31,8 @@ class MnaSystem;
 struct BatchedSolveReport {
     std::vector<bool> Succeeded;             ///< Per system, true when its factorization and solve succeeded.
     std::optional<std::size_t> FirstFailure; ///< Lowest index that ran and failed, or nothing when none failed.
-    /// Orderings computed: one shared, plus a private one per worker whose pattern drifted from the shared one.
+    /// Orderings computed: one shared, one from the union of all patterns when a system of the shared size drifts,
+    /// and one per system whose size differs from the shared one; independent of the worker partition.
     std::uint64_t SymbolicAnalysisCount = 0;
 };
 
@@ -39,9 +40,9 @@ struct BatchedSolveReport {
  * @struct  BatchedSolveWorkspace
  * @brief   Reusable per-worker storage a batched solve factors and solves in, so concurrent workers share no mutable
  *          numeric state.
- * @details The assembler fills `Matrix` and `Rhs`; the solver owns the rest. `DriftedSymbolic` caches a private
- * ordering for the worker when its matrix pattern grows away from the shared one, so a drift costs one ordering per
- *          worker rather than one per system.
+ * @details The assembler fills `Matrix` and `Rhs`; the solver owns the rest. The matrix is reset before every system
+ *          so no pattern leaks from one system to the next, while the numeric workspaces are reused across the
+ *          systems a worker owns.
  */
 template <typename Scalar>
 struct BatchedSolveWorkspace {
@@ -50,12 +51,12 @@ struct BatchedSolveWorkspace {
     BasicSparseLu<Scalar> Lu;         ///< Numeric factorization workspace, one per concurrent worker.
     std::vector<double> RowScales;    ///< Row equilibration scales, recomputed per system because values differ.
     std::vector<Scalar> Solution;     ///< Solution of the system this workspace last solved.
-    SparseSymbolic DriftedSymbolic;   ///< Private ordering used when this worker's pattern drifts from the shared one.
 };
 
 /// Fills the workspace matrix with the contributions of system `index` and sets its right-hand side; the solver
 /// assembles the matrix afterwards, so the assembler may leave contributions pending. It must be a pure function of
-/// `index`: item 0 is assembled once up front to derive the shared ordering and again when its item runs.
+/// `index`: every system is assembled twice, once to record its sparsity pattern and once to solve, each time into a
+/// matrix reset to size 0.
 template <typename Scalar>
 using BatchedSystemAssembler = std::function<void(std::size_t index, BatchedSolveWorkspace<Scalar> &workspace)>;
 

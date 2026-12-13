@@ -2,9 +2,11 @@
  * @file    parallel_runs.h
  * @brief   Runs independent circuit simulations across worker threads when the backend supports concurrent runs.
  * @details Used by the truth table, parameter stepping and Monte Carlo runs. On a single-threaded backend such as
- *          ngspice, the items run one after another on the calling thread; on Nodalys, a team of threads up to the
- *          hardware concurrency takes items in order from an atomic counter and stops taking new ones as soon as the
- *          caller cancels or a worker asks to stop early.
+ *          ngspice, the items run one after another on the calling thread; on Nodalys, a team of threads bounded by
+ *          `max_threads` (the hardware concurrency by default) takes items in order from an atomic counter and stops
+ *          taking new ones as soon as the caller cancels or a worker asks to stop early. Which thread runs which item
+ *          depends on timing, but every item is independent and callers write and fold results by index, so the
+ *          numbers never depend on the schedule (jay #91).
  */
 
 #ifndef IMCSIM_PARALLEL_RUNS_H
@@ -22,17 +24,22 @@ namespace Core {
 
 /**
  * @brief   Chooses how many worker threads to use for a batch of independent runs.
- * @param[in] count          Number of runs in the batch.
+ * @param[in] count        Number of runs in the batch.
  * @param[in] is_concurrent  Whether the active backend supports concurrent runs.
- * @return  1 when the backend is single-threaded or the batch has at most one run; otherwise up to the hardware
- *          concurrency, never exceeding count.
+ * @param[in] max_threads  Upper bound on the team size, or 0 to use the hardware concurrency; 1 runs serially.
+ * @return  1 when the backend is single-threaded, the batch has at most one run or the bound is 1; otherwise the
+ *          smaller of the count and the bound (the hardware concurrency when the bound is 0).
  */
-inline std::size_t GetBatchThreadCount(const std::size_t count, const bool is_concurrent) {
+inline std::size_t
+GetBatchThreadCount(const std::size_t count, const bool is_concurrent, const std::size_t max_threads = 0) {
     if (!is_concurrent || count <= 1) {
         return 1;
     }
-    const unsigned int cores = std::thread::hardware_concurrency();
-    const std::size_t limit = cores > 1 ? static_cast<std::size_t>(cores) : std::size_t{2};
+    std::size_t limit = max_threads;
+    if (limit == 0) {
+        const unsigned int cores = std::thread::hardware_concurrency();
+        limit = cores > 1 ? static_cast<std::size_t>(cores) : std::size_t{2};
+    }
     return std::min(count, limit);
 }
 
@@ -123,13 +130,15 @@ void RunConcurrentBatch(const std::size_t count,
  * @details Each call `run_item(index)` returns true to keep going or false to stop scheduling further items (for
  *          example, when a step fails). On a single thread, progress is reported as `(index + progress_offset) /
  *          progress_total` before each item starts; on multiple threads, as `(done + progress_offset) /
- *          progress_total` as items complete. No new items are started once `control` is cancelled.
+ *          progress_total` as items complete. No new items are started once `control` is cancelled. Results must be
+ *          written by index into storage the caller pre-sized, since workers complete out of order.
  * @param[in]     count            Number of items (`0` to `count - 1`).
  * @param[in]     is_concurrent    Whether the backend allows concurrent runs.
  * @param[in,out] control          Optional run control for stop requests and progress reporting, or null.
  * @param[in]     run_item         Callable `bool(std::size_t index)` executed once per scheduled item.
  * @param[in]     progress_offset  Completed items before this batch starts (for example, 1 after a nominal run).
  * @param[in]     progress_total   Total items for the progress denominator, or 0 to use `count + progress_offset`.
+ * @param[in]     max_threads      Upper bound on the team size, or 0 for the hardware concurrency; 1 runs serially.
  */
 template <typename RunItem>
 void RunBatch(const std::size_t count,
@@ -137,12 +146,13 @@ void RunBatch(const std::size_t count,
               RunControl *control,
               const RunItem &run_item,
               const std::size_t progress_offset = 0,
-              const std::size_t progress_total = 0) {
+              const std::size_t progress_total = 0,
+              const std::size_t max_threads = 0) {
     if (count == 0) {
         return;
     }
     const std::size_t total = progress_total > 0 ? progress_total : count + progress_offset;
-    const std::size_t thread_count = GetBatchThreadCount(count, is_concurrent);
+    const std::size_t thread_count = GetBatchThreadCount(count, is_concurrent, max_threads);
     if (thread_count <= 1) {
         RunSerialBatch(count, control, run_item, progress_offset, total);
         return;

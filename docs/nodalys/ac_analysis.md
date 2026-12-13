@@ -44,10 +44,11 @@ The whole sweep shares **one fill-reducing symbolic ordering**. The DC and react
 read-only; the ordering is computed from the first frequency's sparsity pattern, and each frequency assembles its complex
 matrix into its own worker workspace and factors and solves with that shared ordering on a per-batch `std::jthread` team
 ([`parallel_batch.h`](../../nodalys/src/parallel/parallel_batch.h)). A frequency whose pattern drifts from the shared one
-(a frequency-dependent stamp opening a new slot at some $\omega$) falls back to a private ordering per worker and still
-solves, exactly as the per-cache flow does. With a stable sparsity pattern the sweep is bitwise identical to a serial
-one on any core count; a drift costs one private ordering per affected worker and may differ in the last bits across
-core counts. A singular matrix is reported at the lowest failing frequency, the one a serial sweep hits first.
+(a frequency-dependent stamp opening a new slot at some $\omega$) factors with one ordering derived from the **union of
+all the sweep's patterns**, computed once in a pattern pass before the solve pass; a system whose size differs gets an
+ordering of its own pattern. The orderings are pure functions of the batch, so the sweep is bitwise identical to a serial
+one on any core count, drift included, and `SymbolicAnalysisCount` reports 1 without drift and 2 with drift. A singular
+matrix is reported at the lowest failing frequency, the one a serial sweep hits first.
 
 ### 1.4 Magnitude in dB and Phase
 - **Magnitude:** $|H|_{\text{dB}} = 20\log_{10}\bigl(\max(|\tilde{X}(j\omega_k)|, 10^{-15})\bigr)$.

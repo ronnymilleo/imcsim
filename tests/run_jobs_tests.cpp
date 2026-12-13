@@ -1,7 +1,8 @@
 /**
  * @file    run_jobs_tests.cpp
  * @brief   Tests for the building blocks that put an analysis on the worker thread: what the runs of a Monte Carlo
- *          analysis keep, and how their results are stored.
+ *          analysis keep, how their results are stored, and that a seeded analysis gives the same numbers on any
+ *          thread count.
  */
 
 #include "analysis/run_jobs.h"
@@ -15,6 +16,7 @@
 #include "results/parameter_step.h"
 #include "results/result_store.h"
 #include "simulation/simulation_backend.h"
+#include "simulation/simulator.h"
 #include "test_printers.h"
 #include <atomic>
 #include <catch2/catch_test_macros.hpp>
@@ -39,6 +41,48 @@ GUI::Measurement MeasureNumber(const double number) {
 
 GUI::MonteCarloDraws<double> MakeDraws() {
     return {.Family = {.Parameter = GUI::MONTE_CARLO_PARAMETER, .Unit = "", .Values = {}, .Results = {}}, .Table = {}};
+}
+
+/**
+ * @brief Checks that two Monte Carlo analyses agree bitwise: traces, table values, measurements and statistics.
+ * @details The statistics are recomputed from each table the way the results panel does, so a fold in completion
+ *          order would show up here as a different mean or deviation.
+ */
+void CheckSameMonteCarloRuns(const GUI::MonteCarloRuns<Core::OperatingPoint> &expected,
+                             const GUI::MonteCarloRuns<Core::OperatingPoint> &actual) {
+    REQUIRE(expected.Family.has_value());
+    REQUIRE(actual.Family.has_value());
+    REQUIRE(expected.Family->Results.size() == actual.Family->Results.size());
+    for (std::size_t index = 0; index < expected.Family->Results.size(); ++index) {
+        CHECK(actual.Family->Results[index].NodeVoltages == expected.Family->Results[index].NodeVoltages);
+    }
+    REQUIRE(expected.Table.Runs.size() == actual.Table.Runs.size());
+    for (std::size_t run = 0; run < expected.Table.Runs.size(); ++run) {
+        CHECK(actual.Table.Runs[run].Values == expected.Table.Runs[run].Values);
+        CHECK(actual.Table.Runs[run].Measures == expected.Table.Runs[run].Measures);
+        CHECK(actual.Table.Runs[run].IsFailed == expected.Table.Runs[run].IsFailed);
+    }
+    REQUIRE(expected.Table.Columns.size() == actual.Table.Columns.size());
+    for (std::size_t column = 0; column < expected.Table.Columns.size(); ++column) {
+        const std::optional<GUI::SampleStatistics> expected_stats =
+            GUI::ComputeSampleStatistics(GUI::CollectMeasure(expected.Table, column));
+        const std::optional<GUI::SampleStatistics> actual_stats =
+            GUI::ComputeSampleStatistics(GUI::CollectMeasure(actual.Table, column));
+        REQUIRE(expected_stats.has_value() == actual_stats.has_value());
+        if (expected_stats) {
+            CHECK(actual_stats->Count == expected_stats->Count);
+            CHECK(actual_stats->Minimum == expected_stats->Minimum);
+            CHECK(actual_stats->Maximum == expected_stats->Maximum);
+            CHECK(actual_stats->Mean == expected_stats->Mean);
+            CHECK(actual_stats->StandardDeviation == expected_stats->StandardDeviation);
+            CHECK(actual_stats->Percentile1 == expected_stats->Percentile1);
+            CHECK(actual_stats->Percentile99 == expected_stats->Percentile99);
+        }
+    }
+    REQUIRE(expected.Messages.size() == actual.Messages.size());
+    for (std::size_t index = 0; index < expected.Messages.size(); ++index) {
+        CHECK(actual.Messages[index].Text == expected.Messages[index].Text);
+    }
 }
 
 } // namespace
@@ -222,5 +266,112 @@ TEST_CASE("RunSteps and RunMonteCarlo execute concurrently across threads on Nod
     REQUIRE(parallel_mc.Messages.size() == serial_mc.Messages.size());
     for (std::size_t index = 0; index < parallel_mc.Messages.size(); ++index) {
         CHECK(parallel_mc.Messages[index].Text == serial_mc.Messages[index].Text);
+    }
+}
+
+TEST_CASE("A seeded Monte Carlo analysis gives identical tables and statistics on any thread count",
+          "[run_jobs][nodalys]") {
+    const TestSupport::NodalysInUse nodalys;
+    REQUIRE(Core::GetBackend().GetCapabilities().SupportsConcurrentRuns);
+
+    // A resistive divider whose two resistors carry tolerances, so every draw is a different operating point.
+    Core::VCC supply;
+    supply.SetName("V1");
+    supply.SetValue(5.0);
+    Core::Resistor r1;
+    r1.SetName("R1");
+    r1.SetValue(1e3);
+    r1.SetTolerance(10.0);
+    Core::Resistor r2;
+    r2.SetName("R2");
+    r2.SetValue(2e3);
+    r2.SetTolerance(5.0);
+    Core::Ground ground;
+    Core::Circuit circuit;
+    circuit.Add(supply, {1});
+    circuit.Add(r1, {1, 2});
+    circuit.Add(r2, {2, 0});
+    circuit.Add(ground, {0});
+
+    const Core::MonteCarloSettings settings{
+        .Enabled = true,
+        .Runs = 12,
+        .Distribution = Core::ToleranceDistribution::UNIFORM,
+        .Seed = 42,
+    };
+    const auto simulate = [](const Core::Circuit &varied) { return Core::RunOperatingPoint(varied, std::nullopt); };
+
+    Core::RunControl serial_control;
+    const GUI::MonteCarloRuns<Core::OperatingPoint> serial =
+        GUI::RunMonteCarlo<Core::OperatingPoint>(settings,
+                                                 circuit,
+                                                 serial_control,
+                                                 simulate,
+                                                 GUI::MeasureOperatingPoint,
+                                                 1);
+    REQUIRE(serial.Family.has_value());
+    REQUIRE(serial.Table.Runs.size() == 13);
+
+    for (const std::size_t max_threads : {std::size_t{2}, std::size_t{4}, std::size_t{0}}) {
+        Core::RunControl control;
+        const GUI::MonteCarloRuns<Core::OperatingPoint> runs =
+            GUI::RunMonteCarlo<Core::OperatingPoint>(settings,
+                                                     circuit,
+                                                     control,
+                                                     simulate,
+                                                     GUI::MeasureOperatingPoint,
+                                                     max_threads);
+        CheckSameMonteCarloRuns(serial, runs);
+    }
+}
+
+TEST_CASE("A bounded Monte Carlo team never exceeds its bound and a bound of one stays on the calling thread",
+          "[run_jobs][nodalys]") {
+    const TestSupport::NodalysInUse nodalys;
+    REQUIRE(Core::GetBackend().GetCapabilities().SupportsConcurrentRuns);
+
+    Core::VCC supply;
+    supply.SetName("V1");
+    supply.SetValue(10.0);
+    Core::Resistor resistor;
+    resistor.SetName("R1");
+    resistor.SetValue(1e3);
+    resistor.SetTolerance(10.0);
+    Core::Ground ground;
+    Core::Circuit circuit;
+    circuit.Add(supply, {1});
+    circuit.Add(resistor, {1, 0});
+    circuit.Add(ground, {0});
+
+    const Core::MonteCarloSettings settings{
+        .Enabled = true,
+        .Runs = 12,
+        .Distribution = Core::ToleranceDistribution::UNIFORM,
+        .Seed = 7,
+    };
+    const std::thread::id caller = std::this_thread::get_id();
+    for (const std::size_t max_threads : {std::size_t{1}, std::size_t{2}, std::size_t{4}}) {
+        std::mutex threads_mutex;
+        std::set<std::thread::id> threads;
+        const auto simulate = [&](const Core::Circuit &varied) {
+            {
+                const std::lock_guard lock(threads_mutex);
+                threads.insert(std::this_thread::get_id());
+            }
+            return Core::RunOperatingPoint(varied, std::nullopt);
+        };
+        Core::RunControl control;
+        const GUI::MonteCarloRuns<Core::OperatingPoint> runs =
+            GUI::RunMonteCarlo<Core::OperatingPoint>(settings,
+                                                     circuit,
+                                                     control,
+                                                     simulate,
+                                                     GUI::MeasureOperatingPoint,
+                                                     max_threads);
+        REQUIRE(runs.Family.has_value());
+        CHECK(threads.size() <= max_threads);
+        if (max_threads == 1) {
+            CHECK(threads == std::set<std::thread::id>{caller});
+        }
     }
 }
