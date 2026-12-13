@@ -172,6 +172,14 @@ DenseMatrix MnaSystem::ToDenseMatrix() const {
     return dense;
 }
 
+/** @brief   Returns the assembled real CSC matrix, finalizing pending contributions, for read-only sharing.
+ *  @return  The assembled real matrix.
+ */
+const SparseMatrix &MnaSystem::AssembledRealMatrix() const {
+    m_Storage->Real.Matrix.Assemble();
+    return m_Storage->Real.Matrix;
+}
+
 /**
  * @brief   Returns the assembled right-hand side vector.
  * @return  Const reference to the right-hand side vector.

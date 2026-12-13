@@ -8,12 +8,16 @@
 
 #include "analyses/analyses.h"
 #include "api/circuit_impl.h"
+#include "mna/batched_solve.h"
+#include "mna/mna_system.h"
 
 #include <nodalys/nodalys.h>
 
+#include <complex>
 #include <cstddef>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace {
 
@@ -95,4 +99,36 @@ TEST_CASE("A single-frequency AC sweep runs serially and matches itself", "[noda
     const Nodalys::AcSweepResult serial = RunSweep(circuit, config, 1);
     REQUIRE(serial.Frequencies.size() == 1);
     CheckSameSweep(serial, RunSweep(circuit, config, 0));
+}
+
+TEST_CASE("The batched AC solve computes one symbolic ordering for the whole frequency sweep",
+          "[nodalys][ac_analysis]") {
+    // A three-node RC ladder: resistive DC matrix, capacitive reactive matrix, unit AC excitation at node 0.
+    Nodalys::MnaSystem dc(3, 0);
+    dc.AddA(0, 0, 2.0);
+    dc.AddA(0, 1, -1.0);
+    dc.AddA(1, 0, -1.0);
+    dc.AddA(1, 1, 2.0);
+    dc.AddA(1, 2, -1.0);
+    dc.AddA(2, 1, -1.0);
+    dc.AddA(2, 2, 2.0);
+    Nodalys::MnaSystem reactive(3, 0);
+    for (int node = 0; node < 3; ++node) {
+        reactive.AddA(node, node, 1e-6);
+    }
+    reactive.AddRhs(0, 1.0);
+    const std::vector<double> omegas = {1e3, 1e4, 1e5, 1e6, 1e7, 1e8};
+
+    for (const std::size_t max_threads : {std::size_t{1}, std::size_t{4}, std::size_t{0}}) {
+        std::vector<std::vector<std::complex<double>>> solutions;
+        Nodalys::BatchedSolveReport report;
+        REQUIRE(Nodalys::SolveAcBatch(dc, reactive, omegas, max_threads, solutions, report));
+        CHECK(report.SymbolicAnalysisCount == 1);
+        CHECK_FALSE(report.FirstFailure.has_value());
+        for (std::size_t point = 0; point < omegas.size(); ++point) {
+            std::vector<std::complex<double>> serial;
+            REQUIRE(dc.SolveAc(reactive, omegas[point], serial));
+            CHECK(solutions[point] == serial);
+        }
+    }
 }
