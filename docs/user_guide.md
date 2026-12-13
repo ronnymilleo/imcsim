@@ -1429,6 +1429,29 @@ The budget reads:
   still works.
 - **Margin**: the SNR above the required one, in red with "the link fails" when it is negative.
 
+## Explaining the solve
+
+Tools > Explain the solve opens a classroom window that takes a native solve apart, on the Nodalys backend (ngspice
+keeps its internals to itself). It reads three things:
+
+- **Newton iterations** of the last operating point: the residual and the step of each iteration, normalized so 1 is
+  the tolerance the convergence test allows, and whether a device limited the step. The same trace the Operating
+  point tab plots.
+- **The MNA matrix at the operating point**: press **Explain the current circuit** to compile and solve the circuit
+  as it stands, and the window shows the assembled matrix with its unknowns labeled (`V(2)` for a node voltage,
+  `I(V1)` for a source branch current), its right-hand side and its solution. The picker above the grid switches
+  between the whole matrix and **one part's stamp** — what that part alone contributes — so a resistor's four
+  conductance entries or a source's branch coupling can be read by themselves. The assembled matrix also carries the
+  tiny gmin stabilization conductance on the node diagonals, which no single part stamps. Circuits up to 40 unknowns
+  fit the grid; larger ones are left to the netlist.
+- **The capacitor companion at the first transient step**: the first step integrates with backward Euler, so a
+  capacitor stamps a conductance G_eq = C/h in parallel with a current source I_eq = -C·v0/h, where v0 is its
+  operating-point voltage and h the **First step (s)** field. The table lists every capacitor with its C, v0, G_eq
+  and I_eq, which is exactly what the transient stamps at that step.
+
+The matrix and the companions are computed when Explain is pressed, from the circuit as it stands; the Newton
+iterations come from the last run. Nothing here changes the circuit or the results.
+
 ## Exports
 
 **Plots**: Export... on the right of the Output window tabs saves the plot of the current tab.
