@@ -13,6 +13,7 @@
 #include <expected>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -21,10 +22,11 @@ namespace Core {
 /**
  * @struct  ParameterCircuit
  * @brief   A circuit as one run of a stepped analysis simulates it, and the temperature of the run, when it is stepped.
- * @details Simulated refers to Part, the copy of the stepped part at its value, so both live together.
+ * @details Simulated refers to Parts, the copies of the stepped parts at their values, so all live together. A two-
+ *          dimensional step owns one copy per stepped dimension.
  */
 struct ParameterCircuit {
-    std::unique_ptr<Component> Part;
+    std::vector<std::unique_ptr<Component>> Parts;
     Circuit Simulated;
     /// Temperature of the run in degrees Celsius when the stepped parameter is the temperature.
     std::optional<double> Temperature;
@@ -32,6 +34,8 @@ struct ParameterCircuit {
 
 std::expected<ParameterCircuit, std::string> ApplyParameter(const Circuit &circuit,
                                                             const std::optional<ParameterValue> &parameter);
+std::expected<ParameterCircuit, std::string> ApplyParameters(const Circuit &circuit,
+                                                             std::span<const ParameterValue> parameters);
 std::vector<std::string> GetSteppableParts(const Circuit &circuit);
 
 } // namespace Core

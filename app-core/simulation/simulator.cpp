@@ -76,8 +76,16 @@ FindProblem(const Circuit &circuit, const std::optional<std::string> &settings_e
  *          cannot simulate, which it would otherwise ignore.
  */
 std::expected<ParameterCircuit, std::string> ApplyRunParameter(const Circuit &circuit,
-                                                               const std::optional<ParameterValue> &parameter) {
-    auto applied = ApplyParameter(circuit, parameter);
+                                                               const std::optional<ParameterValue> &parameter,
+                                                               const std::optional<ParameterValue> &second_parameter) {
+    std::vector<ParameterValue> values;
+    if (parameter) {
+        values.push_back(*parameter);
+    }
+    if (second_parameter) {
+        values.push_back(*second_parameter);
+    }
+    auto applied = ApplyParameters(circuit, values);
     if (!applied || !applied->Temperature) {
         return applied;
     }
@@ -192,12 +200,14 @@ TruthTableRun ConcludeTable(TruthTable table, TruthTableRun run, FirstFailure fa
  *          can come with a successful result whose values are meaningless, so show the messages to the user.
  * @note    Not thread-safe: the backend in use may be a single global instance, as ngspice is.
  */
-OperatingPointRun
-RunOperatingPoint(const Circuit &circuit, const std::optional<ParameterValue> &parameter, bool allow_warm_restart) {
+OperatingPointRun RunOperatingPoint(const Circuit &circuit,
+                                    const std::optional<ParameterValue> &parameter,
+                                    bool allow_warm_restart,
+                                    const std::optional<ParameterValue> &second_parameter) {
     if (const std::optional<std::string> error = FindProblem(circuit, std::nullopt, AnalysisKind::OPERATING_POINT)) {
         return {std::unexpected(*error), {}};
     }
-    const auto applied = ApplyRunParameter(circuit, parameter);
+    const auto applied = ApplyRunParameter(circuit, parameter, second_parameter);
     if (!applied) {
         return {std::unexpected(applied.error()), {}};
     }
@@ -225,7 +235,8 @@ RunOperatingPoint(const Circuit &circuit, const std::optional<ParameterValue> &p
 TransientRun RunTransient(const Circuit &circuit,
                           const TransientSettings &settings,
                           const std::optional<ParameterValue> &parameter,
-                          const RunMonitor &monitor) {
+                          const RunMonitor &monitor,
+                          const std::optional<ParameterValue> &second_parameter) {
     std::optional<std::string> settings_error = CheckTransientSettings(settings);
     if (!settings_error) {
         settings_error = CheckSourceSteps(circuit, settings);
@@ -233,7 +244,7 @@ TransientRun RunTransient(const Circuit &circuit,
     if (const std::optional<std::string> error = FindProblem(circuit, settings_error, AnalysisKind::TRANSIENT)) {
         return {std::unexpected(*error), {}};
     }
-    const auto applied = ApplyRunParameter(circuit, parameter);
+    const auto applied = ApplyRunParameter(circuit, parameter, second_parameter);
     if (!applied) {
         return {std::unexpected(applied.error()), {}};
     }
@@ -261,12 +272,13 @@ ACSweepRun RunACSweep(const Circuit &circuit,
                       const ACSweepSettings &settings,
                       const std::optional<ParameterValue> &parameter,
                       const RunMonitor &monitor,
-                      bool allow_warm_restart) {
+                      bool allow_warm_restart,
+                      const std::optional<ParameterValue> &second_parameter) {
     if (const std::optional<std::string> error =
             FindProblem(circuit, CheckACSweepSettings(circuit, settings), AnalysisKind::AC_SWEEP)) {
         return {std::unexpected(*error), {}};
     }
-    const auto applied = ApplyRunParameter(circuit, parameter);
+    const auto applied = ApplyRunParameter(circuit, parameter, second_parameter);
     if (!applied) {
         return {std::unexpected(applied.error()), {}};
     }
@@ -295,12 +307,13 @@ DCSweepRun RunDCSweep(const Circuit &circuit,
                       const DCSweepSettings &settings,
                       const std::optional<ParameterValue> &parameter,
                       const RunMonitor &monitor,
-                      bool allow_warm_restart) {
+                      bool allow_warm_restart,
+                      const std::optional<ParameterValue> &second_parameter) {
     if (const std::optional<std::string> error =
             FindProblem(circuit, CheckDCSweepSettings(circuit, settings), AnalysisKind::DC_SWEEP)) {
         return {std::unexpected(*error), {}};
     }
-    const auto applied = ApplyRunParameter(circuit, parameter);
+    const auto applied = ApplyRunParameter(circuit, parameter, second_parameter);
     if (!applied) {
         return {std::unexpected(applied.error()), {}};
     }
