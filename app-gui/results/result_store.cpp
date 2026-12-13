@@ -33,6 +33,7 @@ std::vector<std::string> ListWarnings(const std::optional<Result> &result) {
 void ResultStore::OnCircuitChanged() {
     m_Transient.reset();
     m_TransientSteps.reset();
+    m_TransientGrid.reset();
     OnLiveChanged();
 }
 
@@ -42,8 +43,10 @@ void ResultStore::OnCircuitChanged() {
 void ResultStore::OnLiveChanged() {
     m_OperatingPoint.reset();
     m_OperatingPointSteps.reset();
+    m_OperatingPointGrid.reset();
     m_ACSweep.reset();
     m_ACSweepSteps.reset();
+    m_ACSweepGrid.reset();
     m_DCSweep.reset();
     ClearMonteCarlo();
     m_Noise.reset();
@@ -66,6 +69,7 @@ void ResultStore::OnLiveChanged() {
  */
 void ResultStore::SetOperatingPoint(std::optional<Core::OperatingPoint> operating_point) {
     m_OperatingPointSteps.reset();
+    m_OperatingPointGrid.reset();
     ClearMonteCarlo();
     m_OperatingPoint = std::move(operating_point);
     ++m_OperatingPointVersion;
@@ -86,6 +90,7 @@ const std::optional<Core::OperatingPoint> &ResultStore::GetOperatingPoint() cons
  * @note    The results are dropped on the next change, like those of a single run.
  */
 void ResultStore::SetOperatingPointSteps(StepFamily<Core::OperatingPoint> steps) {
+    m_OperatingPointGrid.reset();
     ClearMonteCarlo();
     steps.Selected = std::min(steps.Selected, steps.Results.size() - 1);
     m_OperatingPoint = steps.Results[steps.Selected];
@@ -113,6 +118,51 @@ void ResultStore::SelectOperatingPointStep(const std::size_t step) {
     }
     m_OperatingPointSteps->Selected = step;
     m_OperatingPoint = m_OperatingPointSteps->Results[step];
+    if (m_OperatingPointGrid) {
+        m_OperatingPointGrid->Families[m_OperatingPointGrid->Selected].Selected = step;
+    }
+    ++m_OperatingPointVersion;
+}
+
+/**
+ * @brief   Stores the grid of a two-dimensional step, one inner family per outer value, and shows the selected pair.
+ * @param[in] grid  Every pair's result, with at least one family and one result each; the views read the selected
+ *                  inner family through GetOperatingPointSteps().
+ * @note    The results are dropped on the next change, like those of a single run.
+ */
+void ResultStore::SetOperatingPointGrid(StepFamily2D<Core::OperatingPoint> grid) {
+    ClearMonteCarlo();
+    grid.Selected = std::min(grid.Selected, grid.Families.size() - 1);
+    StepFamily<Core::OperatingPoint> &inner = grid.Families[grid.Selected];
+    inner.Selected = std::min(inner.Selected, inner.Results.size() - 1);
+    m_OperatingPoint = inner.Results[inner.Selected];
+    m_OperatingPointSteps = inner;
+    m_OperatingPointGrid = std::move(grid);
+    ++m_OperatingPointVersion;
+}
+
+/**
+ * @brief   Returns the grid of the last two-dimensional step.
+ * @return  The grid, or no value when the last run was single, one-dimensional or there is none.
+ */
+const std::optional<StepFamily2D<Core::OperatingPoint>> &ResultStore::GetOperatingPointGrid() const {
+    return m_OperatingPointGrid;
+}
+
+/**
+ * @brief   Shows another outer value of the two-dimensional step at the inner value currently shown.
+ * @param[in] step  Index of the outer value; ignored when out of range or without a grid.
+ */
+void ResultStore::SelectOperatingPointOuterStep(const std::size_t step) {
+    if (!m_OperatingPointGrid || step >= m_OperatingPointGrid->Families.size()
+        || step == m_OperatingPointGrid->Selected) {
+        return;
+    }
+    m_OperatingPointGrid->Selected = step;
+    StepFamily<Core::OperatingPoint> &inner = m_OperatingPointGrid->Families[step];
+    inner.Selected = std::min(m_OperatingPointSteps->Selected, inner.Results.size() - 1);
+    m_OperatingPoint = inner.Results[inner.Selected];
+    m_OperatingPointSteps = inner;
     ++m_OperatingPointVersion;
 }
 
@@ -131,6 +181,7 @@ std::size_t ResultStore::GetOperatingPointVersion() const {
  */
 void ResultStore::SetTransient(std::optional<Core::Transient> transient) {
     m_TransientSteps.reset();
+    m_TransientGrid.reset();
     ClearMonteCarlo();
     m_Transient = std::move(transient);
     ++m_TransientVersion;
@@ -187,6 +238,7 @@ const std::optional<Core::Transient> &ResultStore::GetTransient() const {
  * @note    The results are dropped on the next change, like those of a single run.
  */
 void ResultStore::SetTransientSteps(StepFamily<Core::Transient> steps) {
+    m_TransientGrid.reset();
     ClearMonteCarlo();
     steps.Selected = std::min(steps.Selected, steps.Results.size() - 1);
     m_Transient = steps.Results[steps.Selected];
@@ -214,6 +266,52 @@ void ResultStore::SelectTransientStep(const std::size_t step) {
     }
     m_TransientSteps->Selected = step;
     m_Transient = m_TransientSteps->Results[step];
+    if (m_TransientGrid) {
+        m_TransientGrid->Families[m_TransientGrid->Selected].Selected = step;
+    }
+    ++m_TransientVersion;
+    ++m_TransientDataVersion;
+}
+
+/**
+ * @brief   Stores the grid of a two-dimensional step, one inner family per outer value, and shows the selected pair.
+ * @param[in] grid  Every pair's result, with at least one family and one result each; the views read the selected
+ *                  inner family through GetTransientSteps().
+ * @note    The results are dropped on the next change, like those of a single run.
+ */
+void ResultStore::SetTransientGrid(StepFamily2D<Core::Transient> grid) {
+    ClearMonteCarlo();
+    grid.Selected = std::min(grid.Selected, grid.Families.size() - 1);
+    StepFamily<Core::Transient> &inner = grid.Families[grid.Selected];
+    inner.Selected = std::min(inner.Selected, inner.Results.size() - 1);
+    m_Transient = inner.Results[inner.Selected];
+    m_TransientSteps = inner;
+    m_TransientGrid = std::move(grid);
+    ++m_TransientVersion;
+    ++m_TransientDataVersion;
+}
+
+/**
+ * @brief   Returns the grid of the last two-dimensional step.
+ * @return  The grid, or no value when the last run was single, one-dimensional or there is none.
+ */
+const std::optional<StepFamily2D<Core::Transient>> &ResultStore::GetTransientGrid() const {
+    return m_TransientGrid;
+}
+
+/**
+ * @brief   Shows another outer value of the two-dimensional step at the inner value currently shown.
+ * @param[in] step  Index of the outer value; ignored when out of range or without a grid.
+ */
+void ResultStore::SelectTransientOuterStep(const std::size_t step) {
+    if (!m_TransientGrid || step >= m_TransientGrid->Families.size() || step == m_TransientGrid->Selected) {
+        return;
+    }
+    m_TransientGrid->Selected = step;
+    StepFamily<Core::Transient> &inner = m_TransientGrid->Families[step];
+    inner.Selected = std::min(m_TransientSteps->Selected, inner.Results.size() - 1);
+    m_Transient = inner.Results[inner.Selected];
+    m_TransientSteps = inner;
     ++m_TransientVersion;
     ++m_TransientDataVersion;
 }
@@ -242,6 +340,7 @@ std::size_t ResultStore::GetTransientDataVersion() const {
  */
 void ResultStore::SetACSweep(std::optional<Core::ACSweep> sweep) {
     m_ACSweepSteps.reset();
+    m_ACSweepGrid.reset();
     ClearMonteCarlo();
     m_ACSweep = std::move(sweep);
     ++m_ACSweepVersion;
@@ -261,6 +360,7 @@ const std::optional<Core::ACSweep> &ResultStore::GetACSweep() const {
  * @note    The results are dropped on the next change, like those of a single run.
  */
 void ResultStore::SetACSweepSteps(StepFamily<Core::ACSweep> steps) {
+    m_ACSweepGrid.reset();
     ClearMonteCarlo();
     steps.Selected = std::min(steps.Selected, steps.Results.size() - 1);
     m_ACSweep = steps.Results[steps.Selected];
@@ -286,6 +386,50 @@ void ResultStore::SelectACSweepStep(const std::size_t step) {
     }
     m_ACSweepSteps->Selected = step;
     m_ACSweep = m_ACSweepSteps->Results[step];
+    if (m_ACSweepGrid) {
+        m_ACSweepGrid->Families[m_ACSweepGrid->Selected].Selected = step;
+    }
+    ++m_ACSweepVersion;
+}
+
+/**
+ * @brief   Stores the grid of a two-dimensional step, one inner family per outer value, and shows the selected pair.
+ * @param[in] grid  Every pair's result, with at least one family and one result each; the views read the selected
+ *                  inner family through GetACSweepSteps().
+ * @note    The results are dropped on the next change, like those of a single run.
+ */
+void ResultStore::SetACSweepGrid(StepFamily2D<Core::ACSweep> grid) {
+    ClearMonteCarlo();
+    grid.Selected = std::min(grid.Selected, grid.Families.size() - 1);
+    StepFamily<Core::ACSweep> &inner = grid.Families[grid.Selected];
+    inner.Selected = std::min(inner.Selected, inner.Results.size() - 1);
+    m_ACSweep = inner.Results[inner.Selected];
+    m_ACSweepSteps = inner;
+    m_ACSweepGrid = std::move(grid);
+    ++m_ACSweepVersion;
+}
+
+/**
+ * @brief   Returns the grid of the last two-dimensional step.
+ * @return  The grid, or no value when the last run was single, one-dimensional or there is none.
+ */
+const std::optional<StepFamily2D<Core::ACSweep>> &ResultStore::GetACSweepGrid() const {
+    return m_ACSweepGrid;
+}
+
+/**
+ * @brief   Shows another outer value of the two-dimensional step at the inner value currently shown.
+ * @param[in] step  Index of the outer value; ignored when out of range or without a grid.
+ */
+void ResultStore::SelectACSweepOuterStep(const std::size_t step) {
+    if (!m_ACSweepGrid || step >= m_ACSweepGrid->Families.size() || step == m_ACSweepGrid->Selected) {
+        return;
+    }
+    m_ACSweepGrid->Selected = step;
+    StepFamily<Core::ACSweep> &inner = m_ACSweepGrid->Families[step];
+    inner.Selected = std::min(m_ACSweepSteps->Selected, inner.Results.size() - 1);
+    m_ACSweep = inner.Results[inner.Selected];
+    m_ACSweepSteps = inner;
     ++m_ACSweepVersion;
 }
 
