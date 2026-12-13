@@ -48,7 +48,8 @@ ResolveInputSource(const CompiledCircuit &compiled, std::string_view name, std::
 SolveOperatingPoint(CompiledCircuit &compiled,
                     const ConvergenceOptions &options,
                     std::string_view failure_message,
-                    std::vector<DiagnosticMessage> *messages);
+                    std::vector<DiagnosticMessage> *messages,
+                    const std::vector<double> *initial_solution = nullptr);
 void DescribeOutcome(const NewtonOutcome &outcome, const char *analysis, std::vector<DiagnosticMessage> *messages);
 
 // Reactive system

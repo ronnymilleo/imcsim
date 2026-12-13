@@ -34,17 +34,20 @@ std::expected<OperatingPointResult, std::string> ComputeOperatingPoint(const Cir
  * @param[in]  config    Swept and optional stepped source sweep bounds.
  * @param[in]  options   Newton-Raphson tolerances and fallback settings.
  * @param[out] messages  Optional sink for diagnostic messages.
- * @return  DC sweep trajectories on success, or an error message.
+ * @param[in]  monitor   Cancellation, progress and partial-result callbacks, or empty for a plain sweep.
+ * @return  DC sweep trajectories on success, or an error message. A stopped sweep returns the curves made until then,
+ *          with IsComplete false.
  */
 std::expected<DcSweepResult, std::string> ComputeDCSweep(const Circuit &circuit,
                                                          const DcSweepConfig &config,
                                                          const ConvergenceOptions &options,
-                                                         std::vector<DiagnosticMessage> *messages) {
+                                                         std::vector<DiagnosticMessage> *messages,
+                                                         const RunMonitor &monitor) {
     std::expected<CompiledCircuit, std::string> run = CircuitAccess::CloneForRun(circuit);
     if (!run) {
         return std::unexpected(run.error());
     }
-    return ComputeDCSweep(*run, config, options, messages);
+    return ComputeDCSweep(*run, config, options, messages, monitor);
 }
 
 /**
@@ -81,17 +84,20 @@ std::expected<TransientResult, std::string> ComputeTransient(const Circuit &circ
  * @param[in]  config    Frequency sweep type, range, and point density.
  * @param[in]  options   Newton-Raphson tolerances used for the DC bias solve.
  * @param[out] messages  Optional sink for diagnostic messages.
- * @return  Complex node voltage and branch current phasors on success, or an error message.
+ * @param[in]  monitor   Cancellation, progress and partial-result callbacks, or empty for a plain sweep.
+ * @return  Complex node voltage and branch current phasors on success, or an error message. A stopped sweep returns
+ *          the points made until then, with IsComplete false.
  */
 std::expected<AcSweepResult, std::string> ComputeACSweep(const Circuit &circuit,
                                                          const AcSweepConfig &config,
                                                          const ConvergenceOptions &options,
-                                                         std::vector<DiagnosticMessage> *messages) {
+                                                         std::vector<DiagnosticMessage> *messages,
+                                                         const RunMonitor &monitor) {
     std::expected<CompiledCircuit, std::string> run = CircuitAccess::CloneForRun(circuit);
     if (!run) {
         return std::unexpected(run.error());
     }
-    return ComputeACSweep(*run, config, options, messages);
+    return ComputeACSweep(*run, config, options, messages, 0, monitor);
 }
 
 /**

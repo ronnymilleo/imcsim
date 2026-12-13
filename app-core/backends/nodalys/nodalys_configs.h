@@ -17,7 +17,16 @@ namespace Core {
 // Ports
 [[nodiscard]] std::vector<Nodalys::CircuitPort> ToNodalysPorts(const Circuit &circuit);
 
+// Temperature
+void ApplyRunTemperature(Nodalys::Circuit &compiled,
+                         const Circuit &circuit,
+                         const std::optional<double> &temperature_celsius);
+
+// Solver
+[[nodiscard]] Nodalys::ConvergenceOptions ToConvergenceOptions(const Circuit &circuit);
+
 // Analyses
+[[nodiscard]] Nodalys::DcSweepConfig ToDcSweepConfig(const DCSweepSettings &settings);
 [[nodiscard]] Nodalys::HarmonicBalanceConfig ToHarmonicBalanceConfig(const HarmonicBalanceSettings &settings,
                                                                      RunControl *control);
 [[nodiscard]] Nodalys::PowerSweepConfig

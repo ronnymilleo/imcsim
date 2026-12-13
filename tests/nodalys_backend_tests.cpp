@@ -251,7 +251,7 @@ TEST_CASE("A Nodalys transient runs noise and random sources and repeats when gi
         CHECK(first.Result->NodeVoltages == second.Result->NodeVoltages);
 
         // The operating point holds the source at its DC level (1.5 V)
-        const Core::OperatingPointRun point = backend.RunOperatingPoint(circuit, std::nullopt);
+        const Core::OperatingPointRun point = backend.RunOperatingPoint(circuit, std::nullopt, false);
         REQUIRE(point.Result.has_value());
         CHECK_THAT(point.Result->NodeVoltages[1], WithinAbs(1.5, 1e-9));
     }
@@ -287,7 +287,7 @@ TEST_CASE("The Nodalys backend reports logic parts and analog parts as supported
 TEST_CASE("The operating point of a divider follows the divider rule") {
     const Divider divider;
     Core::NodalysBackend backend;
-    const Core::OperatingPointRun run = backend.RunOperatingPoint(divider.Circuit, std::nullopt);
+    const Core::OperatingPointRun run = backend.RunOperatingPoint(divider.Circuit, std::nullopt, false);
     REQUIRE(run.Result.has_value());
     REQUIRE_THAT(run.Result->NodeVoltages[2], WithinRel(7.5, 1e-5));
     // The currents follow the results convention: positive from the first terminal to the second, so the supply
@@ -318,7 +318,7 @@ TEST_CASE("A capacitor is open and an inductor is a short at the operating point
     circuit.Add(inductor, {2, 3});
     circuit.Add(ground, {0});
     Core::NodalysBackend backend;
-    const Core::OperatingPointRun run = backend.RunOperatingPoint(circuit, std::nullopt);
+    const Core::OperatingPointRun run = backend.RunOperatingPoint(circuit, std::nullopt, false);
     REQUIRE(run.Result.has_value());
     // With the capacitor open no current flows, so the inductor drops no voltage
     REQUIRE_THAT(run.Result->NodeVoltages[3], WithinRel(10.0, 1e-5));
@@ -330,7 +330,9 @@ TEST_CASE("The DC sweep of a divider scales the operating point") {
     Core::NodalysBackend backend;
     const Core::DCSweepRun run = backend.RunDCSweep(divider.Circuit,
                                                     {.Swept = {.Source = "V1", .Start = 0.0, .Stop = 5.0, .Step = 1.0}},
-                                                    std::nullopt);
+                                                    std::nullopt,
+                                                    {},
+                                                    false);
     REQUIRE(run.Result.has_value());
     REQUIRE(run.Result->SweptValues == std::vector<double>{0.0, 1.0, 2.0, 3.0, 4.0, 5.0});
     REQUIRE(run.Result->SweptUnit == "V");
@@ -530,7 +532,7 @@ TEST_CASE("A potentiometer reads its three terminal currents") {
     circuit.Add(ground, {0});
 
     Core::NodalysBackend backend;
-    const Core::OperatingPointRun run = backend.RunOperatingPoint(circuit, std::nullopt);
+    const Core::OperatingPointRun run = backend.RunOperatingPoint(circuit, std::nullopt, false);
     REQUIRE(run.Result.has_value());
     // The track splits into 1k (end A to wiper) and 3k (wiper to end B); the wiper loaded by 1k to ground sits
     // at 10 V · (3k || 1k) / (1k + 3k || 1k) = 10 · 750 / 1750
@@ -576,7 +578,7 @@ TEST_CASE("A subcircuit instance flattens with its parameters") {
     circuit.Add(ground, {0});
 
     Core::NodalysBackend backend;
-    const Core::OperatingPointRun run = backend.RunOperatingPoint(circuit, std::nullopt);
+    const Core::OperatingPointRun run = backend.RunOperatingPoint(circuit, std::nullopt, false);
     REQUIRE(run.Result.has_value());
     // 12 V over 1k (default top) and 3k (parameter): the output sits at 9 V
     REQUIRE_THAT(run.Result->NodeVoltages[2], WithinRel(9.0, 1e-5));
@@ -594,7 +596,7 @@ TEST_CASE("A circuit with a digital part simulates its operating point on Nodaly
     circuit.Add(gate, {1, 1, 2});
     circuit.Add(ground, {0});
     Core::NodalysBackend backend;
-    const Core::OperatingPointRun run = backend.RunOperatingPoint(circuit, std::nullopt);
+    const Core::OperatingPointRun run = backend.RunOperatingPoint(circuit, std::nullopt, false);
     REQUIRE(run.Result.has_value());
     REQUIRE(run.Result->NodeVoltages.size() >= 3);
     CHECK(run.Result->NodeVoltages[2] > 4.8);
@@ -623,7 +625,9 @@ TEST_CASE("The AC sweep of an RC low-pass filter hits -3 dB and -45 deg at the c
     const Core::ACSweepRun run =
         backend.RunACSweep(circuit,
                            {.StartFrequency = 10.0, .StopFrequency = 100e3, .PointsPerDecade = 10},
-                           std::nullopt);
+                           std::nullopt,
+                           {},
+                           false);
     REQUIRE(run.Result.has_value());
     const Core::ACSweep &ac = *run.Result;
     // Index 20 is 10 * 10^(20/10) = 1000 Hz
@@ -696,7 +700,7 @@ TEST_CASE("A D flip-flop with QN fed back runs on Nodalys", "[nodalys]") {
     circuit.Add(dff, {1, 2, 3, 4, 5, 1});
     circuit.Add(gnd, {0});
     Core::NodalysBackend backend;
-    auto op = backend.RunOperatingPoint(circuit, std::nullopt);
+    auto op = backend.RunOperatingPoint(circuit, std::nullopt, false);
     const std::string msg = op.Result.has_value() ? std::string("OK") : op.Result.error();
     INFO(msg);
     CHECK(op.Result.has_value());
@@ -1109,7 +1113,7 @@ TEST_CASE("A behavioral source whose expression has no value says which one and 
     Core::NodalysBackend backend;
     // The square root of 2 V - 5 V, with the supply the only thing that sets the node
     const BehavioralStage stage("sqrt(V(IN) - 5)");
-    const Core::OperatingPointRun run = backend.RunOperatingPoint(stage.Circuit, std::nullopt);
+    const Core::OperatingPointRun run = backend.RunOperatingPoint(stage.Circuit, std::nullopt, false);
     REQUIRE_FALSE(run.Result.has_value());
     CHECK(run.Result.error().contains("B1"));
     CHECK(run.Result.error().contains("sqrt("));
@@ -1121,7 +1125,7 @@ TEST_CASE("The results of Nodalys hold the nodes of the circuit, though a curren
     const BehavioralStage stage("1k*I(R1)");
     const int node_count = stage.Circuit.GetNodeCount();
 
-    const Core::OperatingPointRun point = backend.RunOperatingPoint(stage.Circuit, std::nullopt);
+    const Core::OperatingPointRun point = backend.RunOperatingPoint(stage.Circuit, std::nullopt, false);
     REQUIRE(point.Result.has_value());
     CHECK(point.Result->NodeVoltages.size() == static_cast<std::size_t>(node_count));
     // 2 V across 1k is 2 mA, read through the probe of R1, times 1k
@@ -1135,13 +1139,17 @@ TEST_CASE("The results of Nodalys hold the nodes of the circuit, though a curren
     const Core::DCSweepRun sweep =
         backend.RunDCSweep(stage.Circuit,
                            {.Swept = {.Source = "V1", .Start = 0.0, .Stop = 2.0, .Step = 1.0}},
-                           std::nullopt);
+                           std::nullopt,
+                           {},
+                           false);
     REQUIRE(sweep.Result.has_value());
     CHECK(sweep.Result->Curves.front().NodeVoltages.size() == static_cast<std::size_t>(node_count));
 
     const Core::ACSweepRun ac = backend.RunACSweep(stage.Circuit,
                                                    {.StartFrequency = 1e3, .StopFrequency = 1e4, .PointsPerDecade = 1},
-                                                   std::nullopt);
+                                                   std::nullopt,
+                                                   {},
+                                                   false);
     REQUIRE(ac.Result.has_value());
     CHECK(ac.Result->NodeMagnitudesDecibels.size() == static_cast<std::size_t>(node_count));
     CHECK(ac.Result->NodePhasesDegrees.size() == static_cast<std::size_t>(node_count));
@@ -1151,13 +1159,13 @@ TEST_CASE("A behavioral current source and voltage source report their current l
           "[nodalys][behavioral]") {
     Core::NodalysBackend backend;
     const BehavioralStage voltage("V(IN)*3");
-    const Core::OperatingPointRun voltage_run = backend.RunOperatingPoint(voltage.Circuit, std::nullopt);
+    const Core::OperatingPointRun voltage_run = backend.RunOperatingPoint(voltage.Circuit, std::nullopt, false);
     REQUIRE(voltage_run.Result.has_value());
     // 6 V into 1k: the source delivers 6 mA, so it reports -6 mA into its + terminal
     CHECK_THAT(CurrentOf(*voltage_run.Result, "B1"), WithinAbs(-6e-3, 1e-9));
 
     const BehavioralStage current("V(IN)*1m", Core::ComponentType::BEHAVIORAL_CURRENT);
-    const Core::OperatingPointRun current_run = backend.RunOperatingPoint(current.Circuit, std::nullopt);
+    const Core::OperatingPointRun current_run = backend.RunOperatingPoint(current.Circuit, std::nullopt, false);
     REQUIRE(current_run.Result.has_value());
     // 2 mA from + to - through the source, which pulls OUT to -2 V
     CHECK_THAT(CurrentOf(*current_run.Result, "B1"), WithinAbs(2e-3, 1e-9));
@@ -1184,7 +1192,7 @@ TEST_CASE("Nodalys results carry rating warnings for overloaded parts and blown 
         circuit.Add(resistor, {2, 0});
         circuit.Add(ground, {0});
 
-        const Core::OperatingPointRun run = backend.RunOperatingPoint(circuit, std::nullopt);
+        const Core::OperatingPointRun run = backend.RunOperatingPoint(circuit, std::nullopt, false);
         REQUIRE(run.Result.has_value());
         REQUIRE_FALSE(run.Result->Warnings.empty());
         CHECK(run.Result->Warnings.front().contains("D1"));
@@ -1240,7 +1248,7 @@ TEST_CASE("Nodalys names switch and push-button currents after the part", "[noda
     circuit.Add(ground, {0});
 
     Core::NodalysBackend backend;
-    const Core::OperatingPointRun run = backend.RunOperatingPoint(circuit, std::nullopt);
+    const Core::OperatingPointRun run = backend.RunOperatingPoint(circuit, std::nullopt, false);
     REQUIRE(run.Result.has_value());
     CHECK_THAT(CurrentOf(*run.Result, "SW1"), WithinRel(5e-3, 1e-4));
     CHECK_THAT(CurrentOf(*run.Result, "PB1"), WithinRel(5e-3, 1e-4));
@@ -1335,7 +1343,7 @@ TEST_CASE("Nodalys simulates a block kept as SPICE text, each instance with its 
     // A series resistor from a parameter, and a node MID of the block's own that two instances must not share
     const SpiceBlockCircuit blocks("R1 IN MID {RTOP}\nR2 MID OUT {RTOP}\n");
     Core::NodalysBackend backend;
-    const Core::OperatingPointRun run = backend.RunOperatingPoint(blocks.Circuit, std::nullopt);
+    const Core::OperatingPointRun run = backend.RunOperatingPoint(blocks.Circuit, std::nullopt, false);
     REQUIRE(run.Result.has_value());
     // Each instance is 2k with the default; 10 V over 2k + 2k + 4k puts node 2 at 7.5 V and node 3 at 5 V
     CHECK_THAT(run.Result->NodeVoltages[2], WithinRel(7.5, 1e-6));
@@ -1348,7 +1356,7 @@ TEST_CASE("Nodalys simulates a block kept as SPICE text, each instance with its 
     // An instance value replaces the default of its own instance only
     SpiceBlockCircuit overridden("R1 IN MID {RTOP}\nR2 MID OUT {RTOP}\n");
     overridden.Second.SetParameter("RTOP", 3e3);
-    const Core::OperatingPointRun changed = backend.RunOperatingPoint(overridden.Circuit, std::nullopt);
+    const Core::OperatingPointRun changed = backend.RunOperatingPoint(overridden.Circuit, std::nullopt, false);
     REQUIRE(changed.Result.has_value());
     // 2k, then 6k, then 4k: node 3 is 10 V * 4k / 12k
     CHECK_THAT(changed.Result->NodeVoltages[3], WithinRel(10.0 * 4e3 / 12e3, 1e-6));
@@ -1363,7 +1371,9 @@ TEST_CASE("A block kept as SPICE text runs a transient and an AC sweep on Nodaly
     const Core::ACSweepRun sweep =
         backend.RunACSweep(blocks.Circuit,
                            {.StartFrequency = 10.0, .StopFrequency = 1e5, .PointsPerDecade = 5},
-                           std::nullopt);
+                           std::nullopt,
+                           {},
+                           false);
     CHECK(sweep.Result.has_value());
 }
 
@@ -1392,7 +1402,7 @@ TEST_CASE("A model parameter of a block kept as SPICE text that Nodalys does not
           "[nodalys][spice_text]") {
     const SpiceBlockCircuit blocks("D1 IN OUT DMOD\n.model DMOD D(IS=1e-14 CJS=2p)\n");
     Core::NodalysBackend backend;
-    const Core::OperatingPointRun run = backend.RunOperatingPoint(blocks.Circuit, std::nullopt);
+    const Core::OperatingPointRun run = backend.RunOperatingPoint(blocks.Circuit, std::nullopt, false);
     REQUIRE(run.Result.has_value());
     REQUIRE_FALSE(run.Messages.empty());
     CHECK(run.Messages.front().Text.contains("CJS"));
@@ -1423,7 +1433,7 @@ TEST_CASE("An open-drain logic gate releases to an external 12 V pull-up on high
     circuit.Add(ground, {0});
 
     Core::NodalysBackend backend;
-    const Core::OperatingPointRun released = backend.RunOperatingPoint(circuit, std::nullopt);
+    const Core::OperatingPointRun released = backend.RunOperatingPoint(circuit, std::nullopt, false);
     REQUIRE(released.Result.has_value());
     CHECK_THAT(released.Result->NodeVoltages[3], WithinRel(12.0, 1e-4));
 
@@ -1435,7 +1445,7 @@ TEST_CASE("An open-drain logic gate releases to an external 12 V pull-up on high
     sinking_circuit.Add(pullup, {2, 3});
     sinking_circuit.Add(gate, {1, 3});
     sinking_circuit.Add(ground, {0});
-    const Core::OperatingPointRun sinking = backend.RunOperatingPoint(sinking_circuit, std::nullopt);
+    const Core::OperatingPointRun sinking = backend.RunOperatingPoint(sinking_circuit, std::nullopt, false);
     REQUIRE(sinking.Result.has_value());
     CHECK_THAT(sinking.Result->NodeVoltages[3], WithinRel(12.0 * 50.0 / 1050.0, 1e-4));
 }
@@ -1467,7 +1477,7 @@ TEST_CASE("Logic-level and power VDMOS presets conduct with low RDS(on) and bloc
             circuit.Add(vgate, {3, 0});
             circuit.Add(nmos, {2, 3, 0});
             circuit.Add(ground, {0});
-            const Core::OperatingPointRun run = backend.RunOperatingPoint(circuit, std::nullopt);
+            const Core::OperatingPointRun run = backend.RunOperatingPoint(circuit, std::nullopt, false);
             REQUIRE(run.Result.has_value());
             return run.Result->NodeVoltages[2];
         };
@@ -1504,7 +1514,7 @@ TEST_CASE("Logic-level and power VDMOS presets conduct with low RDS(on) and bloc
             circuit.Add(vg, {3, 0});
             circuit.Add(rload, {2, 0});
             circuit.Add(ground, {0});
-            const Core::OperatingPointRun run = backend.RunOperatingPoint(circuit, std::nullopt);
+            const Core::OperatingPointRun run = backend.RunOperatingPoint(circuit, std::nullopt, false);
             REQUIRE(run.Result.has_value());
             return run.Result->NodeVoltages[2];
         };
@@ -1586,7 +1596,7 @@ TEST_CASE("VDMOS presets exhibit gate charge Miller delay and intrinsic body dio
         circuit.Add(irev, {1, 0});
         circuit.Add(nmos, {1, 0, 0});
         circuit.Add(ground, {0});
-        const Core::OperatingPointRun run = backend.RunOperatingPoint(circuit, std::nullopt);
+        const Core::OperatingPointRun run = backend.RunOperatingPoint(circuit, std::nullopt, false);
         REQUIRE(run.Result.has_value());
         // Source-to-drain forward body diode drop clamps drain around -0.7 V..-0.9 V
         CHECK(run.Result->NodeVoltages[1] < -0.5);
@@ -1607,7 +1617,7 @@ TEST_CASE("VDMOS presets exhibit gate charge Miller delay and intrinsic body dio
         circuit.Add(irev, {0, 1});
         circuit.Add(pmos, {1, 0, 0});
         circuit.Add(ground, {0});
-        const Core::OperatingPointRun run = backend.RunOperatingPoint(circuit, std::nullopt);
+        const Core::OperatingPointRun run = backend.RunOperatingPoint(circuit, std::nullopt, false);
         REQUIRE(run.Result.has_value());
         CHECK(run.Result->NodeVoltages[1] > 0.5);
         CHECK(run.Result->NodeVoltages[1] < 1.2);
@@ -1647,7 +1657,7 @@ TEST_CASE("Tri-state buffer part drives active output, floats to bias voltage wh
     enabled_circuit.Add(ground, {0});
 
     Core::NodalysBackend backend;
-    const Core::OperatingPointRun enabled = backend.RunOperatingPoint(enabled_circuit, std::nullopt);
+    const Core::OperatingPointRun enabled = backend.RunOperatingPoint(enabled_circuit, std::nullopt, false);
     REQUIRE(enabled.Result.has_value());
     CHECK_THAT(enabled.Result->NodeVoltages[4], WithinRel(5.0, 1e-2));
 
@@ -1661,7 +1671,7 @@ TEST_CASE("Tri-state buffer part drives active output, floats to bias voltage wh
     disabled_circuit.Add(buffer, {1, 2, 4});
     disabled_circuit.Add(ground, {0});
 
-    const Core::OperatingPointRun disabled = backend.RunOperatingPoint(disabled_circuit, std::nullopt);
+    const Core::OperatingPointRun disabled = backend.RunOperatingPoint(disabled_circuit, std::nullopt, false);
     REQUIRE(disabled.Result.has_value());
     CHECK_THAT(disabled.Result->NodeVoltages[4], WithinRel(2.5 * 1e9 / (1e9 + 100e3), 1e-6));
 }

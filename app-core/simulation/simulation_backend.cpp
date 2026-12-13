@@ -35,7 +35,7 @@ public:
 
     const BackendCapabilities &GetCapabilities() const override { return m_Capabilities; }
 
-    OperatingPointRun RunOperatingPoint(const Circuit &, const std::optional<double> &) override {
+    OperatingPointRun RunOperatingPoint(const Circuit &, const std::optional<double> &, bool) override {
         return Fail<OperatingPointRun>();
     }
 
@@ -46,11 +46,19 @@ public:
         return Fail<TransientRun>();
     }
 
-    ACSweepRun RunACSweep(const Circuit &, const ACSweepSettings &, const std::optional<double> &) override {
+    ACSweepRun RunACSweep(const Circuit &,
+                          const ACSweepSettings &,
+                          const std::optional<double> &,
+                          const RunMonitor &,
+                          bool) override {
         return Fail<ACSweepRun>();
     }
 
-    DCSweepRun RunDCSweep(const Circuit &, const DCSweepSettings &, const std::optional<double> &) override {
+    DCSweepRun RunDCSweep(const Circuit &,
+                          const DCSweepSettings &,
+                          const std::optional<double> &,
+                          const RunMonitor &,
+                          bool) override {
         return Fail<DCSweepRun>();
     }
 

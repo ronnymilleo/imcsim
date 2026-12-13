@@ -7,11 +7,13 @@
 #include "linear/sparse_lu.h"
 #include "linear/sparse_matrix.h"
 #include "linear/sparse_ordering.h"
+#include "mna/mna_solve.h"
 #include "mna/mna_system.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <complex>
 #include <nodalys/nodalys.h>
@@ -240,6 +242,60 @@ TEST_CASE("SparseLu maintains topological DFS order across multiple dependent se
     for (std::size_t i = 0; i < static_cast<std::size_t>(SIZE); ++i) {
         CHECK_THAT(solved[i], WithinAbs(expected[i], 1e-12));
         CHECK_THAT(check[i], WithinAbs(rhs[i], 1e-12));
+    }
+}
+
+TEST_CASE("An ordering derived from a superset pattern still factors and solves correctly", "[nodalys][linear]") {
+    // The batched solve factors drifting systems with an ordering derived from the union of all patterns, a superset
+    // of each system's own. An ordering is only a column permutation and the factorization reads the matrix's own
+    // structure, so the superset ordering must stay correct. A star orders leaves first; the superset adds a leaf
+    // edge, which changes the permutation the factorization is handed.
+    constexpr int SIZE = 8;
+    const auto stamp_star = [](Nodalys::SparseMatrix &matrix) {
+        for (int node = 0; node < SIZE; ++node) {
+            matrix.Add(node, node, 4.0);
+            if (node > 0) {
+                matrix.Add(0, node, -0.1);
+                matrix.Add(node, 0, -0.1);
+            }
+        }
+    };
+    Nodalys::SparseMatrix matrix(SIZE);
+    stamp_star(matrix);
+    matrix.Assemble();
+    Nodalys::SparseMatrix superset(SIZE);
+    stamp_star(superset);
+    superset.Add(1, 2, -0.05);
+    superset.Add(2, 1, -0.05);
+    superset.Assemble();
+
+    const Nodalys::SparseSymbolic own_ordering =
+        Nodalys::ComputeFillReducingOrdering(SIZE, matrix.ColPtr(), matrix.RowIndices(), matrix.PatternVersion());
+    const Nodalys::SparseSymbolic superset_ordering =
+        Nodalys::ComputeFillReducingOrdering(SIZE, superset.ColPtr(), superset.RowIndices(), superset.PatternVersion());
+    // The star eliminates its leaves before the hub, and the extra leaf edge changes which leaf goes first.
+    REQUIRE(own_ordering.ColPerm != superset_ordering.ColPerm);
+    std::vector<int> sorted_perm = superset_ordering.ColPerm;
+    std::ranges::sort(sorted_perm);
+    for (int k = 0; k < SIZE; ++k) {
+        REQUIRE(sorted_perm[static_cast<std::size_t>(k)] == k);
+    }
+
+    std::vector<double> rhs(static_cast<std::size_t>(SIZE), 0.0);
+    rhs[0] = 1.0;
+    Nodalys::SparseLu superset_lu;
+    std::vector<double> superset_scales;
+    REQUIRE(Nodalys::FactorEquilibratedSparse(matrix, superset_ordering, superset_scales, superset_lu));
+    std::vector<double> solution;
+    REQUIRE(Nodalys::SolveSparseEquilibrated(matrix, superset_lu, superset_scales, rhs, solution));
+
+    Nodalys::SparseLu own_lu;
+    std::vector<double> own_scales;
+    REQUIRE(Nodalys::FactorEquilibratedSparse(matrix, own_ordering, own_scales, own_lu));
+    std::vector<double> expected;
+    REQUIRE(Nodalys::SolveSparseEquilibrated(matrix, own_lu, own_scales, rhs, expected));
+    for (std::size_t row = 0; row < static_cast<std::size_t>(SIZE); ++row) {
+        CHECK_THAT(solution[row], WithinRel(expected[row], 1e-12));
     }
 }
 
