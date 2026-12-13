@@ -233,14 +233,16 @@ void LabelSteps(const std::vector<StepTraces> &steps,
  * @param[in] unit       Unit of its values.
  * @param[in] values     The value of each step.
  * @param[in] selected   The step shown now.
+ * @param[in] label      Field label, such as "Outer step" for the outer dimension of a grid.
  * @return  The step the user picked this frame, or no value.
  */
 std::optional<std::size_t> DrawStepSelector(const std::string &parameter,
                                             const std::string &unit,
                                             const std::span<const double> values,
-                                            const std::size_t selected) {
+                                            const std::size_t selected,
+                                            const std::string &label) {
     std::optional<std::size_t> picked;
-    DrawFieldLabel("Shown step");
+    DrawFieldLabel(label.c_str());
     const std::string shown = FormatStepValue(parameter, values[selected], unit);
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10.0f);
     if (ImGui::BeginCombo("##shown_step", shown.c_str())) {

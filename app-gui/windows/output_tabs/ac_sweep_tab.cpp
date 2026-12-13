@@ -66,9 +66,21 @@ void ACSweepTab::Draw(const FrameResults &frame, PlotExporter *exporter) {
                 ImGui::SetItemTooltip("Draw the conjugate branch H(-jw) = conj(H(jw)) dashed to complete the Nyquist "
                                       "contour");
             }
-            if (const auto &steps = m_Results.GetACSweepSteps()) {
+            const auto &grid = m_Results.GetACSweepGrid();
+            if (grid) {
+                ImGui::PushID("outer_step");
                 if (const std::optional<std::size_t> picked =
-                        DrawStepSelector(steps->Parameter, steps->Unit, steps->Values, steps->Selected)) {
+                        DrawStepSelector(grid->Parameter, grid->Unit, grid->Values, grid->Selected, "Outer step")) {
+                    m_Results.SelectACSweepOuterStep(*picked);
+                }
+                ImGui::PopID();
+            }
+            if (const auto &steps = m_Results.GetACSweepSteps()) {
+                if (const std::optional<std::size_t> picked = DrawStepSelector(steps->Parameter,
+                                                                               steps->Unit,
+                                                                               steps->Values,
+                                                                               steps->Selected,
+                                                                               grid ? "Inner step" : "Shown step")) {
                     m_Results.SelectACSweepStep(*picked);
                 }
             }
