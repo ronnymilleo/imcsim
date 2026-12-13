@@ -499,3 +499,43 @@ TEST_CASE("The grid of a two-dimensional step is stored, or only its failure is 
     REQUIRE(refused.has_value());
     CHECK(*refused == "At R1=1kOhm: No convergence");
 }
+
+TEST_CASE("Serial Monte Carlo draws on Nodalys compile once and reuse the kept model", "[run_jobs][nodalys]") {
+    const TestSupport::NodalysInUse nodalys;
+    auto &backend = static_cast<Core::NodalysBackend &>(Core::GetBackend());
+
+    Core::VCC supply;
+    supply.SetName("V1");
+    supply.SetValue(5.0);
+    Core::Resistor r1;
+    r1.SetName("R1");
+    r1.SetValue(1e3);
+    r1.SetTolerance(10.0);
+    Core::Ground ground;
+    Core::Circuit circuit;
+    circuit.Add(supply, {1});
+    circuit.Add(r1, {1, 0});
+    circuit.Add(ground, {0});
+
+    const Core::MonteCarloSettings settings{
+        .Enabled = true,
+        .Runs = 12,
+        .Distribution = Core::ToleranceDistribution::UNIFORM,
+        .Seed = 42,
+    };
+    const std::size_t reuses_before = backend.GetColdReuseCount();
+    const std::size_t rebuilds_before = backend.GetColdRebuildCount();
+    Core::RunControl control;
+    const GUI::MonteCarloRuns<Core::OperatingPoint> runs = GUI::RunMonteCarlo<Core::OperatingPoint>(
+        settings,
+        circuit,
+        control,
+        [](const Core::Circuit &varied) { return Core::RunOperatingPoint(varied, std::nullopt); },
+        GUI::MeasureOperatingPoint,
+        1);
+    REQUIRE(runs.Family.has_value());
+    REQUIRE(runs.Table.Runs.size() == 13);
+    // The nominal run compiles; every draw applies its values to the kept model instead of recompiling
+    CHECK(backend.GetColdRebuildCount() - rebuilds_before == 1);
+    CHECK(backend.GetColdReuseCount() - reuses_before == 12);
+}
