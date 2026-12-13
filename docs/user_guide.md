@@ -714,20 +714,37 @@ once per **run**, each with the values of the parts drawn within their tolerance
 2. Pick the operating point, transient, AC sweep or DC sweep and set **Run mode** to **Monte Carlo** (the other modes are **Single
    run** and **Step a parameter**; only one is on). Live mode and a second stepped source of the DC sweep do not go
    with it.
-3. Set **Runs** (2 to 1000, 100 at first), the **Distribution** and the **Seed**, and run.
+3. Set **Runs** (2 to 1000, 100 at first), the **Distribution**, the **Sampling** and the **Seed**, and run.
 
 **Distribution.** *Gaussian* takes the tolerance as three standard deviations and never draws a value beyond it, so
 most parts land near their value; *uniform* draws any value within the tolerance with the same chance. Every part is
-drawn on its own.
+drawn on its own, unless a match group ties parts together.
+
+**Sampling.** *Random* draws each run on its own. *Latin hypercube* splits the tolerance space of each dimension into
+as many strata as there are runs and places one run in each, so the runs cover the spread evenly: fewer runs give the
+same confidence, and the extremes are reached sooner. A dimension is a part, or a match group whose parts draw
+together. The strata of a seed are fixed, so any run can still be made alone, and the results stay identical on any
+thread count. Changing the run count changes the strata, so a Latin hypercube of 100 runs is not the first 100 of one
+of 200.
 
 **Seed.** The same seed draws the same values, on any computer, and run 17 of a seed is the same whether or not the
 runs before it were made. **New seed** picks another one. The seed is saved with the schematic, so a saved analysis can
 be repeated.
 
+**Match groups.** Parts with the same **Match group** name in their properties (beside the tolerance) draw together:
+they take the same underlying draw, each scaled by its own tolerance, so matched parts — a divider's two resistors,
+the devices of one die — move together while keeping their own spreads. An empty name draws alone. The group is saved
+with the part.
+
 **On the Nodalys backend**, when the circuit is made of resistors, capacitors, inductors, sources, switches and logic
 inputs, the draws of a run reuse one compiled model per worker thread: each draw applies its values to the kept model
 instead of recompiling the circuit, and starts from the same cold state, so the results are identical on any thread
 count. A circuit with other parts (diodes, transistors, blocks) compiles per draw, as before.
+
+**Yield.** On the Monte Carlo tab, tick **Yield**, pick the measured column and set **Min** and **Max**: the tab counts
+the drawn runs whose measurement falls between the bounds, both included, and shows the share that passes — the yield
+against that specification. The nominal run is never counted; a run that failed to converge, or that lacks the
+measurement, never passes. The specification is saved with the schematic.
 
 **Blocks.** The parts inside a block are not varied yet: a block with a toleranced part refuses the run and names the
 block and the parts; clear their tolerance, or take the parts out of the block.
