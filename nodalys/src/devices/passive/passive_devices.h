@@ -42,6 +42,8 @@ public:
      */
     double GetCapacitance() const { return m_Capacitance; }
 
+    void SetCapacitance(double capacitance);
+
     void TakeInitialVoltageFrom(const std::map<int, double> &node_voltages);
 
     void Stamp(MnaSystem &sys, const std::vector<double> &x, const TimeContext &time) override;
@@ -56,6 +58,7 @@ public:
 
     [[nodiscard]] DeviceRoles GetRoles() override { return {.Sensitive = this, .Transient = this}; }
 
+    bool ApplyLiveChange(LiveQuantity quantity, double value) override;
     [[nodiscard]] std::optional<SensitivityDescriptor> DescribeSensitivity() const override;
     [[nodiscard]] double DcSensitivityDerivative(const DcAdjointView &point) const override;
     [[nodiscard]] std::complex<double> AcSensitivityDerivative(const AcAdjointView &point) const override;
@@ -109,6 +112,8 @@ public:
      */
     double GetInductance() const { return m_Inductance; }
 
+    void SetInductance(double inductance);
+
     void Stamp(MnaSystem &sys, const std::vector<double> &x, const TimeContext &time) override;
     void StampAc(MnaSystem &reactive, const std::vector<double> &x_dc) const override;
     double TerminalCurrent(int terminal, const std::vector<double> &x) const override;
@@ -121,6 +126,7 @@ public:
 
     [[nodiscard]] DeviceRoles GetRoles() override { return {.Sensitive = this, .Transient = this}; }
 
+    bool ApplyLiveChange(LiveQuantity quantity, double value) override;
     [[nodiscard]] std::optional<SensitivityDescriptor> DescribeSensitivity() const override;
     [[nodiscard]] double DcSensitivityDerivative(const DcAdjointView &point) const override;
     [[nodiscard]] std::complex<double> AcSensitivityDerivative(const AcAdjointView &point) const override;
