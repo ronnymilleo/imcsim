@@ -160,7 +160,9 @@ void ResultStore::SelectOperatingPointOuterStep(const std::size_t step) {
     }
     m_OperatingPointGrid->Selected = step;
     StepFamily<Core::OperatingPoint> &inner = m_OperatingPointGrid->Families[step];
-    inner.Selected = std::min(m_OperatingPointSteps->Selected, inner.Results.size() - 1);
+    // The steps are kept whenever the grid is; the guard says so to the optional-access check as well
+    const std::size_t inner_pick = m_OperatingPointSteps ? m_OperatingPointSteps->Selected : 0;
+    inner.Selected = std::min(inner_pick, inner.Results.size() - 1);
     m_OperatingPoint = inner.Results[inner.Selected];
     m_OperatingPointSteps = inner;
     ++m_OperatingPointVersion;
@@ -309,7 +311,9 @@ void ResultStore::SelectTransientOuterStep(const std::size_t step) {
     }
     m_TransientGrid->Selected = step;
     StepFamily<Core::Transient> &inner = m_TransientGrid->Families[step];
-    inner.Selected = std::min(m_TransientSteps->Selected, inner.Results.size() - 1);
+    // The steps are kept whenever the grid is; the guard says so to the optional-access check as well
+    const std::size_t inner_pick = m_TransientSteps ? m_TransientSteps->Selected : 0;
+    inner.Selected = std::min(inner_pick, inner.Results.size() - 1);
     m_Transient = inner.Results[inner.Selected];
     m_TransientSteps = inner;
     ++m_TransientVersion;
@@ -427,7 +431,9 @@ void ResultStore::SelectACSweepOuterStep(const std::size_t step) {
     }
     m_ACSweepGrid->Selected = step;
     StepFamily<Core::ACSweep> &inner = m_ACSweepGrid->Families[step];
-    inner.Selected = std::min(m_ACSweepSteps->Selected, inner.Results.size() - 1);
+    // The steps are kept whenever the grid is; the guard says so to the optional-access check as well
+    const std::size_t inner_pick = m_ACSweepSteps ? m_ACSweepSteps->Selected : 0;
+    inner.Selected = std::min(inner_pick, inner.Results.size() - 1);
     m_ACSweep = inner.Results[inner.Selected];
     m_ACSweepSteps = inner;
     ++m_ACSweepVersion;
