@@ -4,6 +4,7 @@
  *          rebuilding it on anything else, and that a warm re-run reports the warm start.
  */
 
+#include "backends/ngspice/ngspice_backend.h"
 #include "backends/nodalys/nodalys_backend.h"
 #include "backends/nodalys/session_cache.h"
 #include "circuit/components/capacitor.h"
@@ -368,4 +369,18 @@ TEST_CASE("Cold runs of a circuit with a diode compile every time, so a model ed
     REQUIRE(backend.RunOperatingPoint(circuit, std::nullopt, false).Result.has_value());
     CHECK(backend.GetColdRebuildCount() - rebuilds_before == 2);
     CHECK(backend.GetColdReuseCount() - reuses_before == 0);
+}
+
+TEST_CASE("A native operating point carries its Newton trace, and ngspice carries none", "[session_cache]") {
+    Divider divider;
+    Core::NodalysBackend nodalys;
+    const Core::OperatingPointRun native = nodalys.RunOperatingPoint(divider.Circuit, std::nullopt, false);
+    REQUIRE(native.Result.has_value());
+    CHECK_FALSE(native.Result->NewtonTrace.empty());
+    CHECK(native.Result->NewtonTrace.back().Residual <= 1.0);
+
+    Core::NgspiceBackend ngspice;
+    const Core::OperatingPointRun spice = ngspice.RunOperatingPoint(divider.Circuit, std::nullopt, false);
+    REQUIRE(spice.Result.has_value());
+    CHECK(spice.Result->NewtonTrace.empty());
 }
