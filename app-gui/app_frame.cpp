@@ -102,6 +102,7 @@ void AppFrame::Update() {
     m_OutputWindow.Render();
     m_PreferencesWindow.Render();
     m_LinkBudgetWindow.Render();
+    m_ExplainWindow.Render();
     ApplyPreferences();
     RerunAfterEdits();
     // A held mouse button or a focused text field is an interaction in progress, which becomes one undo step
@@ -466,6 +467,13 @@ void AppFrame::DrawToolsMenu() {
             m_LinkBudgetWindow.Focus();
         }
     }
+    bool is_explain_open = m_ExplainWindow.IsOpen();
+    if (ImGui::MenuItem(m_ExplainWindow.GetWindowTitle().c_str(), nullptr, &is_explain_open)) {
+        m_ExplainWindow.SetOpen(is_explain_open);
+        if (is_explain_open) {
+            m_ExplainWindow.Focus();
+        }
+    }
     ImGui::EndMenu();
 }
 
@@ -488,10 +496,11 @@ void AppFrame::DrawViewMenu() {
     m_PreferencesWindow.DrawViewMenuItems();
     ImGui::Separator();
     // The editor cannot be closed, so only the side windows are listed
-    const std::array<AppWindow *, 4> closable_windows = {&m_PropertiesWindow,
+    const std::array<AppWindow *, 5> closable_windows = {&m_PropertiesWindow,
                                                          &m_NetlistWindow,
                                                          &m_SimulationWindow,
-                                                         &m_OutputWindow};
+                                                         &m_OutputWindow,
+                                                         &m_ExplainWindow};
     for (AppWindow *window : closable_windows) {
         bool open = window->IsOpen();
         if (ImGui::MenuItem(window->GetWindowTitle().c_str(), nullptr, &open)) {
@@ -592,6 +601,7 @@ void AppFrame::SetupDefaultLayout(ImGuiID dockspace_id) {
     ImGui::DockBuilderDockWindow(m_PropertiesWindow.GetWindowTitle().c_str(), properties_id);
     ImGui::DockBuilderDockWindow(m_SimulationWindow.GetWindowTitle().c_str(), settings_id);
     ImGui::DockBuilderDockWindow(m_NetlistWindow.GetWindowTitle().c_str(), settings_id);
+    ImGui::DockBuilderDockWindow(m_ExplainWindow.GetWindowTitle().c_str(), settings_id);
     ImGui::DockBuilderFinish(dockspace_id);
 }
 
