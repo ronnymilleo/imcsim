@@ -291,21 +291,19 @@ std::vector<const SparseSymbolic *> PlanBatchOrderings(const std::size_t count,
  * @param[in]     count        Number of systems.
  * @param[in]     assemble     Fills the workspace matrix and right-hand side of each system; pure in `index`.
  * @param[out]    solutions    Resized to `count`; entry `i` receives the solution of system `i` when it solved.
- * @param[in]     max_threads  Upper bound on the worker team, or 0 for the hardware concurrency; 1 runs serially.
- * @param[in]     monitor      Optional cancellation and progress hooks.
+ * @param[in]     control      Thread bound, cancellation/progress hooks and the per-system completion callback.
  * @return  Per-system success, the lowest failing index and the symbolic ordering count.
  */
 template <typename Scalar>
 BatchedSolveReport SolveBatchImpl(const std::size_t count,
                                   const BatchedSystemAssembler<Scalar> &assemble,
                                   std::vector<std::vector<Scalar>> &solutions,
-                                  const std::size_t max_threads,
-                                  const BatchMonitor &monitor) {
+                                  const BatchedSolveControl &control) {
     solutions.resize(count);
     if (count == 0) {
         return BatchedSolveReport{};
     }
-    const std::size_t team = GetBatchThreadCount(count, max_threads);
+    const std::size_t team = GetBatchThreadCount(count, control.MaxThreads);
     std::vector<BatchedSolveWorkspace<Scalar>> workspaces(team);
     assemble(0, workspaces[0]);
     workspaces[0].Matrix.Assemble();
@@ -313,15 +311,18 @@ BatchedSolveReport SolveBatchImpl(const std::size_t count,
     DeriveSharedSymbolics(workspaces[0].Matrix, symbolics);
     const std::vector<std::size_t> worker_of = MakeWorkerOf(count, team);
     const std::vector<const SparseSymbolic *> symbolic_of =
-        PlanBatchOrderings(count, max_threads, assemble, workspaces, worker_of, symbolics);
+        PlanBatchOrderings(count, control.MaxThreads, assemble, workspaces, worker_of, symbolics);
 
     std::vector<std::uint8_t> succeeded(count, 0);
     std::atomic<std::size_t> first_failure = count;
-    RunBatch(count, max_threads, monitor, [&](const std::size_t index) {
+    RunBatch(count, control.MaxThreads, control.Monitor, [&](const std::size_t index) {
         BatchedSolveWorkspace<Scalar> &workspace = workspaces[worker_of[index]];
         if (SolveBatchItem(workspace, assemble, index, *symbolic_of[index])) {
             solutions[index] = workspace.Solution;
             succeeded[index] = 1;
+            if (control.OnSolved) {
+                control.OnSolved(index);
+            }
         } else {
             NoteLowestFailure(first_failure, index);
         }
@@ -347,17 +348,16 @@ BatchedSolveReport SolveBatchImpl(const std::size_t count,
  * @param[in]     count        Number of systems; an empty batch returns without calling `assemble`.
  * @param[in]     assemble     Fills the workspace matrix and right-hand side of system `index`; pure in `index`.
  * @param[out]    solutions    Resized to `count`; entry `i` receives the solution of system `i` when it solved.
- * @param[in]     max_threads  Upper bound on the worker team, or 0 for the hardware concurrency; 1 runs serially on the
- *                             calling thread.
- * @param[in]     monitor      Optional cancellation and progress hooks; cancelled systems keep `Succeeded` false.
+ * @param[in]     control      Thread bound (0 = hardware concurrency, 1 = serial on the calling thread),
+ *                             cancellation/progress hooks and the per-system completion callback, which runs on the
+ *                             worker that solved the system, possibly concurrently.
  * @return  Per-system success, the lowest failing index and the symbolic ordering count.
  */
 BatchedSolveReport SolveSparseBatch(const std::size_t count,
                                     const BatchedSystemAssembler<double> &assemble,
                                     std::vector<std::vector<double>> &solutions,
-                                    const std::size_t max_threads,
-                                    const BatchMonitor &monitor) {
-    return SolveBatchImpl<double>(count, assemble, solutions, max_threads, monitor);
+                                    const BatchedSolveControl &control) {
+    return SolveBatchImpl<double>(count, assemble, solutions, control);
 }
 
 /**
@@ -370,17 +370,16 @@ BatchedSolveReport SolveSparseBatch(const std::size_t count,
  * @param[in]     assemble     Fills the workspace complex matrix and right-hand side of system `index`; pure in
  *                             `index`.
  * @param[out]    solutions    Resized to `count`; entry `i` receives the solution of system `i` when it solved.
- * @param[in]     max_threads  Upper bound on the worker team, or 0 for the hardware concurrency; 1 runs serially on the
- *                             calling thread.
- * @param[in]     monitor      Optional cancellation and progress hooks; cancelled systems keep `Succeeded` false.
+ * @param[in]     control      Thread bound (0 = hardware concurrency, 1 = serial on the calling thread),
+ *                             cancellation/progress hooks and the per-system completion callback, which runs on the
+ *                             worker that solved the system, possibly concurrently.
  * @return  Per-system success, the lowest failing index and the symbolic ordering count.
  */
 BatchedSolveReport SolveSparseBatch(const std::size_t count,
                                     const BatchedSystemAssembler<std::complex<double>> &assemble,
                                     std::vector<std::vector<std::complex<double>>> &solutions,
-                                    const std::size_t max_threads,
-                                    const BatchMonitor &monitor) {
-    return SolveBatchImpl<std::complex<double>>(count, assemble, solutions, max_threads, monitor);
+                                    const BatchedSolveControl &control) {
+    return SolveBatchImpl<std::complex<double>>(count, assemble, solutions, control);
 }
 
 /**
@@ -395,7 +394,8 @@ BatchedSolveReport SolveSparseBatch(const std::size_t count,
  * @param[in]     reactive     Reactive system holding the reactive coefficients, the AC excitation and frequency
  * stamps.
  * @param[in]     omegas       Angular frequencies \f$\omega = 2\pi f\f$ in rad/s, one per system.
- * @param[in]     max_threads  Upper bound on the worker team, or 0 for the hardware concurrency; 1 runs serially.
+ * @param[in]     control      Thread bound (0 = hardware concurrency, 1 = serial), cancellation/progress hooks and the
+ *                             per-frequency completion callback, which runs on the worker that solved the frequency.
  * @param[out]    solutions    Resized to `omegas.size()`; entry `k` receives the phasor solution at `omegas[k]`.
  * @param[out]    report       Per-frequency success, the lowest failing index and the symbolic ordering count.
  * @return  True when every frequency solved; false on a size mismatch or a singular matrix (see `report.FirstFailure`).
@@ -403,7 +403,7 @@ BatchedSolveReport SolveSparseBatch(const std::size_t count,
 bool SolveAcBatch(const MnaSystem &dc,
                   const MnaSystem &reactive,
                   const std::vector<double> &omegas,
-                  const std::size_t max_threads,
+                  const BatchedSolveControl &control,
                   std::vector<std::vector<std::complex<double>>> &solutions,
                   BatchedSolveReport &report) {
     const std::size_t count = omegas.size();
@@ -429,7 +429,7 @@ bool SolveAcBatch(const MnaSystem &dc,
             AssembleAcSparseMatrix(dc_matrix, reactive_matrix, omegas[index], stamps, workspace.Matrix, false);
             workspace.Rhs = rhs;
         };
-    report = SolveSparseBatch(count, assemble, solutions, max_threads, BatchMonitor{});
+    report = SolveSparseBatch(count, assemble, solutions, control);
     return !report.FirstFailure.has_value();
 }
 

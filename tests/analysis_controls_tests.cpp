@@ -228,13 +228,17 @@ public:
         return {Core::Transient{.Times = {0.0, 1.0}, .NodeVoltages = {{0.0, 0.0}, {1.0, 1.0}, {2.0, 2.0}}}, {}};
     }
 
-    Core::ACSweepRun
-    RunACSweep(const Core::Circuit &, const Core::ACSweepSettings &, const std::optional<double> &) override {
+    Core::ACSweepRun RunACSweep(const Core::Circuit &,
+                                const Core::ACSweepSettings &,
+                                const std::optional<double> &,
+                                const Core::RunMonitor &) override {
         return {std::unexpected("no"), {}};
     }
 
-    Core::DCSweepRun
-    RunDCSweep(const Core::Circuit &, const Core::DCSweepSettings &, const std::optional<double> &) override {
+    Core::DCSweepRun RunDCSweep(const Core::Circuit &,
+                                const Core::DCSweepSettings &,
+                                const std::optional<double> &,
+                                const Core::RunMonitor &) override {
         return {std::unexpected("no"), {}};
     }
 

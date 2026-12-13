@@ -553,6 +553,9 @@ ExportFigure BuildDCSweepFigure(const Core::DCSweep &sweep,
                 continue;
             }
             for (std::size_t curve = 0; curve < family.Curves.size(); ++curve) {
+                if (sample >= family.Curves[curve]->size()) {
+                    continue;
+                }
                 const double y = (*family.Curves[curve])[sample];
                 if (std::isfinite(y)) {
                     builder.AddNote(

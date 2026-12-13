@@ -150,7 +150,7 @@ TEST_CASE("The batched AC solve computes one symbolic ordering for the whole fre
     for (const std::size_t max_threads : {std::size_t{1}, std::size_t{4}, std::size_t{0}}) {
         std::vector<std::vector<std::complex<double>>> solutions;
         Nodalys::BatchedSolveReport report;
-        REQUIRE(Nodalys::SolveAcBatch(dc, reactive, omegas, max_threads, solutions, report));
+        REQUIRE(Nodalys::SolveAcBatch(dc, reactive, omegas, {.MaxThreads = max_threads}, solutions, report));
         CHECK(report.SymbolicAnalysisCount == 1);
         CHECK_FALSE(report.FirstFailure.has_value());
         for (std::size_t point = 0; point < omegas.size(); ++point) {
@@ -170,14 +170,14 @@ TEST_CASE("An AC sweep whose frequency stamp drifts the pattern is bitwise ident
 
     std::vector<std::vector<std::complex<double>>> serial;
     Nodalys::BatchedSolveReport serial_report;
-    REQUIRE(Nodalys::SolveAcBatch(dc, reactive, omegas, 1, serial, serial_report));
+    REQUIRE(Nodalys::SolveAcBatch(dc, reactive, omegas, {.MaxThreads = 1}, serial, serial_report));
     CHECK(serial_report.SymbolicAnalysisCount == 2);
     CHECK_FALSE(serial_report.FirstFailure.has_value());
 
     for (const std::size_t max_threads : {std::size_t{2}, std::size_t{4}, std::size_t{0}}) {
         std::vector<std::vector<std::complex<double>>> solutions;
         Nodalys::BatchedSolveReport report;
-        REQUIRE(Nodalys::SolveAcBatch(dc, reactive, omegas, max_threads, solutions, report));
+        REQUIRE(Nodalys::SolveAcBatch(dc, reactive, omegas, {.MaxThreads = max_threads}, solutions, report));
         CHECK(report.SymbolicAnalysisCount == 2);
         CHECK(solutions == serial);
     }

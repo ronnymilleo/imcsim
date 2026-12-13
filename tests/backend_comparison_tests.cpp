@@ -104,9 +104,9 @@ void CheckOperatingPointParity(const Core::Circuit &circuit) {
  */
 void CheckDCSweepParity(const Core::Circuit &circuit, const Core::DCSweepSettings &settings) {
     Core::NodalysBackend nodalys;
-    const Core::DCSweepRun expected = Ngspice().RunDCSweep(circuit, settings, std::nullopt);
+    const Core::DCSweepRun expected = Ngspice().RunDCSweep(circuit, settings, std::nullopt, {});
     REQUIRE(expected.Result.has_value());
-    const Core::DCSweepRun actual = nodalys.RunDCSweep(circuit, settings, std::nullopt);
+    const Core::DCSweepRun actual = nodalys.RunDCSweep(circuit, settings, std::nullopt, {});
     INFO("nodalys: " + (actual.Result ? std::string("ok") : actual.Result.error()));
     REQUIRE(actual.Result.has_value());
     REQUIRE(actual.Result->SweptValues.size() == expected.Result->SweptValues.size());
@@ -209,10 +209,10 @@ void CheckTransientParity(const Core::Circuit &circuit,
  */
 void CheckACSweepParity(const Core::Circuit &circuit, const Core::ACSweepSettings &settings) {
     Core::NodalysBackend nodalys;
-    const Core::ACSweepRun expected = Ngspice().RunACSweep(circuit, settings, std::nullopt);
+    const Core::ACSweepRun expected = Ngspice().RunACSweep(circuit, settings, std::nullopt, {});
     INFO("ngspice: " + (expected.Result ? std::string("ok") : expected.Result.error()));
     REQUIRE(expected.Result.has_value());
-    const Core::ACSweepRun actual = nodalys.RunACSweep(circuit, settings, std::nullopt);
+    const Core::ACSweepRun actual = nodalys.RunACSweep(circuit, settings, std::nullopt, {});
     INFO("nodalys: " + (actual.Result ? std::string("ok") : actual.Result.error()));
     REQUIRE(actual.Result.has_value());
     REQUIRE(actual.Result->Frequencies.size() == expected.Result->Frequencies.size());

@@ -85,10 +85,11 @@ struct BackendCapabilities {
 
 /**
  * @struct  RunMonitor
- * @brief   What the caller of a transient watches while it goes on, and how it can stop it.
- * @details A backend that runs the transient in stretches of simulated time reads the stop request and reports the
- *          progress between stretches, and hands over the points of each stretch as it goes. With neither set, the run
- *          goes from start to end in one piece. A live run is paced against the clock, LivePace simulated seconds to
+ * @brief   What the caller of a transient or a sweep watches while it goes on, and how it can stop it.
+ * @details A backend that runs the analysis in stretches reads the stop request and reports the progress between
+ *          stretches, and hands over what it has made as it goes: the new points of a transient, or the sweep made so
+ *          far of an AC or DC run, which replaces the previous partial result. With neither set, the run goes from
+ *          start to end in one piece. A live run is paced against the clock, LivePace simulated seconds to
  * the second, holds while the RunControl pauses it, and applies the changes the caller sends through the RunControl
  * between stretches. A backend that cannot split the run ignores the monitor.
  */
@@ -97,6 +98,10 @@ struct RunMonitor {
     RunControl *Control = nullptr;
     /// Receives the points made since the last call, from the worker thread, or empty.
     std::function<void(Transient)> OnChunk;
+    /// Receives the AC sweep made so far, from the worker thread; each call replaces the previous partial result.
+    std::function<void(ACSweep)> OnAcChunk;
+    /// Receives the DC sweep made so far, from the worker thread; each call replaces the previous partial result.
+    std::function<void(DCSweep)> OnDcChunk;
     /// Simulated seconds a live run covers per second of the clock, or 0 to run as fast as the backend goes.
     double LivePace = 0.0;
     /// Simulated seconds of every chunk of a run that is not live, or 0 to size them by the wall time they take. A test
@@ -173,23 +178,30 @@ public:
      * @param[in] circuit              Circuit to simulate, already checked.
      * @param[in] settings             Frequency range and points per decade, already checked.
      * @param[in] temperature_celsius  Temperature of the run in degrees Celsius, or none for the default one.
+     * @param[in] monitor              Where to look for a stop request and report progress, and who receives the sweep
+     *                                 made so far; a backend that cannot split the run ignores it.
      * @return  The magnitude and phase of every node and current at every frequency or an error, plus the messages of
-     *          the backend.
+     *          the backend. A run that was stopped returns the points made until then, with IsComplete false.
      */
     virtual ACSweepRun RunACSweep(const Circuit &circuit,
                                   const ACSweepSettings &settings,
-                                  const std::optional<double> &temperature_celsius) = 0;
+                                  const std::optional<double> &temperature_celsius,
+                                  const RunMonitor &monitor) = 0;
     /**
      * @brief   Sweeps a source through a range of DC values and finds the operating point at each one.
      * @param[in] circuit              Circuit to simulate, already checked.
      * @param[in] settings             Swept source and range, and optionally a second source stepped once per curve.
      * @param[in] temperature_celsius  Temperature of the run in degrees Celsius, or none for the default one.
+     * @param[in] monitor              Where to look for a stop request and report progress, and who receives the sweep
+     *                                 made so far; a backend that cannot split the run ignores it.
      * @return  The node voltages and currents along the sweep, one curve per stepped value, or an error, plus the
-     *          messages of the backend.
+     *          messages of the backend. A run that was stopped returns the curves made until then, with IsComplete
+     *          false and the last curve possibly partial.
      */
     virtual DCSweepRun RunDCSweep(const Circuit &circuit,
                                   const DCSweepSettings &settings,
-                                  const std::optional<double> &temperature_celsius) = 0;
+                                  const std::optional<double> &temperature_celsius,
+                                  const RunMonitor &monitor) = 0;
     /**
      * @brief   Computes the noise of a circuit at a node across frequency, and refers it to an input source.
      * @param[in] circuit   Circuit to simulate, already checked.

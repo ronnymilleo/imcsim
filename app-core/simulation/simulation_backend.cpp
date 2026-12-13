@@ -46,11 +46,13 @@ public:
         return Fail<TransientRun>();
     }
 
-    ACSweepRun RunACSweep(const Circuit &, const ACSweepSettings &, const std::optional<double> &) override {
+    ACSweepRun
+    RunACSweep(const Circuit &, const ACSweepSettings &, const std::optional<double> &, const RunMonitor &) override {
         return Fail<ACSweepRun>();
     }
 
-    DCSweepRun RunDCSweep(const Circuit &, const DCSweepSettings &, const std::optional<double> &) override {
+    DCSweepRun
+    RunDCSweep(const Circuit &, const DCSweepSettings &, const std::optional<double> &, const RunMonitor &) override {
         return Fail<DCSweepRun>();
     }
 

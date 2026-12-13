@@ -42,6 +42,10 @@ void AnalysisControls::RunDCSweepAnalysis(const Core::Circuit &circuit, const Ru
         run_settings.Stepped = settings.SteppedRange;
         run_settings.Stepped->Source = ResolveSweepSource(settings.SteppedRange, sources, STEPPED_SOURCE_INDEX);
     }
+    if (IsSingleRun(repeat)) {
+        StartSingleDCSweep(circuit, run_settings);
+        return;
+    }
     StartRepeatable<Core::DCSweep>(
         Analysis::DC_SWEEP,
         circuit,
@@ -54,6 +58,35 @@ void AnalysisControls::RunDCSweepAnalysis(const Core::Circuit &circuit, const Ru
          .StoreSingle = [this](std::optional<Core::DCSweep> result) { m_Results.SetDCSweep(std::move(result)); },
          .StoreFamily =
              [this](StepFamily<Core::DCSweep> family) { m_Results.SetDCSweep(JoinDCSweepSteps(std::move(family))); }});
+}
+
+/**
+ * @brief   A single DC sweep grows in the results as its points are solved; a stop keeps the curve made, partial.
+ */
+void AnalysisControls::StartSingleDCSweep(const Core::Circuit &circuit, const Core::DCSweepSettings &settings) {
+    // The partial results arrive while the run goes on, so the old result gives way to the first one
+    m_Results.SetDCSweep(std::nullopt);
+    const std::size_t circuit_version = m_Schematic.GetCircuitVersion();
+    StartRun(Analysis::DC_SWEEP,
+             MakeJob<Core::DCSweepRun, KEEPS_PARTIAL_RESULT>(
+                 circuit,
+                 [this, settings, circuit_version](const Core::Circuit &copy, Core::RunControl &control) {
+                     return Core::RunDCSweep(
+                         copy,
+                         settings,
+                         std::nullopt,
+                         {.Control = &control,
+                          .OnDcChunk = MakeSweepSink<Core::DCSweep>(
+                              control,
+                              circuit_version,
+                              [this](std::optional<Core::DCSweep> sweep) { m_Results.SetDCSweep(std::move(sweep)); })});
+                 },
+                 [this](Core::DCSweepRun run) {
+                     RecordRunOutcome(Analysis::DC_SWEEP,
+                                      StoreResult(std::move(run.Result),
+                                                  [this](auto result) { m_Results.SetDCSweep(std::move(result)); }),
+                                      std::move(run.Messages));
+                 }));
 }
 
 } // namespace GUI

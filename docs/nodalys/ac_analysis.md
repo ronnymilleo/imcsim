@@ -50,6 +50,13 @@ ordering of its own pattern. The orderings are pure functions of the batch, so t
 one on any core count, drift included, and `SymbolicAnalysisCount` reports 1 without drift and 2 with drift. A singular
 matrix is reported at the lowest failing frequency, the one a serial sweep hits first.
 
+**Streaming and cancel.** With a `RunMonitor`, the sweep publishes the result made so far through `PostAcChunk` while it
+runs: workers complete out of order, but only the contiguous completed prefix goes out, serialized under one mutex that
+also reads each point out, at the pace of [`sweep_stream.h`](../../nodalys/src/analyses/common/sweep_stream.h) (a
+wall-clock interval or a point cap). `ShouldStop` is asked between frequencies; a stop keeps the prefix, truncates the
+result to it and returns it with `IsComplete` false instead of an error. `OnProgress` reports the share of frequencies
+made. The pattern pass always completes, so a stop cannot change which ordering a frequency would factor with.
+
 ### 1.4 Magnitude in dB and Phase
 - **Magnitude:** $|H|_{\text{dB}} = 20\log_{10}\bigl(\max(|\tilde{X}(j\omega_k)|, 10^{-15})\bigr)$.
 - **Phase:** `std::arg` in degrees, wrapped into $(-180^\circ, +180^\circ]$ as the ngspice backend reports it, so a filter whose phase passes $-180^\circ$ jumps by $360^\circ$ on both backends.

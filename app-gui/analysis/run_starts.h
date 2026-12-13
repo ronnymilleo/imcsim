@@ -11,6 +11,7 @@
 
 #include "analysis/analysis_controls.h"
 #include "analysis/run_jobs.h"
+#include <memory>
 #include <optional>
 #include <type_traits>
 #include <utility>
@@ -108,6 +109,26 @@ void AnalysisControls::StartMonteCarloRuns(const Analysis analysis,
                                       StoreMonteCarlo(std::move(runs.Family), std::move(runs.Table), m_Results, store),
                                       std::move(runs.Messages));
                  }));
+}
+
+/**
+ * @brief   Where a sweep on the worker thread hands the result made so far, which replaces the previous partial one on
+ *          the thread that polls, unless the circuit changed since the run started.
+ * @param[in,out] control         Control of the run, through which the partial results are posted.
+ * @param[in]     circuit_version Version of the circuit the run started from.
+ * @param[in]     store           Stores the partial sweep, or clears it, on the polling thread.
+ * @return  The sink to give the sweep as its chunk callback.
+ */
+template <typename Sweep, typename Store>
+std::function<void(Sweep)>
+AnalysisControls::MakeSweepSink(Core::RunControl &control, const std::size_t circuit_version, Store store) {
+    return [this, &control, circuit_version, store = std::move(store)](Sweep partial) {
+        control.Post([this, circuit_version, store, points = std::make_shared<Sweep>(std::move(partial))] {
+            if (m_Schematic.GetCircuitVersion() == circuit_version) {
+                store(std::optional<Sweep>(std::move(*points)));
+            }
+        });
+    };
 }
 
 } // namespace GUI

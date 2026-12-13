@@ -88,6 +88,7 @@ struct ACSweep {
     /// One per named component, in circuit order, with a value per frequency point.
     std::vector<ComponentTrace> CurrentMagnitudesDecibels;
     std::vector<ComponentTrace> CurrentPhasesDegrees; ///< Indexed as CurrentMagnitudesDecibels.
+    bool IsComplete = true;                           ///< False when the sweep was stopped before its last frequency.
 };
 
 /**
@@ -113,6 +114,7 @@ struct DCSweep {
     std::string SteppedSource;        ///< Empty when no source is stepped.
     std::string SteppedUnit;          ///< Empty when no source is stepped.
     std::vector<DCSweepCurve> Curves; ///< One per value of the stepped source, or a single curve.
+    bool IsComplete = true;           ///< False when the sweep was stopped early; the last curve may be partial.
 };
 
 /**

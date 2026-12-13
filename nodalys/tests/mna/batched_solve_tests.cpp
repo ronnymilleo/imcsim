@@ -244,11 +244,8 @@ TEST_CASE("A batch of real systems sharing one pattern solves bitwise like the o
     const std::vector<double> conductances = MakeConductances();
     const std::vector<double> rhs = UnitRhs();
     std::vector<std::vector<double>> solutions;
-    const Nodalys::BatchedSolveReport report = Nodalys::SolveSparseBatch(SYSTEM_COUNT,
-                                                                         MakeLadderAssembler(conductances, rhs),
-                                                                         solutions,
-                                                                         4,
-                                                                         Nodalys::BatchMonitor{});
+    const Nodalys::BatchedSolveReport report =
+        Nodalys::SolveSparseBatch(SYSTEM_COUNT, MakeLadderAssembler(conductances, rhs), solutions, {.MaxThreads = 4});
 
     REQUIRE(report.Succeeded.size() == SYSTEM_COUNT);
     CHECK(AllSucceeded(report));
@@ -272,11 +269,11 @@ TEST_CASE("A serial real batch, a parallel one and an auto-sized one produce ide
     std::vector<std::vector<double>> parallel;
     std::vector<std::vector<double>> auto_team;
     const Nodalys::BatchedSolveReport serial_report =
-        Nodalys::SolveSparseBatch(SYSTEM_COUNT, assemble, serial, 1, Nodalys::BatchMonitor{});
+        Nodalys::SolveSparseBatch(SYSTEM_COUNT, assemble, serial, {.MaxThreads = 1});
     const Nodalys::BatchedSolveReport parallel_report =
-        Nodalys::SolveSparseBatch(SYSTEM_COUNT, assemble, parallel, 4, Nodalys::BatchMonitor{});
+        Nodalys::SolveSparseBatch(SYSTEM_COUNT, assemble, parallel, {.MaxThreads = 4});
     const Nodalys::BatchedSolveReport auto_report =
-        Nodalys::SolveSparseBatch(SYSTEM_COUNT, assemble, auto_team, 0, Nodalys::BatchMonitor{});
+        Nodalys::SolveSparseBatch(SYSTEM_COUNT, assemble, auto_team, {.MaxThreads = 0});
 
     CHECK(serial == parallel);
     CHECK(serial == auto_team);
@@ -299,7 +296,7 @@ TEST_CASE("A real batch with a team of one runs every system on the calling thre
     };
     std::vector<std::vector<double>> solutions;
     const Nodalys::BatchedSolveReport report =
-        Nodalys::SolveSparseBatch(SYSTEM_COUNT, assemble, solutions, 1, Nodalys::BatchMonitor{});
+        Nodalys::SolveSparseBatch(SYSTEM_COUNT, assemble, solutions, {.MaxThreads = 1});
     CHECK(all_on_caller);
     CHECK(AllSucceeded(report));
 }
@@ -320,7 +317,7 @@ TEST_CASE("An assembler written for pattern reuse still solves bitwise when the 
     };
     std::vector<std::vector<double>> solutions;
     const Nodalys::BatchedSolveReport report =
-        Nodalys::SolveSparseBatch(SYSTEM_COUNT, assemble, solutions, 4, Nodalys::BatchMonitor{});
+        Nodalys::SolveSparseBatch(SYSTEM_COUNT, assemble, solutions, {.MaxThreads = 4});
     CHECK(report.SymbolicAnalysisCount == 1);
     CHECK(AllSucceeded(report));
     for (std::size_t index = 0; index < SYSTEM_COUNT; ++index) {
@@ -342,7 +339,7 @@ TEST_CASE("A singular system in a real batch reports the lowest failing index, s
     for (const std::size_t max_threads : {std::size_t{1}, std::size_t{4}}) {
         std::vector<std::vector<double>> solutions;
         const Nodalys::BatchedSolveReport report =
-            Nodalys::SolveSparseBatch(COUNT, assemble, solutions, max_threads, Nodalys::BatchMonitor{});
+            Nodalys::SolveSparseBatch(COUNT, assemble, solutions, {.MaxThreads = max_threads});
         REQUIRE(report.FirstFailure.has_value());
         CHECK(*report.FirstFailure == 3);
         for (std::size_t index = 0; index < COUNT; ++index) {
@@ -367,7 +364,7 @@ TEST_CASE("A real system whose pattern drifts from the shared one falls back to 
     };
     std::vector<std::vector<double>> solutions;
     const Nodalys::BatchedSolveReport report =
-        Nodalys::SolveSparseBatch(SYSTEM_COUNT, assemble, solutions, 4, Nodalys::BatchMonitor{});
+        Nodalys::SolveSparseBatch(SYSTEM_COUNT, assemble, solutions, {.MaxThreads = 4});
 
     CHECK(AllSucceeded(report));
     CHECK_FALSE(report.FirstFailure.has_value());
@@ -404,14 +401,14 @@ TEST_CASE("A real batch with pattern drift is bitwise identical on any team size
     };
     std::vector<std::vector<double>> serial;
     const Nodalys::BatchedSolveReport serial_report =
-        Nodalys::SolveSparseBatch(SYSTEM_COUNT, assemble, serial, 1, Nodalys::BatchMonitor{});
+        Nodalys::SolveSparseBatch(SYSTEM_COUNT, assemble, serial, {.MaxThreads = 1});
     REQUIRE(AllSucceeded(serial_report));
     CHECK(serial_report.SymbolicAnalysisCount == 2);
 
     for (const std::size_t max_threads : {std::size_t{2}, std::size_t{4}, std::size_t{0}}) {
         std::vector<std::vector<double>> solutions;
         const Nodalys::BatchedSolveReport report =
-            Nodalys::SolveSparseBatch(SYSTEM_COUNT, assemble, solutions, max_threads, Nodalys::BatchMonitor{});
+            Nodalys::SolveSparseBatch(SYSTEM_COUNT, assemble, solutions, {.MaxThreads = max_threads});
         CHECK(AllSucceeded(report));
         CHECK(report.SymbolicAnalysisCount == 2);
         CHECK(solutions == serial);
@@ -451,9 +448,9 @@ TEST_CASE("A drift never leaks into the next system, so later matching systems s
     std::vector<std::vector<double>> serial;
     std::vector<std::vector<double>> parallel;
     const Nodalys::BatchedSolveReport serial_report =
-        Nodalys::SolveSparseBatch(SYSTEM_COUNT, assemble, serial, 1, Nodalys::BatchMonitor{});
+        Nodalys::SolveSparseBatch(SYSTEM_COUNT, assemble, serial, {.MaxThreads = 1});
     const Nodalys::BatchedSolveReport parallel_report =
-        Nodalys::SolveSparseBatch(SYSTEM_COUNT, assemble, parallel, 4, Nodalys::BatchMonitor{});
+        Nodalys::SolveSparseBatch(SYSTEM_COUNT, assemble, parallel, {.MaxThreads = 4});
 
     CHECK(AllSucceeded(serial_report));
     CHECK(AllSucceeded(parallel_report));
@@ -494,13 +491,13 @@ TEST_CASE("A system whose size differs from the shared one gets its own ordering
     };
     std::vector<std::vector<double>> serial;
     const Nodalys::BatchedSolveReport serial_report =
-        Nodalys::SolveSparseBatch(SYSTEM_COUNT, assemble, serial, 1, Nodalys::BatchMonitor{});
+        Nodalys::SolveSparseBatch(SYSTEM_COUNT, assemble, serial, {.MaxThreads = 1});
     REQUIRE(AllSucceeded(serial_report));
     CHECK(serial_report.SymbolicAnalysisCount == 2);
 
     std::vector<std::vector<double>> parallel;
     const Nodalys::BatchedSolveReport parallel_report =
-        Nodalys::SolveSparseBatch(SYSTEM_COUNT, assemble, parallel, 4, Nodalys::BatchMonitor{});
+        Nodalys::SolveSparseBatch(SYSTEM_COUNT, assemble, parallel, {.MaxThreads = 4});
     CHECK(AllSucceeded(parallel_report));
     CHECK(parallel_report.SymbolicAnalysisCount == 2);
     CHECK(serial == parallel);
@@ -531,14 +528,14 @@ TEST_CASE("Drifts whose union adds no slot to the shared pattern reuse the share
     };
     std::vector<std::vector<double>> serial;
     const Nodalys::BatchedSolveReport serial_report =
-        Nodalys::SolveSparseBatch(SYSTEM_COUNT, assemble, serial, 1, Nodalys::BatchMonitor{});
+        Nodalys::SolveSparseBatch(SYSTEM_COUNT, assemble, serial, {.MaxThreads = 1});
     REQUIRE(AllSucceeded(serial_report));
     CHECK(serial_report.SymbolicAnalysisCount == 1);
 
     for (const std::size_t max_threads : {std::size_t{2}, std::size_t{4}, std::size_t{0}}) {
         std::vector<std::vector<double>> solutions;
         const Nodalys::BatchedSolveReport report =
-            Nodalys::SolveSparseBatch(SYSTEM_COUNT, assemble, solutions, max_threads, Nodalys::BatchMonitor{});
+            Nodalys::SolveSparseBatch(SYSTEM_COUNT, assemble, solutions, {.MaxThreads = max_threads});
         CHECK(AllSucceeded(report));
         CHECK(report.SymbolicAnalysisCount == 1);
         CHECK(solutions == serial);
@@ -565,8 +562,10 @@ TEST_CASE("Cancelling a serial real batch leaves the remaining systems unsolved 
     Nodalys::BatchMonitor monitor;
     monitor.ShouldStop = [&stop_checks]() { return stop_checks.fetch_add(1) >= STOP_AFTER; };
     std::vector<std::vector<double>> solutions;
-    const Nodalys::BatchedSolveReport report =
-        Nodalys::SolveSparseBatch(COUNT, MakeLadderAssembler(conductances, rhs), solutions, 1, monitor);
+    const Nodalys::BatchedSolveReport report = Nodalys::SolveSparseBatch(COUNT,
+                                                                         MakeLadderAssembler(conductances, rhs),
+                                                                         solutions,
+                                                                         {.MaxThreads = 1, .Monitor = monitor});
 
     CHECK_FALSE(report.FirstFailure.has_value());
     CHECK(report.SymbolicAnalysisCount == 1);
@@ -580,8 +579,7 @@ TEST_CASE("An empty real batch solves nothing and reports no failure", "[nodalys
     const Nodalys::BatchedSystemAssembler<double> assemble =
         [&calls](const std::size_t, Nodalys::BatchedSolveWorkspace<double> &) { calls.fetch_add(1); };
     std::vector<std::vector<double>> solutions;
-    const Nodalys::BatchedSolveReport report =
-        Nodalys::SolveSparseBatch(0, assemble, solutions, 4, Nodalys::BatchMonitor{});
+    const Nodalys::BatchedSolveReport report = Nodalys::SolveSparseBatch(0, assemble, solutions, {.MaxThreads = 4});
     CHECK(calls.load() == 0);
     CHECK(report.Succeeded.empty());
     CHECK(solutions.empty());
@@ -601,7 +599,7 @@ TEST_CASE("A batch of complex systems sharing one pattern solves bitwise like th
         };
     std::vector<std::vector<std::complex<double>>> solutions;
     const Nodalys::BatchedSolveReport report =
-        Nodalys::SolveSparseBatch(SYSTEM_COUNT, assemble, solutions, 4, Nodalys::BatchMonitor{});
+        Nodalys::SolveSparseBatch(SYSTEM_COUNT, assemble, solutions, {.MaxThreads = 4});
 
     REQUIRE(report.Succeeded.size() == SYSTEM_COUNT);
     CHECK(AllSucceeded(report));
@@ -626,9 +624,9 @@ TEST_CASE("A serial complex batch and a parallel one produce identical solutions
     std::vector<std::vector<std::complex<double>>> serial;
     std::vector<std::vector<std::complex<double>>> parallel;
     const Nodalys::BatchedSolveReport serial_report =
-        Nodalys::SolveSparseBatch(SYSTEM_COUNT, assemble, serial, 1, Nodalys::BatchMonitor{});
+        Nodalys::SolveSparseBatch(SYSTEM_COUNT, assemble, serial, {.MaxThreads = 1});
     const Nodalys::BatchedSolveReport parallel_report =
-        Nodalys::SolveSparseBatch(SYSTEM_COUNT, assemble, parallel, 4, Nodalys::BatchMonitor{});
+        Nodalys::SolveSparseBatch(SYSTEM_COUNT, assemble, parallel, {.MaxThreads = 4});
     CHECK(serial == parallel);
     CHECK(serial_report.SymbolicAnalysisCount == 1);
     CHECK(parallel_report.SymbolicAnalysisCount == 1);
@@ -645,8 +643,7 @@ TEST_CASE("A singular system in a complex batch reports the lowest failing index
             workspace.Rhs = rhs;
         };
     std::vector<std::vector<std::complex<double>>> solutions;
-    const Nodalys::BatchedSolveReport report =
-        Nodalys::SolveSparseBatch(COUNT, assemble, solutions, 4, Nodalys::BatchMonitor{});
+    const Nodalys::BatchedSolveReport report = Nodalys::SolveSparseBatch(COUNT, assemble, solutions, {.MaxThreads = 4});
     REQUIRE(report.FirstFailure.has_value());
     CHECK(*report.FirstFailure == 2);
     for (std::size_t index = 0; index < COUNT; ++index) {
@@ -673,7 +670,7 @@ TEST_CASE("A complex system whose pattern drifts from the shared one falls back 
         };
     std::vector<std::vector<std::complex<double>>> solutions;
     const Nodalys::BatchedSolveReport report =
-        Nodalys::SolveSparseBatch(SYSTEM_COUNT, assemble, solutions, 4, Nodalys::BatchMonitor{});
+        Nodalys::SolveSparseBatch(SYSTEM_COUNT, assemble, solutions, {.MaxThreads = 4});
 
     CHECK(AllSucceeded(report));
     CHECK(report.SymbolicAnalysisCount == 2);
@@ -709,14 +706,14 @@ TEST_CASE("A complex batch with pattern drift is bitwise identical on any team s
         };
     std::vector<std::vector<std::complex<double>>> serial;
     const Nodalys::BatchedSolveReport serial_report =
-        Nodalys::SolveSparseBatch(SYSTEM_COUNT, assemble, serial, 1, Nodalys::BatchMonitor{});
+        Nodalys::SolveSparseBatch(SYSTEM_COUNT, assemble, serial, {.MaxThreads = 1});
     REQUIRE(AllSucceeded(serial_report));
     CHECK(serial_report.SymbolicAnalysisCount == 2);
 
     for (const std::size_t max_threads : {std::size_t{2}, std::size_t{4}, std::size_t{0}}) {
         std::vector<std::vector<std::complex<double>>> solutions;
         const Nodalys::BatchedSolveReport report =
-            Nodalys::SolveSparseBatch(SYSTEM_COUNT, assemble, solutions, max_threads, Nodalys::BatchMonitor{});
+            Nodalys::SolveSparseBatch(SYSTEM_COUNT, assemble, solutions, {.MaxThreads = max_threads});
         CHECK(AllSucceeded(report));
         CHECK(report.SymbolicAnalysisCount == 2);
         CHECK(solutions == serial);
@@ -748,7 +745,8 @@ TEST_CASE("Cancelling a serial complex batch leaves the remaining systems unsolv
     Nodalys::BatchMonitor monitor;
     monitor.ShouldStop = [&stop_checks]() { return stop_checks.fetch_add(1) >= STOP_AFTER; };
     std::vector<std::vector<std::complex<double>>> solutions;
-    const Nodalys::BatchedSolveReport report = Nodalys::SolveSparseBatch(COUNT, assemble, solutions, 1, monitor);
+    const Nodalys::BatchedSolveReport report =
+        Nodalys::SolveSparseBatch(COUNT, assemble, solutions, {.MaxThreads = 1, .Monitor = monitor});
     CHECK_FALSE(report.FirstFailure.has_value());
     for (std::size_t index = 0; index < COUNT; ++index) {
         CHECK(report.Succeeded[index] == (index < STOP_AFTER));

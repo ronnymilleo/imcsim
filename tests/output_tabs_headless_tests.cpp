@@ -5,6 +5,7 @@
  */
 
 #include "windows/output_tabs/complex_plane_plot.h"
+#include "windows/output_tabs/dc_sweep_tab.h"
 #include "windows/output_tabs/harmonic_balance_tab.h"
 #include "windows/output_tabs/load_pull_tab.h"
 #include "windows/output_tabs/loop_stability_tab.h"
@@ -378,4 +379,42 @@ TEST_CASE("PowerSweepTab, LoadPullTab, LoopStabilityTab, and SParameterStability
     }
     sp_stability.StartResult(passive_two_port);
     CHECK_FALSE(sp_stability.DescribeStabilityCircles(passive_two_port).empty());
+}
+
+TEST_CASE("The DC tab draws a stopped sweep whose last curve is partial", "[output_tabs]") {
+    TestSupport::HeadlessImGui gui;
+    GUI::Schematic schematic;
+    BuildMeasuredDividerSchematic(schematic);
+    GUI::ResultStore results;
+
+    // A stepped sweep stopped mid-run: the first curve is whole, the second has only the points made before the stop
+    Core::DCSweep sweep;
+    sweep.SweptSource = "V1";
+    sweep.SweptUnit = "V";
+    sweep.SweptValues = {0.0, 1.0, 2.0, 3.0, 4.0};
+    sweep.SteppedSource = "V2";
+    sweep.SteppedUnit = "V";
+    sweep.IsComplete = false;
+    Core::DCSweepCurve whole;
+    whole.StepValue = 0.0;
+    whole.NodeVoltages.resize(2);
+    whole.NodeVoltages[1] = {0.0, 0.5, 1.0, 1.5, 2.0};
+    whole.Currents.push_back({"R1", {0.0, 0.5e-3, 1e-3, 1.5e-3, 2e-3}});
+    Core::DCSweepCurve partial;
+    partial.StepValue = 1.0;
+    partial.NodeVoltages.resize(2);
+    partial.NodeVoltages[1] = {0.0, 0.4};
+    partial.Currents.push_back({"R1", {0.0, 0.4e-3}});
+    sweep.Curves = {whole, partial};
+    results.SetDCSweep(sweep);
+
+    GUI::DCSweepTab tab(schematic, results);
+    GUI::FrameResults frame;
+    frame.AnythingMeasured = true;
+    // Two frames: the first fits the axes, the second draws with the fits and labels the curves
+    RunFrame(gui, [&] { tab.Draw(frame); });
+    RunFrame(gui, [&] { tab.Draw(frame); });
+    CHECK(tab.CanExport(frame));
+    const GUI::ExportFigure figure = tab.BuildFigure(frame);
+    CHECK_FALSE(figure.Panels.empty());
 }

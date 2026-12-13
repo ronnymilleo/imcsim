@@ -353,12 +353,12 @@ TEST_CASE("The DC sweep of cascaded BJT amplifiers matches ngspice, timed agains
 
     Core::DCSweepRun exp;
     const double ngspice_ms =
-        MeasureMs([&]() { exp = Ngspice().RunDCSweep(circuit.Instance, settings, std::nullopt); }, 2);
+        MeasureMs([&]() { exp = Ngspice().RunDCSweep(circuit.Instance, settings, std::nullopt, {}); }, 2);
     REQUIRE(exp.Result.has_value());
 
     Core::DCSweepRun act;
     const double nodalys_ms =
-        MeasureMs([&]() { act = nodalys.RunDCSweep(circuit.Instance, settings, std::nullopt); }, 2);
+        MeasureMs([&]() { act = nodalys.RunDCSweep(circuit.Instance, settings, std::nullopt, {}); }, 2);
     REQUIRE(act.Result.has_value());
 
     REQUIRE(act.Result->SweptValues.size() == exp.Result->SweptValues.size());
@@ -391,12 +391,12 @@ TEST_CASE("The AC sweep of a 100-node network matches ngspice, timed against it"
 
     Core::ACSweepRun exp;
     const double ngspice_ms =
-        MeasureMs([&]() { exp = Ngspice().RunACSweep(circuit.Instance, settings, std::nullopt); }, 2);
+        MeasureMs([&]() { exp = Ngspice().RunACSweep(circuit.Instance, settings, std::nullopt, {}); }, 2);
     REQUIRE(exp.Result.has_value());
 
     Core::ACSweepRun act;
     const double nodalys_ms =
-        MeasureMs([&]() { act = nodalys.RunACSweep(circuit.Instance, settings, std::nullopt); }, 2);
+        MeasureMs([&]() { act = nodalys.RunACSweep(circuit.Instance, settings, std::nullopt, {}); }, 2);
     REQUIRE(act.Result.has_value());
 
     REQUIRE(act.Result->Frequencies.size() == exp.Result->Frequencies.size());

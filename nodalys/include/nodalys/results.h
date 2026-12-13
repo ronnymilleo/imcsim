@@ -162,6 +162,7 @@ struct AcSweepResult {
     std::vector<std::vector<double>> NodePhasesDegrees;
     std::vector<ComponentTrace> CurrentMagnitudesDecibels;
     std::vector<ComponentTrace> CurrentPhasesDegrees;
+    bool IsComplete = true; ///< False when the sweep was stopped before its last frequency.
 };
 
 /**
@@ -175,6 +176,7 @@ struct DcSweepResult {
     std::string SteppedSource;
     std::string SteppedUnit;
     std::vector<DcSweepCurve> Curves;
+    bool IsComplete = true; ///< False when the sweep was stopped before its last point; the last curve may be partial.
 };
 
 /**

@@ -66,6 +66,12 @@ struct RunMonitor {
     std::function<void(double progress)> OnProgress = nullptr;
     std::function<std::vector<LiveChange>()> TakeLiveChanges = nullptr;
     std::function<void(const TransientResult &chunk)> PostTransientChunk = nullptr;
+    /// Receives the AC sweep made so far, in frequency order, from the worker thread; each call replaces the previous
+    /// partial result, and the returned result is the whole sweep. Empty when the caller does not stream.
+    std::function<void(const AcSweepResult &partial)> PostAcChunk = nullptr;
+    /// Receives the DC sweep made so far, from the worker thread; each call replaces the previous partial result.
+    /// With a stepped source the partial holds the completed curves plus the current one, which may be partial.
+    std::function<void(const DcSweepResult &partial)> PostDcChunk = nullptr;
     /// Simulated seconds after which a chunk ends, besides the clock interval; 0 ends chunks by the clock only.
     double ChunkSpan = 0.0;
     /// Returns the simulated seconds for the next chunk when chunk length changes during a run, or empty to use
@@ -283,7 +289,8 @@ struct TransientConfig {
 ComputeACSweep(const Circuit &circuit,
                const AcSweepConfig &config,
                const ConvergenceOptions &options = {},
-               std::vector<DiagnosticMessage> *messages = nullptr);
+               std::vector<DiagnosticMessage> *messages = nullptr,
+               const RunMonitor &monitor = {});
 
 [[nodiscard]] std::expected<AcSensitivityResult, std::string>
 ComputeAcSensitivity(const Circuit &circuit,
@@ -295,7 +302,8 @@ ComputeAcSensitivity(const Circuit &circuit,
 ComputeDCSweep(const Circuit &circuit,
                const DcSweepConfig &config,
                const ConvergenceOptions &options = {},
-               std::vector<DiagnosticMessage> *messages = nullptr);
+               std::vector<DiagnosticMessage> *messages = nullptr,
+               const RunMonitor &monitor = {});
 
 [[nodiscard]] std::expected<HarmonicBalanceResult, std::string>
 ComputeHarmonicBalance(const Circuit &circuit,
