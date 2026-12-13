@@ -1,0 +1,257 @@
+/**
+ * @file    ac_heatmap_view.cpp
+ * @brief   The heat map view of a stepped AC sweep: one trace's gain or phase over the step and frequency axes.
+ */
+
+#include "windows/output_tabs/ac_heatmap_view.h"
+
+#include "base/theme.h"
+#include "base/value_field.h"
+#include "implot.h"
+#include "results/parameter_step.h"
+#include "spice/spice_value.h"
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <format>
+#include <limits>
+#include <string>
+#include <vector>
+
+namespace GUI {
+
+namespace {
+
+/// The heat map colors gain or phase with this colormap, the same one the scale bar reads.
+constexpr ImPlotColormap HEATMAP_COLORMAP = ImPlotColormap_Viridis;
+
+/**
+ * @struct  AxisValues
+ * @brief   The values an axis tick index names, with the unit its labels carry.
+ */
+struct AxisValues {
+    const std::vector<double> *Values;
+    const char *Unit;
+    /// The heat map draws its first row at the top, so the row axis reads its values from the last to the first.
+    bool IsReversed;
+};
+
+/**
+ * @brief   Labels an axis tick with the value of the cell it lands on: the axes count cells, not physical values.
+ */
+int FormatAxisIndex(const double value, char *buffer, const int size, void *user_data) {
+    const AxisValues &axis = *static_cast<const AxisValues *>(user_data);
+    if (axis.Values->empty()) {
+        return std::snprintf(buffer, static_cast<std::size_t>(size), "%g", value);
+    }
+    const auto count = static_cast<long long>(axis.Values->size());
+    long long slot = std::clamp(static_cast<long long>(std::llround(value)), 0LL, count - 1);
+    if (axis.IsReversed) {
+        slot = count - 1 - slot;
+    }
+    const std::string text =
+        std::format("{}{}", Core::FormatValue((*axis.Values)[static_cast<std::size_t>(slot)]), axis.Unit);
+    return std::snprintf(buffer, static_cast<std::size_t>(size), "%s", text.c_str());
+}
+
+/**
+ * @brief   The smallest and largest cell, ignoring the NaN a sweep that lacks the trace leaves.
+ */
+void FindCellRange(const std::vector<double> &cells, double &minimum, double &maximum) {
+    minimum = std::numeric_limits<double>::max();
+    maximum = std::numeric_limits<double>::lowest();
+    for (const double cell : cells) {
+        if (std::isnan(cell)) {
+            continue;
+        }
+        minimum = std::min(minimum, cell);
+        maximum = std::max(maximum, cell);
+    }
+    if (minimum > maximum) {
+        minimum = 0.0;
+        maximum = 1.0;
+    }
+}
+
+/**
+ * @brief   The combo of the trace the heat map colors.
+ */
+void DrawTracePicker(const std::vector<HeatmapTrace> &traces, HeatmapViewState &state) {
+    state.Trace = std::clamp(state.Trace, 0, static_cast<int>(traces.size()) - 1);
+    DrawFieldLabel("Trace");
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10.0f);
+    if (ImGui::BeginCombo("##heatmap_trace", traces[static_cast<std::size_t>(state.Trace)].Name.c_str())) {
+        for (std::size_t index = 0; index < traces.size(); ++index) {
+            if (ImGui::Selectable(traces[index].Name.c_str(), static_cast<int>(index) == state.Trace)) {
+                state.Trace = static_cast<int>(index);
+            }
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::SameLine();
+    if (ImGui::RadioButton("Gain (dB)", state.Quantity == HeatmapQuantity::MAGNITUDE)) {
+        state.Quantity = HeatmapQuantity::MAGNITUDE;
+    }
+    ImGui::SameLine();
+    if (ImGui::RadioButton("Phase (deg)", state.Quantity == HeatmapQuantity::PHASE)) {
+        state.Quantity = HeatmapQuantity::PHASE;
+    }
+}
+
+/**
+ * @brief   The label of a plane of the grid heat map, naming the two dimensions it shows.
+ */
+std::string PlaneLabel(const HeatmapPlane plane, const StepFamily2D<Core::ACSweep> &grid) {
+    const std::string &inner = grid.Families.front().Parameter;
+    switch (plane) {
+    case HeatmapPlane::FREQUENCY_OUTER:
+        return std::format("Frequency x {}", grid.Parameter);
+    case HeatmapPlane::FREQUENCY_INNER:
+        return std::format("Frequency x {}", inner);
+    case HeatmapPlane::OUTER_INNER:
+        return std::format("{} x {}", grid.Parameter, inner);
+    default:
+        return "";
+    }
+}
+
+/**
+ * @brief   The values of the dimension a plane holds fixed, which the slice picker names.
+ */
+std::vector<double> SliceValues(const HeatmapPlane plane, const StepFamily2D<Core::ACSweep> &grid) {
+    switch (plane) {
+    case HeatmapPlane::FREQUENCY_OUTER:
+        return grid.Families[grid.Selected].Values;
+    case HeatmapPlane::FREQUENCY_INNER:
+        return grid.Values;
+    case HeatmapPlane::OUTER_INNER:
+        return grid.Families[grid.Selected].Results.empty() ? std::vector<double>{}
+                                                            : grid.Families[grid.Selected].Results.front().Frequencies;
+    default:
+        return {};
+    }
+}
+
+/**
+ * @brief   The combo of the plane and the slice of the dimension it holds fixed.
+ */
+void DrawPlanePicker(const StepFamily2D<Core::ACSweep> &grid, HeatmapViewState &state) {
+    DrawFieldLabel("Plane");
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14.0f);
+    if (ImGui::BeginCombo("##heatmap_plane", PlaneLabel(state.Plane, grid).c_str())) {
+        for (const HeatmapPlane candidate :
+             {HeatmapPlane::FREQUENCY_OUTER, HeatmapPlane::FREQUENCY_INNER, HeatmapPlane::OUTER_INNER}) {
+            if (ImGui::Selectable(PlaneLabel(candidate, grid).c_str(), candidate == state.Plane)) {
+                state.Plane = candidate;
+                state.Slice = 0;
+            }
+        }
+        ImGui::EndCombo();
+    }
+    const std::vector<double> values = SliceValues(state.Plane, grid);
+    if (values.empty()) {
+        return;
+    }
+    state.Slice = std::min(state.Slice, values.size() - 1);
+    const bool is_frequency = state.Plane == HeatmapPlane::OUTER_INNER;
+    const std::string parameter =
+        is_frequency
+            ? "Frequency"
+            : (state.Plane == HeatmapPlane::FREQUENCY_OUTER ? grid.Families[grid.Selected].Parameter : grid.Parameter);
+    const std::string unit =
+        is_frequency ? "Hz"
+                     : (state.Plane == HeatmapPlane::FREQUENCY_OUTER ? grid.Families[grid.Selected].Unit : grid.Unit);
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10.0f);
+    const std::string shown = FormatStepValue(parameter, values[state.Slice], unit);
+    if (ImGui::BeginCombo("##heatmap_slice", shown.c_str())) {
+        for (std::size_t index = 0; index < values.size(); ++index) {
+            const std::string label = FormatStepValue(parameter, values[index], unit);
+            if (ImGui::Selectable(label.c_str(), index == state.Slice)) {
+                state.Slice = index;
+            }
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::SetItemTooltip("The value of the third dimension every cell of the heat map holds");
+}
+
+/**
+ * @brief   Draws the cells of the heat map with their axes and the scale bar of the quantity.
+ */
+void DrawCells(const HeatmapGrid &heatmap, const HeatmapQuantity quantity) {
+    const auto rows = static_cast<int>(heatmap.RowValues.size());
+    const auto cols = static_cast<int>(heatmap.ColValues.size());
+    double minimum = 0.0;
+    double maximum = 0.0;
+    FindCellRange(heatmap.Cells, minimum, maximum);
+    const AxisValues row_axis{.Values = &heatmap.RowValues, .Unit = heatmap.RowUnit.c_str(), .IsReversed = true};
+    const AxisValues col_axis{.Values = &heatmap.ColValues, .Unit = heatmap.ColUnit.c_str(), .IsReversed = false};
+
+    ImPlot::PushColormap(HEATMAP_COLORMAP);
+    if (ImPlot::BeginPlot("##ac_heatmap", ImVec2(-1, -1))) {
+        ImPlot::SetupAxis(ImAxis_X1, heatmap.ColParameter.c_str());
+        ImPlot::SetupAxis(ImAxis_Y1, heatmap.RowParameter.c_str());
+        ImPlot::SetupAxisLimits(ImAxis_X1, 0, cols, ImGuiCond_Always);
+        ImPlot::SetupAxisLimits(ImAxis_Y1, 0, rows, ImGuiCond_Always);
+        ImPlot::SetupAxisFormat(ImAxis_X1, FormatAxisIndex, const_cast<AxisValues *>(&col_axis));
+        ImPlot::SetupAxisFormat(ImAxis_Y1, FormatAxisIndex, const_cast<AxisValues *>(&row_axis));
+        ImPlot::PlotHeatmap("##heatmap_cells",
+                            heatmap.Cells.data(),
+                            rows,
+                            cols,
+                            minimum,
+                            maximum,
+                            nullptr,
+                            ImPlotPoint(0, 0),
+                            ImPlotPoint(cols, rows));
+        ImPlot::EndPlot();
+    }
+    ImGui::SameLine();
+    ImPlot::ColormapScale(quantity == HeatmapQuantity::MAGNITUDE ? "dB" : "deg",
+                          minimum,
+                          maximum,
+                          ImVec2(0, -1),
+                          "%.1f",
+                          ImPlotColormapScaleFlags_None,
+                          HEATMAP_COLORMAP);
+    ImPlot::PopColormap();
+}
+
+} // namespace
+
+/**
+ * @brief   Draws the heat map of the last stepped AC sweep: one trace's gain or phase over the step and frequency
+ *          axes, and for a two-dimensional grid the plane and slice the pickers name.
+ * @param[in]     results  Results holding the stepped sweep, or none.
+ * @param[in,out] state    What the view shows, which the pickers change and the next frame keeps.
+ */
+void DrawACSweepHeatmap(const ResultStore &results, HeatmapViewState &state) {
+    const std::optional<StepFamily<Core::ACSweep>> &steps = results.GetACSweepSteps();
+    if (!steps || steps->Results.empty()) {
+        ImGui::TextDisabled("Run a stepped AC sweep to see the heat map");
+        return;
+    }
+    const std::vector<HeatmapTrace> traces = ListHeatmapTraces(steps->Results.front());
+    if (traces.empty()) {
+        ImGui::TextDisabled("The sweep holds no trace to color");
+        return;
+    }
+    DrawTracePicker(traces, state);
+    const HeatmapTrace &trace = traces[static_cast<std::size_t>(state.Trace)];
+    const std::optional<StepFamily2D<Core::ACSweep>> &grid = results.GetACSweepGrid();
+    HeatmapGrid heatmap;
+    if (grid && !grid->Families.empty()) {
+        DrawPlanePicker(*grid, state);
+        heatmap = MakeGridHeatmap(*grid, trace, state.Quantity, state.Plane, state.Slice);
+    } else {
+        heatmap = MakeStepHeatmap(*steps, trace, state.Quantity);
+    }
+    if (heatmap.Cells.empty()) {
+        ImGui::TextDisabled("The selected plane holds no cells");
+        return;
+    }
+    DrawCells(heatmap, state.Quantity);
+}
+
+} // namespace GUI

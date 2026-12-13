@@ -13,6 +13,7 @@
 #include "results/result_store.h"
 #include "schematic/schematic.h"
 #include "simulation/simulation_results.h"
+#include "windows/output_tabs/ac_heatmap_view.h"
 #include "windows/output_tabs/complex_plane_plot.h"
 #include "windows/output_tabs/frame_results.h"
 #include "windows/output_tabs/step_measure_widgets.h"
@@ -82,6 +83,7 @@ private:
     bool m_IsComplexFitting = true;
     ComplexPlanePlot m_ComplexPlot;
     StepMeasurePanel m_StepMeasures;
+    HeatmapViewState m_Heatmap; ///< What the heat map view shows, kept across frames.
 
     void DrawViewChoices();
     void DrawComplexView(const Core::ACSweep &sweep, const ACMathTraces &math);

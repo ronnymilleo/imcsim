@@ -84,8 +84,13 @@ void ACSweepTab::Draw(const FrameResults &frame, PlotExporter *exporter) {
                     m_Results.SelectACSweepStep(*picked);
                 }
             }
+            if (m_ViewMode == ACSweepView::HEATMAP && !m_Results.GetACSweepSteps()) {
+                m_ViewMode = ACSweepView::BODE;
+            }
             if (m_ViewMode == ACSweepView::BODE) {
                 DrawPlots(*sweep, frame.ACSweepMath);
+            } else if (m_ViewMode == ACSweepView::HEATMAP) {
+                DrawACSweepHeatmap(m_Results, m_Heatmap);
             } else {
                 DrawComplexView(*sweep, frame.ACSweepMath);
             }
@@ -99,7 +104,8 @@ void ACSweepTab::Draw(const FrameResults &frame, PlotExporter *exporter) {
  * @return  True with an AC sweep and a measured trace or a math channel.
  */
 bool ACSweepTab::CanExport(const FrameResults &frame) const {
-    return m_Results.GetACSweep() && (frame.AnythingMeasured || !frame.ACSweepMath.Magnitudes.empty());
+    return m_ViewMode != ACSweepView::HEATMAP && m_Results.GetACSweep()
+        && (frame.AnythingMeasured || !frame.ACSweepMath.Magnitudes.empty());
 }
 
 /**
@@ -108,6 +114,9 @@ bool ACSweepTab::CanExport(const FrameResults &frame) const {
  * @return  The figure, or an empty one without an AC sweep.
  */
 ExportFigure ACSweepTab::BuildFigure(const FrameResults &frame) const {
+    if (m_ViewMode == ACSweepView::HEATMAP) {
+        return {};
+    }
     if (const std::optional<Core::ACSweep> &sweep = m_Results.GetACSweep()) {
         if (m_ViewMode == ACSweepView::BODE) {
             return BuildACSweepFigure(*sweep, frame.ACSweepMath, m_Results, m_Schematic, m_View);
@@ -140,6 +149,15 @@ void ACSweepTab::DrawViewChoices() {
         m_IsComplexFitting = true;
     }
     ImGui::SetItemTooltip("Magnitude and phase on concentric circles and 30-degree angle spokes");
+    ImGui::SameLine();
+    const bool has_steps = m_Results.GetACSweepSteps().has_value();
+    ImGui::BeginDisabled(!has_steps);
+    if (ImGui::RadioButton("Heat map", m_ViewMode == ACSweepView::HEATMAP)) {
+        m_ViewMode = ACSweepView::HEATMAP;
+    }
+    ImGui::EndDisabled();
+    ImGui::SetItemTooltip("Gain or phase of one trace over frequency and the stepped values, as a color grid; needs a "
+                          "stepped AC sweep");
 }
 
 void ACSweepTab::DrawComplexView(const Core::ACSweep &sweep, const ACMathTraces &math) {
