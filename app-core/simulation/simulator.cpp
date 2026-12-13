@@ -193,6 +193,8 @@ TruthTableRun ConcludeTable(TruthTable table, TruthTableRun run, FirstFailure fa
  *                       inputs and supply rails.
  * @param[in] parameter  Value of the stepped parameter for this run, a part value or the temperature; none runs the
  *                       circuit as it is.
+ * @param[in] second_parameter  Value of the second stepped parameter of a two-dimensional step, applied together
+ *                               with the first; none steps a single parameter. The two must differ.
  * @param[in] allow_warm_restart  True lets a backend with a kept model reuse it and warm-start from the previous
  *                       solution; only a single interactive run may ask, never a batch draw, whose results must not
  *                       depend on the order the draws run in. A backend without a kept model ignores it.
@@ -222,6 +224,8 @@ OperatingPointRun RunOperatingPoint(const Circuit &circuit,
  * @param[in] settings  Stop time and time step.
  * @param[in] parameter Value of the stepped parameter for this run, a part value or the temperature; none runs the
  *                      circuit as it is.
+ * @param[in] second_parameter Value of the second stepped parameter of a two-dimensional step, applied together
+ *                             with the first; none steps a single parameter. The two must differ.
  * @param[in] monitor   Where the run looks for a stop request, reports its progress and hands over the points made so
  *                      far; the default runs it in one piece.
  * @return  The voltages at every time point or an error, plus every line ngspice printed. Invalid settings
@@ -258,6 +262,8 @@ TransientRun RunTransient(const Circuit &circuit,
  * @param[in] settings  Frequency range and points per decade.
  * @param[in] parameter Value of the stepped parameter for this run, a part value or the temperature; none runs the
  *                      circuit as it is.
+ * @param[in] second_parameter Value of the second stepped parameter of a two-dimensional step, applied together
+ *                             with the first; none steps a single parameter. The two must differ.
  * @param[in] monitor   Where to look for a stop request and report progress, and who receives the sweep made so far;
  *                      a backend that cannot split the run ignores it.
  * @param[in] allow_warm_restart  True lets a backend with a kept model reuse it and seed from the previous solution;
@@ -292,6 +298,8 @@ ACSweepRun RunACSweep(const Circuit &circuit,
  * @param[in] settings  Swept source and range, and optionally a second source stepped once per curve.
  * @param[in] parameter Value of the stepped parameter for this run, a part value or the temperature; none runs the
  *                      circuit as it is.
+ * @param[in] second_parameter Value of the second stepped parameter of a two-dimensional step, applied together
+ *                             with the first; none steps a single parameter. The two must differ.
  * @param[in] monitor   Where to look for a stop request and report progress, and who receives the sweep made so far;
  *                      a backend that cannot split the run ignores it.
  * @param[in] allow_warm_restart  True lets a backend with a kept model reuse it and seed from the previous solution;
