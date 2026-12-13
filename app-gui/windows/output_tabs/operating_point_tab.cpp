@@ -11,6 +11,7 @@
 #include "implot.h"
 #include "results/operating_point_view.h"
 #include "results/parameter_step.h"
+#include "windows/output_tabs/convergence_plot.h"
 #include "windows/output_tabs/cursor_widgets.h"
 #include "windows/output_tabs/plot_tab.h"
 #include "windows/output_tabs/plot_widgets.h"
@@ -208,6 +209,7 @@ void OperatingPointTab::Draw(PlotExporter &exporter) {
     // The selector may have picked another step this frame
     if (const auto &shown = m_Results.GetOperatingPoint()) {
         DrawOperatingPoint(*shown, m_Schematic, exporter);
+        DrawNewtonConvergence(shown->NewtonTrace);
     }
 }
 
