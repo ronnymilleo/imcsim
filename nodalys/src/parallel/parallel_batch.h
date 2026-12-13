@@ -3,7 +3,7 @@
  * @brief   Runs a batch of independent indexed items on a per-batch team of std::jthread workers.
  * @details The team splits the indices into contiguous static ranges, one per worker, so the partition is a pure
  *          function of the item count and the team size and never depends on thread timing. That is what lets a
- *          caller reproduce the same numbers on any core count (jay #91). A team of one, or a batch of at most one
+ *          caller reproduce the same numbers on any core count. A team of one, or a batch of at most one
  *          item, runs serially on the calling thread. Cancellation and progress are optional callbacks; the runner
  *          itself holds no state between calls, so there is no persistent pool to shut down.
  */

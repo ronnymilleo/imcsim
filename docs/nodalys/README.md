@@ -173,9 +173,9 @@ batch.
 A **persistent thread pool** was deferred rather than chosen: spawning a team per analysis costs tens of microseconds per
 thread, negligible beside the hundreds of LU factorizations a sweep performs, while a pool adds lifetime/shutdown
 complexity and risks oversubscription alongside the teams `app-core` already runs. A pool becomes worth it when many small
-batches run per second (interactive live AC re-runs, or the batched solve API of jay #83 driving many short sweeps), or
+batches run per second (interactive live AC re-runs, or the batched solve API driving many short sweeps), or
 when a single shared scheduler should cap total concurrency across `app-core` runs and Nodalys internals. The static
-partition is what lets jay #91 guarantee identical numbers on any core count: each frequency is an independent solve
+partition is what guarantees identical numbers on any core count: each frequency is an independent solve
 written back by index, so the result is bitwise identical regardless of scheduling, as the AC equivalence tests assert.
 
 ### Reproducibility

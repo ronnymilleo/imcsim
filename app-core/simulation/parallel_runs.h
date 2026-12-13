@@ -6,7 +6,7 @@
  *          `max_threads` (the hardware concurrency by default) takes items in order from an atomic counter and stops
  *          taking new ones as soon as the caller cancels or a worker asks to stop early. Which thread runs which item
  *          depends on timing, but every item is independent and callers write and fold results by index, so the
- *          numbers never depend on the schedule (jay #91).
+ *          numbers never depend on the schedule.
  */
 
 #ifndef IMCSIM_PARALLEL_RUNS_H
