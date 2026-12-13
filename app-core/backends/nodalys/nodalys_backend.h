@@ -9,6 +9,7 @@
 #ifndef IMCSIM_NODALYS_BACKEND_H
 #define IMCSIM_NODALYS_BACKEND_H
 
+#include "backends/nodalys/session_cache.h"
 #include "simulation/simulation_backend.h"
 
 namespace Core {
@@ -25,7 +26,8 @@ public:
     const BackendCapabilities &GetCapabilities() const override;
 
     OperatingPointRun RunOperatingPoint(const Circuit &circuit,
-                                        const std::optional<double> &temperature_celsius) override;
+                                        const std::optional<double> &temperature_celsius,
+                                        bool allow_warm_restart) override;
     TransientRun RunTransient(const Circuit &circuit,
                               const TransientSettings &settings,
                               const std::optional<double> &temperature_celsius,
@@ -33,11 +35,13 @@ public:
     DCSweepRun RunDCSweep(const Circuit &circuit,
                           const DCSweepSettings &settings,
                           const std::optional<double> &temperature_celsius,
-                          const RunMonitor &monitor) override;
+                          const RunMonitor &monitor,
+                          bool allow_warm_restart) override;
     ACSweepRun RunACSweep(const Circuit &circuit,
                           const ACSweepSettings &settings,
                           const std::optional<double> &temperature_celsius,
-                          const RunMonitor &monitor) override;
+                          const RunMonitor &monitor,
+                          bool allow_warm_restart) override;
     NoiseRun RunNoise(const Circuit &circuit, const NoiseSettings &settings) override;
     TransferFunctionRun RunTransferFunction(const Circuit &circuit, const TransferFunctionSettings &settings) override;
     SensitivityRun RunSensitivity(const Circuit &circuit, const SensitivitySettings &settings) override;
@@ -56,6 +60,8 @@ public:
 
 private:
     BackendCapabilities m_Capabilities;
+    /// The kept model of the last OP/DC/AC run, reused on value-only changes; confined to the simulation worker.
+    NodalysSessionCache m_SessionCache;
 };
 
 } // namespace Core

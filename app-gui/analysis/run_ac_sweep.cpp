@@ -50,7 +50,8 @@ void AnalysisControls::StartSingleACSweep(const Core::Circuit &circuit, const Co
                           .OnAcChunk = MakeSweepSink<Core::ACSweep>(
                               control,
                               circuit_version,
-                              [this](std::optional<Core::ACSweep> sweep) { m_Results.SetACSweep(std::move(sweep)); })});
+                              [this](std::optional<Core::ACSweep> sweep) { m_Results.SetACSweep(std::move(sweep)); })},
+                         true);
                  },
                  [this](Core::ACSweepRun run) {
                      RecordRunOutcome(Analysis::AC_SWEEP,

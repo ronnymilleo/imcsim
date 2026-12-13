@@ -79,7 +79,8 @@ void AnalysisControls::StartSingleDCSweep(const Core::Circuit &circuit, const Co
                           .OnDcChunk = MakeSweepSink<Core::DCSweep>(
                               control,
                               circuit_version,
-                              [this](std::optional<Core::DCSweep> sweep) { m_Results.SetDCSweep(std::move(sweep)); })});
+                              [this](std::optional<Core::DCSweep> sweep) { m_Results.SetDCSweep(std::move(sweep)); })},
+                         true);
                  },
                  [this](Core::DCSweepRun run) {
                      RecordRunOutcome(Analysis::DC_SWEEP,

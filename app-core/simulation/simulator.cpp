@@ -131,7 +131,7 @@ std::vector<std::optional<CombinationOutcome>> RunCombinations(const Circuit &ci
     RunBatch(row_count, is_concurrent, control, [&](const std::size_t combination) {
         InputCopies copies = CopyInputs(circuit, input_names);
         TruthTableRow row = SetCombination(copies.Inputs, combination);
-        OperatingPointRun point = backend.RunOperatingPoint(copies.Simulated, std::nullopt);
+        OperatingPointRun point = backend.RunOperatingPoint(copies.Simulated, std::nullopt, false);
         outcomes[combination] = CombinationOutcome{.Row = std::move(row), .Point = std::move(point)};
         return true;
     });
@@ -185,11 +185,15 @@ TruthTableRun ConcludeTable(TruthTable table, TruthTableRun run, FirstFailure fa
  *                       inputs and supply rails.
  * @param[in] parameter  Value of the stepped parameter for this run, a part value or the temperature; none runs the
  *                       circuit as it is.
+ * @param[in] allow_warm_restart  True lets a backend with a kept model reuse it and warm-start from the previous
+ *                       solution; only a single interactive run may ask, never a batch draw, whose results must not
+ *                       depend on the order the draws run in. A backend without a kept model ignores it.
  * @return  The node voltages or an error, plus every line ngspice printed. Warnings such as "singular matrix"
  *          can come with a successful result whose values are meaningless, so show the messages to the user.
  * @note    Not thread-safe: the backend in use may be a single global instance, as ngspice is.
  */
-OperatingPointRun RunOperatingPoint(const Circuit &circuit, const std::optional<ParameterValue> &parameter) {
+OperatingPointRun
+RunOperatingPoint(const Circuit &circuit, const std::optional<ParameterValue> &parameter, bool allow_warm_restart) {
     if (const std::optional<std::string> error = FindProblem(circuit, std::nullopt, AnalysisKind::OPERATING_POINT)) {
         return {std::unexpected(*error), {}};
     }
@@ -197,7 +201,7 @@ OperatingPointRun RunOperatingPoint(const Circuit &circuit, const std::optional<
     if (!applied) {
         return {std::unexpected(applied.error()), {}};
     }
-    return GetBackend().RunOperatingPoint(applied->Simulated, applied->Temperature);
+    return GetBackend().RunOperatingPoint(applied->Simulated, applied->Temperature, allow_warm_restart);
 }
 
 /**
@@ -245,6 +249,9 @@ TransientRun RunTransient(const Circuit &circuit,
  *                      circuit as it is.
  * @param[in] monitor   Where to look for a stop request and report progress, and who receives the sweep made so far;
  *                      a backend that cannot split the run ignores it.
+ * @param[in] allow_warm_restart  True lets a backend with a kept model reuse it and seed from the previous solution;
+ *                      only a single interactive run may ask, never a batch draw. A backend without a kept model
+ *                      ignores it.
  * @return  The magnitude and phase of every node at every frequency or an error, plus every line ngspice
  *          printed. Invalid settings and circuits without an AC source are rejected before reaching the backend. A
  *          run that was stopped returns the points made until then, with IsComplete false.
@@ -253,7 +260,8 @@ TransientRun RunTransient(const Circuit &circuit,
 ACSweepRun RunACSweep(const Circuit &circuit,
                       const ACSweepSettings &settings,
                       const std::optional<ParameterValue> &parameter,
-                      const RunMonitor &monitor) {
+                      const RunMonitor &monitor,
+                      bool allow_warm_restart) {
     if (const std::optional<std::string> error =
             FindProblem(circuit, CheckACSweepSettings(circuit, settings), AnalysisKind::AC_SWEEP)) {
         return {std::unexpected(*error), {}};
@@ -262,7 +270,7 @@ ACSweepRun RunACSweep(const Circuit &circuit,
     if (!applied) {
         return {std::unexpected(applied.error()), {}};
     }
-    return GetBackend().RunACSweep(applied->Simulated, settings, applied->Temperature, monitor);
+    return GetBackend().RunACSweep(applied->Simulated, settings, applied->Temperature, monitor, allow_warm_restart);
 }
 
 /**
@@ -274,6 +282,9 @@ ACSweepRun RunACSweep(const Circuit &circuit,
  *                      circuit as it is.
  * @param[in] monitor   Where to look for a stop request and report progress, and who receives the sweep made so far;
  *                      a backend that cannot split the run ignores it.
+ * @param[in] allow_warm_restart  True lets a backend with a kept model reuse it and seed from the previous solution;
+ *                      only a single interactive run may ask, never a batch draw. A backend without a kept model
+ *                      ignores it.
  * @return  The node voltages and currents along the sweep, one curve per stepped value, or an error, plus every
  *          line ngspice printed. Invalid settings are rejected before reaching the backend. A run that was stopped
  *          returns the curves made until then, with IsComplete false and the last curve possibly partial.
@@ -283,7 +294,8 @@ ACSweepRun RunACSweep(const Circuit &circuit,
 DCSweepRun RunDCSweep(const Circuit &circuit,
                       const DCSweepSettings &settings,
                       const std::optional<ParameterValue> &parameter,
-                      const RunMonitor &monitor) {
+                      const RunMonitor &monitor,
+                      bool allow_warm_restart) {
     if (const std::optional<std::string> error =
             FindProblem(circuit, CheckDCSweepSettings(circuit, settings), AnalysisKind::DC_SWEEP)) {
         return {std::unexpected(*error), {}};
@@ -292,7 +304,7 @@ DCSweepRun RunDCSweep(const Circuit &circuit,
     if (!applied) {
         return {std::unexpected(applied.error()), {}};
     }
-    return GetBackend().RunDCSweep(applied->Simulated, settings, applied->Temperature, monitor);
+    return GetBackend().RunDCSweep(applied->Simulated, settings, applied->Temperature, monitor, allow_warm_restart);
 }
 
 /**

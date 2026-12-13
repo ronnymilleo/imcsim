@@ -39,8 +39,8 @@ public:
 
     const Core::BackendCapabilities &GetCapabilities() const override { return m_Capabilities; }
 
-    Core::OperatingPointRun RunOperatingPoint(const Core::Circuit &circuit,
-                                              const std::optional<double> &temperature_celsius) override {
+    Core::OperatingPointRun
+    RunOperatingPoint(const Core::Circuit &circuit, const std::optional<double> &temperature_celsius, bool) override {
         {
             const std::lock_guard lock(m_Mutex);
             ++OperatingPointRuns;
@@ -74,14 +74,16 @@ public:
     Core::ACSweepRun RunACSweep(const Core::Circuit &,
                                 const Core::ACSweepSettings &,
                                 const std::optional<double> &,
-                                const Core::RunMonitor &) override {
+                                const Core::RunMonitor &,
+                                bool) override {
         return {std::unexpected("not run by the fake"), {}};
     }
 
     Core::DCSweepRun RunDCSweep(const Core::Circuit &,
                                 const Core::DCSweepSettings &,
                                 const std::optional<double> &,
-                                const Core::RunMonitor &) override {
+                                const Core::RunMonitor &,
+                                bool) override {
         return {std::unexpected("not run by the fake"), {}};
     }
 
@@ -391,7 +393,7 @@ TEST_CASE("Without a default backend every analysis is refused with a reason and
         Core::FindUnsupported(backend, {Core::ComponentType::RESISTOR}, Core::AnalysisKind::TRANSIENT);
     REQUIRE(reason.has_value());
     CHECK(reason->contains("does not run the transient analysis"));
-    const Core::OperatingPointRun run = backend.RunOperatingPoint(Core::Circuit{}, std::nullopt);
+    const Core::OperatingPointRun run = backend.RunOperatingPoint(Core::Circuit{}, std::nullopt, false);
     REQUIRE_FALSE(run.Result.has_value());
     CHECK(run.Result.error() == "No simulation engine was installed");
 

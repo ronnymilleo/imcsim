@@ -155,10 +155,14 @@ public:
      * @brief   Computes the DC operating point of a circuit.
      * @param[in] circuit              Circuit to simulate, already checked.
      * @param[in] temperature_celsius  Temperature of the run in degrees Celsius, or none for the default one.
+     * @param[in] allow_warm_restart   True lets a backend with a kept model reuse it and warm-start from the previous
+     *                                 solution; only a single interactive run asks, never a batch draw. A backend
+     *                                 without a kept model ignores it.
      * @return  The node voltages and currents or an error, plus the messages of the backend.
      */
     virtual OperatingPointRun RunOperatingPoint(const Circuit &circuit,
-                                                const std::optional<double> &temperature_celsius) = 0;
+                                                const std::optional<double> &temperature_celsius,
+                                                bool allow_warm_restart) = 0;
     /**
      * @brief   Simulates how the node voltages and currents of a circuit change over time.
      * @param[in] circuit              Circuit to simulate, already checked.
@@ -180,13 +184,17 @@ public:
      * @param[in] temperature_celsius  Temperature of the run in degrees Celsius, or none for the default one.
      * @param[in] monitor              Where to look for a stop request and report progress, and who receives the sweep
      *                                 made so far; a backend that cannot split the run ignores it.
+     * @param[in] allow_warm_restart   True lets a backend with a kept model reuse it and seed from the previous
+     *                                 solution; only a single interactive run asks, never a batch draw. A backend
+     *                                 without a kept model ignores it.
      * @return  The magnitude and phase of every node and current at every frequency or an error, plus the messages of
      *          the backend. A run that was stopped returns the points made until then, with IsComplete false.
      */
     virtual ACSweepRun RunACSweep(const Circuit &circuit,
                                   const ACSweepSettings &settings,
                                   const std::optional<double> &temperature_celsius,
-                                  const RunMonitor &monitor) = 0;
+                                  const RunMonitor &monitor,
+                                  bool allow_warm_restart) = 0;
     /**
      * @brief   Sweeps a source through a range of DC values and finds the operating point at each one.
      * @param[in] circuit              Circuit to simulate, already checked.
@@ -194,6 +202,9 @@ public:
      * @param[in] temperature_celsius  Temperature of the run in degrees Celsius, or none for the default one.
      * @param[in] monitor              Where to look for a stop request and report progress, and who receives the sweep
      *                                 made so far; a backend that cannot split the run ignores it.
+     * @param[in] allow_warm_restart   True lets a backend with a kept model reuse it and seed from the previous
+     *                                 solution; only a single interactive run asks, never a batch draw. A backend
+     *                                 without a kept model ignores it.
      * @return  The node voltages and currents along the sweep, one curve per stepped value, or an error, plus the
      *          messages of the backend. A run that was stopped returns the curves made until then, with IsComplete
      *          false and the last curve possibly partial.
@@ -201,7 +212,8 @@ public:
     virtual DCSweepRun RunDCSweep(const Circuit &circuit,
                                   const DCSweepSettings &settings,
                                   const std::optional<double> &temperature_celsius,
-                                  const RunMonitor &monitor) = 0;
+                                  const RunMonitor &monitor,
+                                  bool allow_warm_restart) = 0;
     /**
      * @brief   Computes the noise of a circuit at a node across frequency, and refers it to an input source.
      * @param[in] circuit   Circuit to simulate, already checked.

@@ -327,6 +327,7 @@ FinishAcSweep(AcSweepResult &result, const SweepOutcome &outcome, std::vector<Di
  * @param[in]     max_threads  Upper bound on the worker team, or 0 for the hardware concurrency; 1 forces a serial
  *                             sweep on the calling thread.
  * @param[in]     monitor      Cancellation, progress and partial-result callbacks, or empty for a plain sweep.
+ * @param[in]     initial_op   Operating point to warm-start the bias solve from, or null to start cold.
  * @return  The magnitudes in decibels and the phases in degrees at each frequency, or an error description. A stopped
  *          sweep returns the points made until then with IsComplete false.
  */
@@ -335,7 +336,8 @@ std::expected<AcSweepResult, std::string> ComputeACSweep(CompiledCircuit &compil
                                                          const ConvergenceOptions &options,
                                                          std::vector<DiagnosticMessage> *messages,
                                                          const std::size_t max_threads,
-                                                         const RunMonitor &monitor) {
+                                                         const RunMonitor &monitor,
+                                                         const std::vector<double> *initial_op) {
     if (!IsValidSweepRange(settings.StartFrequency, settings.StopFrequency, settings.PointsPerDecade)) {
         return std::unexpected("The AC sweep has invalid frequency settings; check start, stop and points per decade");
     }
@@ -343,7 +345,8 @@ std::expected<AcSweepResult, std::string> ComputeACSweep(CompiledCircuit &compil
         SolveOperatingPoint(compiled,
                             options,
                             "Nodalys found no operating point to linearize the AC sweep around",
-                            messages);
+                            messages,
+                            initial_op);
     if (!x_dc) {
         return std::unexpected(x_dc.error());
     }

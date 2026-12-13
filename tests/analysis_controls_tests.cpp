@@ -212,7 +212,7 @@ public:
 
     const Core::BackendCapabilities &GetCapabilities() const override { return m_Capabilities; }
 
-    Core::OperatingPointRun RunOperatingPoint(const Core::Circuit &, const std::optional<double> &) override {
+    Core::OperatingPointRun RunOperatingPoint(const Core::Circuit &, const std::optional<double> &, bool) override {
         return {std::unexpected("no"), {}};
     }
 
@@ -231,14 +231,16 @@ public:
     Core::ACSweepRun RunACSweep(const Core::Circuit &,
                                 const Core::ACSweepSettings &,
                                 const std::optional<double> &,
-                                const Core::RunMonitor &) override {
+                                const Core::RunMonitor &,
+                                bool) override {
         return {std::unexpected("no"), {}};
     }
 
     Core::DCSweepRun RunDCSweep(const Core::Circuit &,
                                 const Core::DCSweepSettings &,
                                 const std::optional<double> &,
-                                const Core::RunMonitor &) override {
+                                const Core::RunMonitor &,
+                                bool) override {
         return {std::unexpected("no"), {}};
     }
 

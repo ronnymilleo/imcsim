@@ -243,11 +243,12 @@ TEST_CASE("The operating point of 100- and 500-node RC ladders matches ngspice, 
 
         Core::OperatingPointRun exp;
         const double ngspice_ms =
-            MeasureMs([&]() { exp = Ngspice().RunOperatingPoint(circuit.Instance, std::nullopt); });
+            MeasureMs([&]() { exp = Ngspice().RunOperatingPoint(circuit.Instance, std::nullopt, false); });
         REQUIRE(exp.Result.has_value());
 
         Core::OperatingPointRun act;
-        const double nodalys_ms = MeasureMs([&]() { act = nodalys.RunOperatingPoint(circuit.Instance, std::nullopt); });
+        const double nodalys_ms =
+            MeasureMs([&]() { act = nodalys.RunOperatingPoint(circuit.Instance, std::nullopt, false); });
         REQUIRE(act.Result.has_value());
 
         REQUIRE(act.Result->NodeVoltages.size() == exp.Result->NodeVoltages.size());
@@ -264,11 +265,12 @@ TEST_CASE("The operating point of 100- and 500-node RC ladders matches ngspice, 
 
         Core::OperatingPointRun exp;
         const double ngspice_ms =
-            MeasureMs([&]() { exp = Ngspice().RunOperatingPoint(circuit.Instance, std::nullopt); });
+            MeasureMs([&]() { exp = Ngspice().RunOperatingPoint(circuit.Instance, std::nullopt, false); });
         REQUIRE(exp.Result.has_value());
 
         Core::OperatingPointRun act;
-        const double nodalys_ms = MeasureMs([&]() { act = nodalys.RunOperatingPoint(circuit.Instance, std::nullopt); });
+        const double nodalys_ms =
+            MeasureMs([&]() { act = nodalys.RunOperatingPoint(circuit.Instance, std::nullopt, false); });
         REQUIRE(act.Result.has_value());
 
         REQUIRE(act.Result->NodeVoltages.size() == exp.Result->NodeVoltages.size());
@@ -329,11 +331,13 @@ TEST_CASE("The operating point of a 30-stage diode ladder matches ngspice, timed
     Core::NodalysBackend nodalys;
 
     Core::OperatingPointRun exp;
-    const double ngspice_ms = MeasureMs([&]() { exp = Ngspice().RunOperatingPoint(circuit.Instance, std::nullopt); });
+    const double ngspice_ms =
+        MeasureMs([&]() { exp = Ngspice().RunOperatingPoint(circuit.Instance, std::nullopt, false); });
     REQUIRE(exp.Result.has_value());
 
     Core::OperatingPointRun act;
-    const double nodalys_ms = MeasureMs([&]() { act = nodalys.RunOperatingPoint(circuit.Instance, std::nullopt); });
+    const double nodalys_ms =
+        MeasureMs([&]() { act = nodalys.RunOperatingPoint(circuit.Instance, std::nullopt, false); });
     REQUIRE(act.Result.has_value());
 
     REQUIRE(act.Result->NodeVoltages.size() == exp.Result->NodeVoltages.size());
@@ -353,12 +357,12 @@ TEST_CASE("The DC sweep of cascaded BJT amplifiers matches ngspice, timed agains
 
     Core::DCSweepRun exp;
     const double ngspice_ms =
-        MeasureMs([&]() { exp = Ngspice().RunDCSweep(circuit.Instance, settings, std::nullopt, {}); }, 2);
+        MeasureMs([&]() { exp = Ngspice().RunDCSweep(circuit.Instance, settings, std::nullopt, {}, false); }, 2);
     REQUIRE(exp.Result.has_value());
 
     Core::DCSweepRun act;
     const double nodalys_ms =
-        MeasureMs([&]() { act = nodalys.RunDCSweep(circuit.Instance, settings, std::nullopt, {}); }, 2);
+        MeasureMs([&]() { act = nodalys.RunDCSweep(circuit.Instance, settings, std::nullopt, {}, false); }, 2);
     REQUIRE(act.Result.has_value());
 
     REQUIRE(act.Result->SweptValues.size() == exp.Result->SweptValues.size());
@@ -391,12 +395,12 @@ TEST_CASE("The AC sweep of a 100-node network matches ngspice, timed against it"
 
     Core::ACSweepRun exp;
     const double ngspice_ms =
-        MeasureMs([&]() { exp = Ngspice().RunACSweep(circuit.Instance, settings, std::nullopt, {}); }, 2);
+        MeasureMs([&]() { exp = Ngspice().RunACSweep(circuit.Instance, settings, std::nullopt, {}, false); }, 2);
     REQUIRE(exp.Result.has_value());
 
     Core::ACSweepRun act;
     const double nodalys_ms =
-        MeasureMs([&]() { act = nodalys.RunACSweep(circuit.Instance, settings, std::nullopt, {}); }, 2);
+        MeasureMs([&]() { act = nodalys.RunACSweep(circuit.Instance, settings, std::nullopt, {}, false); }, 2);
     REQUIRE(act.Result.has_value());
 
     REQUIRE(act.Result->Frequencies.size() == exp.Result->Frequencies.size());

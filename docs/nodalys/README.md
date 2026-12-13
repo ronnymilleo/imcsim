@@ -87,6 +87,7 @@
 │   │   ├── results.h                  Analysis result structures and accessors
 │   │   ├── types.h                    Component parameters, units, and enums
 │   │   ├── circuit.h                  Opaque Circuit handle
+│   │   ├── live_session.h             Kept-model session: value changes and warm-started re-runs
 │   │   ├── circuit_builder.h          Fluent CircuitBuilder for components & models
 │   │   ├── expression.h               Expression of voltages, currents and time with exact derivatives
 │   │   ├── netlist_parser.h           SPICE netlist parser and ParseSpiceNumber
@@ -94,7 +95,7 @@
 │   │   ├── exporters.h                CSV, JSON, SPICE Raw, and Touchstone exporters
 │   │   └── logic_bridge.h             Logic level conversion helpers, groundwork for co-simulation
 │   └── src/
-│       ├── api/                       CircuitBuilder implementation and Circuit internals
+│       ├── api/                       CircuitBuilder implementation, Circuit internals, and the LiveSession kept model
 │       ├── analyses/                  Solvers: .op, .dc, .tran, .ac, .tf, .noise, .sp, .pz, .sens (DC and AC), .hb
 │       ├── bridge/                    Logic level conversion helpers (no co-simulation yet)
 │       ├── cli/                       Standalone CLI binary entry point (`nodalys`)
@@ -117,6 +118,8 @@
     ├── parameter_conversion.h / .cpp  Component parameter mapping
     ├── spice_block_check.h / .cpp     Pre-run validation for SPICE-text blocks
     ├── nodalys_results.h / .cpp       Translates Nodalys results to Core result types
+    ├── nodalys_monitors.h / .cpp      Bridges Core run monitors to Nodalys monitors (live transient, sweeps)
+    ├── session_cache.h / .cpp         Keeps the compiled model across runs, reusing it on value-only changes
     └── nodalys_backend.h / .cpp       Core::SimulationBackend implementation (NodalysBackend)
 ```
 
@@ -124,7 +127,7 @@
 
 | Module / Directory | Responsibility |
 | :--- | :--- |
-| `include/nodalys/` | Public C++23 interface exporting `CircuitBuilder`, `Circuit`, `AddSubcircuitText`, `ParseNetlist`, and free analysis functions in [`analyses.h`](../../nodalys/include/nodalys/analyses.h) (`ComputeOperatingPoint`, `ComputeTransient`, `ComputeDCSweep`, `ComputeACSweep`, `ComputeTransferFunction`, `ComputeNoise`, `ComputeSParameters`, `ComputePoleZero`, `ComputeSensitivity`, `ComputeAcSensitivity`, `ComputeHarmonicBalance`). |
+| `include/nodalys/` | Public C++23 interface exporting `CircuitBuilder`, `Circuit`, `LiveSession`, `AddSubcircuitText`, `ParseNetlist`, and free analysis functions in [`analyses.h`](../../nodalys/include/nodalys/analyses.h) (`ComputeOperatingPoint`, `ComputeTransient`, `ComputeDCSweep`, `ComputeACSweep`, `ComputeTransferFunction`, `ComputeNoise`, `ComputeSParameters`, `ComputePoleZero`, `ComputeSensitivity`, `ComputeAcSensitivity`, `ComputeHarmonicBalance`). |
 | `src/mna/` | Real and complex Modified Nodal Analysis (MNA) matrix assembly, transpose solve, dynamic $G_{\min}$ stabilization, residual verification, and the batched sparse solve (`batched_solve.h`): many systems sharing one sparsity pattern factored on a worker team with one symbolic ordering (plus one union ordering on pattern drift) and per-worker numeric workspaces. |
 | `src/linear/` | `BasicDenseMatrix<Scalar>` (LU decomposition), Moler-Stewart QZ generalized eigenvalue solver (`ComputeGeneralizedEigenvalues`), and internal radix-2 Cooley-Tukey FFT (`FftPlan`, `RealToHarmonics`, `HarmonicsToReal`). |
 | `src/newton/` | Damped nonlinear Newton-Raphson driver with semiconductor junction damping (`pnjlim`, `fetlim`), logic output limiting, and fallback homotopy strategies (*Gmin stepping* and *Source stepping*). |
@@ -142,6 +145,8 @@
 | :--- | :--- |
 | [`compiler.h`](../../app-core/backends/nodalys/compiler.h) / [`compiler.cpp`](../../app-core/backends/nodalys/compiler.cpp) | Translates `Core::Circuit` components, hierarchical subcircuits, parameter expressions, and logic parts directly into `Nodalys::CircuitBuilder`. |
 | [`nodalys_backend.h`](../../app-core/backends/nodalys/nodalys_backend.h) / [`nodalys_backend.cpp`](../../app-core/backends/nodalys/nodalys_backend.cpp) | Implements `Core::SimulationBackend`, reporting capabilities and executing analyses directly on Nodalys with chunk streaming for the transient, AC and DC sweeps, live pacing and diagnostic forwarding. |
+| [`nodalys_monitors.h`](../../app-core/backends/nodalys/nodalys_monitors.h) / [`nodalys_monitors.cpp`](../../app-core/backends/nodalys/nodalys_monitors.cpp) | Bridges `Core::RunMonitor` to `Nodalys::RunMonitor`: live pacing and switch aliases for the transient, partial-result conversion for the sweeps. |
+| [`session_cache.h`](../../app-core/backends/nodalys/session_cache.h) / [`session_cache.cpp`](../../app-core/backends/nodalys/session_cache.cpp) | Keeps one `Nodalys::LiveSession` across OP/DC/AC runs, reusing the compiled model when the netlist differs only in resistor values, switch states and logic-input levels; anything else rebuilds it. |
 
 ### 3. Parallel Execution Model
 
@@ -197,6 +202,25 @@ Across platforms (Linux, Windows, macOS) the `mt19937_64` bits and the hand-writ
 ([`random_draws.cpp`](../../nodalys/src/devices/sources/random_draws.cpp),
 [`monte_carlo.cpp`](../../app-core/simulation/monte_carlo.cpp)) are fixed; only the last digit of `log`, `sqrt` and `cos`
 may differ between math libraries. Solver convergence tolerances (`ConvergenceOptions`) are unchanged by any of this.
+
+### Live Simulation Base
+
+[`LiveSession`](../../nodalys/include/nodalys/live_session.h) keeps one compiled circuit and its last operating point in
+memory across analyses, the base the live transient of P4 builds on. `ApplyChanges` updates element values in the kept
+model without recompiling (the same `LiveChange` path a live transient uses between chunks); `ComputeOperatingPoint`
+warm-starts Newton from the previous solution, skipping the nodeset pull as a sweep continuation does, so a value-only
+re-run converges in a few iterations and the symbolic ordering is reused — numbers are refactorized, not re-derived.
+`ComputeDCSweep` and `ComputeACSweep` run on the kept model and seed their first solve from the last operating point; a
+DC sweep brings the swept and stepped sources back to the circuit's values afterwards, so the model still matches the
+circuit as it stands. A topology change needs a new session.
+
+The backend keeps one session across runs ([`session_cache.cpp`](../../app-core/backends/nodalys/session_cache.cpp)):
+the netlist of the last run is the key, and a line-by-line diff decides reuse from rebuild. Only resistor values,
+switch states and logic-input levels may differ — any other changed line (topology, models, subcircuits, options,
+markers, sources, capacitors, potentiometers) rebuilds the session, which is always correct, only slower. The run
+temperature is part of the key. The cache belongs to the simulation worker thread, as every backend run does. A warm
+re-run says so in its messages ("live session warm-started from the previous solution"), and the iteration count of
+each solve is in the convergence line.
 
 ---
 

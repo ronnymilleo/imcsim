@@ -49,23 +49,14 @@ struct SweepPublication {
     bool IsStopped = false;
 };
 
-std::vector<ComponentCurrent> ReadCurrents(const CompiledCircuit &compiled, const std::vector<double> &x) {
-    const std::vector<double> values = ReadCurrentValues(compiled, x);
-    std::vector<ComponentCurrent> currents;
-    currents.reserve(values.size());
-    for (std::size_t index = 0; index < values.size(); ++index) {
-        currents.push_back({compiled.Currents[index].Name, values[index]});
-    }
-    return currents;
-}
-
-std::vector<double> ReadNodeVoltages(const CompiledCircuit &compiled, const std::vector<double> &x) {
-    std::vector<double> voltages(static_cast<std::size_t>(compiled.CircuitNodeCount), 0.0);
-    for (int node = 1; node < compiled.CircuitNodeCount; ++node) {
-        voltages[static_cast<std::size_t>(node)] = x[static_cast<std::size_t>(compiled.System->NodeIndex(node))];
-    }
-    return voltages;
-}
+/**
+ * @struct  SweepSources
+ * @brief   The devices a DC sweep moves: the swept source, and the stepped one when there is one.
+ */
+struct SweepSources {
+    Device *Swept;
+    Device *Stepped; ///< Null when no source is stepped.
+};
 
 bool SetSourceValue(Device *device, const double value) {
     if (auto *source = device->AsIndependentSource()) {
@@ -163,7 +154,7 @@ std::optional<std::string> SweepCurve(SweepRun &run, SweepPublication &publicati
         }
         AppendPoint(publication.Sweep.Curves.back(),
                     ReadNodeVoltages(run.Compiled, run.Solution),
-                    ReadCurrents(run.Compiled, run.Solution));
+                    ReadComponentCurrents(run.Compiled, run.Solution));
         PublishPoint(publication);
     }
     return std::nullopt;
@@ -185,6 +176,28 @@ std::optional<std::string> RunSteppedCurves(SweepRun &run,
         }
     }
     return std::nullopt;
+}
+
+/**
+ * @brief   Finds the swept and stepped sources of a DC sweep by name.
+ * @param[in,out] compiled  Compiled circuit whose devices the sweep moves.
+ * @param[in]     settings  Swept source name, and the stepped source name when there is one.
+ * @return  The two devices, or the name that was not found.
+ */
+std::expected<SweepSources, std::string> FindSweepSources(CompiledCircuit &compiled, const DcSweepConfig &settings) {
+    const std::expected<Device *, std::string> swept = FindSourceByName(compiled, settings.SweptSource);
+    if (!swept) {
+        return std::unexpected(swept.error());
+    }
+    Device *stepped = nullptr;
+    if (!settings.SteppedSource.empty()) {
+        const std::expected<Device *, std::string> found = FindSourceByName(compiled, settings.SteppedSource);
+        if (!found) {
+            return std::unexpected(found.error());
+        }
+        stepped = *found;
+    }
+    return SweepSources{.Swept = *swept, .Stepped = stepped};
 }
 
 /**
@@ -250,7 +263,7 @@ std::expected<OperatingPointResult, std::string> ComputeOperatingPoint(CompiledC
     DescribeOutcome(outcome, "operating point", messages);
     OperatingPointResult point;
     point.NodeVoltages = ReadNodeVoltages(compiled, x);
-    point.Currents = ReadCurrents(compiled, x);
+    point.Currents = ReadComponentCurrents(compiled, x);
     return point;
 }
 
@@ -264,6 +277,7 @@ std::expected<OperatingPointResult, std::string> ComputeOperatingPoint(CompiledC
  * @param[in]     options   Numerical limits of the solves.
  * @param[out]    messages  Diagnostic messages collected during the analysis; may be null.
  * @param[in]     monitor   Cancellation, progress and partial-result callbacks, or empty for a plain sweep.
+ * @param[in]     initial_solution  Solution to seed the first sweep point from, or null to start cold.
  * @return  One curve of node voltages and currents per value of the stepped source, or an error description. A stopped
  *          sweep returns the curves made until then with IsComplete false.
  */
@@ -271,36 +285,33 @@ std::expected<DcSweepResult, std::string> ComputeDCSweep(CompiledCircuit &compil
                                                          const DcSweepConfig &settings,
                                                          const ConvergenceOptions &options,
                                                          std::vector<DiagnosticMessage> *messages,
-                                                         const RunMonitor &monitor) {
-    const std::expected<Device *, std::string> swept = FindSourceByName(compiled, settings.SweptSource);
-    if (!swept) {
-        return std::unexpected(swept.error());
+                                                         const RunMonitor &monitor,
+                                                         const std::vector<double> *initial_solution) {
+    const std::expected<SweepSources, std::string> sources = FindSweepSources(compiled, settings);
+    if (!sources) {
+        return std::unexpected(sources.error());
     }
-    Device *stepped_device = nullptr;
-    if (!settings.SteppedSource.empty()) {
-        const std::expected<Device *, std::string> stepped = FindSourceByName(compiled, settings.SteppedSource);
-        if (!stepped) {
-            return std::unexpected(stepped.error());
-        }
-        stepped_device = *stepped;
-    }
-
-    DcSweepResult sweep = MakeDcSweepResult(settings, **swept, stepped_device);
+    DcSweepResult sweep = MakeDcSweepResult(settings, *sources->Swept, sources->Stepped);
     if (sweep.SweptValues.empty()) {
         return std::unexpected("The DC sweep has no points; check its start, stop and step");
     }
     // Without a stepped source there is one curve, which holds the stepped value at zero
     const std::vector<double> step_values =
-        stepped_device != nullptr
+        sources->Stepped != nullptr
             ? GenerateSweepValues(settings.SteppedStart, settings.SteppedStop, settings.SteppedStep)
             : std::vector<double>{0.0};
 
-    std::vector<double> x0(static_cast<std::size_t>(compiled.System->GetSize()), 0.0);
-    SweepRun run{compiled, options, *swept, sweep.SweptSource, sweep.SweptValues, std::move(x0), {}, {}};
+    // A kept solution seeds the first point as a continuation; only a cold start reads the nodesets
+    const auto size = static_cast<std::size_t>(compiled.System->GetSize());
+    const bool is_warm = initial_solution != nullptr && initial_solution->size() == size;
+    std::vector<double> x0 = is_warm ? *initial_solution : std::vector<double>(size, 0.0);
+    TimeContext start;
+    start.AppliesNodesets = !is_warm;
+    SweepRun run{compiled, options, sources->Swept, sweep.SweptSource, sweep.SweptValues, std::move(x0), start, {}};
     SweepPublication publication{.Sweep = sweep,
                                  .Monitor = monitor,
                                  .TotalPoints = step_values.size() * sweep.SweptValues.size()};
-    if (const std::optional<std::string> error = RunSteppedCurves(run, publication, stepped_device, step_values)) {
+    if (const std::optional<std::string> error = RunSteppedCurves(run, publication, sources->Stepped, step_values)) {
         return std::unexpected(*error);
     }
     return FinishDcSweep(sweep, publication, run, messages);

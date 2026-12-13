@@ -596,11 +596,12 @@ const BackendCapabilities &NgspiceBackend::GetCapabilities() const {
  * @brief   Computes the DC operating point of a circuit with ngspice.
  * @param[in] circuit              Circuit to simulate, already checked.
  * @param[in] temperature_celsius  Temperature of the run in degrees Celsius, or none for the default one.
+ * @param[in] allow_warm_restart   Ignored: ngspice keeps no model between runs.
  * @return  The node voltages or an error, plus every line ngspice printed. Warnings such as "singular matrix"
  *          can come with a successful result whose values are meaningless.
  */
-OperatingPointRun NgspiceBackend::RunOperatingPoint(const Circuit &circuit,
-                                                    const std::optional<double> &temperature_celsius) {
+OperatingPointRun
+NgspiceBackend::RunOperatingPoint(const Circuit &circuit, const std::optional<double> &temperature_celsius, bool) {
     return Simulate<OperatingPoint>(circuit,
                                     std::format("{}.op", TemperatureCard(temperature_celsius)),
                                     "op",
@@ -684,13 +685,15 @@ TransientRun NgspiceBackend::RunTransient(const Circuit &circuit,
  * @param[in] temperature_celsius  Temperature of the run in degrees Celsius, or none for the default one.
  * @param[in] monitor              Stop request, progress and the sweep made so far; with one, the sweep runs in
  *                                 stretches between frequency checkpoints and a stop keeps the points made.
+ * @param[in] allow_warm_restart  Ignored: ngspice keeps no model between runs.
  * @return  The magnitude and phase of every node at every frequency or an error, plus every line ngspice printed. A
  *          stopped run returns the points made until then, with IsComplete false.
  */
 ACSweepRun NgspiceBackend::RunACSweep(const Circuit &circuit,
                                       const ACSweepSettings &settings,
                                       const std::optional<double> &temperature_celsius,
-                                      const RunMonitor &monitor) {
+                                      const RunMonitor &monitor,
+                                      bool) {
     const std::string analysis = std::format("{}.ac dec {} {} {}",
                                              TemperatureCard(temperature_celsius),
                                              settings.PointsPerDecade,
@@ -746,6 +749,7 @@ ACSweepRun NgspiceBackend::RunACSweep(const Circuit &circuit,
  *                                 runs in stretches between checkpoints and a stop keeps the curve made until then.
  *                                 A sweep with a stepped source runs in one piece: ngspice makes the whole family in
  *                                 one run, and its partial curves cannot be told apart mid-run.
+ * @param[in] allow_warm_restart  Ignored: ngspice keeps no model between runs.
  * @return  The node voltages and currents along the sweep, one curve per stepped value, or an error, plus every line
  *          ngspice printed. A stopped run returns what it made, with IsComplete false and the last curve partial.
  * @note    AC and pulse sources are swept through their DC value.
@@ -753,7 +757,8 @@ ACSweepRun NgspiceBackend::RunACSweep(const Circuit &circuit,
 DCSweepRun NgspiceBackend::RunDCSweep(const Circuit &circuit,
                                       const DCSweepSettings &settings,
                                       const std::optional<double> &temperature_celsius,
-                                      const RunMonitor &monitor) {
+                                      const RunMonitor &monitor,
+                                      bool) {
     std::string analysis =
         std::format("{}.dc {}", TemperatureCard(temperature_celsius), FormatSweepRange(settings.Swept));
     if (settings.Stepped) {
