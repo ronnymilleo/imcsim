@@ -56,7 +56,7 @@ public:
     void AcceptStep(const std::vector<double> &x) override;
     void RejectStep() override;
 
-    [[nodiscard]] DeviceRoles GetRoles() override { return {.Sensitive = this, .Transient = this}; }
+    [[nodiscard]] DeviceRoles GetRoles() override { return {.Sensitive = this, .Transient = this, .Capacitor = this}; }
 
     bool ApplyLiveChange(LiveQuantity quantity, double value) override;
     [[nodiscard]] std::optional<SensitivityDescriptor> DescribeSensitivity() const override;
@@ -84,7 +84,7 @@ private:
  *          short (v = 0). In a transient with the trapezoidal rule, v(t+h) = (2L/h)(i(t+h) − i(t)) − v(t) stamps a
  *          resistance 2L/h on the branch row.
  */
-class InductorDevice : public Device, public SensitiveDevice, public TransientDevice {
+class InductorDevice : public Device, public SensitiveDevice, public TransientDevice, public BranchDevice {
 public:
     InductorDevice(int node_a, int node_b, int branch, double inductance, double initial_current, bool has_initial);
 
@@ -104,7 +104,7 @@ public:
      * @brief   Returns the inductor branch-current unknown index.
      * @return  Branch unknown index.
      */
-    int GetBranch() const { return m_Branch; }
+    [[nodiscard]] int GetBranch() const override { return m_Branch; }
 
     /**
      * @brief   Returns the inductance in Henries.
@@ -124,7 +124,7 @@ public:
     void AcceptStep(const std::vector<double> &x) override;
     void RejectStep() override;
 
-    [[nodiscard]] DeviceRoles GetRoles() override { return {.Sensitive = this, .Transient = this}; }
+    [[nodiscard]] DeviceRoles GetRoles() override { return {.Sensitive = this, .Transient = this, .Branch = this}; }
 
     bool ApplyLiveChange(LiveQuantity quantity, double value) override;
     [[nodiscard]] std::optional<SensitivityDescriptor> DescribeSensitivity() const override;

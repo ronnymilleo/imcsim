@@ -23,6 +23,8 @@
 
 namespace Nodalys {
 
+class BranchDevice;
+class CapacitorDevice;
 class FrequencyDevice;
 class IndependentSourceDevice;
 class NonlinearDevice;
@@ -39,6 +41,8 @@ struct DeviceRoles {
     IndependentSourceDevice *IndependentSource = nullptr; ///< Independent voltage or current source view.
     const NonlinearDevice *Nonlinear = nullptr;           ///< Newton-Raphson and Harmonic Balance nonlinear capability.
     TransientDevice *Transient = nullptr;                 ///< Stateful time-integration and breakpoint capability.
+    const CapacitorDevice *Capacitor = nullptr;           ///< Linear capacitor view, for the companion-model explain.
+    const BranchDevice *Branch = nullptr;                 ///< Branch-current unknown view, for labeling the system.
 };
 
 /**
@@ -252,6 +256,21 @@ public:
         (void)stop_time;
         return std::numeric_limits<double>::infinity();
     }
+};
+
+/**
+ * @class   BranchDevice
+ * @brief   A device that carries a branch-current unknown, such as a voltage source or an inductor.
+ */
+class BranchDevice {
+public:
+    virtual ~BranchDevice() = default;
+
+    /**
+     * @brief   The branch-current unknown index of this device.
+     * @return  Branch unknown index in the MNA system.
+     */
+    [[nodiscard]] virtual int GetBranch() const = 0;
 };
 
 /**

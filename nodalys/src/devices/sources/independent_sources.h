@@ -152,7 +152,7 @@ private:
  * @class   VoltageSourceDevice
  * @brief   An independent voltage source between two nodes as a branch unknown.
  */
-class VoltageSourceDevice : public IndependentSourceDevice {
+class VoltageSourceDevice : public IndependentSourceDevice, public BranchDevice {
 public:
     VoltageSourceDevice(int node_a,
                         int node_b,
@@ -168,7 +168,13 @@ public:
      * @brief   Returns the branch-current unknown index of this voltage source.
      * @return  Branch unknown index.
      */
-    int GetBranch() const { return m_Branch; }
+    [[nodiscard]] int GetBranch() const override { return m_Branch; }
+
+    [[nodiscard]] DeviceRoles GetRoles() override {
+        DeviceRoles roles = IndependentSourceDevice::GetRoles();
+        roles.Branch = this;
+        return roles;
+    }
 
     void Stamp(MnaSystem &sys, const std::vector<double> &x, const TimeContext &time) override;
     void StampAc(MnaSystem &reactive, const std::vector<double> &x_dc) const override;
