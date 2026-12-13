@@ -7,6 +7,7 @@
 #define NODALYS_RESULTS_H
 
 #include "nodalys/large_signal_results.h"
+#include "nodalys/types.h"
 #include <algorithm>
 #include <cmath>
 #include <complex>
@@ -250,9 +251,10 @@ struct NoiseResult {
  * @brief   DC Operating Point (.op) node voltages and branch currents.
  */
 struct OperatingPointResult {
-    std::vector<double> NodeVoltages;       ///< Node voltages indexed by NodeId (node 0 is ground and always 0 V).
-    std::vector<ComponentCurrent> Currents; ///< Component currents.
-    std::vector<std::string> Warnings;      ///< Warnings emitted during solution.
+    std::vector<double> NodeVoltages;         ///< Node voltages indexed by NodeId (node 0 is ground and always 0 V).
+    std::vector<ComponentCurrent> Currents;   ///< Component currents.
+    std::vector<std::string> Warnings;        ///< Warnings emitted during solution.
+    std::vector<NewtonIteration> NewtonTrace; ///< One record per Newton iteration of the solve.
 };
 
 /**

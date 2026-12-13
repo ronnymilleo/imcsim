@@ -55,6 +55,9 @@ struct ConvergenceOptions {
     double NormalStepFactor = 2.0;
     double MaxStepFactor = 8.0;
     double CutbackFactor = 0.125;
+    /// Receives one record per Newton iteration when non-null; the operating point entries set it to keep the trace
+    /// of the solve. Null leaves the loop untouched, as every batch and transient step runs it.
+    std::vector<NewtonIteration> *Trace = nullptr;
 };
 
 /**
