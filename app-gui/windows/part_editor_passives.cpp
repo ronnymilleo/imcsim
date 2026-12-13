@@ -8,6 +8,7 @@
 
 #include "circuit/components/source.h"
 #include "circuit/components/subcircuit.h"
+#include "misc/cpp/imgui_stdlib.h"
 #include "spice/standard_values.h"
 #include "windows/part_fields.h"
 #include <format>
@@ -65,6 +66,7 @@ bool DrawParameterChoice(Core::Component &component,
 void LoadPassiveFields(PassiveFields &fields, const Core::Component &component) {
     fields.InitialCondition.LoadOptional(component.GetInitialCondition());
     fields.Tolerance.LoadOptional(component.GetTolerance());
+    fields.MatchGroup = component.GetMatchGroup();
 }
 
 /**
@@ -161,6 +163,14 @@ void DrawTolerance(Core::Component &component,
         schematic.MarkModified();
     }
     ImGui::TextDisabled("Monte Carlo draws the value within it; empty keeps the value");
+    DrawFieldLabel("Match group");
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10.0f);
+    if (ImGui::InputTextWithHint("##match_group", "none", &fields.MatchGroup)) {
+        component.SetMatchGroup(fields.MatchGroup);
+        schematic.MarkModified();
+    }
+    ImGui::SetItemTooltip("Parts with the same group name draw together in Monte Carlo, each within its own tolerance; "
+                          "empty draws alone");
 }
 
 /**

@@ -232,6 +232,30 @@ std::expected<void, std::string> ReadTolerance(const nlohmann::json &object, Cor
     return {};
 }
 
+// Match group
+
+void WriteMatchGroup(const Core::Component &component, nlohmann::json &object) {
+    if (!component.GetMatchGroup().empty()) {
+        object["match_group"] = component.GetMatchGroup();
+    }
+}
+
+/**
+ * @brief   A file saved before match groups had no key, so the part draws alone.
+ */
+std::expected<void, std::string> ReadMatchGroup(const nlohmann::json &object, Core::Component &component) {
+    std::string group;
+    const std::expected<bool, std::string> has_group =
+        ReadOptionalString(object, "match_group", group, "has no valid match_group");
+    if (!has_group) {
+        return std::unexpected(has_group.error());
+    }
+    if (*has_group) {
+        component.SetMatchGroup(group);
+    }
+    return {};
+}
+
 // Name
 
 void WriteName(const Core::Component &component, nlohmann::json &object) {
@@ -266,6 +290,7 @@ constexpr auto COMPONENT_FIELDS = std::to_array<ComponentFieldCodec>({
     {&WriteValue, &ReadValue},
     {&WriteInitialCondition, &ReadInitialCondition},
     {&WriteTolerance, &ReadTolerance},
+    {&WriteMatchGroup, &ReadMatchGroup},
     {&WriteSourceFields, &ReadSourceFields},
     {&WriteModelFields, &ReadModelFields},
     {&WriteStateFields, &ReadStateFields},
