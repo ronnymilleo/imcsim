@@ -554,6 +554,7 @@ TEST_CASE("Simulation settings load back unchanged", "[schematic_file]") {
                            .Distribution = Core::ToleranceDistribution::UNIFORM,
                            .Sampling = Core::MonteCarloSampling::LATIN_HYPERCUBE,
                            .Seed = 4'000'000'000U};
+    settings.Yield = {.Enabled = true, .Column = 2, .Min = 4.5, .Max = 5.5};
     settings.Solver = {.RelativeTolerance = 1e-4,
                        .CurrentToleranceAmperes = 1e-13,
                        .VoltageToleranceVolts = 1e-7,

@@ -766,6 +766,31 @@ std::expected<void, std::string> ReadMonteCarloSettings(const nlohmann::json &ob
     return {};
 }
 
+// Monte Carlo yield
+
+nlohmann::json WriteYieldSettings(const SimulationSettings &settings) {
+    const MonteCarloYield &yield = settings.Yield;
+    return {{"enabled", yield.Enabled}, {"column", yield.Column}, {"min", yield.Min}, {"max", yield.Max}};
+}
+
+std::expected<void, std::string> ReadYieldSettings(const nlohmann::json &object, SimulationSettings &settings) {
+    MonteCarloYield &yield = settings.Yield;
+    if (const auto read = FirstError(
+            {ReadOptionalBool(object, "enabled", yield.Enabled, "have an enabled flag that is not true or false"),
+             ReadOptionalInt(object,
+                             "column",
+                             yield.Column,
+                             "have no valid column",
+                             0,
+                             std::numeric_limits<int>::max()),
+             ReadOptionalNumber(object, "min", yield.Min, "have no valid min"),
+             ReadOptionalNumber(object, "max", yield.Max, "have no valid max")});
+        !read) {
+        return read;
+    }
+    return {};
+}
+
 // Solver
 
 nlohmann::json WriteSolverSettings(const SimulationSettings &settings) {
@@ -828,6 +853,7 @@ constexpr auto ANALYSIS_CODECS = std::to_array<AnalysisCodec>({
     {"parameter_step", "parameter step", &WriteParameterStepSettings, &ReadParameterStepSettings},
     {"parameter_step2", "second parameter step", &WriteParameterStep2Settings, &ReadParameterStep2Settings},
     {"monte_carlo", "Monte Carlo", &WriteMonteCarloSettings, &ReadMonteCarloSettings},
+    {"yield", "Monte Carlo yield", &WriteYieldSettings, &ReadYieldSettings},
     {"solver", "solver", &WriteSolverSettings, &ReadSolverSettings},
 });
 

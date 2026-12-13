@@ -74,6 +74,7 @@ bool MonteCarloTab::Draw() {
             ImGui::SameLine();
             is_export_asked = ImGui::Button("Export runs...");
             ImGui::SetItemTooltip("Save every run, the values of the parts and all the measurements as a CSV table");
+            DrawYield(*table);
             DrawHistogram(*table, column);
             DrawRunTable(*table, column);
         },
@@ -95,6 +96,55 @@ std::string MonteCarloTab::BuildCsv() const {
         labels.push_back(LabelMeasureHeader(column, m_Schematic.GetConnectivity()));
     }
     return WriteMonteCarloCsv(*table, labels);
+}
+
+/**
+ * @brief   The specification the runs are counted against: its column, its bounds and the share that passes.
+ * @param[in] table  Every run of the analysis, whose columns the specification picks from.
+ * @details The specification lives in the simulation settings, so it saves with the schematic and follows the runs.
+ */
+void MonteCarloTab::DrawYield(const MonteCarloTable &table) {
+    SimulationSettings settings = m_Schematic.GetSimulationSettings();
+    MonteCarloYield &yield = settings.Yield;
+    bool is_changed = ImGui::Checkbox("Yield", &yield.Enabled);
+    ImGui::SetItemTooltip("Count the drawn runs whose measurement falls between two bounds; a run that failed never "
+                          "passes");
+    if (yield.Enabled) {
+        yield.Column = std::clamp(yield.Column, 0, static_cast<int>(table.Columns.size()) - 1);
+        const MeasureColumn &shown = table.Columns[static_cast<std::size_t>(yield.Column)];
+        const std::string shown_label =
+            std::format("{} {}", LabelMeasureTrace(shown, m_Schematic.GetConnectivity()), GetMeasureName(shown.Kind));
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12.0f);
+        if (ImGui::BeginCombo("##yield_column", shown_label.c_str())) {
+            for (std::size_t index = 0; index < table.Columns.size(); ++index) {
+                const MeasureColumn &candidate = table.Columns[index];
+                const std::string label = std::format("{} {}",
+                                                      LabelMeasureTrace(candidate, m_Schematic.GetConnectivity()),
+                                                      GetMeasureName(candidate.Kind));
+                if (ImGui::Selectable(label.c_str(), static_cast<int>(index) == yield.Column)) {
+                    yield.Column = static_cast<int>(index);
+                    is_changed = true;
+                }
+            }
+            ImGui::EndCombo();
+        }
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7.0f);
+        is_changed |= ImGui::InputDouble("Min", &yield.Min, 0.0, 0.0, "%.6g");
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7.0f);
+        is_changed |= ImGui::InputDouble("Max", &yield.Max, 0.0, 0.0, "%.6g");
+        const YieldEstimate estimate = ComputeYield(table, yield.Column, yield.Min, yield.Max);
+        ImGui::SameLine();
+        ImGui::TextDisabled(
+            "%s",
+            std::format("{} of {} runs pass ({:.1f}%)", estimate.Passed, estimate.Total, 100.0 * estimate.Fraction)
+                .c_str());
+    }
+    if (is_changed) {
+        m_Schematic.SetSimulationSettings(settings);
+    }
 }
 
 /**
