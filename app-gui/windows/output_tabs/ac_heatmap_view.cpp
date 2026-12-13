@@ -133,6 +133,31 @@ std::vector<double> SliceValues(const HeatmapPlane plane, const StepFamily2D<Cor
 }
 
 /**
+ * @struct  SliceAxis
+ * @brief   The dimension a plane holds fixed, as the slice picker names it.
+ */
+struct SliceAxis {
+    std::string Parameter;
+    std::string Unit;
+};
+
+/**
+ * @brief   The axis of the third dimension of a plane: the inner values for FREQUENCY_OUTER, the outer values for
+ *          FREQUENCY_INNER, the frequencies for OUTER_INNER.
+ */
+SliceAxis SliceAxisOf(const HeatmapPlane plane, const StepFamily2D<Core::ACSweep> &grid) {
+    switch (plane) {
+    case HeatmapPlane::FREQUENCY_OUTER:
+        return {.Parameter = grid.Families[grid.Selected].Parameter, .Unit = grid.Families[grid.Selected].Unit};
+    case HeatmapPlane::FREQUENCY_INNER:
+        return {.Parameter = grid.Parameter, .Unit = grid.Unit};
+    case HeatmapPlane::OUTER_INNER:
+    default:
+        return {.Parameter = "Frequency", .Unit = "Hz"};
+    }
+}
+
+/**
  * @brief   The combo of the plane and the slice of the dimension it holds fixed.
  */
 void DrawPlanePicker(const StepFamily2D<Core::ACSweep> &grid, HeatmapViewState &state) {
@@ -153,20 +178,13 @@ void DrawPlanePicker(const StepFamily2D<Core::ACSweep> &grid, HeatmapViewState &
         return;
     }
     state.Slice = std::min(state.Slice, values.size() - 1);
-    const bool is_frequency = state.Plane == HeatmapPlane::OUTER_INNER;
-    const std::string parameter =
-        is_frequency
-            ? "Frequency"
-            : (state.Plane == HeatmapPlane::FREQUENCY_OUTER ? grid.Families[grid.Selected].Parameter : grid.Parameter);
-    const std::string unit =
-        is_frequency ? "Hz"
-                     : (state.Plane == HeatmapPlane::FREQUENCY_OUTER ? grid.Families[grid.Selected].Unit : grid.Unit);
+    const SliceAxis axis = SliceAxisOf(state.Plane, grid);
     ImGui::SameLine();
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10.0f);
-    const std::string shown = FormatStepValue(parameter, values[state.Slice], unit);
+    const std::string shown = FormatStepValue(axis.Parameter, values[state.Slice], axis.Unit);
     if (ImGui::BeginCombo("##heatmap_slice", shown.c_str())) {
         for (std::size_t index = 0; index < values.size(); ++index) {
-            const std::string label = FormatStepValue(parameter, values[index], unit);
+            const std::string label = FormatStepValue(axis.Parameter, values[index], axis.Unit);
             if (ImGui::Selectable(label.c_str(), index == state.Slice)) {
                 state.Slice = index;
             }
