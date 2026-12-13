@@ -231,6 +231,14 @@ kept model; every draw starts cold, so the results are bitwise identical on any 
 in its messages ("live session warm-started from the previous solution"), and the iteration count of each solve is in
 the convergence line.
 
+The operating point entries keep a **Newton trace** (`NewtonIteration` in `types.h`): one record per iteration with
+the normalized residual (`MnaSystem::ResidualNorm`, the worst KCL/KVL mismatch over the tolerance its row allows),
+the normalized step from the previous iterate, and whether a device limited it. `ConvergenceOptions::Trace` points
+at the vector to fill; the two operating point entries set it and move the trace into `OperatingPointResult`, while
+transient steps and batch sweeps leave it null and the loop untouched. The trace counts across the passes of a
+gmin/source-stepping fallback, so a difficult circuit shows the whole recovery. The Operating point tab plots it on
+a logarithmic axis for teaching and debugging.
+
 ---
 
 ## Feature & Analysis Comparison: `ngspice` vs. `Nodalys`
