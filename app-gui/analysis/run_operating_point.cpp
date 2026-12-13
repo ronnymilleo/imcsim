@@ -25,14 +25,18 @@ void AnalysisControls::RunOperatingPointAnalysis(const Core::Circuit &circuit, c
         circuit,
         repeat,
         {.RunOnce =
-             [](const Core::Circuit &copy, const std::optional<Core::ParameterValue> &value) {
-                 return Core::RunOperatingPoint(copy, value);
+             [](const Core::Circuit &copy,
+                const std::optional<Core::ParameterValue> &value,
+                const std::optional<Core::ParameterValue> &second) {
+                 return Core::RunOperatingPoint(copy, value, false, second);
              },
          .Measure = MeasureOperatingPoint,
          .StoreSingle =
              [this](std::optional<Core::OperatingPoint> result) { m_Results.SetOperatingPoint(std::move(result)); },
          .StoreFamily =
-             [this](StepFamily<Core::OperatingPoint> family) { m_Results.SetOperatingPointSteps(std::move(family)); }});
+             [this](StepFamily<Core::OperatingPoint> family) { m_Results.SetOperatingPointSteps(std::move(family)); },
+         .StoreGrid =
+             [this](StepFamily2D<Core::OperatingPoint> grid) { m_Results.SetOperatingPointGrid(std::move(grid)); }});
 }
 
 /**

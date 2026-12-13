@@ -48,6 +48,8 @@ void AnalysisControls::StartRepeatable(const Analysis analysis,
                                        const RepeatableRun<Result> &run) {
     if (const auto *monte_carlo = std::get_if<Core::MonteCarloSettings>(&repeat)) {
         StartMonteCarloRuns(analysis, circuit, *monte_carlo, run);
+    } else if (const auto *grid = std::get_if<StepGridPlan>(&repeat)) {
+        StartGridRuns(analysis, circuit, *grid, run);
     } else if (const auto *plan = std::get_if<StepPlan>(&repeat)) {
         StartSteppedRuns(analysis, circuit, *plan, run);
     } else {
@@ -55,7 +57,7 @@ void AnalysisControls::StartRepeatable(const Analysis analysis,
             analysis,
             circuit,
             [run_once = run.RunOnce](const Core::Circuit &copy, Core::RunControl &) {
-                return run_once(copy, std::nullopt);
+                return run_once(copy, std::nullopt, std::nullopt);
             },
             run.StoreSingle);
     }
@@ -73,15 +75,41 @@ void AnalysisControls::StartSteppedRuns(const Analysis analysis,
              MakeJob<SteppedRuns<Result>>(
                  circuit,
                  [plan, run_once = run.RunOnce](const Core::Circuit &copy, Core::RunControl &control) {
-                     return RunSteps<Result>(plan.Settings,
-                                             plan.Unit,
-                                             plan.Values,
-                                             control,
-                                             [&](const Core::ParameterValue &value) { return run_once(copy, value); });
+                     return RunSteps<Result>(
+                         plan.Settings,
+                         plan.Unit,
+                         plan.Values,
+                         control,
+                         [&](const Core::ParameterValue &value) { return run_once(copy, value, std::nullopt); });
                  },
                  [this, analysis, store = run.StoreFamily](SteppedRuns<Result> runs) {
                      RecordRunOutcome(analysis, StoreSteps(std::move(runs.Family), store), std::move(runs.Messages));
                  }));
+}
+
+/**
+ * @brief   Starts one run per pair of two stepped parameters; a stop keeps none of them, as a one-dimensional step.
+ */
+template <typename Result>
+void AnalysisControls::StartGridRuns(const Analysis analysis,
+                                     const Core::Circuit &circuit,
+                                     const StepGridPlan &plan,
+                                     const RepeatableRun<Result> &run) {
+    StartRun(
+        analysis,
+        MakeJob<GridRuns<Result>>(
+            circuit,
+            [plan, run_once = run.RunOnce](const Core::Circuit &copy, Core::RunControl &control) {
+                return RunSteps2D<Result>(plan.Outer,
+                                          plan.Inner,
+                                          control,
+                                          [&](const Core::ParameterValue &outer, const Core::ParameterValue &inner) {
+                                              return run_once(copy, outer, inner);
+                                          });
+            },
+            [this, analysis, store = run.StoreGrid](GridRuns<Result> runs) {
+                RecordRunOutcome(analysis, StoreGridSteps(std::move(runs.Family), store), std::move(runs.Messages));
+            }));
 }
 
 /**
@@ -101,7 +129,7 @@ void AnalysisControls::StartMonteCarloRuns(const Analysis analysis,
                          monte_carlo,
                          copy,
                          control,
-                         [&](const Core::Circuit &varied) { return run_once(varied, std::nullopt); },
+                         [&](const Core::Circuit &varied) { return run_once(varied, std::nullopt, std::nullopt); },
                          measure);
                  },
                  [this, analysis, store = run.StoreFamily](MonteCarloRuns<Result> runs) {

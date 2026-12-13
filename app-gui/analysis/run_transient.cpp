@@ -44,16 +44,18 @@ void AnalysisControls::RunTransientAnalysis(const Core::Circuit &circuit, const 
         circuit,
         repeat,
         {.RunOnce =
-             [settings](const Core::Circuit &copy, const std::optional<Core::ParameterValue> &value) {
-                 return Core::RunTransient(copy, settings, value);
+             [settings](const Core::Circuit &copy,
+                        const std::optional<Core::ParameterValue> &value,
+                        const std::optional<Core::ParameterValue> &second) {
+                 return Core::RunTransient(copy, settings, value, {}, second);
              },
          .Measure =
              [reference_node](const Core::Transient &transient) {
                  return MeasureTransientWithReference(transient, reference_node);
              },
          .StoreSingle = [this](std::optional<Core::Transient> result) { m_Results.SetTransient(std::move(result)); },
-         .StoreFamily =
-             [this](StepFamily<Core::Transient> family) { m_Results.SetTransientSteps(std::move(family)); }});
+         .StoreFamily = [this](StepFamily<Core::Transient> family) { m_Results.SetTransientSteps(std::move(family)); },
+         .StoreGrid = [this](StepFamily2D<Core::Transient> grid) { m_Results.SetTransientGrid(std::move(grid)); }});
 }
 
 /**

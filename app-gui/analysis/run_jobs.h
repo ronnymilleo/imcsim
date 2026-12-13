@@ -8,6 +8,7 @@
 #ifndef IMCSIM_RUN_JOBS_H
 #define IMCSIM_RUN_JOBS_H
 
+#include "analysis/run_repeat.h"
 #include "results/monte_carlo_results.h"
 #include "results/parameter_step.h"
 #include "results/result_store.h"
@@ -80,8 +81,10 @@ struct MonteCarloRuns {
  */
 template <typename Result>
 struct RepeatableRun {
-    /// Simulates the circuit once, with the stepped parameter at a value, or as it is when there is none.
-    std::function<Core::SimulationRun<Result>(const Core::Circuit &, const std::optional<Core::ParameterValue> &)>
+    /// Simulates the circuit once, with the stepped parameters at their values, or as it is when there are none.
+    std::function<Core::SimulationRun<Result>(const Core::Circuit &,
+                                              const std::optional<Core::ParameterValue> &,
+                                              const std::optional<Core::ParameterValue> &)>
         RunOnce;
     /// What the table of a Monte Carlo analysis keeps from each draw.
     std::function<Measurement(const Result &)> Measure;
@@ -89,6 +92,8 @@ struct RepeatableRun {
     std::function<void(std::optional<Result>)> StoreSingle;
     /// Stores the results of the steps, or the runs a Monte Carlo analysis kept.
     std::function<void(StepFamily<Result>)> StoreFamily;
+    /// Stores the results of a two-dimensional step; unset for an analysis that cannot run one, such as the DC sweep.
+    std::function<void(StepFamily2D<Result>)> StoreGrid;
 };
 
 /**
@@ -98,6 +103,17 @@ struct RepeatableRun {
 template <typename Result>
 struct SteppedRuns {
     std::expected<StepFamily<Result>, std::string> Family;
+    std::vector<Core::SimulatorMessage> Messages;
+};
+
+/**
+ * @struct  GridRuns
+ * @brief   The results of an analysis run once per pair of two stepped parameters, or why a run failed, and what
+ *          ngspice printed in all.
+ */
+template <typename Result>
+struct GridRuns {
+    std::expected<StepFamily2D<Result>, std::string> Family;
     std::vector<Core::SimulatorMessage> Messages;
 };
 
@@ -164,6 +180,74 @@ SteppedRuns<Result> RunSteps(const ParameterStepSettings &step,
         return {std::unexpected("Stopped"), std::move(messages)};
     }
     return {std::move(family), std::move(messages)};
+}
+
+/**
+ * @brief   Runs once per pair of two stepped parameters and stops at the first run that fails or when asked to; the
+ *          output of each run is headed by both values, so a warning can be traced to the pair that printed it.
+ * @details The outer parameter changes slowest: the runs fold into one inner family per outer value, in order, so the
+ *          results are identical on any thread count.
+ * @param[in]     outer     Plan of the outer dimension: its settings, unit and values.
+ * @param[in]     inner     Plan of the inner dimension.
+ * @param[in,out] control   Cancellation and progress handle shared with the worker thread.
+ * @param[in]     run_step  Callable running the analysis at one pair of `Core::ParameterValue`.
+ * @return  The grid of results (or why a run stopped or failed) together with all simulator messages.
+ */
+template <typename Result, typename RunStep>
+GridRuns<Result>
+RunSteps2D(const StepPlan &outer, const StepPlan &inner, Core::RunControl &control, const RunStep &run_step) {
+    StepFamily2D<Result> grid{.Parameter = GetParameterLabel(outer.Settings),
+                              .Unit = outer.Unit,
+                              .Values = outer.Values,
+                              .Families = {}};
+    const std::string inner_parameter = GetParameterLabel(inner.Settings);
+    const std::size_t inner_count = inner.Values.size();
+    const std::size_t total = outer.Values.size() * inner_count;
+    std::vector<std::optional<Core::SimulationRun<Result>>> outcomes(total);
+    const bool is_concurrent = Core::GetBackend().GetCapabilities().SupportsConcurrentRuns;
+
+    Core::RunBatch(total, is_concurrent, &control, [&](const std::size_t index) {
+        const std::size_t outer_index = index / inner_count;
+        const std::size_t inner_index = index % inner_count;
+        Core::SimulationRun<Result> run =
+            run_step(Core::ParameterValue{outer.Settings.Part, outer.Values[outer_index]},
+                     Core::ParameterValue{inner.Settings.Part, inner.Values[inner_index]});
+        const bool succeeded = run.Result.has_value();
+        outcomes[index] = std::move(run);
+        return succeeded;
+    });
+
+    std::vector<Core::SimulatorMessage> messages;
+    for (std::size_t outer_index = 0; outer_index < outer.Values.size(); ++outer_index) {
+        StepFamily<Result> family{.Parameter = inner_parameter,
+                                  .Unit = inner.Unit,
+                                  .Values = inner.Values,
+                                  .Results = {}};
+        family.Results.reserve(inner_count);
+        const std::string outer_label = FormatStepValue(grid.Parameter, outer.Values[outer_index], outer.Unit);
+        for (std::size_t inner_index = 0; inner_index < inner_count; ++inner_index) {
+            std::optional<Core::SimulationRun<Result>> &slot = outcomes[outer_index * inner_count + inner_index];
+            if (!slot) {
+                return {std::unexpected("Stopped"), std::move(messages)};
+            }
+            Core::SimulationRun<Result> &run = *slot;
+            const std::string label =
+                std::format("{}, {}",
+                            outer_label,
+                            FormatStepValue(inner_parameter, inner.Values[inner_index], inner.Unit));
+            messages.push_back({std::format("Step {}", label), false});
+            std::ranges::move(run.Messages, std::back_inserter(messages));
+            if (!run.Result) {
+                return {std::unexpected(std::format("At {}: {}", label, run.Result.error())), std::move(messages)};
+            }
+            family.Results.push_back(std::move(*run.Result));
+        }
+        grid.Families.push_back(std::move(family));
+    }
+    if (control.IsCancelled()) {
+        return {std::unexpected("Stopped"), std::move(messages)};
+    }
+    return {std::move(grid), std::move(messages)};
 }
 
 MonteCarloTable MakeMonteCarloTable(const Core::Circuit &circuit, const Core::MonteCarloSettings &settings);
@@ -338,6 +422,22 @@ MonteCarloRuns<Result> RunMonteCarlo(const Core::MonteCarloSettings &settings,
  */
 template <typename Result, typename Store>
 std::optional<std::string> StoreSteps(std::expected<StepFamily<Result>, std::string> family, Store store) {
+    if (!family) {
+        return std::move(family.error());
+    }
+    store(std::move(*family));
+    return std::nullopt;
+}
+
+/**
+ * @brief   Hands the grid of a two-dimensional step to the results, or reports the run that failed, as StoreSteps()
+ *          does for one dimension.
+ * @param[in] family  Grid of results or failure reason.
+ * @param[in] store   Callable storing the `StepFamily2D<Result>` on success.
+ * @return  The failure message when family holds an error, or none on success.
+ */
+template <typename Result, typename Store>
+std::optional<std::string> StoreGridSteps(std::expected<StepFamily2D<Result>, std::string> family, Store store) {
     if (!family) {
         return std::move(family.error());
     }
