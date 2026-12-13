@@ -10,6 +10,7 @@
 #include "newton/newton.h"
 #include "nodalys/analyses.h"
 #include "nodalys/results.h"
+#include <cstddef>
 #include <expected>
 #include <string>
 #include <vector>
@@ -36,7 +37,8 @@ ComputeOperatingPoint(CompiledCircuit &compiled,
 [[nodiscard]] std::expected<AcSweepResult, std::string> ComputeACSweep(CompiledCircuit &compiled,
                                                                        const AcSweepConfig &settings,
                                                                        const ConvergenceOptions &options,
-                                                                       std::vector<DiagnosticMessage> *messages);
+                                                                       std::vector<DiagnosticMessage> *messages,
+                                                                       std::size_t max_threads = 0);
 
 [[nodiscard]] std::expected<TransferFunctionResult, std::string>
 ComputeTransferFunction(CompiledCircuit &compiled,
