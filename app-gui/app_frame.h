@@ -17,6 +17,7 @@
 #include "schematic/preferences.h"
 #include "schematic/schematic.h"
 #include "windows/editor_window.h"
+#include "windows/explain_window.h"
 #include "windows/link_budget_window.h"
 #include "windows/netlist_window.h"
 #include "windows/output_window.h"
@@ -109,6 +110,7 @@ private:
     OutputWindow m_OutputWindow{m_Schematic, m_Results, m_AnalysisControls, m_Playback, m_Preferences};
     PreferencesWindow m_PreferencesWindow{m_Preferences};
     LinkBudgetWindow m_LinkBudgetWindow{&m_Schematic};
+    ExplainWindow m_ExplainWindow{m_Schematic, m_Results};
 
     // Preferences
     void ApplyPreferences();

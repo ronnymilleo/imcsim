@@ -236,6 +236,15 @@ kept model; every draw starts cold, so the results are bitwise identical on any 
 in its messages ("live session warm-started from the previous solution"), and the iteration count of each solve is in
 the convergence line.
 
+[`explain.h`](../../nodalys/include/nodalys/explain.h) takes a solve apart for the classroom:
+`ExplainOperatingPointMatrix` compiles a circuit, finds its operating point and returns the labeled MNA system (node
+voltages and named branch currents), its right-hand side, its solution and one stamp per device — each device stamped
+alone into an empty system, so its contribution reads by itself. `ExplainFirstStepCompanions` returns the
+backward-Euler companion model of every capacitor at the first transient step (G = C/h, I_eq = -C·v0/h from the
+operating-point voltage). The device base carries two small contracts for this: a virtual `GetBranch()` (the branch
+unknown a device carries, -1 otherwise) and a `Capacitor` role in `DeviceRoles`. The Explain window of the GUI draws
+all of it; the Newton trace below feeds its iteration table.
+
 The operating point entries keep a **Newton trace** (`NewtonIteration` in `types.h`): one record per iteration with
 the normalized residual (`MnaSystem::ResidualNorm`, the worst KCL/KVL mismatch over the tolerance its row allows),
 the normalized step from the previous iterate, and whether a device limited it. `ConvergenceOptions::Trace` points
