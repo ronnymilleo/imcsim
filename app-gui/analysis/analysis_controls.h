@@ -126,6 +126,11 @@ private:
                           const StepPlan &plan,
                           const RepeatableRun<Result> &run);
     template <typename Result>
+    void StartGridRuns(Analysis analysis,
+                       const Core::Circuit &circuit,
+                       const StepGridPlan &plan,
+                       const RepeatableRun<Result> &run);
+    template <typename Result>
     void StartMonteCarloRuns(Analysis analysis,
                              const Core::Circuit &circuit,
                              const Core::MonteCarloSettings &monte_carlo,

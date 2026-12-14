@@ -59,11 +59,13 @@ enum class IntegrationMethod {
 
 /**
  * @enum    LiveQuantity
- * @brief   Device parameter kinds that can be modified interactively during a transient simulation.
+ * @brief   Device parameter kinds that a kept model can take without recompiling.
  */
 enum class LiveQuantity {
     RESISTANCE,
-    DC_VOLTAGE
+    DC_VOLTAGE,
+    CAPACITANCE,
+    INDUCTANCE
 };
 
 /**

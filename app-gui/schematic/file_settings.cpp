@@ -634,8 +634,7 @@ std::expected<void, std::string> ReadLoopStabilitySettings(const nlohmann::json 
 
 // Parameter step
 
-nlohmann::json WriteParameterStepSettings(const SimulationSettings &settings) {
-    const ParameterStepSettings &step = settings.ParameterStep;
+nlohmann::json WriteParameterStep(const ParameterStepSettings &step) {
     nlohmann::json object = {{"enabled", step.Enabled},
                              {"part", step.Part},
                              {"uses_list", step.UsesList},
@@ -644,8 +643,7 @@ nlohmann::json WriteParameterStepSettings(const SimulationSettings &settings) {
     return object;
 }
 
-std::expected<void, std::string> ReadParameterStepSettings(const nlohmann::json &object, SimulationSettings &settings) {
-    ParameterStepSettings &step = settings.ParameterStep;
+std::expected<void, std::string> ReadParameterStep(const nlohmann::json &object, ParameterStepSettings &step) {
     if (const auto read = ReadParameters(PARAMETER_STEP_KEYS, object, step); !read) {
         return read;
     }
@@ -662,6 +660,23 @@ std::expected<void, std::string> ReadParameterStepSettings(const nlohmann::json 
         }
     }
     return {};
+}
+
+nlohmann::json WriteParameterStepSettings(const SimulationSettings &settings) {
+    return WriteParameterStep(settings.ParameterStep);
+}
+
+std::expected<void, std::string> ReadParameterStepSettings(const nlohmann::json &object, SimulationSettings &settings) {
+    return ReadParameterStep(object, settings.ParameterStep);
+}
+
+nlohmann::json WriteParameterStep2Settings(const SimulationSettings &settings) {
+    return WriteParameterStep(settings.ParameterStep2);
+}
+
+std::expected<void, std::string> ReadParameterStep2Settings(const nlohmann::json &object,
+                                                            SimulationSettings &settings) {
+    return ReadParameterStep(object, settings.ParameterStep2);
 }
 
 // Monte Carlo
@@ -783,6 +798,7 @@ constexpr auto ANALYSIS_CODECS = std::to_array<AnalysisCodec>({
     {"harmonic_balance", "harmonic balance", &WriteHarmonicBalanceSettings, &ReadHarmonicBalanceSettings},
     {"loop_stability", "loop stability", &WriteLoopStabilitySettings, &ReadLoopStabilitySettings},
     {"parameter_step", "parameter step", &WriteParameterStepSettings, &ReadParameterStepSettings},
+    {"parameter_step2", "second parameter step", &WriteParameterStep2Settings, &ReadParameterStep2Settings},
     {"monte_carlo", "Monte Carlo", &WriteMonteCarloSettings, &ReadMonteCarloSettings},
     {"solver", "solver", &WriteSolverSettings, &ReadSolverSettings},
 });

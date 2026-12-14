@@ -146,7 +146,7 @@
 | [`compiler.h`](../../app-core/backends/nodalys/compiler.h) / [`compiler.cpp`](../../app-core/backends/nodalys/compiler.cpp) | Translates `Core::Circuit` components, hierarchical subcircuits, parameter expressions, and logic parts directly into `Nodalys::CircuitBuilder`. |
 | [`nodalys_backend.h`](../../app-core/backends/nodalys/nodalys_backend.h) / [`nodalys_backend.cpp`](../../app-core/backends/nodalys/nodalys_backend.cpp) | Implements `Core::SimulationBackend`, reporting capabilities and executing analyses directly on Nodalys with chunk streaming for the transient, AC and DC sweeps, live pacing and diagnostic forwarding. |
 | [`nodalys_monitors.h`](../../app-core/backends/nodalys/nodalys_monitors.h) / [`nodalys_monitors.cpp`](../../app-core/backends/nodalys/nodalys_monitors.cpp) | Bridges `Core::RunMonitor` to `Nodalys::RunMonitor`: live pacing and switch aliases for the transient, partial-result conversion for the sweeps. |
-| [`session_cache.h`](../../app-core/backends/nodalys/session_cache.h) / [`session_cache.cpp`](../../app-core/backends/nodalys/session_cache.cpp) | Keeps one `Nodalys::LiveSession` across OP/DC/AC runs, reusing the compiled model when the netlist differs only in resistor values, switch states and logic-input levels; anything else rebuilds it. |
+| [`session_cache.h`](../../app-core/backends/nodalys/session_cache.h) / [`session_cache.cpp`](../../app-core/backends/nodalys/session_cache.cpp) | Keeps one `Nodalys::LiveSession` per thread across OP/DC/AC runs, reusing the compiled model when the netlist differs only in the value token of a resistor, capacitor, inductor, DC source, switch or logic input; anything else rebuilds it. |
 
 ### 3. Parallel Execution Model
 
@@ -212,15 +212,24 @@ warm-starts Newton from the previous solution, skipping the nodeset pull as a sw
 re-run converges in a few iterations and the symbolic ordering is reused — numbers are refactorized, not re-derived.
 `ComputeDCSweep` and `ComputeACSweep` run on the kept model and seed their first solve from the last operating point; a
 DC sweep brings the swept and stepped sources back to the circuit's values afterwards, so the model still matches the
-circuit as it stands. A topology change needs a new session.
+circuit as it stands. `ForgetSolution` drops the previous solution so the next analysis starts cold: a batch of
+value-only runs (Monte Carlo draws, stepped runs) needs this, since a warm start would make each answer depend on the
+runs its thread executed before it. A topology change needs a new session.
 
-The backend keeps one session across runs ([`session_cache.cpp`](../../app-core/backends/nodalys/session_cache.cpp)):
-the netlist of the last run is the key, and a line-by-line diff decides reuse from rebuild. Only resistor values,
-switch states and logic-input levels may differ — any other changed line (topology, models, subcircuits, options,
-markers, sources, capacitors, potentiometers) rebuilds the session, which is always correct, only slower. The run
-temperature is part of the key. The cache belongs to the simulation worker thread, as every backend run does. A warm
-re-run says so in its messages ("live session warm-started from the previous solution"), and the iteration count of
-each solve is in the convergence line.
+The backend keeps sessions across runs ([`session_cache.cpp`](../../app-core/backends/nodalys/session_cache.cpp)):
+the netlist of the last run is the key, and a line-by-line diff decides reuse from rebuild. Only the value token of a
+resistor, capacitor, inductor, DC voltage source, switch or logic input may differ — any other changed line (topology,
+a rewired part, models, subcircuits, options, markers, a source waveform, potentiometers) rebuilds the session, which
+is always correct, only slower. The run temperature is part of the key. One cache belongs to one thread: the backend
+keeps one for warm interactive runs on the simulation worker, and one per thread for cold runs, so the workers of a
+parallel batch each reuse their own model and share nothing. The cold caches are further restricted to circuits whose
+parts are only values the netlist carries in full (resistors, capacitors, inductors, sources, rails, switches, logic
+inputs): a part whose compiled model holds parameters the netlist does not show (the figures of an IGBT, the body
+diode of a MOSFET) could change without the diff seeing it, so such a circuit compiles per cold run as before. A
+serial Monte Carlo analysis of N draws on a value-part circuit compiles once and applies each draw's values to the
+kept model; every draw starts cold, so the results are bitwise identical on any thread count. A warm re-run says so
+in its messages ("live session warm-started from the previous solution"), and the iteration count of each solve is in
+the convergence line.
 
 ---
 

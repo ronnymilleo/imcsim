@@ -39,16 +39,24 @@ private:
     Schematic &m_Schematic;
 
     // Fields
-    std::array<ValueField, 3> m_ParameterFields; ///< Start, stop and step of the stepped parameter.
+    std::array<ValueField, 3> m_ParameterFields;  ///< Start, stop and step of the stepped parameter.
+    std::array<ValueField, 3> m_Parameter2Fields; ///< Start, stop and step of the second stepped parameter.
     /// The tolerance in percent that the buttons of Monte Carlo give every part of a kind.
     ValueField m_ToleranceAllField;
     double m_ToleranceAllPercent = 5.0;
 
     // Parameter step
-    void DrawParameterStepSettings(ParameterStepSettings &step);
-    void DrawParameterPicker(ParameterStepSettings &step, const Core::Circuit &circuit);
-    void DrawStepValues(ParameterStepSettings &step, const std::string &unit);
-    void LoadParameterStepFields(const ParameterStepSettings &step);
+    void DrawParameterStepSettings(ParameterStepSettings &step,
+                                   std::array<ValueField, 3> &fields,
+                                   const std::string &excluded);
+    void DrawParameterPicker(ParameterStepSettings &step,
+                             const Core::Circuit &circuit,
+                             const std::string &excluded,
+                             std::array<ValueField, 3> &fields);
+    void DrawStepValues(ParameterStepSettings &step, const std::string &unit, std::array<ValueField, 3> &fields);
+    void LoadParameterStepFields(const ParameterStepSettings &step, std::array<ValueField, 3> &fields);
+    void DrawSecondParameterStep(SimulationSettings &settings);
+    void DrawGridSummary(const SimulationSettings &settings);
 
     // Monte Carlo
     void DrawMonteCarloSettings(Core::MonteCarloSettings &monte_carlo);

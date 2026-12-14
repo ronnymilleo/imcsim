@@ -62,7 +62,8 @@ void LabelSteps(const std::vector<StepTraces> &steps,
 std::optional<std::size_t> DrawStepSelector(const std::string &parameter,
                                             const std::string &unit,
                                             std::span<const double> values,
-                                            std::size_t selected);
+                                            std::size_t selected,
+                                            const std::string &label = "Shown step");
 std::vector<std::string>
 ListStepLabels(const std::string &parameter, const std::string &unit, std::span<const double> values);
 

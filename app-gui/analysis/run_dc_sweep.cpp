@@ -36,6 +36,11 @@ void AnalysisControls::RunDCSweepAnalysis(const Core::Circuit &circuit, const Ru
         Refuse(Analysis::DC_SWEEP, "Step either a second source or a parameter, not both");
         return;
     }
+    if (std::holds_alternative<StepGridPlan>(repeat)) {
+        Refuse(Analysis::DC_SWEEP,
+               "A DC sweep shows one family of curves: step a single parameter, or sweep a second source");
+        return;
+    }
     Core::DCSweepSettings run_settings{.Swept = settings.SweptRange};
     run_settings.Swept.Source = ResolveSweepSource(settings.SweptRange, sources, SWEPT_SOURCE_INDEX);
     if (settings.StepSource) {
@@ -51,8 +56,10 @@ void AnalysisControls::RunDCSweepAnalysis(const Core::Circuit &circuit, const Ru
         circuit,
         repeat,
         {.RunOnce =
-             [run_settings](const Core::Circuit &copy, const std::optional<Core::ParameterValue> &value) {
-                 return Core::RunDCSweep(copy, run_settings, value);
+             [run_settings](const Core::Circuit &copy,
+                            const std::optional<Core::ParameterValue> &value,
+                            const std::optional<Core::ParameterValue> &second) {
+                 return Core::RunDCSweep(copy, run_settings, value, {}, false, second);
              },
          .Measure = MeasureDCSweep,
          .StoreSingle = [this](std::optional<Core::DCSweep> result) { m_Results.SetDCSweep(std::move(result)); },

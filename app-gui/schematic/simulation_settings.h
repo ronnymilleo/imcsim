@@ -117,6 +117,9 @@ struct SimulationSettings {
     Core::LoopStabilitySettings LoopStability;
     /// Runs the transient, AC sweep or DC sweep once per value of a part or of the temperature.
     ParameterStepSettings ParameterStep;
+    /// A second stepped dimension: with its Enabled on together with ParameterStep's, the analysis runs once per pair
+    /// of the two parameters' values, a grid. The two parameters must differ.
+    ParameterStepSettings ParameterStep2;
     /// Runs the transient, AC sweep or DC sweep once with the nominal values and then with values drawn within the
     /// tolerances of the parts; the step and Monte Carlo are never both on.
     Core::MonteCarloSettings MonteCarlo;

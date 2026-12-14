@@ -547,6 +547,8 @@ TEST_CASE("Simulation settings load back unchanged", "[schematic_file]") {
     settings.TruthTableInputs = {"V1", "V3"};
     settings.ParameterStep =
         {.Enabled = true, .Part = "R2", .UsesList = true, .Start = 1e3, .Stop = 4e3, .Step = 1e3, .List = "1k, 2.2k"};
+    settings.ParameterStep2 =
+        {.Enabled = true, .Part = "R3", .UsesList = false, .Start = 100.0, .Stop = 300.0, .Step = 100.0, .List = ""};
     settings.MonteCarlo = {.Enabled = true,
                            .Runs = 250,
                            .Distribution = Core::ToleranceDistribution::UNIFORM,

@@ -24,7 +24,8 @@ namespace GUI {
  * @details The store is a CircuitListener of the Schematic: a change of the circuit drops every result at once, and a
  *          change of a part in a live run drops all but the transient, which the run keeps making. A stepped
  *          operating point, transient or AC sweep keeps every step and hands its selected step to the views that read
- *          one result. A version counts the results stored, so windows can tell a rerun from the one they showed.
+ *          one result; a two-dimensional step keeps a grid of inner families and hands the selected pair's family.
+ *          A version counts the results stored, so windows can tell a rerun from the one they showed.
  *          The application owns one store beside the schematic; a schematic of a block being edited has none, since
  *          no analysis runs on it.
  */
@@ -40,6 +41,9 @@ public:
     void SetOperatingPointSteps(StepFamily<Core::OperatingPoint> steps);
     const std::optional<StepFamily<Core::OperatingPoint>> &GetOperatingPointSteps() const;
     void SelectOperatingPointStep(std::size_t step);
+    void SetOperatingPointGrid(StepFamily2D<Core::OperatingPoint> grid);
+    const std::optional<StepFamily2D<Core::OperatingPoint>> &GetOperatingPointGrid() const;
+    void SelectOperatingPointOuterStep(std::size_t step);
     std::size_t GetOperatingPointVersion() const;
 
     // Transient
@@ -49,6 +53,9 @@ public:
     void SetTransientSteps(StepFamily<Core::Transient> steps);
     const std::optional<StepFamily<Core::Transient>> &GetTransientSteps() const;
     void SelectTransientStep(std::size_t step);
+    void SetTransientGrid(StepFamily2D<Core::Transient> grid);
+    const std::optional<StepFamily2D<Core::Transient>> &GetTransientGrid() const;
+    void SelectTransientOuterStep(std::size_t step);
     std::size_t GetTransientVersion() const;
     std::size_t GetTransientDataVersion() const;
 
@@ -58,6 +65,9 @@ public:
     void SetACSweepSteps(StepFamily<Core::ACSweep> steps);
     const std::optional<StepFamily<Core::ACSweep>> &GetACSweepSteps() const;
     void SelectACSweepStep(std::size_t step);
+    void SetACSweepGrid(StepFamily2D<Core::ACSweep> grid);
+    const std::optional<StepFamily2D<Core::ACSweep>> &GetACSweepGrid() const;
+    void SelectACSweepOuterStep(std::size_t step);
     std::size_t GetACSweepVersion() const;
 
     // DC sweep
@@ -133,10 +143,16 @@ private:
     std::optional<Core::OperatingPoint> m_OperatingPoint;
     /// Every step of the last stepped operating point; m_OperatingPoint holds the selected one.
     std::optional<StepFamily<Core::OperatingPoint>> m_OperatingPointSteps;
+    /// The grid of a two-dimensional operating point step; m_OperatingPointSteps holds its selected inner family.
+    std::optional<StepFamily2D<Core::OperatingPoint>> m_OperatingPointGrid;
     std::optional<Core::Transient> m_Transient; ///< The transient the views read; for a stepped run, its selected step.
     std::optional<StepFamily<Core::Transient>> m_TransientSteps; ///< Every step of a stepped transient, or none.
+    /// The grid of a two-dimensional transient step; m_TransientSteps holds its selected inner family.
+    std::optional<StepFamily2D<Core::Transient>> m_TransientGrid;
     std::optional<Core::ACSweep> m_ACSweep; ///< The AC sweep the views read; for a stepped run, its selected step.
     std::optional<StepFamily<Core::ACSweep>> m_ACSweepSteps; ///< Every step of a stepped AC sweep, or none.
+    /// The grid of a two-dimensional AC sweep step; m_ACSweepSteps holds its selected inner family.
+    std::optional<StepFamily2D<Core::ACSweep>> m_ACSweepGrid;
     std::optional<Core::DCSweep> m_DCSweep;
     /// What every run of the last Monte Carlo analysis drew and measured, or none.
     std::optional<MonteCarloTable> m_MonteCarlo;

@@ -681,6 +681,23 @@ Results:
 - ngspice's output lists each step under a `Step R1=10kOhm` line. A step that fails stops the run and names the
   step.
 
+### Stepping two parameters
+
+With **Step a parameter** on, **Step a second parameter, one run per pair** adds a second dimension: pick another
+part (or the temperature) and its range or list, and the analysis runs once per pair of the two parameters' values,
+a grid of up to 50 × 50 runs. The two parameters must differ; the line below the second dimension tells how many
+runs the grid makes. The first parameter changes slowest: every value of the second runs before the first moves on.
+
+The operating point, the transient and the AC sweep keep the whole grid. Above the plot, an **Outer step** selector
+picks the value of the first parameter and the **Inner step** selector the value of the second; the statistics, the
+spectrum, the schematic and its playback read the selected pair. The inner pick is kept when the outer value
+changes, so a frequency response can be followed across bias values without picking the trace again. The output
+lists each run under a `Step R1=10kOhm, C1=22nF` line; a run that fails stops the grid and names the pair, and a
+stop keeps none of the results, as a one-dimensional step.
+
+The DC sweep draws one family of curves instead: step a single parameter, or sweep a second source with **Step a
+second source**, which already gives a curve per value. The grid settings are saved with the schematic.
+
 ## Monte Carlo
 
 Real parts are not exact: a 1k resistor with a 5 % tolerance may be anything from 950 to 1050 ohm. A Monte Carlo
@@ -706,6 +723,11 @@ drawn on its own.
 **Seed.** The same seed draws the same values, on any computer, and run 17 of a seed is the same whether or not the
 runs before it were made. **New seed** picks another one. The seed is saved with the schematic, so a saved analysis can
 be repeated.
+
+**On the Nodalys backend**, when the circuit is made of resistors, capacitors, inductors, sources, switches and logic
+inputs, the draws of a run reuse one compiled model per worker thread: each draw applies its values to the kept model
+instead of recompiling the circuit, and starts from the same cold state, so the results are identical on any thread
+count. A circuit with other parts (diodes, transistors, blocks) compiles per draw, as before.
 
 **Blocks.** The parts inside a block are not varied yet: a block with a toleranced part refuses the run and names the
 block and the parts; clear their tolerance, or take the parts out of the block.

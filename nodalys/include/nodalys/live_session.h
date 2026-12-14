@@ -27,7 +27,9 @@ class Circuit;
  *          from the previous solution, so Newton refactors numbers only — the symbolic ordering is reused while the
  *          sparsity pattern is unchanged. A topology change needs a new session. The DC and AC sweeps run on the kept
  *          model and seed their first solve from the last operating point; they do not replace it, since a swept point
- *          is not the operating point of the circuit as it stands.
+ *          is not the operating point of the circuit as it stands. ForgetSolution drops the previous solution, so the
+ *          next analysis starts cold, which a batch of value-only runs needs to keep its answers independent of the
+ *          order the runs execute in.
  * @note    Not thread-safe: one session belongs to the thread that runs its analyses.
  */
 class LiveSession {
@@ -42,6 +44,7 @@ public:
 
     // Changes
     std::vector<std::string> ApplyChanges(const std::vector<LiveChange> &changes);
+    void ForgetSolution();
 
     // Analyses
     [[nodiscard]] std::expected<OperatingPointResult, std::string>

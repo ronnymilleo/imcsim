@@ -96,9 +96,21 @@ void TransientTab::Draw(const FrameResults &frame, PlotExporter *exporter) {
     const LaneLayout layout = FindLaneLayout(m_Schematic, frame.TransientWindow->NodeVoltages.size(), m_ShowLogicLanes);
     DrawWithStatistics(
         [&] {
-            if (const auto &steps = m_Results.GetTransientSteps()) {
+            const auto &grid = m_Results.GetTransientGrid();
+            if (grid) {
+                ImGui::PushID("outer_step");
                 if (const std::optional<std::size_t> picked =
-                        DrawStepSelector(steps->Parameter, steps->Unit, steps->Values, steps->Selected)) {
+                        DrawStepSelector(grid->Parameter, grid->Unit, grid->Values, grid->Selected, "Outer step")) {
+                    m_Results.SelectTransientOuterStep(*picked);
+                }
+                ImGui::PopID();
+            }
+            if (const auto &steps = m_Results.GetTransientSteps()) {
+                if (const std::optional<std::size_t> picked = DrawStepSelector(steps->Parameter,
+                                                                               steps->Unit,
+                                                                               steps->Values,
+                                                                               steps->Selected,
+                                                                               grid ? "Inner step" : "Shown step")) {
                     m_Results.SelectTransientStep(*picked);
                 }
             }

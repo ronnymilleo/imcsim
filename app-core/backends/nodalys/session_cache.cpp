@@ -10,9 +10,11 @@
 #include "circuit/circuit.h"
 #include "circuit/components/component.h"
 #include "circuit/components/logic_input.h"
+#include "circuit/components/source.h"
 #include "circuit/components/switch.h"
 #include <expected>
 #include <format>
+#include <map>
 #include <set>
 #include <sstream>
 #include <string>
@@ -24,22 +26,52 @@ namespace Core {
 namespace {
 
 /**
- * @brief   The netlist element names whose values the kept Nodalys model can take without recompiling.
- * @details A switch is written "R-" plus its name, while the model knows it by the name alone; a potentiometer's
- *          tracks are not live-changeable in the model, so a potentiometer edit rebuilds the session.
+ * @brief   The netlist elements whose values the kept Nodalys model can take without recompiling, each with the token
+ *          of its line that carries the value.
+ * @details Resistors, capacitors, inductors and switches write "name node node value"; a DC voltage source writes
+ *          "name node node DC value" and a logic input "name node 0 DC value". A switch is written "R-" plus its
+ *          name, while the model knows it by the name alone. A source with an AC or transient waveform, a
+ *          potentiometer and every other part are left out: a change to them rebuilds the session, which is always
+ *          correct, only slower.
  */
-std::set<std::string> ReusableElementNames(const Circuit &circuit) {
-    std::set<std::string> names;
+std::map<std::string, std::size_t> ReusableValueTokens(const Circuit &circuit) {
+    std::map<std::string, std::size_t> tokens;
     for (const CircuitEntry &entry : circuit.GetEntries()) {
         const Component &part = *entry.Part;
         const ComponentType type = part.GetType();
-        if (type == ComponentType::RESISTOR || type == ComponentType::LOGIC_INPUT) {
-            names.insert(part.GetName());
+        if (type == ComponentType::RESISTOR || type == ComponentType::CAPACITOR || type == ComponentType::INDUCTOR) {
+            tokens.emplace(part.GetName(), 3);
         } else if (IsSwitch(type)) {
-            names.insert(std::format("R-{}", part.GetName()));
+            tokens.emplace(std::format("R-{}", part.GetName()), 3);
+        } else if (type == ComponentType::LOGIC_INPUT
+                   || (type == ComponentType::VOLTAGE_SOURCE
+                       && static_cast<const Source &>(part).GetSourceType() == Source::SourceType::DC)) {
+            tokens.emplace(part.GetName(), 4);
         }
     }
-    return names;
+    return tokens;
+}
+
+/**
+ * @brief   Whether every part of the circuit is one whose compiled model is its netlisted value alone.
+ * @details Resistors, capacitors, inductors, sources, supply rails, switches, push buttons and logic inputs compile to
+ *          a value the netlist carries in full, so a value-only diff tells the whole change. Every other part may hold
+ *          parameters the netlist does not carry (the on-state line, tail and co-packaged diode of an IGBT, the body
+ *          diode of a MOSFET), which a diff would miss; a cache that must never run a stale model rebuilds for them.
+ */
+bool HasOnlyValueParts(const Circuit &circuit) {
+    for (const CircuitEntry &entry : circuit.GetEntries()) {
+        const ComponentType type = entry.Part->GetType();
+        const bool is_value_part = type == ComponentType::RESISTOR || type == ComponentType::CAPACITOR
+                                || type == ComponentType::INDUCTOR || type == ComponentType::VOLTAGE_SOURCE
+                                || type == ComponentType::CURRENT_SOURCE || type == ComponentType::VCC
+                                || type == ComponentType::GROUND || IsSwitch(type)
+                                || type == ComponentType::LOGIC_INPUT;
+        if (!is_value_part) {
+            return false;
+        }
+    }
+    return true;
 }
 
 std::vector<std::string> SplitLines(const std::string &text) {
@@ -52,20 +84,25 @@ std::vector<std::string> SplitLines(const std::string &text) {
     return lines;
 }
 
-std::string FirstToken(const std::string &line) {
-    const std::size_t end = line.find_first_of(" \t");
-    return line.substr(0, end);
+std::vector<std::string> SplitTokens(const std::string &line) {
+    std::vector<std::string> tokens;
+    std::istringstream stream(line);
+    std::string token;
+    while (stream >> token) {
+        tokens.push_back(std::move(token));
+    }
+    return tokens;
 }
 
 /**
- * @brief   The reusable elements whose netlist lines differ, or nothing when a line the model cannot take differs.
- * @details Only element lines of reusable parts may differ, and the element must be the same on both sides. Any other
- *          difference (topology, models, subcircuits, options, markers, sources, capacitors, potentiometers) means a
- *          rebuild, which is always correct, only slower.
+ * @brief   The reusable elements whose value token differs, or nothing when any other part of a line differs.
+ * @details Only the value token of a reusable element may differ: its name, nodes and every other token must stay,
+ *          so a rewired part or a source that gained a waveform rebuilds the session instead of reusing a model whose
+ *          topology or kind no longer matches the circuit.
  */
 std::optional<std::set<std::string>> ChangedReusableElements(const std::vector<std::string> &old_lines,
                                                              const std::vector<std::string> &new_lines,
-                                                             const std::set<std::string> &reusable) {
+                                                             const std::map<std::string, std::size_t> &reusable) {
     if (old_lines.size() != new_lines.size()) {
         return std::nullopt;
     }
@@ -74,12 +111,22 @@ std::optional<std::set<std::string>> ChangedReusableElements(const std::vector<s
         if (old_lines[index] == new_lines[index]) {
             continue;
         }
-        const std::string element = FirstToken(new_lines[index]);
-        if (element.empty() || element.front() == '.' || element.front() == '+' || element.front() == '*'
-            || FirstToken(old_lines[index]) != element || !reusable.contains(element)) {
+        const std::vector<std::string> new_tokens = SplitTokens(new_lines[index]);
+        const std::vector<std::string> old_tokens = SplitTokens(old_lines[index]);
+        if (new_tokens.empty() || old_tokens.size() != new_tokens.size()) {
             return std::nullopt;
         }
-        changed.insert(element);
+        const auto value_token = reusable.find(new_tokens.front());
+        if (value_token == reusable.end() || old_tokens.front() != new_tokens.front()
+            || value_token->second >= new_tokens.size()) {
+            return std::nullopt;
+        }
+        for (std::size_t token = 0; token < new_tokens.size(); ++token) {
+            if (token != value_token->second && new_tokens[token] != old_tokens[token]) {
+                return std::nullopt;
+            }
+        }
+        changed.insert(new_tokens.front());
     }
     return changed;
 }
@@ -98,6 +145,16 @@ std::vector<Nodalys::LiveChange> ValueChangesFor(const Circuit &circuit, const s
         if (type == ComponentType::RESISTOR && changed.contains(name)) {
             changes.push_back(
                 {.Element = name, .Quantity = Nodalys::LiveQuantity::RESISTANCE, .Value = part.GetValue()});
+        } else if (type == ComponentType::CAPACITOR && changed.contains(name)) {
+            changes.push_back(
+                {.Element = name, .Quantity = Nodalys::LiveQuantity::CAPACITANCE, .Value = part.GetValue()});
+        } else if (type == ComponentType::INDUCTOR && changed.contains(name)) {
+            changes.push_back(
+                {.Element = name, .Quantity = Nodalys::LiveQuantity::INDUCTANCE, .Value = part.GetValue()});
+        } else if (type == ComponentType::VOLTAGE_SOURCE && changed.contains(name)
+                   && static_cast<const Source &>(part).GetSourceType() == Source::SourceType::DC) {
+            changes.push_back(
+                {.Element = name, .Quantity = Nodalys::LiveQuantity::DC_VOLTAGE, .Value = part.GetValue()});
         } else if (IsSwitch(type) && changed.contains(std::format("R-{}", name))) {
             changes.push_back({.Element = name,
                                .Quantity = Nodalys::LiveQuantity::RESISTANCE,
@@ -117,7 +174,7 @@ std::vector<Nodalys::LiveChange> ValueChangesFor(const Circuit &circuit, const s
 std::optional<std::vector<Nodalys::LiveChange>>
 DiffReusableValues(const std::string &old_netlist, const std::string &new_netlist, const Circuit &circuit) {
     const std::optional<std::set<std::string>> changed =
-        ChangedReusableElements(SplitLines(old_netlist), SplitLines(new_netlist), ReusableElementNames(circuit));
+        ChangedReusableElements(SplitLines(old_netlist), SplitLines(new_netlist), ReusableValueTokens(circuit));
     if (!changed) {
         return std::nullopt;
     }
@@ -125,6 +182,16 @@ DiffReusableValues(const std::string &old_netlist, const std::string &new_netlis
 }
 
 } // namespace
+
+/**
+ * @brief   Creates a cache, optionally restricted to circuits whose parts are only values.
+ * @param[in] only_value_parts  True rebuilds whenever the circuit holds a part whose compiled model is more than its
+ *                              netlisted value, since a parameter the netlist does not carry (the figures of an IGBT,
+ *                              the body diode of a MOSFET) could change without the netlist showing it. A cache of cold
+ *                              batch runs asks for this; the warm interactive cache does not.
+ */
+NodalysSessionCache::NodalysSessionCache(const bool only_value_parts) : m_OnlyValueParts(only_value_parts) {
+}
 
 /**
  * @brief   Returns the session for a circuit, reusing the kept model when only reusable values changed.
@@ -138,7 +205,7 @@ NodalysSessionCache::Acquire(const Circuit &circuit,
                              const std::optional<double> &temperature_celsius,
                              std::vector<SimulatorMessage> *messages) {
     const std::string netlist = circuit.ToSpiceNetlist();
-    if (m_Entry && m_Entry->Temperature == temperature_celsius) {
+    if (m_Entry && m_Entry->Temperature == temperature_celsius && (!m_OnlyValueParts || HasOnlyValueParts(circuit))) {
         if (const std::optional<std::vector<Nodalys::LiveChange>> changes =
                 DiffReusableValues(m_Entry->Netlist, netlist, circuit)) {
             if (m_Entry->Session.ApplyChanges(*changes).empty()) {

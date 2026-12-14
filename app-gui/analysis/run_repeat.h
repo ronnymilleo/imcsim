@@ -27,8 +27,18 @@ struct StepPlan {
     std::vector<double> Values;
 };
 
-/// A single run, the steps of a parameter or the draws of a Monte Carlo analysis, which exclude each other.
-using RunRepeat = std::variant<std::monostate, StepPlan, Core::MonteCarloSettings>;
+/**
+ * @struct  StepGridPlan
+ * @brief   Two stepped parameters of a run: one run per pair of their values, the outer one changing slowest.
+ */
+struct StepGridPlan {
+    StepPlan Outer;
+    StepPlan Inner;
+};
+
+/// A single run, the steps of a parameter, the pairs of a two-dimensional step or the draws of a Monte Carlo analysis,
+/// which exclude each other.
+using RunRepeat = std::variant<std::monostate, StepPlan, StepGridPlan, Core::MonteCarloSettings>;
 
 // Planning
 [[nodiscard]] std::expected<RunRepeat, std::string> PlanRunRepeat(const SimulationSettings &settings,

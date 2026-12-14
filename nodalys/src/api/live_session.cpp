@@ -114,6 +114,15 @@ std::vector<std::string> LiveSession::ApplyChanges(const std::vector<LiveChange>
 }
 
 /**
+ * @brief   Drops the previous solution, so the next analysis starts cold instead of warm-starting.
+ * @details A batch of value-only runs asks for this before each run: the answer must not depend on the order the runs
+ *          execute in, which a warm start from the previous run's solution would make it do.
+ */
+void LiveSession::ForgetSolution() {
+    m_Impl->LastSolution.reset();
+}
+
+/**
  * @brief   Computes the operating point of the kept model, warm-starting from the previous solution when there is one.
  * @param[in]     options   Numerical limits of the solve.
  * @param[out]    messages  Diagnostic messages, including the warm-start note and the iteration count; may be null.
