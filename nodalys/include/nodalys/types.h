@@ -124,6 +124,23 @@ struct DiagnosticMessage {
 };
 
 /**
+ * @struct  NewtonIteration
+ * @brief   One Newton iteration of a solve, as the convergence view reads it.
+ */
+struct NewtonIteration {
+    int Iteration = 0;      ///< Position in the trace, counting across the passes of a homotopy fallback.
+    double Residual = 0.0;  ///< Largest KCL/KVL mismatch over the tolerance its row allows; 1 converges.
+    double StepDelta = 0.0; ///< Largest change from the previous iterate, over the tolerance that unknown allows.
+    bool IsLimited = false; ///< A device limited the step, so the iterate is not the raw Newton candidate.
+
+    /**
+     * @brief   Compares two NewtonIteration instances for equality.
+     * @return  True when every field matches.
+     */
+    bool operator==(const NewtonIteration &) const = default;
+};
+
+/**
  * @struct  LiveChange
  * @brief   An interactive parameter update queued for an element during a live transient run.
  */

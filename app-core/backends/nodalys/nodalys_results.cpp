@@ -92,6 +92,12 @@ OperatingPoint ToOperatingPoint(const Circuit &circuit, Nodalys::OperatingPointR
     for (Nodalys::ComponentCurrent &current : result.Currents) {
         point.Currents.push_back({std::move(current.Name), current.Current});
     }
+    for (const Nodalys::NewtonIteration &iteration : result.NewtonTrace) {
+        point.NewtonTrace.push_back({.Iteration = iteration.Iteration,
+                                     .Residual = iteration.Residual,
+                                     .StepDelta = iteration.StepDelta,
+                                     .IsLimited = iteration.IsLimited});
+    }
     AddRatingWarnings(circuit, point);
     return point;
 }

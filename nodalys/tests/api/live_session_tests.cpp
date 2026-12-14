@@ -296,3 +296,43 @@ TEST_CASE("ForgetSolution makes the next operating point cold, as a batch draw n
     REQUIRE(reference.has_value());
     CHECK(cold->NodeVoltages == reference->NodeVoltages);
 }
+
+TEST_CASE("The operating point trace records each Newton iteration and ends within tolerance",
+          "[nodalys][live_session]") {
+    const Nodalys::Circuit circuit = ParseCircuit(DIODE_PARTS);
+    auto session = Nodalys::LiveSession::Create(circuit);
+    REQUIRE(session.has_value());
+    const auto point = session->ComputeOperatingPoint();
+    REQUIRE(point.has_value());
+    REQUIRE_FALSE(point->NewtonTrace.empty());
+    for (std::size_t index = 0; index < point->NewtonTrace.size(); ++index) {
+        CHECK(point->NewtonTrace[index].Iteration == static_cast<int>(index) + 1);
+        CHECK(point->NewtonTrace[index].Residual >= 0.0);
+        CHECK(point->NewtonTrace[index].StepDelta >= 0.0);
+    }
+    const Nodalys::NewtonIteration &last = point->NewtonTrace.back();
+    CHECK(last.Residual <= 1.0);
+    CHECK(last.StepDelta <= 1.0);
+    CHECK_FALSE(last.IsLimited);
+    CHECK(point->NewtonTrace.front().Residual > last.Residual);
+}
+
+TEST_CASE("A linear divider converges in two iterations with a tiny residual", "[nodalys][live_session]") {
+    const Nodalys::Circuit circuit = ParseCircuit(DIVIDER_PARTS);
+    auto session = Nodalys::LiveSession::Create(circuit);
+    REQUIRE(session.has_value());
+    const auto point = session->ComputeOperatingPoint();
+    REQUIRE(point.has_value());
+    REQUIRE(point->NewtonTrace.size() == 2);
+    CHECK(point->NewtonTrace.back().Residual < 1e-6);
+}
+
+TEST_CASE("The free operating point entry carries the trace too", "[nodalys][live_session]") {
+    const Nodalys::Circuit circuit = ParseCircuit(DIODE_PARTS);
+    auto compiled = Nodalys::CircuitAccess::CloneForRun(circuit);
+    REQUIRE(compiled.has_value());
+    const auto point = Nodalys::ComputeOperatingPoint(*compiled, Nodalys::ConvergenceOptions{}, nullptr);
+    REQUIRE(point.has_value());
+    CHECK_FALSE(point->NewtonTrace.empty());
+    CHECK(point->NewtonTrace.back().Residual <= 1.0);
+}

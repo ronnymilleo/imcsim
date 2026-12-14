@@ -392,6 +392,40 @@ bool SolveSparseTransposeEquilibrated(const ComplexSparseMatrix &matrix,
  * @param[in]     voltage_abstol   Absolute tolerance for branch equations in Volts.
  * @param[in]     current_abstol   Absolute tolerance for node KCL equations in Amperes.
  * @param[in]     reltol           Relative tolerance applied to the largest row term magnitude or RHS entry.
+ * @return  The worst normalized mismatch over every row; 1 or less means every row satisfies its bound.
+ */
+double SparseResidualNorm(SparseMatrix &matrix,
+                          const std::vector<double> &rhs,
+                          const std::vector<bool> &is_node_unknown,
+                          const std::vector<double> &x,
+                          const double voltage_abstol,
+                          const double current_abstol,
+                          const double reltol) {
+    matrix.Assemble();
+    const int size = matrix.Size();
+    std::vector<double> sum(static_cast<std::size_t>(size), 0.0);
+    std::vector<double> sum_abs(static_cast<std::size_t>(size), 0.0);
+    AccumulateRowResidualBounds(matrix, x, sum, sum_abs);
+    double worst = 0.0;
+    for (int row = 0; row < size; ++row) {
+        const std::size_t r = static_cast<std::size_t>(row);
+        const double rhs_val = rhs[r];
+        const double abstol = is_node_unknown[r] ? current_abstol : voltage_abstol;
+        const double tol = abstol + reltol * std::max(sum_abs[r], std::fabs(rhs_val));
+        worst = std::max(worst, std::fabs(sum[r] - rhs_val) / tol);
+    }
+    return worst;
+}
+
+/**
+ * @brief   Whether every equation row satisfies its residual bound at the candidate.
+ * @param[in,out] matrix           Assembled system matrix.
+ * @param[in]     rhs              Right-hand side of the system.
+ * @param[in]     is_node_unknown  Flags distinguishing KCL node rows (`true`) from branch voltage rows (`false`).
+ * @param[in]     x                Candidate solution vector.
+ * @param[in]     voltage_abstol   Absolute tolerance for branch equations in Volts.
+ * @param[in]     current_abstol   Absolute tolerance for node KCL equations in Amperes.
+ * @param[in]     reltol           Relative tolerance applied to the largest row term magnitude or RHS entry.
  * @return  True when every equation row satisfies its residual bound.
  */
 bool CheckSparseResidual(SparseMatrix &matrix,
@@ -401,21 +435,7 @@ bool CheckSparseResidual(SparseMatrix &matrix,
                          const double voltage_abstol,
                          const double current_abstol,
                          const double reltol) {
-    matrix.Assemble();
-    const int size = matrix.Size();
-    std::vector<double> sum(static_cast<std::size_t>(size), 0.0);
-    std::vector<double> sum_abs(static_cast<std::size_t>(size), 0.0);
-    AccumulateRowResidualBounds(matrix, x, sum, sum_abs);
-    for (int row = 0; row < size; ++row) {
-        const std::size_t r = static_cast<std::size_t>(row);
-        const double rhs_val = rhs[r];
-        const double abstol = is_node_unknown[r] ? current_abstol : voltage_abstol;
-        const double tol = abstol + reltol * std::max(sum_abs[r], std::fabs(rhs_val));
-        if (std::fabs(sum[r] - rhs_val) > tol) {
-            return false;
-        }
-    }
-    return true;
+    return SparseResidualNorm(matrix, rhs, is_node_unknown, x, voltage_abstol, current_abstol, reltol) <= 1.0;
 }
 
 } // namespace Nodalys

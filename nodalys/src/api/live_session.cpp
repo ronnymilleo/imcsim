@@ -131,9 +131,12 @@ void LiveSession::ForgetSolution() {
 std::expected<OperatingPointResult, std::string>
 LiveSession::ComputeOperatingPoint(const ConvergenceOptions &options, std::vector<DiagnosticMessage> *messages) {
     const std::vector<double> *initial = m_Impl->LastSolution ? &*m_Impl->LastSolution : nullptr;
+    std::vector<NewtonIteration> trace;
+    ConvergenceOptions traced = options;
+    traced.Trace = &trace;
     const std::expected<std::vector<double>, std::string> x =
         SolveOperatingPoint(m_Impl->Compiled,
-                            options,
+                            traced,
                             "Nodalys found no operating point; the circuit may have no DC path to ground or need "
                             "initial conditions",
                             messages,
@@ -148,6 +151,7 @@ LiveSession::ComputeOperatingPoint(const ConvergenceOptions &options, std::vecto
     OperatingPointResult point;
     point.NodeVoltages = ReadNodeVoltages(m_Impl->Compiled, *x);
     point.Currents = ReadComponentCurrents(m_Impl->Compiled, *x);
+    point.NewtonTrace = std::move(trace);
     return point;
 }
 

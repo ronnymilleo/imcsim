@@ -259,7 +259,11 @@ How to read what imcsim measures, plots and exports. The [README](../README.md) 
   the others wait under **More analyses**. A new result turns it to its tab. If you dock Output among other tabs,
   it comes to the front with each result; turn off Bring Output to front in Edit > Preferences to keep the schematic
   in front, and a dot on the Output tab then tells a new result is waiting. The operating point tab lists the node
-  voltages and part currents, which also show on the schematic. Reopen it from View.
+  voltages and part currents, which also show on the schematic. On the Nodalys backend it also plots the **Newton
+  convergence** of the solve: the residual (the largest KCL/KVL mismatch over its row tolerance) and the step (the
+  largest change from the previous iterate over its unknown tolerance) per iteration, on a logarithmic axis where 1
+  is the convergence tolerance; iterations a device limited are marked. ngspice does not report its iterations, so
+  the plot is empty there. Reopen it from View.
 - **Window layout**: every window floats or docks. Drag a window by its title (or a docked one by its tab) onto
   the arrows that appear over another window to dock it on that side or as a tab; drop it anywhere else to let it
   float. By default the editor and Output sit side by side, and a column on the right holds Properties over

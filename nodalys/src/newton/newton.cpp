@@ -36,6 +36,17 @@ namespace {
 constexpr double NODE_CLAMP_CONDUCTANCE = 1e9;
 
 /**
+ * @struct  StampContext
+ * @brief   What every stamp of a Newton solve shares: the circuit, the time, the gmin and the nodeset pass.
+ */
+struct StampContext {
+    CompiledCircuit &Compiled;
+    const TimeContext &Time;
+    double Gmin;
+    bool IsNodesetPass;
+};
+
+/**
  * @brief   The first fault among the devices at their last stamp, or an empty text.
  */
 std::string_view FindFault(const std::vector<std::unique_ptr<Device>> &devices) {
@@ -49,24 +60,55 @@ std::string_view FindFault(const std::vector<std::unique_ptr<Device>> &devices) 
     return {};
 }
 
-void StampCircuit(CompiledCircuit &compiled,
-                  const std::vector<double> &x,
-                  const TimeContext &time,
-                  const double gmin,
-                  const bool is_nodeset_pass) {
-    MnaSystem &sys = *compiled.System;
+void StampCircuit(const StampContext &context, const std::vector<double> &x) {
+    MnaSystem &sys = *context.Compiled.System;
     sys.Clear();
-    for (const std::unique_ptr<Device> &device : compiled.Devices) {
-        device->Stamp(sys, x, time);
+    for (const std::unique_ptr<Device> &device : context.Compiled.Devices) {
+        device->Stamp(sys, x, context.Time);
     }
     // With uic there is no operating point to hold the node in; capacitors start from its voltage instead
-    if (time.IsTransientStart && !time.UseInitialConditions) {
-        StampNodeClamps(sys, compiled.InitialConditions);
+    if (context.Time.IsTransientStart && !context.Time.UseInitialConditions) {
+        StampNodeClamps(sys, context.Compiled.InitialConditions);
     }
-    if (is_nodeset_pass) {
-        StampNodeClamps(sys, compiled.Nodesets);
+    if (context.IsNodesetPass) {
+        StampNodeClamps(sys, context.Compiled.Nodesets);
     }
-    sys.AddGminToNodes(gmin);
+    sys.AddGminToNodes(context.Gmin);
+}
+
+/**
+ * @brief   Measures one traced iteration: re-stamps at the iterate and reads its residual, step and limiting.
+ */
+NewtonIteration MeasureIteration(const StampContext &context,
+                                 const std::vector<double> &x,
+                                 const ConvergenceOptions &options,
+                                 const double step_delta,
+                                 const bool any_limited) {
+    StampCircuit(context, x);
+    return {.Iteration = static_cast<int>(options.Trace->size()) + 1,
+            .Residual =
+                context.Compiled.System->ResidualNorm(x, options.VoltageAbsTol, options.CurrentAbsTol, options.RelTol),
+            .StepDelta = step_delta,
+            .IsLimited = any_limited};
+}
+
+/**
+ * @brief   Whether a converged candidate passes the final verification: no device fault and the residual in tolerance.
+ * @details A traced solve already re-stamped at the iterate and measured its residual, which this reuses.
+ */
+bool VerifyConverged(const StampContext &context,
+                     const std::vector<double> &x,
+                     const ConvergenceOptions &options,
+                     const bool is_traced) {
+    if (!is_traced) {
+        StampCircuit(context, x);
+    }
+    if (!FindFault(context.Compiled.Devices).empty()) {
+        return false;
+    }
+    return is_traced
+             ? options.Trace->back().Residual <= 1.0
+             : context.Compiled.System->CheckResidual(x, options.VoltageAbsTol, options.CurrentAbsTol, options.RelTol);
 }
 
 bool LimitDevices(const std::vector<std::unique_ptr<Device>> &devices,
@@ -82,19 +124,30 @@ bool LimitDevices(const std::vector<std::unique_ptr<Device>> &devices,
     return any_limited;
 }
 
+/**
+ * @brief   The largest change from the previous iterate, over the tolerance each unknown allows.
+ * @return  The worst normalized step; 1 or less means every unknown moved within its tolerance.
+ */
+double StepDeltaNorm(const MnaSystem &sys,
+                     const std::vector<double> &candidate,
+                     const std::vector<double> &x,
+                     const ConvergenceOptions &options) {
+    const int size = sys.GetSize();
+    double worst = 0.0;
+    for (int index = 0; index < size; ++index) {
+        const std::size_t i = static_cast<std::size_t>(index);
+        const double abs_tol = sys.IsNodeUnknown(index) ? options.VoltageAbsTol : options.CurrentAbsTol;
+        const double tolerance = options.RelTol * std::fabs(candidate[i]) + abs_tol;
+        worst = std::max(worst, std::fabs(candidate[i] - x[i]) / tolerance);
+    }
+    return worst;
+}
+
 bool IsStepDeltaWithinTolerance(const MnaSystem &sys,
                                 const std::vector<double> &candidate,
                                 const std::vector<double> &x,
                                 const ConvergenceOptions &options) {
-    const int size = sys.GetSize();
-    for (int index = 0; index < size; ++index) {
-        const double abs_tol = sys.IsNodeUnknown(index) ? options.VoltageAbsTol : options.CurrentAbsTol;
-        const double tolerance = options.RelTol * std::fabs(candidate[static_cast<std::size_t>(index)]) + abs_tol;
-        if (std::fabs(candidate[static_cast<std::size_t>(index)] - x[static_cast<std::size_t>(index)]) > tolerance) {
-            return false;
-        }
-    }
-    return true;
+    return StepDeltaNorm(sys, candidate, x, options) <= 1.0;
 }
 
 int RunNewton(CompiledCircuit &compiled,
@@ -105,10 +158,11 @@ int RunNewton(CompiledCircuit &compiled,
               const bool is_nodeset_pass,
               std::string &fault) {
     MnaSystem &sys = *compiled.System;
+    const StampContext context{compiled, time, gmin, is_nodeset_pass};
     std::vector<double> candidate(static_cast<std::size_t>(sys.GetSize()), 0.0);
 
     for (int iteration = 1; iteration <= options.MaxIterations; ++iteration) {
-        StampCircuit(compiled, x, time, gmin, is_nodeset_pass);
+        StampCircuit(context, x);
         const std::string_view stamp_fault = FindFault(compiled.Devices);
         if (!stamp_fault.empty()) {
             fault = stamp_fault;
@@ -117,16 +171,16 @@ int RunNewton(CompiledCircuit &compiled,
             return 0;
         }
         const bool any_limited = LimitDevices(compiled.Devices, candidate, x);
+        const bool is_traced = options.Trace != nullptr;
+        const double step_delta = is_traced ? StepDeltaNorm(sys, candidate, x, options) : 0.0;
         const bool converged = iteration >= 2 && !any_limited && stamp_fault.empty()
-                            && IsStepDeltaWithinTolerance(sys, candidate, x, options);
+                            && (is_traced ? step_delta <= 1.0 : IsStepDeltaWithinTolerance(sys, candidate, x, options));
         x = candidate;
-
-        if (converged) {
-            StampCircuit(compiled, x, time, gmin, is_nodeset_pass);
-            if (FindFault(compiled.Devices).empty()
-                && sys.CheckResidual(x, options.VoltageAbsTol, options.CurrentAbsTol, options.RelTol)) {
-                return iteration;
-            }
+        if (is_traced) {
+            options.Trace->push_back(MeasureIteration(context, x, options, step_delta, any_limited));
+        }
+        if (converged && VerifyConverged(context, x, options, is_traced)) {
+            return iteration;
         }
     }
     return 0;
