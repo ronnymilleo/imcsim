@@ -53,49 +53,71 @@ void ACSweepTab::Draw(const FrameResults &frame, PlotExporter *exporter) {
             }
             DrawMathErrors(frame.ACSweepErrors);
             DrawViewChoices();
-            if (m_ViewMode == ACSweepView::BODE && m_Results.GetPoleZero()) {
-                ImGui::SameLine();
-                ImGui::Checkbox("Show poles and zeros", &m_ShowPoleZero);
-                ImGui::SetItemTooltip(
-                    "Mark the natural frequency of each pole (p) and zero (z) of the last Poles and zeros "
-                    "analysis with a dashed line; the colors are those of its s-plane");
-            }
-            if (m_ViewMode == ACSweepView::NYQUIST) {
-                ImGui::SameLine();
-                ImGui::Checkbox("Mirror negative frequencies", &m_MirrorNegativeFrequencies);
-                ImGui::SetItemTooltip("Draw the conjugate branch H(-jw) = conj(H(jw)) dashed to complete the Nyquist "
-                                      "contour");
-            }
-            const auto &grid = m_Results.GetACSweepGrid();
-            if (grid) {
-                ImGui::PushID("outer_step");
-                if (const std::optional<std::size_t> picked =
-                        DrawStepSelector(grid->Parameter, grid->Unit, grid->Values, grid->Selected, "Outer step")) {
-                    m_Results.SelectACSweepOuterStep(*picked);
-                }
-                ImGui::PopID();
-            }
-            if (const auto &steps = m_Results.GetACSweepSteps()) {
-                if (const std::optional<std::size_t> picked = DrawStepSelector(steps->Parameter,
-                                                                               steps->Unit,
-                                                                               steps->Values,
-                                                                               steps->Selected,
-                                                                               grid ? "Inner step" : "Shown step")) {
-                    m_Results.SelectACSweepStep(*picked);
-                }
-            }
-            if (m_ViewMode == ACSweepView::HEATMAP && !m_Results.GetACSweepSteps()) {
-                m_ViewMode = ACSweepView::BODE;
-            }
-            if (m_ViewMode == ACSweepView::BODE) {
-                DrawPlots(*sweep, frame.ACSweepMath);
-            } else if (m_ViewMode == ACSweepView::HEATMAP) {
-                DrawACSweepHeatmap(m_Results, m_Heatmap);
-            } else {
-                DrawComplexView(*sweep, frame.ACSweepMath);
-            }
+            DrawViewOptions();
+            DrawStepSelectors();
+            DrawSelectedView(*sweep, frame.ACSweepMath);
         },
         [&] { DrawStatistics(*sweep, frame.ACSweepMath, exporter); });
+}
+
+/**
+ * @brief   The checkboxes of the views that have an option: the poles and zeros on Bode, the mirror on Nyquist.
+ */
+void ACSweepTab::DrawViewOptions() {
+    if (m_ViewMode == ACSweepView::BODE && m_Results.GetPoleZero()) {
+        ImGui::SameLine();
+        ImGui::Checkbox("Show poles and zeros", &m_ShowPoleZero);
+        ImGui::SetItemTooltip("Mark the natural frequency of each pole (p) and zero (z) of the last Poles and zeros "
+                              "analysis with a dashed line; the colors are those of its s-plane");
+    }
+    if (m_ViewMode == ACSweepView::NYQUIST) {
+        ImGui::SameLine();
+        ImGui::Checkbox("Mirror negative frequencies", &m_MirrorNegativeFrequencies);
+        ImGui::SetItemTooltip("Draw the conjugate branch H(-jw) = conj(H(jw)) dashed to complete the Nyquist "
+                              "contour");
+    }
+}
+
+/**
+ * @brief   The selectors of the stepped run: the outer value of a grid and the inner value of its selected family.
+ */
+void ACSweepTab::DrawStepSelectors() {
+    const auto &grid = m_Results.GetACSweepGrid();
+    if (grid) {
+        ImGui::PushID("outer_step");
+        if (const std::optional<std::size_t> picked =
+                DrawStepSelector(grid->Parameter, grid->Unit, grid->Values, grid->Selected, "Outer step")) {
+            m_Results.SelectACSweepOuterStep(*picked);
+        }
+        ImGui::PopID();
+    }
+    if (const auto &steps = m_Results.GetACSweepSteps()) {
+        if (const std::optional<std::size_t> picked = DrawStepSelector(steps->Parameter,
+                                                                       steps->Unit,
+                                                                       steps->Values,
+                                                                       steps->Selected,
+                                                                       grid ? "Inner step" : "Shown step")) {
+            m_Results.SelectACSweepStep(*picked);
+        }
+    }
+}
+
+/**
+ * @brief   Draws the selected view, falling back to Bode when the heat map has no stepped sweep to color.
+ * @param[in] sweep  The sweep of the selected step.
+ * @param[in] math   The math channels over the sweep.
+ */
+void ACSweepTab::DrawSelectedView(const Core::ACSweep &sweep, const ACMathTraces &math) {
+    if (m_ViewMode == ACSweepView::HEATMAP && !m_Results.GetACSweepSteps()) {
+        m_ViewMode = ACSweepView::BODE;
+    }
+    if (m_ViewMode == ACSweepView::BODE) {
+        DrawPlots(sweep, math);
+    } else if (m_ViewMode == ACSweepView::HEATMAP) {
+        DrawACSweepHeatmap(m_Results, m_Heatmap);
+    } else {
+        DrawComplexView(sweep, math);
+    }
 }
 
 /**

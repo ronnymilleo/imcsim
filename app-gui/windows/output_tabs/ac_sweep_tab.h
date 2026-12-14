@@ -86,6 +86,9 @@ private:
     HeatmapViewState m_Heatmap; ///< What the heat map view shows, kept across frames.
 
     void DrawViewChoices();
+    void DrawViewOptions();
+    void DrawStepSelectors();
+    void DrawSelectedView(const Core::ACSweep &sweep, const ACMathTraces &math);
     void DrawComplexView(const Core::ACSweep &sweep, const ACMathTraces &math);
     void DrawPlots(const Core::ACSweep &sweep, const ACMathTraces &math);
     void DrawPlot(const Core::ACSweep &sweep, const BodePlot &plot, const PlotFits &fits);
