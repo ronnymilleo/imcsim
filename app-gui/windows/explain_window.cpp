@@ -151,22 +151,35 @@ void ExplainWindow::DrawMatrix() {
         ImGui::TextDisabled("Press Explain to take the current circuit apart");
         return;
     }
-    const std::size_t size = m_Matrix->Unknowns.size();
+    const Nodalys::ExplainMatrix &matrix = *m_Matrix;
+    const std::size_t size = matrix.Unknowns.size();
     if (size > MAX_EXPLAINED_UNKNOWNS) {
         ImGui::TextDisabled("The circuit has %zu unknowns; the explain grid shows up to %zu",
                             size,
                             MAX_EXPLAINED_UNKNOWNS);
         return;
     }
-    m_Stamp = std::clamp(m_Stamp, -1, static_cast<int>(m_Matrix->Stamps.size()) - 1);
-    const std::string shown = m_Stamp < 0 ? "All parts" : m_Matrix->Stamps[static_cast<std::size_t>(m_Stamp)].Element;
+    DrawStampPicker(matrix);
+    const bool is_whole = m_Stamp < 0;
+    const std::vector<Nodalys::ExplainEntry> &entries =
+        is_whole ? matrix.Entries : matrix.Stamps[static_cast<std::size_t>(m_Stamp)].Entries;
+    const std::vector<double> &rhs = is_whole ? matrix.Rhs : matrix.Stamps[static_cast<std::size_t>(m_Stamp)].Rhs;
+    DrawMatrixGrid(matrix, entries, rhs, is_whole);
+}
+
+/**
+ * @brief   The picker between the whole assembled matrix and one part's stamp.
+ */
+void ExplainWindow::DrawStampPicker(const Nodalys::ExplainMatrix &matrix) {
+    m_Stamp = std::clamp(m_Stamp, -1, static_cast<int>(matrix.Stamps.size()) - 1);
+    const std::string shown = m_Stamp < 0 ? "All parts" : matrix.Stamps[static_cast<std::size_t>(m_Stamp)].Element;
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12.0f);
     if (ImGui::BeginCombo("##explain_stamp", shown.c_str())) {
         if (ImGui::Selectable("All parts", m_Stamp < 0)) {
             m_Stamp = -1;
         }
-        for (std::size_t index = 0; index < m_Matrix->Stamps.size(); ++index) {
-            const Nodalys::ExplainStamp &stamp = m_Matrix->Stamps[index];
+        for (std::size_t index = 0; index < matrix.Stamps.size(); ++index) {
+            const Nodalys::ExplainStamp &stamp = matrix.Stamps[index];
             if (ImGui::Selectable(stamp.Element.c_str(), static_cast<int>(index) == m_Stamp)) {
                 m_Stamp = static_cast<int>(index);
             }
@@ -176,50 +189,61 @@ void ExplainWindow::DrawMatrix() {
     ImGui::SetItemTooltip(
         "One part's stamp shows what it alone contributes; the assembled matrix also carries the tiny "
         "gmin conductance on the node diagonals");
-    const bool is_whole = m_Stamp < 0;
-    const std::vector<Nodalys::ExplainEntry> &entries =
-        is_whole ? m_Matrix->Entries : m_Matrix->Stamps[static_cast<std::size_t>(m_Stamp)].Entries;
-    const std::vector<double> &rhs = is_whole ? m_Matrix->Rhs : m_Matrix->Stamps[static_cast<std::size_t>(m_Stamp)].Rhs;
+}
+
+/**
+ * @brief   The matrix grid: one row per equation, one column per unknown, the right-hand side, and the solution row
+ *          when the whole assembled matrix is shown.
+ * @param[in] entries   Non-zeros of the assembled matrix or of the selected stamp.
+ * @param[in] rhs       Right-hand side of the same system.
+ * @param[in] is_whole  Whether the whole assembled matrix is shown, which adds the solution row.
+ */
+void ExplainWindow::DrawMatrixGrid(const Nodalys::ExplainMatrix &matrix,
+                                   const std::vector<Nodalys::ExplainEntry> &entries,
+                                   const std::vector<double> &rhs,
+                                   const bool is_whole) {
+    const std::size_t size = matrix.Unknowns.size();
     const std::vector<std::vector<double>> grid = DenseGrid(entries, size);
-    if (ImGui::BeginTable("##explain_matrix",
-                          static_cast<int>(size) + 2,
-                          ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollX
-                              | ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingFixedFit,
-                          ImVec2(0.0f, ImGui::GetFontSize() * MATRIX_HEIGHT))) {
-        ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed);
-        for (const std::string &unknown : m_Matrix->Unknowns) {
-            ImGui::TableSetupColumn(unknown.c_str());
-        }
-        ImGui::TableSetupColumn("RHS");
-        ImGui::TableHeadersRow();
-        ImGui::PushFont(GetMonospaceFont(), 0.0f);
-        for (std::size_t row = 0; row < size; ++row) {
-            ImGui::TableNextRow();
-            ImGui::TableNextColumn();
-            ImGui::TextUnformatted(m_Matrix->Unknowns[row].c_str());
-            for (std::size_t col = 0; col < size; ++col) {
-                ImGui::TableNextColumn();
-                if (grid[row][col] != 0.0) {
-                    ImGui::Text("%.3g", grid[row][col]);
-                }
-            }
-            ImGui::TableNextColumn();
-            if (row < rhs.size() && rhs[row] != 0.0) {
-                ImGui::Text("%.3g", rhs[row]);
-            }
-        }
-        if (is_whole) {
-            ImGui::TableNextRow();
-            ImGui::TableNextColumn();
-            ImGui::TextUnformatted("Solution");
-            for (std::size_t col = 0; col < size && col < m_Matrix->Solution.size(); ++col) {
-                ImGui::TableNextColumn();
-                ImGui::Text("%.3g", m_Matrix->Solution[col]);
-            }
-        }
-        ImGui::PopFont();
-        ImGui::EndTable();
+    if (!ImGui::BeginTable("##explain_matrix",
+                           static_cast<int>(size) + 2,
+                           ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollX
+                               | ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingFixedFit,
+                           ImVec2(0.0f, ImGui::GetFontSize() * MATRIX_HEIGHT))) {
+        return;
     }
+    ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed);
+    for (const std::string &unknown : matrix.Unknowns) {
+        ImGui::TableSetupColumn(unknown.c_str());
+    }
+    ImGui::TableSetupColumn("RHS");
+    ImGui::TableHeadersRow();
+    ImGui::PushFont(GetMonospaceFont(), 0.0f);
+    for (std::size_t row = 0; row < size; ++row) {
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::TextUnformatted(matrix.Unknowns[row].c_str());
+        for (std::size_t col = 0; col < size; ++col) {
+            ImGui::TableNextColumn();
+            if (grid[row][col] != 0.0) {
+                ImGui::Text("%.3g", grid[row][col]);
+            }
+        }
+        ImGui::TableNextColumn();
+        if (row < rhs.size() && rhs[row] != 0.0) {
+            ImGui::Text("%.3g", rhs[row]);
+        }
+    }
+    if (is_whole) {
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::TextUnformatted("Solution");
+        for (std::size_t col = 0; col < size && col < matrix.Solution.size(); ++col) {
+            ImGui::TableNextColumn();
+            ImGui::Text("%.3g", matrix.Solution[col]);
+        }
+    }
+    ImGui::PopFont();
+    ImGui::EndTable();
 }
 
 /**

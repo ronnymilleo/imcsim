@@ -42,6 +42,11 @@ private:
     void Explain();
     void DrawNewtonIterations();
     void DrawMatrix();
+    void DrawStampPicker(const Nodalys::ExplainMatrix &matrix);
+    void DrawMatrixGrid(const Nodalys::ExplainMatrix &matrix,
+                        const std::vector<Nodalys::ExplainEntry> &entries,
+                        const std::vector<double> &rhs,
+                        bool is_whole);
     void DrawCompanions();
 };
 
