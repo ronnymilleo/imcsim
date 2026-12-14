@@ -702,6 +702,22 @@ stop keeps none of the results, as a one-dimensional step.
 The DC sweep draws one family of curves instead: step a single parameter, or sweep a second source with **Step a
 second source**, which already gives a curve per value. The grid settings are saved with the schematic.
 
+### Heat map of a stepped AC sweep
+
+A stepped AC sweep also reads as a **Heat map** on its tab (the view button beside Bode, Nyquist and Polar): one
+trace's gain in dB or phase in degrees as a color grid, a column per frequency and a row per step value, with a
+scale bar beside it. Pick the **Trace** (a node voltage or a component current) and the quantity above the grid.
+
+With two stepped parameters the grid holds three dimensions — frequency and the two parameters — and the heat map
+shows a plane of it: **Frequency x outer**, **Frequency x inner** or **Outer x inner**, with a picker for the value
+of the third dimension every cell holds. Gain against frequency and bias so reads at once: pick the bias parameter
+as one dimension, the frequency as the other, and slide the third.
+
+The grid runs on every core: the pairs of the step spread across a team of threads, and each AC sweep solves its
+frequencies through the batched solver with one shared symbolic ordering. Inside the outer team a sweep keeps its
+own solve serial, so the cores are never oversubscribed. The heat map reads the whole grid, not only the selected
+pair; the Bode view keeps showing the pair the step selectors name.
+
 ## Monte Carlo
 
 Real parts are not exact: a 1k resistor with a 5 % tolerance may be anything from 950 to 1050 ohm. A Monte Carlo

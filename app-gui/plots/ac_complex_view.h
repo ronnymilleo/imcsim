@@ -27,7 +27,8 @@ namespace GUI {
 enum class ACSweepView {
     BODE,
     NYQUIST,
-    POLAR
+    POLAR,
+    HEATMAP
 };
 
 /**
