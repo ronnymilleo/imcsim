@@ -160,6 +160,11 @@ frequency sweep runs on it: the operating point and reactive system are built se
 assembled once and shared read-only, and each frequency assembles its complex matrix into its own worker workspace and
 factors and solves with the shared ordering, writing results by frequency index.
 
+A sweep started from an item of an outer batch (a parameter step, a step grid, a Monte Carlo draw) keeps its own team
+serial: `Core::RunBatch` marks its worker threads (`IsInsideConcurrentBatch()`), the backend passes the bound through
+`RunMonitor::MaxThreads`, and the sweep honors it. The outer team already occupies the cores, so a team per item would
+oversubscribe them; a lone stepped run, whose outer batch is serial, still sweeps its frequencies on all cores.
+
 The standard alternatives were weighed and rejected for this codebase. The C++17 parallel algorithms (PSTL) are not
 usably shipped by two of the three CI toolchains: Apple's libc++ gates them behind `-fexperimental-library` and the
 `libc++experimental.a` static library (whose dispatch backend objects are built for a macOS newer than the project's 26.0

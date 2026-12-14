@@ -199,7 +199,7 @@ std::expected<AcSweepResult, std::string> LiveSession::ComputeACSweep(const AcSw
     if (initial != nullptr && messages != nullptr) {
         messages->push_back({"nodalys: live session seeded the AC sweep from the previous solution", false});
     }
-    return Nodalys::ComputeACSweep(m_Impl->Compiled, config, options, messages, 0, monitor, initial);
+    return Nodalys::ComputeACSweep(m_Impl->Compiled, config, options, messages, monitor.MaxThreads, monitor, initial);
 }
 
 } // namespace Nodalys
