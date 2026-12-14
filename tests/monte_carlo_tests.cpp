@@ -288,3 +288,98 @@ TEST_CASE("Distributions have names", "[monte_carlo]") {
     CHECK(std::string(Core::GetDistributionName(Core::ToleranceDistribution::GAUSSIAN)) == "Gaussian");
     CHECK(std::string(Core::GetDistributionName(Core::ToleranceDistribution::UNIFORM)) == "Uniform");
 }
+
+TEST_CASE("A clone keeps the match group", "[monte_carlo]") {
+    Core::Resistor resistor;
+    resistor.SetMatchGroup("lot");
+    const std::unique_ptr<Core::Component> clone = resistor.Clone();
+    CHECK(clone->GetMatchGroup() == "lot");
+    clone->SetMatchGroup("");
+    CHECK(resistor.GetMatchGroup() == "lot");
+}
+
+TEST_CASE("Parts of a match group draw together, each within its own tolerance", "[monte_carlo]") {
+    Filter filter;
+    filter.Series.SetMatchGroup("lot");
+    filter.Shunt.SetMatchGroup("lot");
+    for (const Core::ToleranceDistribution distribution :
+         {Core::ToleranceDistribution::GAUSSIAN, Core::ToleranceDistribution::UNIFORM}) {
+        Core::MonteCarloSettings settings = SEEDED;
+        settings.Distribution = distribution;
+        const Core::MonteCarloCircuit built = Core::BuildMonteCarloCircuit(filter.Circuit, settings, 3);
+        REQUIRE(built.Values.size() == 2);
+        // The same underlying draw: the relative offsets stand in the ratio of the tolerances
+        const double r_offset = (built.Values[0] / 1e3 - 1.0) / 0.05;
+        const double c_offset = (built.Values[1] / 100e-9 - 1.0) / 0.10;
+        CHECK_THAT(r_offset, Catch::Matchers::WithinAbs(c_offset, 1e-12));
+        CHECK(std::abs(r_offset) <= 1.0 + 1e-12);
+    }
+}
+
+TEST_CASE("Parts without a match group draw alone", "[monte_carlo]") {
+    const Filter filter;
+    const Core::MonteCarloCircuit built = Core::BuildMonteCarloCircuit(filter.Circuit, SEEDED, 3);
+    REQUIRE(built.Values.size() == 2);
+    const double r_offset = (built.Values[0] / 1e3 - 1.0) / 0.05;
+    const double c_offset = (built.Values[1] / 100e-9 - 1.0) / 0.10;
+    CHECK(std::abs(r_offset - c_offset) > 1e-6);
+}
+
+TEST_CASE("A Latin hypercube places one run in each stratum of every dimension", "[monte_carlo]") {
+    const Filter filter;
+    Core::MonteCarloSettings settings = SEEDED;
+    settings.Runs = 20;
+    settings.Sampling = Core::MonteCarloSampling::LATIN_HYPERCUBE;
+    settings.Distribution = Core::ToleranceDistribution::UNIFORM;
+    // Recover the quantile of each run from the drawn value and check the strata form a permutation
+    for (std::size_t part = 0; part < 2; ++part) {
+        const double nominal = part == 0 ? 1e3 : 100e-9;
+        const double tolerance = part == 0 ? 0.05 : 0.10;
+        std::vector<int> strata;
+        for (int run = 1; run <= settings.Runs; ++run) {
+            const Core::MonteCarloCircuit built = Core::BuildMonteCarloCircuit(filter.Circuit, settings, run);
+            const double quantile = ((built.Values[part] / nominal - 1.0) / tolerance + 1.0) / 2.0;
+            CHECK(quantile >= 0.0);
+            CHECK(quantile < 1.0);
+            strata.push_back(static_cast<int>(quantile * settings.Runs));
+        }
+        std::ranges::sort(strata);
+        for (int index = 0; index < settings.Runs; ++index) {
+            CHECK(strata[static_cast<std::size_t>(index)] == index);
+        }
+    }
+}
+
+TEST_CASE("A Gaussian Latin hypercube stays within the tolerance and covers both sides", "[monte_carlo]") {
+    const Filter filter;
+    Core::MonteCarloSettings settings = SEEDED;
+    settings.Runs = 40;
+    settings.Sampling = Core::MonteCarloSampling::LATIN_HYPERCUBE;
+    settings.Distribution = Core::ToleranceDistribution::GAUSSIAN;
+    double minimum = 1e3;
+    double maximum = 1e3;
+    for (int run = 1; run <= settings.Runs; ++run) {
+        const Core::MonteCarloCircuit built = Core::BuildMonteCarloCircuit(filter.Circuit, settings, run);
+        CHECK(built.Values[0] >= 1e3 * 0.95);
+        CHECK(built.Values[0] <= 1e3 * 1.05);
+        minimum = std::min(minimum, built.Values[0]);
+        maximum = std::max(maximum, built.Values[0]);
+    }
+    CHECK(minimum < 1e3 * 0.99);
+    CHECK(maximum > 1e3 * 1.01);
+}
+
+TEST_CASE("A Latin hypercube run repeats alone, and a group still draws together", "[monte_carlo]") {
+    Filter filter;
+    filter.Series.SetMatchGroup("lot");
+    filter.Shunt.SetMatchGroup("lot");
+    Core::MonteCarloSettings settings = SEEDED;
+    settings.Runs = 12;
+    settings.Sampling = Core::MonteCarloSampling::LATIN_HYPERCUBE;
+    const Core::MonteCarloCircuit once = Core::BuildMonteCarloCircuit(filter.Circuit, settings, 5);
+    const Core::MonteCarloCircuit again = Core::BuildMonteCarloCircuit(filter.Circuit, settings, 5);
+    CHECK(once.Values == again.Values);
+    const double r_offset = (once.Values[0] / 1e3 - 1.0) / 0.05;
+    const double c_offset = (once.Values[1] / 100e-9 - 1.0) / 0.10;
+    CHECK_THAT(r_offset, Catch::Matchers::WithinAbs(c_offset, 1e-12));
+}

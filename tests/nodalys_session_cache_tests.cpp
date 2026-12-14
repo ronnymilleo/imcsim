@@ -305,8 +305,12 @@ TEST_CASE("Cold runs of one thread reuse its kept model, and the counts tell reu
         divider.Top.SetValue(1e3 + 100.0 * step);
         REQUIRE(backend.RunOperatingPoint(divider.Circuit, std::nullopt, false).Result.has_value());
     }
-    CHECK(backend.GetColdRebuildCount() - rebuilds_before == 1);
-    CHECK(backend.GetColdReuseCount() - reuses_before == 3);
+    // The first run may reuse a model an earlier test left on this thread, since only a value changes; at most one
+    // run compiles, and the rest reuse
+    const std::size_t rebuilds = backend.GetColdRebuildCount() - rebuilds_before;
+    const std::size_t reuses = backend.GetColdReuseCount() - reuses_before;
+    CHECK(rebuilds + reuses == 4);
+    CHECK(reuses >= 3);
 }
 
 TEST_CASE("A cache restricted to value parts rebuilds for a circuit with a model the netlist does not fully carry",

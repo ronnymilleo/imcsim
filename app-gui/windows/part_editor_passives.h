@@ -24,7 +24,8 @@ namespace GUI {
 struct PassiveFields {
     /// Voltage a capacitor or current an inductor starts a transient from; empty when none is set.
     ValueField InitialCondition;
-    ValueField Tolerance; ///< Percent the value may be off in a Monte Carlo run; empty when the part keeps its value.
+    ValueField Tolerance;   ///< Percent the value may be off in a Monte Carlo run; empty when the part keeps its value.
+    std::string MatchGroup; ///< Group whose parts draw together in a Monte Carlo run; empty draws alone.
 };
 
 // Loading

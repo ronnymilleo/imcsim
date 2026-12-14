@@ -326,6 +326,18 @@ void RunModeSettingsPanel::DrawMonteCarloSettings(Core::MonteCarloSettings &mont
     }
     ImGui::SetItemTooltip("Gaussian: the tolerance is three standard deviations, and no value falls beyond it. "
                           "Uniform: every value within the tolerance is as likely");
+    DrawFieldLabel("Sampling");
+    if (ImGui::BeginCombo("##sampling", Core::GetSamplingName(monte_carlo.Sampling))) {
+        for (const Core::MonteCarloSampling candidate :
+             {Core::MonteCarloSampling::RANDOM, Core::MonteCarloSampling::LATIN_HYPERCUBE}) {
+            if (ImGui::Selectable(Core::GetSamplingName(candidate), candidate == monte_carlo.Sampling)) {
+                monte_carlo.Sampling = candidate;
+            }
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::SetItemTooltip("Random: each run draws on its own. Latin hypercube: one run per stratum of the tolerance "
+                          "space, so the runs cover the spread evenly and fewer of them give the same confidence");
     DrawFieldLabel("Seed");
     ImGui::InputScalar("##seed", ImGuiDataType_U32, &monte_carlo.Seed);
     ImGui::SetItemTooltip("The same seed draws the same values, whichever the computer, so a run can be repeated");

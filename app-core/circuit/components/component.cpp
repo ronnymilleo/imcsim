@@ -864,6 +864,23 @@ void Component::ClearTolerance() {
 }
 
 /**
+ * @brief   The group whose parts draw together in a Monte Carlo run.
+ * @return  The group name, empty when the part draws on its own.
+ */
+const std::string &Component::GetMatchGroup() const {
+    return m_MatchGroup;
+}
+
+/**
+ * @brief   Sets the group whose parts draw together, or clears it with an empty name.
+ * @param[in] group  Group name; parts sharing a non-empty name take the same underlying draw, each scaled by its own
+ *                   tolerance, so matched parts move together within their own spreads.
+ */
+void Component::SetMatchGroup(const std::string &group) {
+    m_MatchGroup = group;
+}
+
+/**
  * @brief   Tells which family a kind of component belongs to.
  * @param[in] type  Kind of component.
  * @return  The family of the type, such as ComponentFamily::PASSIVE for a resistor.

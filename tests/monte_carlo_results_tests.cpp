@@ -357,3 +357,21 @@ TEST_CASE("The CSV has a row per run with the values, the measurements and the s
              "1,1001,1500.5,ok\n"
              "2,1002,,\"no convergence, sorry\"\n");
 }
+
+TEST_CASE("Yield counts the drawn runs within the bounds, never the nominal one", "[monte_carlo_results]") {
+    // The nominal run measures 5.0; the draws measure 4.0, 5.0, 6.0, nothing, and one fails
+    GUI::MonteCarloTable table = MakeTable({5.0, 4.0, 5.0, 6.0, std::nullopt});
+    table.Runs.push_back({.Values = {1e3}, .Measures = {}, .IsFailed = true, .Error = "No convergence"});
+    const GUI::YieldEstimate estimate = GUI::ComputeYield(table, 0, 4.5, 5.5);
+    CHECK(estimate.Total == 5);
+    CHECK(estimate.Passed == 1);
+    CHECK_THAT(estimate.Fraction, Catch::Matchers::WithinAbs(0.2, 1e-12));
+
+    // The bounds include their ends
+    const GUI::YieldEstimate wide = GUI::ComputeYield(table, 0, 4.0, 6.0);
+    CHECK(wide.Passed == 3);
+
+    // A column out of range counts nothing
+    CHECK(GUI::ComputeYield(table, 9, 0.0, 10.0).Total == 0);
+    CHECK(GUI::ComputeYield(table, -1, 0.0, 10.0).Total == 0);
+}

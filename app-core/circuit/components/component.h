@@ -187,6 +187,10 @@ public:
     void SetTolerance(double percent);
     void ClearTolerance();
 
+    // Match group
+    const std::string &GetMatchGroup() const;
+    void SetMatchGroup(const std::string &group);
+
 protected:
     ComponentType m_Type{};
     std::string m_Name;
@@ -199,6 +203,9 @@ protected:
     std::optional<double> m_InitialCondition;
     /// Percent the value may be off, for a Monte Carlo run; empty when the part keeps its value in every run.
     std::optional<double> m_Tolerance;
+    /// Parts sharing a non-empty group take the same Monte Carlo draw, each within its own tolerance; empty draws
+    /// alone.
+    std::string m_MatchGroup;
 };
 
 // Type names

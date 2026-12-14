@@ -85,6 +85,25 @@ constexpr double LIVE_RUN_LIMIT_SECONDS = 3600.0;
  * falls back to a default. The truth table reads the voltages the schematic measures, so it keeps no outputs of its
  * own.
  */
+/**
+ * @struct  MonteCarloYield
+ * @brief   The specification a Monte Carlo analysis counts its runs against: one measured column within two bounds.
+ * @details Column indexes the columns of the Monte Carlo table, which the measured quantities of the analysis define;
+ *          a run passes when its value lies from Min to Max, both included. A run that failed to converge never passes.
+ */
+struct MonteCarloYield {
+    bool Enabled = false;
+    int Column = 0;
+    double Min = 0.0;
+    double Max = 0.0;
+
+    /**
+     * @brief   Checks whether two MonteCarloYield instances hold equal values.
+     * @return  True when every field is equal.
+     */
+    bool operator==(const MonteCarloYield &) const = default;
+};
+
 struct SimulationSettings {
     Analysis Selected = Analysis::TRANSIENT;
     Core::TransientSettings Transient;
@@ -123,6 +142,7 @@ struct SimulationSettings {
     /// Runs the transient, AC sweep or DC sweep once with the nominal values and then with values drawn within the
     /// tolerances of the parts; the step and Monte Carlo are never both on.
     Core::MonteCarloSettings MonteCarlo;
+    MonteCarloYield Yield; ///< The specification the runs of a Monte Carlo analysis are counted against, when on.
     /// Tolerances, integration method and nominal temperature of every analysis, on both engines.
     Core::SolverOptions Solver;
 
