@@ -9,6 +9,7 @@
 #include "nodalys/results.h"
 #include "nodalys/types.h"
 #include <complex>
+#include <cstddef>
 #include <expected>
 #include <functional>
 #include <optional>
@@ -80,6 +81,9 @@ struct RunMonitor {
     /// Called after each chunk with the simulated time reached; it may block, to pace a live run or hold it while
     /// paused, and returns false to stop the run.
     std::function<bool(double time)> AfterChunk = nullptr;
+    /// Upper bound on the worker team of this run, or 0 for the hardware concurrency; an outer batch that already
+    /// occupies the cores sets 1 so the inner sweep stays serial.
+    std::size_t MaxThreads = 0;
 };
 
 // Analysis configurations
