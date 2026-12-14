@@ -114,6 +114,16 @@ std::vector<std::string> ListTableCurrents(const MonteCarloTable &table);
 std::vector<std::size_t> ListCurrentColumns(const MonteCarloTable &table, std::string_view current);
 std::size_t FindDefaultColumn(const MonteCarloTable &table, std::span<const int> preferred_nodes);
 
+/**
+ * @struct  YieldEstimate
+ * @brief   How many of the drawn runs of a Monte Carlo analysis pass a specification.
+ */
+struct YieldEstimate {
+    std::size_t Passed = 0;
+    std::size_t Total = 0; ///< Drawn runs counted, without the nominal one; zero when there are none.
+    double Fraction = 0.0; ///< Passed over Total, zero without runs.
+};
+
 // Statistics
 std::vector<double> CollectMeasure(const MonteCarloTable &table, std::size_t column);
 double ComputeRelativeSpread(std::span<const double> samples, double absolute_floor);
@@ -122,6 +132,7 @@ double GetMeasureFloor(MeasureKind kind);
 bool HasMeasureSpread(const MonteCarloTable &table, std::size_t column);
 std::string DescribeUniformReading(const MonteCarloTable &table, std::size_t column);
 std::optional<std::string> DescribeUnreadRuns(const MonteCarloTable &table, std::size_t column);
+YieldEstimate ComputeYield(const MonteCarloTable &table, int column, double minimum, double maximum);
 std::optional<SampleStatistics> ComputeSampleStatistics(std::span<const double> samples);
 std::size_t SuggestBinCount(std::size_t sample_count);
 Histogram BuildHistogram(std::span<const double> samples, std::size_t bin_count);

@@ -114,6 +114,15 @@ std::vector<std::string> LiveSession::ApplyChanges(const std::vector<LiveChange>
 }
 
 /**
+ * @brief   Drops the previous solution, so the next analysis starts cold instead of warm-starting.
+ * @details A batch of value-only runs asks for this before each run: the answer must not depend on the order the runs
+ *          execute in, which a warm start from the previous run's solution would make it do.
+ */
+void LiveSession::ForgetSolution() {
+    m_Impl->LastSolution.reset();
+}
+
+/**
  * @brief   Computes the operating point of the kept model, warm-starting from the previous solution when there is one.
  * @param[in]     options   Numerical limits of the solve.
  * @param[out]    messages  Diagnostic messages, including the warm-start note and the iteration count; may be null.
@@ -122,9 +131,12 @@ std::vector<std::string> LiveSession::ApplyChanges(const std::vector<LiveChange>
 std::expected<OperatingPointResult, std::string>
 LiveSession::ComputeOperatingPoint(const ConvergenceOptions &options, std::vector<DiagnosticMessage> *messages) {
     const std::vector<double> *initial = m_Impl->LastSolution ? &*m_Impl->LastSolution : nullptr;
+    std::vector<NewtonIteration> trace;
+    ConvergenceOptions traced = options;
+    traced.Trace = &trace;
     const std::expected<std::vector<double>, std::string> x =
         SolveOperatingPoint(m_Impl->Compiled,
-                            options,
+                            traced,
                             "Nodalys found no operating point; the circuit may have no DC path to ground or need "
                             "initial conditions",
                             messages,
@@ -139,6 +151,7 @@ LiveSession::ComputeOperatingPoint(const ConvergenceOptions &options, std::vecto
     OperatingPointResult point;
     point.NodeVoltages = ReadNodeVoltages(m_Impl->Compiled, *x);
     point.Currents = ReadComponentCurrents(m_Impl->Compiled, *x);
+    point.NewtonTrace = std::move(trace);
     return point;
 }
 
@@ -186,7 +199,7 @@ std::expected<AcSweepResult, std::string> LiveSession::ComputeACSweep(const AcSw
     if (initial != nullptr && messages != nullptr) {
         messages->push_back({"nodalys: live session seeded the AC sweep from the previous solution", false});
     }
-    return Nodalys::ComputeACSweep(m_Impl->Compiled, config, options, messages, 0, monitor, initial);
+    return Nodalys::ComputeACSweep(m_Impl->Compiled, config, options, messages, monitor.MaxThreads, monitor, initial);
 }
 
 } // namespace Nodalys

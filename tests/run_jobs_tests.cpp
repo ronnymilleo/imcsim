@@ -39,6 +39,13 @@ GUI::Measurement MeasureNumber(const double number) {
     return {.Columns = {{.Node = 1, .Kind = GUI::MeasureKind::MEAN, .Current = ""}}, .Values = {number}};
 }
 
+/**
+ * @brief   One dimension of a two-dimensional step, with its values ready to run.
+ */
+GUI::StepPlan MakePlan(const GUI::ParameterStepSettings &step, const std::string &unit, std::vector<double> values) {
+    return {.Settings = step, .Unit = unit, .Values = std::move(values)};
+}
+
 GUI::MonteCarloDraws<double> MakeDraws() {
     return {.Family = {.Parameter = GUI::MONTE_CARLO_PARAMETER, .Unit = "", .Values = {}, .Results = {}}, .Table = {}};
 }
@@ -374,4 +381,161 @@ TEST_CASE("A bounded Monte Carlo team never exceeds its bound and a bound of one
             CHECK(threads == std::set<std::thread::id>{caller});
         }
     }
+}
+
+TEST_CASE("A two-dimensional step runs every pair in order, concurrently on Nodalys, and serial gives the same",
+          "[run_jobs][nodalys]") {
+    using namespace std::chrono_literals;
+    const TestSupport::NodalysInUse nodalys;
+    REQUIRE(Core::GetBackend().GetCapabilities().SupportsConcurrentRuns);
+
+    const GUI::StepPlan outer = MakePlan({.Enabled = true, .Part = "R1"}, "Ohm", {1e3, 2e3});
+    const GUI::StepPlan inner = MakePlan({.Enabled = true, .Part = "C1"}, "F", {10e-9, 20e-9, 30e-9});
+    Core::RunControl control;
+    std::mutex mutex;
+    std::set<std::thread::id> threads;
+    const auto run_pair = [&](const Core::ParameterValue &outer_value,
+                              const Core::ParameterValue &inner_value,
+                              const bool record_thread) -> Core::SimulationRun<double> {
+        if (record_thread) {
+            const std::lock_guard lock(mutex);
+            threads.insert(std::this_thread::get_id());
+            std::this_thread::sleep_for(2ms);
+        }
+        const double number = outer_value.Value + inner_value.Value;
+        return {number, {{std::format("ran {}", number), false}}};
+    };
+
+    const GUI::GridRuns<double> parallel = GUI::RunSteps2D<double>(
+        outer,
+        inner,
+        control,
+        [&](const Core::ParameterValue &o, const Core::ParameterValue &i) { return run_pair(o, i, true); });
+    REQUIRE(parallel.Family.has_value());
+    CHECK(threads.size() > 1);
+    REQUIRE(parallel.Family->Families.size() == 2);
+    CHECK(parallel.Family->Parameter == "R1");
+    CHECK(parallel.Family->Values == std::vector<double>{1e3, 2e3});
+    for (std::size_t outer_index = 0; outer_index < 2; ++outer_index) {
+        const GUI::StepFamily<double> &family = parallel.Family->Families[outer_index];
+        CHECK(family.Parameter == "C1");
+        CHECK(family.Values == inner.Values);
+        REQUIRE(family.Results.size() == 3);
+        for (std::size_t inner_index = 0; inner_index < 3; ++inner_index) {
+            CHECK(family.Results[inner_index] == outer.Values[outer_index] + inner.Values[inner_index]);
+        }
+    }
+    REQUIRE(parallel.Messages.size() == 12);
+    // Each pair leaves a header and then the messages of its run
+    CHECK(parallel.Messages[0].Text == "Step R1=1kOhm, C1=10nF");
+    CHECK(parallel.Messages[2].Text == "Step R1=1kOhm, C1=20nF");
+    CHECK(parallel.Messages[6].Text == "Step R1=2kOhm, C1=10nF");
+
+    Core::SetBackend(nullptr);
+    Core::RunControl serial_control;
+    const GUI::GridRuns<double> serial = GUI::RunSteps2D<double>(
+        outer,
+        inner,
+        serial_control,
+        [&](const Core::ParameterValue &o, const Core::ParameterValue &i) { return run_pair(o, i, false); });
+    REQUIRE(serial.Family.has_value());
+    REQUIRE(serial.Family->Families.size() == parallel.Family->Families.size());
+    for (std::size_t outer_index = 0; outer_index < 2; ++outer_index) {
+        CHECK(serial.Family->Families[outer_index].Results == parallel.Family->Families[outer_index].Results);
+    }
+    REQUIRE(serial.Messages.size() == parallel.Messages.size());
+    for (std::size_t index = 0; index < serial.Messages.size(); ++index) {
+        CHECK(serial.Messages[index].Text == parallel.Messages[index].Text);
+    }
+}
+
+TEST_CASE("A two-dimensional step stops at the pair that fails and names both values", "[run_jobs]") {
+    const GUI::StepPlan outer = MakePlan({.Enabled = true, .Part = "R1"}, "Ohm", {1e3, 2e3});
+    const GUI::StepPlan inner = MakePlan({.Enabled = true, .Part = "C1"}, "F", {10e-9, 20e-9});
+    Core::RunControl control;
+    const GUI::GridRuns<double> runs = GUI::RunSteps2D<double>(
+        outer,
+        inner,
+        control,
+        [&](const Core::ParameterValue &o, const Core::ParameterValue &i) -> Core::SimulationRun<double> {
+            if (o.Value == 2e3 && i.Value == 20e-9) {
+                return {std::unexpected("No convergence"), {}};
+            }
+            return {o.Value + i.Value, {}};
+        });
+    REQUIRE_FALSE(runs.Family.has_value());
+    CHECK(runs.Family.error().find("R1=2kOhm, C1=20nF") != std::string::npos);
+    CHECK(runs.Family.error().find("No convergence") != std::string::npos);
+}
+
+TEST_CASE("A stopped two-dimensional step keeps none of its results", "[run_jobs]") {
+    const GUI::StepPlan outer = MakePlan({.Enabled = true, .Part = "R1"}, "Ohm", {1e3, 2e3});
+    const GUI::StepPlan inner = MakePlan({.Enabled = true, .Part = "C1"}, "F", {10e-9});
+    Core::RunControl control;
+    control.Cancel();
+    const GUI::GridRuns<double> runs = GUI::RunSteps2D<double>(
+        outer,
+        inner,
+        control,
+        [](const Core::ParameterValue &o, const Core::ParameterValue &i) -> Core::SimulationRun<double> {
+            return {o.Value + i.Value, {}};
+        });
+    REQUIRE_FALSE(runs.Family.has_value());
+    CHECK(runs.Family.error() == "Stopped");
+}
+
+TEST_CASE("The grid of a two-dimensional step is stored, or only its failure is reported", "[run_jobs]") {
+    GUI::StepFamily2D<double> grid{.Parameter = "R1", .Unit = "Ohm", .Values = {1e3}, .Families = {}};
+    GUI::StepFamily2D<double> stored;
+    const std::optional<std::string> error =
+        GUI::StoreGridSteps(std::expected<GUI::StepFamily2D<double>, std::string>(grid),
+                            [&](GUI::StepFamily2D<double> family) { stored = std::move(family); });
+    CHECK_FALSE(error.has_value());
+    CHECK(stored.Parameter == "R1");
+
+    const std::optional<std::string> refused = GUI::StoreGridSteps(
+        std::expected<GUI::StepFamily2D<double>, std::string>(std::unexpected("At R1=1kOhm: No convergence")),
+        [&](GUI::StepFamily2D<double>) { FAIL("A failed grid must not be stored"); });
+    REQUIRE(refused.has_value());
+    CHECK(*refused == "At R1=1kOhm: No convergence");
+}
+
+TEST_CASE("Serial Monte Carlo draws on Nodalys compile once and reuse the kept model", "[run_jobs][nodalys]") {
+    const TestSupport::NodalysInUse nodalys;
+    auto &backend = static_cast<Core::NodalysBackend &>(Core::GetBackend());
+
+    Core::VCC supply;
+    supply.SetName("V1");
+    supply.SetValue(5.0);
+    Core::Resistor r1;
+    r1.SetName("R1");
+    r1.SetValue(1e3);
+    r1.SetTolerance(10.0);
+    Core::Ground ground;
+    Core::Circuit circuit;
+    circuit.Add(supply, {1});
+    circuit.Add(r1, {1, 0});
+    circuit.Add(ground, {0});
+
+    const Core::MonteCarloSettings settings{
+        .Enabled = true,
+        .Runs = 12,
+        .Distribution = Core::ToleranceDistribution::UNIFORM,
+        .Seed = 42,
+    };
+    const std::size_t reuses_before = backend.GetColdReuseCount();
+    const std::size_t rebuilds_before = backend.GetColdRebuildCount();
+    Core::RunControl control;
+    const GUI::MonteCarloRuns<Core::OperatingPoint> runs = GUI::RunMonteCarlo<Core::OperatingPoint>(
+        settings,
+        circuit,
+        control,
+        [](const Core::Circuit &varied) { return Core::RunOperatingPoint(varied, std::nullopt); },
+        GUI::MeasureOperatingPoint,
+        1);
+    REQUIRE(runs.Family.has_value());
+    REQUIRE(runs.Table.Runs.size() == 13);
+    // The nominal run compiles; every draw applies its values to the kept model instead of recompiling
+    CHECK(backend.GetColdRebuildCount() - rebuilds_before == 1);
+    CHECK(backend.GetColdReuseCount() - reuses_before == 12);
 }

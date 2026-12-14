@@ -77,3 +77,38 @@ TEST_CASE("Only resistors, capacitors and inductors can be stepped, and never to
     REQUIRE_FALSE(negative.has_value());
     CHECK(negative.error().contains("positive"));
 }
+
+TEST_CASE("Two stepped parts are each replaced by a copy at their value", "[stepped_circuit]") {
+    Ladder ladder;
+    const std::vector<Core::ParameterValue> parameters = {{.Part = "R1", .Value = 2.2e3},
+                                                          {.Part = "C1", .Value = 47e-9}};
+    const auto applied = Core::ApplyParameters(ladder.Circuit, parameters);
+    REQUIRE(applied.has_value());
+    CHECK_FALSE(applied->Temperature.has_value());
+    REQUIRE(applied->Parts.size() == 2);
+    CHECK(applied->Simulated.GetEntries()[0].Part == applied->Parts[0].get());
+    CHECK(applied->Simulated.GetEntries()[1].Part == applied->Parts[1].get());
+    CHECK(applied->Simulated.GetEntries()[0].Part->GetValue() == 2.2e3);
+    CHECK(applied->Simulated.GetEntries()[1].Part->GetValue() == 47e-9);
+    // The originals keep their values
+    CHECK(ladder.Series.GetValue() == 1e3);
+    CHECK(ladder.Shunt.GetValue() == 100e-9);
+}
+
+TEST_CASE("A stepped part and a stepped temperature go together in one run", "[stepped_circuit]") {
+    Ladder ladder;
+    const std::vector<Core::ParameterValue> parameters = {{.Part = "R1", .Value = 2.2e3}, {.Part = "", .Value = 85.0}};
+    const auto applied = Core::ApplyParameters(ladder.Circuit, parameters);
+    REQUIRE(applied.has_value());
+    REQUIRE(applied->Temperature.has_value());
+    CHECK(*applied->Temperature == 85.0);
+    CHECK(applied->Simulated.GetEntries()[0].Part->GetValue() == 2.2e3);
+}
+
+TEST_CASE("A part stepped twice, or the temperature twice, fails the run", "[stepped_circuit]") {
+    Ladder ladder;
+    const std::vector<Core::ParameterValue> twice = {{.Part = "R1", .Value = 2.2e3}, {.Part = "R1", .Value = 4.7e3}};
+    CHECK_FALSE(Core::ApplyParameters(ladder.Circuit, twice).has_value());
+    const std::vector<Core::ParameterValue> hot_twice = {{.Part = "", .Value = 25.0}, {.Part = "", .Value = 85.0}};
+    CHECK_FALSE(Core::ApplyParameters(ladder.Circuit, hot_twice).has_value());
+}

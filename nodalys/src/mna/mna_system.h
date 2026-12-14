@@ -189,6 +189,8 @@ public:
     bool SolveTransposeComplex(const std::vector<std::complex<double>> &rhs,
                                std::vector<std::complex<double>> &x) const;
     bool CheckResidual(const std::vector<double> &x, double voltage_abstol, double current_abstol, double reltol) const;
+    [[nodiscard]] double
+    ResidualNorm(const std::vector<double> &x, double voltage_abstol, double current_abstol, double reltol) const;
 
 private:
     struct Storage;

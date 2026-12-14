@@ -535,6 +535,36 @@ std::optional<std::string> DescribeUnreadRuns(const MonteCarloTable &table, cons
 }
 
 /**
+ * @brief   Counts the drawn runs whose selected measurement lies within the bounds, both included.
+ * @param[in] table    Every run of the analysis, the nominal one first.
+ * @param[in] column   Index of the measured column the specification reads; out of range counts nothing.
+ * @param[in] minimum  Lower bound of the specification.
+ * @param[in] maximum  Upper bound of the specification.
+ * @return  The runs that pass over the drawn runs counted; the nominal run is never counted, and a run that failed or
+ *          lacks the measurement never passes.
+ */
+YieldEstimate ComputeYield(const MonteCarloTable &table, const int column, const double minimum, const double maximum) {
+    YieldEstimate estimate;
+    if (column < 0 || static_cast<std::size_t>(column) >= table.Columns.size() || table.Runs.size() <= 1) {
+        return estimate;
+    }
+    const std::size_t measure = static_cast<std::size_t>(column);
+    for (std::size_t run = 1; run < table.Runs.size(); ++run) {
+        const MonteCarloRun &entry = table.Runs[run];
+        ++estimate.Total;
+        if (entry.IsFailed || measure >= entry.Measures.size()) {
+            continue;
+        }
+        const std::optional<double> &value = entry.Measures[measure];
+        if (value && *value >= minimum && *value <= maximum) {
+            ++estimate.Passed;
+        }
+    }
+    estimate.Fraction = static_cast<double>(estimate.Passed) / static_cast<double>(estimate.Total);
+    return estimate;
+}
+
+/**
  * @brief   Adds up samples.
  * @param[in] samples  The values.
  * @return  The extremes, mean, standard deviation and the 1 % and 99 % percentiles, or no value without samples.

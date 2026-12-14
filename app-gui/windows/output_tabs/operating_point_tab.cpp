@@ -11,6 +11,7 @@
 #include "implot.h"
 #include "results/operating_point_view.h"
 #include "results/parameter_step.h"
+#include "windows/output_tabs/convergence_plot.h"
 #include "windows/output_tabs/cursor_widgets.h"
 #include "windows/output_tabs/plot_tab.h"
 #include "windows/output_tabs/plot_widgets.h"
@@ -181,9 +182,21 @@ void OperatingPointTab::Draw(PlotExporter &exporter) {
         ImGui::TextDisabled("No operating point for the current circuit; pick it beside Run in the editor");
         return;
     }
-    if (const auto &steps = m_Results.GetOperatingPointSteps()) {
+    const auto &grid = m_Results.GetOperatingPointGrid();
+    if (grid) {
+        ImGui::PushID("outer_step");
         if (const std::optional<std::size_t> picked =
-                DrawStepSelector(steps->Parameter, steps->Unit, steps->Values, steps->Selected)) {
+                DrawStepSelector(grid->Parameter, grid->Unit, grid->Values, grid->Selected, "Outer step")) {
+            m_Results.SelectOperatingPointOuterStep(*picked);
+        }
+        ImGui::PopID();
+    }
+    if (const auto &steps = m_Results.GetOperatingPointSteps()) {
+        if (const std::optional<std::size_t> picked = DrawStepSelector(steps->Parameter,
+                                                                       steps->Unit,
+                                                                       steps->Values,
+                                                                       steps->Selected,
+                                                                       grid ? "Inner step" : "Shown step")) {
             m_Results.SelectOperatingPointStep(*picked);
         }
         ImGui::SetItemTooltip("The step the schematic and the tables below show");
@@ -196,6 +209,7 @@ void OperatingPointTab::Draw(PlotExporter &exporter) {
     // The selector may have picked another step this frame
     if (const auto &shown = m_Results.GetOperatingPoint()) {
         DrawOperatingPoint(*shown, m_Schematic, exporter);
+        DrawNewtonConvergence(shown->NewtonTrace);
     }
 }
 

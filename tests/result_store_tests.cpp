@@ -265,3 +265,95 @@ TEST_CASE("The warnings of an analysis are those of its result, and the sensitiv
     results.SetSensitivity(Core::Sensitivity{});
     CHECK(results.GetWarnings(GUI::Analysis::SENSITIVITY).empty());
 }
+
+TEST_CASE("A two-dimensional transient shows the selected pair and keeps the inner pick across outer values",
+          "[result_store]") {
+    GUI::ResultStore results;
+    const GUI::StepFamily<Core::Transient> first_inner{
+        .Parameter = "C1",
+        .Unit = "F",
+        .Values = {1e-9, 2e-9},
+        .Results = {Core::Transient{.Times = {0.0}}, Core::Transient{.Times = {0.0, 1.0}}},
+        .Selected = 0};
+    GUI::StepFamily<Core::Transient> second_inner = first_inner;
+    second_inner.Results = {Core::Transient{.Times = {0.0, 1.0, 2.0}}, Core::Transient{.Times = {0.0, 1.0, 2.0, 3.0}}};
+    results.SetTransientGrid({.Parameter = "R1",
+                              .Unit = "Ohm",
+                              .Values = {1e3, 2e3},
+                              .Families = {first_inner, second_inner},
+                              .Selected = 0});
+    REQUIRE(results.GetTransient().has_value());
+    CHECK(results.GetTransient()->Times.size() == 1);
+    REQUIRE(results.GetTransientGrid().has_value());
+    REQUIRE(results.GetTransientSteps().has_value());
+    CHECK(results.GetTransientSteps()->Parameter == "C1");
+
+    // The inner pick travels with the outer value: switching keeps it, and the grid remembers it
+    results.SelectTransientStep(1);
+    CHECK(results.GetTransient()->Times.size() == 2);
+    results.SelectTransientOuterStep(1);
+    CHECK(results.GetTransient()->Times.size() == 4);
+    CHECK(results.GetTransientSteps()->Selected == 1);
+    CHECK(results.GetTransientGrid()->Families[1].Selected == 1);
+    results.SelectTransientOuterStep(0);
+    CHECK(results.GetTransient()->Times.size() == 2);
+    // Out of range is ignored
+    results.SelectTransientOuterStep(9);
+    CHECK(results.GetTransientGrid()->Selected == 0);
+
+    // A single run replaces the grid, and a change of the circuit drops it
+    results.SetTransient(Core::Transient{});
+    CHECK_FALSE(results.GetTransientGrid().has_value());
+    CHECK_FALSE(results.GetTransientSteps().has_value());
+    results.SetTransientGrid(
+        {.Parameter = "R1", .Unit = "Ohm", .Values = {1e3}, .Families = {first_inner}, .Selected = 0});
+    results.OnCircuitChanged();
+    CHECK_FALSE(results.GetTransientGrid().has_value());
+}
+
+TEST_CASE("A two-dimensional AC sweep shows the selected pair", "[result_store]") {
+    GUI::ResultStore results;
+    Core::ACSweep first;
+    first.Frequencies = {1.0};
+    Core::ACSweep second;
+    second.Frequencies = {1.0, 2.0};
+    const GUI::StepFamily<Core::ACSweep> inner{.Parameter = "C1",
+                                               .Unit = "F",
+                                               .Values = {1e-9, 2e-9},
+                                               .Results = {first, second},
+                                               .Selected = 0};
+    results.SetACSweepGrid(
+        {.Parameter = "R1", .Unit = "Ohm", .Values = {1e3, 2e3}, .Families = {inner, inner}, .Selected = 0});
+    REQUIRE(results.GetACSweep().has_value());
+    CHECK(results.GetACSweep()->Frequencies.size() == 1);
+
+    const std::size_t version = results.GetACSweepVersion();
+    results.SelectACSweepStep(1);
+    results.SelectACSweepOuterStep(1);
+    CHECK(results.GetACSweep()->Frequencies.size() == 2);
+    CHECK(results.GetACSweepVersion() != version);
+    CHECK(results.GetACSweepGrid()->Families[1].Selected == 1);
+
+    results.SetACSweep(Core::ACSweep{});
+    CHECK_FALSE(results.GetACSweepGrid().has_value());
+}
+
+TEST_CASE("A two-dimensional operating point shows the selected pair", "[result_store]") {
+    GUI::ResultStore results;
+    const GUI::StepFamily<Core::OperatingPoint> inner{
+        .Parameter = "T",
+        .Unit = "degC",
+        .Values = {0.0, 85.0},
+        .Results = {Core::OperatingPoint{.NodeVoltages = {0.0, 1.0}}, Core::OperatingPoint{.NodeVoltages = {0.0, 2.0}}},
+        .Selected = 0};
+    results.SetOperatingPointGrid(
+        {.Parameter = "R1", .Unit = "Ohm", .Values = {1e3, 2e3}, .Families = {inner, inner}, .Selected = 0});
+    REQUIRE(results.GetOperatingPoint().has_value());
+    CHECK(results.GetOperatingPoint()->NodeVoltages[1] == 1.0);
+    results.SelectOperatingPointOuterStep(1);
+    results.SelectOperatingPointStep(1);
+    CHECK(results.GetOperatingPoint()->NodeVoltages[1] == 2.0);
+    CHECK(results.GetOperatingPointGrid()->Families[1].Selected == 1);
+    results.SetOperatingPoint(Core::OperatingPoint{});
+    CHECK_FALSE(results.GetOperatingPointGrid().has_value());
+}

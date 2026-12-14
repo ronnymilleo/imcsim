@@ -58,9 +58,13 @@ public:
                                            const LoadPullMonitor &monitor) override;
     LoopStabilityRun RunLoopStability(const Circuit &circuit, const LoopStabilitySettings &settings) override;
 
+    // Diagnostics of the calling thread's cold-run cache
+    std::size_t GetColdReuseCount() const;
+    std::size_t GetColdRebuildCount() const;
+
 private:
     BackendCapabilities m_Capabilities;
-    /// The kept model of the last OP/DC/AC run, reused on value-only changes; confined to the simulation worker.
+    /// The kept model of the last warm OP/DC/AC run, reused on value-only changes; confined to the simulation worker.
     NodalysSessionCache m_SessionCache;
 };
 

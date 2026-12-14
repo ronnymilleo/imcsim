@@ -4,10 +4,13 @@
  *          rebuilding it on anything else, and that a warm re-run reports the warm start.
  */
 
+#include "backends/ngspice/ngspice_backend.h"
 #include "backends/nodalys/nodalys_backend.h"
 #include "backends/nodalys/session_cache.h"
 #include "circuit/components/capacitor.h"
+#include "circuit/components/diode.h"
 #include "circuit/components/ground.h"
+#include "circuit/components/inductor.h"
 #include "circuit/components/resistor.h"
 #include "circuit/components/switch.h"
 #include "circuit/components/voltage_source.h"
@@ -18,6 +21,7 @@
 #include <cstddef>
 #include <optional>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -120,7 +124,8 @@ TEST_CASE("The session cache rebuilds when the topology changes", "[session_cach
     CHECK(cache.GetReuseCount() == 0);
 }
 
-TEST_CASE("The session cache rebuilds when a value the model cannot take changes", "[session_cache]") {
+TEST_CASE("The session cache reuses the kept model when a capacitor, inductor or DC source value changes",
+          "[session_cache]") {
     Core::VoltageSource supply;
     supply.SetName("V1");
     supply.SetValue(5.0);
@@ -130,23 +135,67 @@ TEST_CASE("The session cache rebuilds when a value the model cannot take changes
     Core::Capacitor shunt;
     shunt.SetName("C1");
     shunt.SetValue(1e-6);
+    Core::Inductor coil;
+    coil.SetName("L1");
+    coil.SetValue(1e-3);
     Core::Ground reference;
     Core::Circuit circuit;
     circuit.Add(supply, {1, 0});
     circuit.Add(series, {1, 2});
     circuit.Add(shunt, {2, 0});
+    circuit.Add(coil, {2, 0});
     circuit.Add(reference, {0});
 
     Core::NodalysSessionCache cache;
     REQUIRE(cache.Acquire(circuit, std::nullopt).has_value());
     shunt.SetValue(2e-6);
     REQUIRE(cache.Acquire(circuit, std::nullopt).has_value());
-    CHECK(cache.GetRebuildCount() == 2);
-    CHECK(cache.GetReuseCount() == 0);
-
+    coil.SetValue(2e-3);
+    REQUIRE(cache.Acquire(circuit, std::nullopt).has_value());
     supply.SetValue(6.0);
     REQUIRE(cache.Acquire(circuit, std::nullopt).has_value());
-    CHECK(cache.GetRebuildCount() == 3);
+    CHECK(cache.GetRebuildCount() == 1);
+    CHECK(cache.GetReuseCount() == 3);
+}
+
+TEST_CASE("The session cache rebuilds when a value the model cannot take changes", "[session_cache]") {
+    Core::VoltageSource supply;
+    supply.SetName("V1");
+    supply.SetSourceType(Core::Source::SourceType::AC);
+    supply.SetAC({.Amplitude = 1.0, .Frequency = 1e3, .Offset = 0.0, .Magnitude = 1.0});
+    Core::Resistor series;
+    series.SetName("R1");
+    series.SetValue(1e3);
+    Core::Ground reference;
+    Core::Circuit circuit;
+    circuit.Add(supply, {1, 0});
+    circuit.Add(series, {1, 0});
+    circuit.Add(reference, {0});
+
+    Core::NodalysSessionCache cache;
+    REQUIRE(cache.Acquire(circuit, std::nullopt).has_value());
+    // The AC magnitude is not the DC value the model can take, so the session rebuilds
+    supply.SetAC({.Amplitude = 1.0, .Frequency = 1e3, .Offset = 0.0, .Magnitude = 2.0});
+    REQUIRE(cache.Acquire(circuit, std::nullopt).has_value());
+    CHECK(cache.GetRebuildCount() == 2);
+    CHECK(cache.GetReuseCount() == 0);
+}
+
+TEST_CASE("The session cache rebuilds when a reusable part is rewired", "[session_cache]") {
+    Divider divider;
+    Core::NodalysSessionCache cache;
+    REQUIRE(cache.Acquire(divider.Circuit, std::nullopt).has_value());
+
+    // R2 keeps its name, value and line position but moves to another node: only a non-value token differs
+    Core::Circuit rewired;
+    rewired.Add(divider.Supply, {1, 0});
+    rewired.Add(divider.Top, {1, 2});
+    rewired.Add(divider.Bottom, {1, 0});
+    rewired.Add(divider.Reference, {0});
+    const auto second = cache.Acquire(rewired, std::nullopt);
+    REQUIRE(second.has_value());
+    CHECK(cache.GetRebuildCount() == 2);
+    CHECK(cache.GetReuseCount() == 0);
 }
 
 TEST_CASE("The session cache rebuilds when the run temperature changes", "[session_cache]") {
@@ -224,4 +273,114 @@ TEST_CASE("Default runs stay cold, so batch draws never depend on the order they
     REQUIRE(second.Result.has_value());
     CHECK_FALSE(HasMessage(second.Messages, "nodalys: live session warm-started from the previous solution"));
     CHECK_THAT(second.Result->NodeVoltages[2], Catch::Matchers::WithinAbs(10.0 * 3e3 / (2e3 + 3e3), 1e-6));
+}
+
+TEST_CASE("A cold re-run on the kept model is bitwise the one a fresh compile finds", "[session_cache]") {
+    Divider divider;
+    Core::NodalysBackend backend;
+    REQUIRE(backend.RunOperatingPoint(divider.Circuit, std::nullopt, false).Result.has_value());
+    divider.Top.SetValue(2.2e3);
+    const Core::OperatingPointRun reused = backend.RunOperatingPoint(divider.Circuit, std::nullopt, false);
+    REQUIRE(reused.Result.has_value());
+    CHECK_FALSE(HasMessage(reused.Messages, "nodalys: live session warm-started from the previous solution"));
+
+    // A fresh thread keeps no model, so it compiles the same circuit from scratch
+    Core::OperatingPointRun fresh;
+    std::thread worker([&] { fresh = backend.RunOperatingPoint(divider.Circuit, std::nullopt, false); });
+    worker.join();
+    REQUIRE(fresh.Result.has_value());
+    CHECK(reused.Result->NodeVoltages == fresh.Result->NodeVoltages);
+    REQUIRE(reused.Result->Currents.size() == fresh.Result->Currents.size());
+    for (std::size_t index = 0; index < reused.Result->Currents.size(); ++index) {
+        CHECK(reused.Result->Currents[index].Name == fresh.Result->Currents[index].Name);
+        CHECK(reused.Result->Currents[index].Current == fresh.Result->Currents[index].Current);
+    }
+}
+
+TEST_CASE("Cold runs of one thread reuse its kept model, and the counts tell reuse from rebuild", "[session_cache]") {
+    Divider divider;
+    Core::NodalysBackend backend;
+    const std::size_t reuses_before = backend.GetColdReuseCount();
+    const std::size_t rebuilds_before = backend.GetColdRebuildCount();
+    for (int step = 0; step < 4; ++step) {
+        divider.Top.SetValue(1e3 + 100.0 * step);
+        REQUIRE(backend.RunOperatingPoint(divider.Circuit, std::nullopt, false).Result.has_value());
+    }
+    // The first run may reuse a model an earlier test left on this thread, since only a value changes; at most one
+    // run compiles, and the rest reuse
+    const std::size_t rebuilds = backend.GetColdRebuildCount() - rebuilds_before;
+    const std::size_t reuses = backend.GetColdReuseCount() - reuses_before;
+    CHECK(rebuilds + reuses == 4);
+    CHECK(reuses >= 3);
+}
+
+TEST_CASE("A cache restricted to value parts rebuilds for a circuit with a model the netlist does not fully carry",
+          "[session_cache]") {
+    Core::VoltageSource supply;
+    supply.SetName("V1");
+    supply.SetValue(5.0);
+    Core::Resistor series;
+    series.SetName("R1");
+    series.SetValue(1e3);
+    Core::Diode shunt(Core::ComponentType::DIODE);
+    shunt.SetName("D1");
+    Core::Ground reference;
+    Core::Circuit circuit;
+    circuit.Add(supply, {1, 0});
+    circuit.Add(series, {1, 2});
+    circuit.Add(shunt, {2, 0});
+    circuit.Add(reference, {0});
+
+    Core::NodalysSessionCache cache(true);
+    REQUIRE(cache.Acquire(circuit, std::nullopt).has_value());
+    REQUIRE(cache.Acquire(circuit, std::nullopt).has_value());
+    CHECK(cache.GetRebuildCount() == 2);
+    CHECK(cache.GetReuseCount() == 0);
+
+    // The warm cache keeps its broader reuse: a value-only change on the same circuit still reuses
+    Core::NodalysSessionCache warm;
+    REQUIRE(warm.Acquire(circuit, std::nullopt).has_value());
+    series.SetValue(2e3);
+    REQUIRE(warm.Acquire(circuit, std::nullopt).has_value());
+    CHECK(warm.GetReuseCount() == 1);
+}
+
+TEST_CASE("Cold runs of a circuit with a diode compile every time, so a model edit never runs stale",
+          "[session_cache]") {
+    Core::VoltageSource supply;
+    supply.SetName("V1");
+    supply.SetValue(5.0);
+    Core::Resistor series;
+    series.SetName("R1");
+    series.SetValue(1e3);
+    Core::Diode shunt(Core::ComponentType::DIODE);
+    shunt.SetName("D1");
+    Core::Ground reference;
+    Core::Circuit circuit;
+    circuit.Add(supply, {1, 0});
+    circuit.Add(series, {1, 2});
+    circuit.Add(shunt, {2, 0});
+    circuit.Add(reference, {0});
+
+    Core::NodalysBackend backend;
+    const std::size_t rebuilds_before = backend.GetColdRebuildCount();
+    const std::size_t reuses_before = backend.GetColdReuseCount();
+    REQUIRE(backend.RunOperatingPoint(circuit, std::nullopt, false).Result.has_value());
+    REQUIRE(backend.RunOperatingPoint(circuit, std::nullopt, false).Result.has_value());
+    CHECK(backend.GetColdRebuildCount() - rebuilds_before == 2);
+    CHECK(backend.GetColdReuseCount() - reuses_before == 0);
+}
+
+TEST_CASE("A native operating point carries its Newton trace, and ngspice carries none", "[session_cache]") {
+    Divider divider;
+    Core::NodalysBackend nodalys;
+    const Core::OperatingPointRun native = nodalys.RunOperatingPoint(divider.Circuit, std::nullopt, false);
+    REQUIRE(native.Result.has_value());
+    CHECK_FALSE(native.Result->NewtonTrace.empty());
+    CHECK(native.Result->NewtonTrace.back().Residual <= 1.0);
+
+    Core::NgspiceBackend ngspice;
+    const Core::OperatingPointRun spice = ngspice.RunOperatingPoint(divider.Circuit, std::nullopt, false);
+    REQUIRE(spice.Result.has_value());
+    CHECK(spice.Result->NewtonTrace.empty());
 }

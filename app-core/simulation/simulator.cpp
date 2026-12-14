@@ -76,8 +76,16 @@ FindProblem(const Circuit &circuit, const std::optional<std::string> &settings_e
  *          cannot simulate, which it would otherwise ignore.
  */
 std::expected<ParameterCircuit, std::string> ApplyRunParameter(const Circuit &circuit,
-                                                               const std::optional<ParameterValue> &parameter) {
-    auto applied = ApplyParameter(circuit, parameter);
+                                                               const std::optional<ParameterValue> &parameter,
+                                                               const std::optional<ParameterValue> &second_parameter) {
+    std::vector<ParameterValue> values;
+    if (parameter) {
+        values.push_back(*parameter);
+    }
+    if (second_parameter) {
+        values.push_back(*second_parameter);
+    }
+    auto applied = ApplyParameters(circuit, values);
     if (!applied || !applied->Temperature) {
         return applied;
     }
@@ -185,6 +193,8 @@ TruthTableRun ConcludeTable(TruthTable table, TruthTableRun run, FirstFailure fa
  *                       inputs and supply rails.
  * @param[in] parameter  Value of the stepped parameter for this run, a part value or the temperature; none runs the
  *                       circuit as it is.
+ * @param[in] second_parameter  Value of the second stepped parameter of a two-dimensional step, applied together
+ *                               with the first; none steps a single parameter. The two must differ.
  * @param[in] allow_warm_restart  True lets a backend with a kept model reuse it and warm-start from the previous
  *                       solution; only a single interactive run may ask, never a batch draw, whose results must not
  *                       depend on the order the draws run in. A backend without a kept model ignores it.
@@ -192,12 +202,14 @@ TruthTableRun ConcludeTable(TruthTable table, TruthTableRun run, FirstFailure fa
  *          can come with a successful result whose values are meaningless, so show the messages to the user.
  * @note    Not thread-safe: the backend in use may be a single global instance, as ngspice is.
  */
-OperatingPointRun
-RunOperatingPoint(const Circuit &circuit, const std::optional<ParameterValue> &parameter, bool allow_warm_restart) {
+OperatingPointRun RunOperatingPoint(const Circuit &circuit,
+                                    const std::optional<ParameterValue> &parameter,
+                                    bool allow_warm_restart,
+                                    const std::optional<ParameterValue> &second_parameter) {
     if (const std::optional<std::string> error = FindProblem(circuit, std::nullopt, AnalysisKind::OPERATING_POINT)) {
         return {std::unexpected(*error), {}};
     }
-    const auto applied = ApplyRunParameter(circuit, parameter);
+    const auto applied = ApplyRunParameter(circuit, parameter, second_parameter);
     if (!applied) {
         return {std::unexpected(applied.error()), {}};
     }
@@ -212,6 +224,8 @@ RunOperatingPoint(const Circuit &circuit, const std::optional<ParameterValue> &p
  * @param[in] settings  Stop time and time step.
  * @param[in] parameter Value of the stepped parameter for this run, a part value or the temperature; none runs the
  *                      circuit as it is.
+ * @param[in] second_parameter Value of the second stepped parameter of a two-dimensional step, applied together
+ *                             with the first; none steps a single parameter. The two must differ.
  * @param[in] monitor   Where the run looks for a stop request, reports its progress and hands over the points made so
  *                      far; the default runs it in one piece.
  * @return  The voltages at every time point or an error, plus every line ngspice printed. Invalid settings
@@ -225,7 +239,8 @@ RunOperatingPoint(const Circuit &circuit, const std::optional<ParameterValue> &p
 TransientRun RunTransient(const Circuit &circuit,
                           const TransientSettings &settings,
                           const std::optional<ParameterValue> &parameter,
-                          const RunMonitor &monitor) {
+                          const RunMonitor &monitor,
+                          const std::optional<ParameterValue> &second_parameter) {
     std::optional<std::string> settings_error = CheckTransientSettings(settings);
     if (!settings_error) {
         settings_error = CheckSourceSteps(circuit, settings);
@@ -233,7 +248,7 @@ TransientRun RunTransient(const Circuit &circuit,
     if (const std::optional<std::string> error = FindProblem(circuit, settings_error, AnalysisKind::TRANSIENT)) {
         return {std::unexpected(*error), {}};
     }
-    const auto applied = ApplyRunParameter(circuit, parameter);
+    const auto applied = ApplyRunParameter(circuit, parameter, second_parameter);
     if (!applied) {
         return {std::unexpected(applied.error()), {}};
     }
@@ -247,6 +262,8 @@ TransientRun RunTransient(const Circuit &circuit,
  * @param[in] settings  Frequency range and points per decade.
  * @param[in] parameter Value of the stepped parameter for this run, a part value or the temperature; none runs the
  *                      circuit as it is.
+ * @param[in] second_parameter Value of the second stepped parameter of a two-dimensional step, applied together
+ *                             with the first; none steps a single parameter. The two must differ.
  * @param[in] monitor   Where to look for a stop request and report progress, and who receives the sweep made so far;
  *                      a backend that cannot split the run ignores it.
  * @param[in] allow_warm_restart  True lets a backend with a kept model reuse it and seed from the previous solution;
@@ -261,12 +278,13 @@ ACSweepRun RunACSweep(const Circuit &circuit,
                       const ACSweepSettings &settings,
                       const std::optional<ParameterValue> &parameter,
                       const RunMonitor &monitor,
-                      bool allow_warm_restart) {
+                      bool allow_warm_restart,
+                      const std::optional<ParameterValue> &second_parameter) {
     if (const std::optional<std::string> error =
             FindProblem(circuit, CheckACSweepSettings(circuit, settings), AnalysisKind::AC_SWEEP)) {
         return {std::unexpected(*error), {}};
     }
-    const auto applied = ApplyRunParameter(circuit, parameter);
+    const auto applied = ApplyRunParameter(circuit, parameter, second_parameter);
     if (!applied) {
         return {std::unexpected(applied.error()), {}};
     }
@@ -280,6 +298,8 @@ ACSweepRun RunACSweep(const Circuit &circuit,
  * @param[in] settings  Swept source and range, and optionally a second source stepped once per curve.
  * @param[in] parameter Value of the stepped parameter for this run, a part value or the temperature; none runs the
  *                      circuit as it is.
+ * @param[in] second_parameter Value of the second stepped parameter of a two-dimensional step, applied together
+ *                             with the first; none steps a single parameter. The two must differ.
  * @param[in] monitor   Where to look for a stop request and report progress, and who receives the sweep made so far;
  *                      a backend that cannot split the run ignores it.
  * @param[in] allow_warm_restart  True lets a backend with a kept model reuse it and seed from the previous solution;
@@ -295,12 +315,13 @@ DCSweepRun RunDCSweep(const Circuit &circuit,
                       const DCSweepSettings &settings,
                       const std::optional<ParameterValue> &parameter,
                       const RunMonitor &monitor,
-                      bool allow_warm_restart) {
+                      bool allow_warm_restart,
+                      const std::optional<ParameterValue> &second_parameter) {
     if (const std::optional<std::string> error =
             FindProblem(circuit, CheckDCSweepSettings(circuit, settings), AnalysisKind::DC_SWEEP)) {
         return {std::unexpected(*error), {}};
     }
-    const auto applied = ApplyRunParameter(circuit, parameter);
+    const auto applied = ApplyRunParameter(circuit, parameter, second_parameter);
     if (!applied) {
         return {std::unexpected(applied.error()), {}};
     }

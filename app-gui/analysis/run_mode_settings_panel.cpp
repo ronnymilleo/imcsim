@@ -141,7 +141,10 @@ void RunModeSettingsPanel::Draw(SimulationSettings &settings) {
         ImGui::TextDisabled("Turn off the second stepped source above to repeat the run");
     }
     if (settings.ParameterStep.Enabled) {
-        DrawParameterStepSettings(settings.ParameterStep);
+        const std::string excluded =
+            settings.ParameterStep2.Enabled ? GetParameterLabel(settings.ParameterStep2) : std::string();
+        DrawParameterStepSettings(settings.ParameterStep, m_ParameterFields, excluded);
+        DrawSecondParameterStep(settings);
     } else if (settings.MonteCarlo.Enabled) {
         DrawMonteCarloSettings(settings.MonteCarlo);
     }
@@ -153,36 +156,81 @@ void RunModeSettingsPanel::Draw(SimulationSettings &settings) {
  * @param[in] settings  Settings whose step range the fields show.
  */
 void RunModeSettingsPanel::Load(const SimulationSettings &settings) {
-    LoadParameterStepFields(settings.ParameterStep);
+    LoadParameterStepFields(settings.ParameterStep, m_ParameterFields);
+    LoadParameterStepFields(settings.ParameterStep2, m_Parameter2Fields);
 }
 
 /**
  * @brief   The part or the temperature, and its values as a range or a typed list.
+ * @param[in,out] step      Settings of the dimension being edited.
+ * @param[in,out] fields    Text fields of its range, which keep what is being typed.
+ * @param[in]     excluded  Label of the parameter the other dimension steps, which this one cannot pick; empty when
+ *                          there is no other dimension.
  */
-void RunModeSettingsPanel::DrawParameterStepSettings(ParameterStepSettings &step) {
+void RunModeSettingsPanel::DrawParameterStepSettings(ParameterStepSettings &step,
+                                                     std::array<ValueField, 3> &fields,
+                                                     const std::string &excluded) {
     const Core::Circuit &circuit = m_Schematic.GetCircuit();
-    DrawParameterPicker(step, circuit);
-    DrawStepValues(step, GetParameterUnit(circuit, step.Part));
+    DrawParameterPicker(step, circuit, excluded, fields);
+    DrawStepValues(step, GetParameterUnit(circuit, step.Part), fields);
+}
+
+/**
+ * @brief   The checkbox of the second dimension, its settings and the size of the grid the two dimensions make.
+ */
+void RunModeSettingsPanel::DrawSecondParameterStep(SimulationSettings &settings) {
+    ImGui::Checkbox("Step a second parameter, one run per pair", &settings.ParameterStep2.Enabled);
+    ImGui::SetItemTooltip("Runs the analysis once per pair of the two parameters' values, a grid; the first parameter "
+                          "changes slowest. The DC sweep shows one family of curves instead: sweep a second source");
+    if (!settings.ParameterStep2.Enabled) {
+        return;
+    }
+    ImGui::PushID("second_step");
+    DrawParameterStepSettings(settings.ParameterStep2, m_Parameter2Fields, GetParameterLabel(settings.ParameterStep));
+    DrawGridSummary(settings);
+    ImGui::PopID();
+}
+
+/**
+ * @brief   How many runs the grid of the two dimensions makes, or why it cannot run.
+ */
+void RunModeSettingsPanel::DrawGridSummary(const SimulationSettings &settings) {
+    if (GetParameterLabel(settings.ParameterStep) == GetParameterLabel(settings.ParameterStep2)) {
+        ImGui::TextColored(GetErrorTextColor(), "The two stepped parameters must differ");
+        return;
+    }
+    const Core::Circuit &circuit = m_Schematic.GetCircuit();
+    const auto outer = ListStepValues(settings.ParameterStep, GetParameterUnit(circuit, settings.ParameterStep.Part));
+    const auto inner = ListStepValues(settings.ParameterStep2, GetParameterUnit(circuit, settings.ParameterStep2.Part));
+    if (outer && inner) {
+        ImGui::TextDisabled(
+            "%s",
+            std::format("Grid: {} x {} = {} runs", outer->size(), inner->size(), outer->size() * inner->size())
+                .c_str());
+    }
 }
 
 /**
  * @brief   The temperature or a resistor, capacitor or inductor; picking a part starts its range around its value, from
  *          half to twice it.
  */
-void RunModeSettingsPanel::DrawParameterPicker(ParameterStepSettings &step, const Core::Circuit &circuit) {
+void RunModeSettingsPanel::DrawParameterPicker(ParameterStepSettings &step,
+                                               const Core::Circuit &circuit,
+                                               const std::string &excluded,
+                                               std::array<ValueField, 3> &fields) {
     DrawFieldLabel("Parameter");
     const std::string shown = step.Part.empty() ? std::string("Temperature") : step.Part;
     if (!ImGui::BeginCombo("##step_parameter", shown.c_str())) {
         return;
     }
     const std::optional<std::string> &no_temperature = Core::GetBackend().GetCapabilities().TemperatureUnsupported;
-    ImGui::BeginDisabled(no_temperature.has_value());
+    ImGui::BeginDisabled(no_temperature.has_value() || excluded == "T");
     if (ImGui::Selectable("Temperature", step.Part.empty()) && !step.Part.empty()) {
         step.Part.clear();
         step.Start = 0.0;
         step.Stop = 100.0;
         step.Step = 25.0;
-        LoadParameterStepFields(step);
+        LoadParameterStepFields(step, fields);
     }
     ImGui::EndDisabled();
     if (no_temperature) {
@@ -196,12 +244,17 @@ void RunModeSettingsPanel::DrawParameterPicker(ParameterStepSettings &step, cons
         }
         const double value = entry.Part->GetValue();
         const std::string label = std::format("{} ({}{})", part, Core::FormatValue(value), entry.Part->GetUnit());
+        ImGui::BeginDisabled(part == excluded);
         if (ImGui::Selectable(label.c_str(), step.Part == part) && step.Part != part) {
             step.Part = part;
             step.Start = value / 2.0;
             step.Stop = value * 2.0;
             step.Step = value / 2.0;
-            LoadParameterStepFields(step);
+            LoadParameterStepFields(step, fields);
+        }
+        ImGui::EndDisabled();
+        if (part == excluded) {
+            ImGui::SetItemTooltip("The other dimension already steps this part");
         }
     }
     ImGui::EndCombo();
@@ -211,7 +264,9 @@ void RunModeSettingsPanel::DrawParameterPicker(ParameterStepSettings &step, cons
  * @brief   A range or a typed list, and below it how many runs it makes or why it cannot run.
  * @details A list starts from the values of the range, so it can be edited from there.
  */
-void RunModeSettingsPanel::DrawStepValues(ParameterStepSettings &step, const std::string &unit) {
+void RunModeSettingsPanel::DrawStepValues(ParameterStepSettings &step,
+                                          const std::string &unit,
+                                          std::array<ValueField, 3> &fields) {
     if (ImGui::RadioButton("Range", !step.UsesList)) {
         step.UsesList = false;
     }
@@ -226,23 +281,24 @@ void RunModeSettingsPanel::DrawStepValues(ParameterStepSettings &step, const std
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 16.0f);
         ImGui::InputTextWithHint("##step_list", "1k, 2.2k, 4.7k", &step.List);
     } else {
-        if (const std::optional<double> start = m_ParameterFields[0].Draw("Start", unit, AnyValue)) {
+        if (const std::optional<double> start = fields[0].Draw("Start", unit, AnyValue)) {
             step.Start = *start;
         }
-        if (const std::optional<double> stop = m_ParameterFields[1].Draw("Stop", unit, AnyValue)) {
+        if (const std::optional<double> stop = fields[1].Draw("Stop", unit, AnyValue)) {
             step.Stop = *stop;
         }
-        if (const std::optional<double> step_size = m_ParameterFields[2].Draw("Step", unit, IsNonZero)) {
+        if (const std::optional<double> step_size = fields[2].Draw("Step", unit, IsNonZero)) {
             step.Step = *step_size;
         }
     }
     DrawStepSummary(step, unit);
 }
 
-void RunModeSettingsPanel::LoadParameterStepFields(const ParameterStepSettings &step) {
-    m_ParameterFields[0].Load(step.Start);
-    m_ParameterFields[1].Load(step.Stop);
-    m_ParameterFields[2].Load(step.Step);
+void RunModeSettingsPanel::LoadParameterStepFields(const ParameterStepSettings &step,
+                                                   std::array<ValueField, 3> &fields) {
+    fields[0].Load(step.Start);
+    fields[1].Load(step.Stop);
+    fields[2].Load(step.Step);
 }
 
 /**
@@ -270,6 +326,18 @@ void RunModeSettingsPanel::DrawMonteCarloSettings(Core::MonteCarloSettings &mont
     }
     ImGui::SetItemTooltip("Gaussian: the tolerance is three standard deviations, and no value falls beyond it. "
                           "Uniform: every value within the tolerance is as likely");
+    DrawFieldLabel("Sampling");
+    if (ImGui::BeginCombo("##sampling", Core::GetSamplingName(monte_carlo.Sampling))) {
+        for (const Core::MonteCarloSampling candidate :
+             {Core::MonteCarloSampling::RANDOM, Core::MonteCarloSampling::LATIN_HYPERCUBE}) {
+            if (ImGui::Selectable(Core::GetSamplingName(candidate), candidate == monte_carlo.Sampling)) {
+                monte_carlo.Sampling = candidate;
+            }
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::SetItemTooltip("Random: each run draws on its own. Latin hypercube: one run per stratum of the tolerance "
+                          "space, so the runs cover the spread evenly and fewer of them give the same confidence");
     DrawFieldLabel("Seed");
     ImGui::InputScalar("##seed", ImGuiDataType_U32, &monte_carlo.Seed);
     ImGui::SetItemTooltip("The same seed draws the same values, whichever the computer, so a run can be repeated");

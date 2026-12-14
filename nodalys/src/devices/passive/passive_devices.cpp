@@ -42,6 +42,14 @@ CapacitorDevice::CapacitorDevice(const int node_a,
 }
 
 /**
+ * @brief   Sets the capacitance the analyses read, without recompiling the model.
+ * @param[in] capacitance  Capacitance in Farads.
+ */
+void CapacitorDevice::SetCapacitance(const double capacitance) {
+    m_Capacitance = capacitance;
+}
+
+/**
  * @brief   Derives the capacitor's initial voltage from `.ic` node voltages when it has no explicit `IC=` value.
  * @param[in] node_voltages  Map from MNA node unknown index to initial voltage in Volts.
  */
@@ -113,6 +121,14 @@ void CapacitorDevice::RejectStep() {
     m_History = m_SavedHistory;
 }
 
+bool CapacitorDevice::ApplyLiveChange(const LiveQuantity quantity, const double value) {
+    if (quantity != LiveQuantity::CAPACITANCE) {
+        return false;
+    }
+    SetCapacitance(value);
+    return true;
+}
+
 std::optional<SensitivityDescriptor> CapacitorDevice::DescribeSensitivity() const {
     return SensitivityDescriptor{.Parameter = SensitivityParameter::CAPACITANCE,
                                  .Value = m_Capacitance,
@@ -166,6 +182,14 @@ InductorDevice::InductorDevice(const int node_a,
     }
 }
 
+/**
+ * @brief   Sets the inductance the analyses read, without recompiling the model.
+ * @param[in] inductance  Inductance in Henries.
+ */
+void InductorDevice::SetInductance(const double inductance) {
+    m_Inductance = inductance;
+}
+
 void InductorDevice::Stamp(MnaSystem &sys, const std::vector<double> &, const TimeContext &time) {
     sys.AddA(m_NodeA, m_Branch, 1.0);
     sys.AddA(m_NodeB, m_Branch, -1.0);
@@ -212,6 +236,14 @@ void InductorDevice::AcceptStep(const std::vector<double> &x) {
 
 void InductorDevice::RejectStep() {
     m_History = m_SavedHistory;
+}
+
+bool InductorDevice::ApplyLiveChange(const LiveQuantity quantity, const double value) {
+    if (quantity != LiveQuantity::INDUCTANCE) {
+        return false;
+    }
+    SetInductance(value);
+    return true;
 }
 
 std::optional<SensitivityDescriptor> InductorDevice::DescribeSensitivity() const {

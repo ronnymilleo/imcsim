@@ -52,11 +52,30 @@ struct ComponentTrace {
  * @details Currents follow SPICE: positive when flowing through the component from its first terminal to its
  *          second. A voltage source that delivers power therefore shows a negative current.
  */
+/**
+ * @struct  NewtonIteration
+ * @brief   One Newton iteration of a native solve, as the convergence view reads it.
+ */
+struct NewtonIteration {
+    int Iteration = 0;      ///< Position in the trace, counting across the passes of a homotopy fallback.
+    double Residual = 0.0;  ///< Largest KCL/KVL mismatch over the tolerance its row allows; 1 or less converges.
+    double StepDelta = 0.0; ///< Largest change from the previous iterate over the tolerance its unknown allows.
+    bool IsLimited = false; ///< A device limited the step, so the iterate is not the raw Newton candidate.
+
+    /**
+     * @brief   Checks whether two NewtonIteration instances hold equal values.
+     * @return  True when every field is equal.
+     */
+    bool operator==(const NewtonIteration &) const = default;
+};
+
 struct OperatingPoint {
     std::vector<double> NodeVoltages;       ///< Indexed by node number; node 0 is ground and always 0 V.
     std::vector<ComponentCurrent> Currents; ///< One per named component, in circuit order; ground carries none.
     /// Problems in the results that ngspice does not report, such as a diode in reverse breakdown.
     std::vector<std::string> Warnings;
+    /// One record per Newton iteration of the native solve; empty for ngspice, which does not report them.
+    std::vector<NewtonIteration> NewtonTrace;
 };
 
 /**

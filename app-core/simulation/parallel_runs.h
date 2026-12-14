@@ -22,6 +22,36 @@
 
 namespace Core {
 
+/// Whether the calling thread is running an item of a concurrent batch, whose team already occupies the cores.
+inline thread_local bool g_inside_concurrent_batch = false;
+
+/**
+ * @struct  ConcurrentBatchFlag
+ * @brief   Marks the calling thread as inside a concurrent batch for as long as it lives.
+ */
+struct ConcurrentBatchFlag {
+    ConcurrentBatchFlag() : m_WasInside(g_inside_concurrent_batch) { g_inside_concurrent_batch = true; }
+
+    ~ConcurrentBatchFlag() { g_inside_concurrent_batch = m_WasInside; }
+
+    ConcurrentBatchFlag(const ConcurrentBatchFlag &) = delete;
+    ConcurrentBatchFlag &operator=(const ConcurrentBatchFlag &) = delete;
+
+private:
+    bool m_WasInside;
+};
+
+/**
+ * @brief   Whether the calling thread is running an item of a concurrent batch.
+ * @details An analysis started from a batch item runs its own inner team serially: the outer team already occupies
+ *          the cores, and a team per item would oversubscribe them. A serial batch leaves the flag off, so a lone
+ *          stepped run still sweeps its frequencies on all cores.
+ * @return  True while the calling thread runs an item of a concurrent batch.
+ */
+inline bool IsInsideConcurrentBatch() {
+    return g_inside_concurrent_batch;
+}
+
 /**
  * @brief   Chooses how many worker threads to use for a batch of independent runs.
  * @param[in] count        Number of runs in the batch.
@@ -98,6 +128,7 @@ void RunConcurrentBatch(const std::size_t count,
     const auto worker = [&]() {
         team_ready.count_down();
         team_ready.wait();
+        const ConcurrentBatchFlag flag;
         while (!should_stop.load(std::memory_order_relaxed)) {
             if (control != nullptr && control->IsCancelled()) {
                 return;

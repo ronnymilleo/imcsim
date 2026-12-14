@@ -254,7 +254,10 @@ std::expected<OperatingPointResult, std::string> ComputeOperatingPoint(CompiledC
                                                                        const ConvergenceOptions &options,
                                                                        std::vector<DiagnosticMessage> *messages) {
     std::vector<double> x(static_cast<std::size_t>(compiled.System->GetSize()), 0.0);
-    const NewtonOutcome outcome = SolveNewton(compiled, x, TimeContext{}, options);
+    std::vector<NewtonIteration> trace;
+    ConvergenceOptions traced = options;
+    traced.Trace = &trace;
+    const NewtonOutcome outcome = SolveNewton(compiled, x, TimeContext{}, traced);
     if (!outcome.Converged) {
         return std::unexpected(DescribeFailure("Nodalys found no operating point; the circuit may have no DC path to "
                                                "ground or need initial conditions",
@@ -264,6 +267,7 @@ std::expected<OperatingPointResult, std::string> ComputeOperatingPoint(CompiledC
     OperatingPointResult point;
     point.NodeVoltages = ReadNodeVoltages(compiled, x);
     point.Currents = ReadComponentCurrents(compiled, x);
+    point.NewtonTrace = std::move(trace);
     return point;
 }
 

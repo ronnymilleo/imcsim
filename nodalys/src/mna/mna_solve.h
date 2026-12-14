@@ -96,6 +96,13 @@ void AssembleAcSparseMatrix(const SparseMatrix &dc_matrix,
                                                     const std::vector<double> &row_scales,
                                                     const std::vector<std::complex<double>> &rhs,
                                                     std::vector<std::complex<double>> &solution);
+[[nodiscard]] double SparseResidualNorm(SparseMatrix &matrix,
+                                        const std::vector<double> &rhs,
+                                        const std::vector<bool> &is_node_unknown,
+                                        const std::vector<double> &x,
+                                        double voltage_abstol,
+                                        double current_abstol,
+                                        double reltol);
 [[nodiscard]] bool CheckSparseResidual(SparseMatrix &matrix,
                                        const std::vector<double> &rhs,
                                        const std::vector<bool> &is_node_unknown,

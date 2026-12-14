@@ -259,7 +259,11 @@ How to read what imcsim measures, plots and exports. The [README](../README.md) 
   the others wait under **More analyses**. A new result turns it to its tab. If you dock Output among other tabs,
   it comes to the front with each result; turn off Bring Output to front in Edit > Preferences to keep the schematic
   in front, and a dot on the Output tab then tells a new result is waiting. The operating point tab lists the node
-  voltages and part currents, which also show on the schematic. Reopen it from View.
+  voltages and part currents, which also show on the schematic. On the Nodalys backend it also plots the **Newton
+  convergence** of the solve: the residual (the largest KCL/KVL mismatch over its row tolerance) and the step (the
+  largest change from the previous iterate over its unknown tolerance) per iteration, on a logarithmic axis where 1
+  is the convergence tolerance; iterations a device limited are marked. ngspice does not report its iterations, so
+  the plot is empty there. Reopen it from View.
 - **Window layout**: every window floats or docks. Drag a window by its title (or a docked one by its tab) onto
   the arrows that appear over another window to dock it on that side or as a tab; drop it anywhere else to let it
   float. By default the editor and Output sit side by side, and a column on the right holds Properties over
@@ -681,6 +685,39 @@ Results:
 - ngspice's output lists each step under a `Step R1=10kOhm` line. A step that fails stops the run and names the
   step.
 
+### Stepping two parameters
+
+With **Step a parameter** on, **Step a second parameter, one run per pair** adds a second dimension: pick another
+part (or the temperature) and its range or list, and the analysis runs once per pair of the two parameters' values,
+a grid of up to 50 × 50 runs. The two parameters must differ; the line below the second dimension tells how many
+runs the grid makes. The first parameter changes slowest: every value of the second runs before the first moves on.
+
+The operating point, the transient and the AC sweep keep the whole grid. Above the plot, an **Outer step** selector
+picks the value of the first parameter and the **Inner step** selector the value of the second; the statistics, the
+spectrum, the schematic and its playback read the selected pair. The inner pick is kept when the outer value
+changes, so a frequency response can be followed across bias values without picking the trace again. The output
+lists each run under a `Step R1=10kOhm, C1=22nF` line; a run that fails stops the grid and names the pair, and a
+stop keeps none of the results, as a one-dimensional step.
+
+The DC sweep draws one family of curves instead: step a single parameter, or sweep a second source with **Step a
+second source**, which already gives a curve per value. The grid settings are saved with the schematic.
+
+### Heat map of a stepped AC sweep
+
+A stepped AC sweep also reads as a **Heat map** on its tab (the view button beside Bode, Nyquist and Polar): one
+trace's gain in dB or phase in degrees as a color grid, a column per frequency and a row per step value, with a
+scale bar beside it. Pick the **Trace** (a node voltage or a component current) and the quantity above the grid.
+
+With two stepped parameters the grid holds three dimensions — frequency and the two parameters — and the heat map
+shows a plane of it: **Frequency x outer**, **Frequency x inner** or **Outer x inner**, with a picker for the value
+of the third dimension every cell holds. Gain against frequency and bias so reads at once: pick the bias parameter
+as one dimension, the frequency as the other, and slide the third.
+
+The grid runs on every core: the pairs of the step spread across a team of threads, and each AC sweep solves its
+frequencies through the batched solver with one shared symbolic ordering. Inside the outer team a sweep keeps its
+own solve serial, so the cores are never oversubscribed. The heat map reads the whole grid, not only the selected
+pair; the Bode view keeps showing the pair the step selectors name.
+
 ## Monte Carlo
 
 Real parts are not exact: a 1k resistor with a 5 % tolerance may be anything from 950 to 1050 ohm. A Monte Carlo
@@ -697,15 +734,37 @@ once per **run**, each with the values of the parts drawn within their tolerance
 2. Pick the operating point, transient, AC sweep or DC sweep and set **Run mode** to **Monte Carlo** (the other modes are **Single
    run** and **Step a parameter**; only one is on). Live mode and a second stepped source of the DC sweep do not go
    with it.
-3. Set **Runs** (2 to 1000, 100 at first), the **Distribution** and the **Seed**, and run.
+3. Set **Runs** (2 to 1000, 100 at first), the **Distribution**, the **Sampling** and the **Seed**, and run.
 
 **Distribution.** *Gaussian* takes the tolerance as three standard deviations and never draws a value beyond it, so
 most parts land near their value; *uniform* draws any value within the tolerance with the same chance. Every part is
-drawn on its own.
+drawn on its own, unless a match group ties parts together.
+
+**Sampling.** *Random* draws each run on its own. *Latin hypercube* splits the tolerance space of each dimension into
+as many strata as there are runs and places one run in each, so the runs cover the spread evenly: fewer runs give the
+same confidence, and the extremes are reached sooner. A dimension is a part, or a match group whose parts draw
+together. The strata of a seed are fixed, so any run can still be made alone, and the results stay identical on any
+thread count. Changing the run count changes the strata, so a Latin hypercube of 100 runs is not the first 100 of one
+of 200.
 
 **Seed.** The same seed draws the same values, on any computer, and run 17 of a seed is the same whether or not the
 runs before it were made. **New seed** picks another one. The seed is saved with the schematic, so a saved analysis can
 be repeated.
+
+**Match groups.** Parts with the same **Match group** name in their properties (beside the tolerance) draw together:
+they take the same underlying draw, each scaled by its own tolerance, so matched parts — a divider's two resistors,
+the devices of one die — move together while keeping their own spreads. An empty name draws alone. The group is saved
+with the part.
+
+**On the Nodalys backend**, when the circuit is made of resistors, capacitors, inductors, sources, switches and logic
+inputs, the draws of a run reuse one compiled model per worker thread: each draw applies its values to the kept model
+instead of recompiling the circuit, and starts from the same cold state, so the results are identical on any thread
+count. A circuit with other parts (diodes, transistors, blocks) compiles per draw, as before.
+
+**Yield.** On the Monte Carlo tab, tick **Yield**, pick the measured column and set **Min** and **Max**: the tab counts
+the drawn runs whose measurement falls between the bounds, both included, and shows the share that passes — the yield
+against that specification. The nominal run is never counted; a run that failed to converge, or that lacks the
+measurement, never passes. The specification is saved with the schematic.
 
 **Blocks.** The parts inside a block are not varied yet: a block with a toleranced part refuses the run and names the
 block and the parts; clear their tolerance, or take the parts out of the block.
@@ -1385,6 +1444,29 @@ The budget reads:
 - **SNR**: received power - noise floor. **Sensitivity**: the noise floor + the required SNR, the weakest signal that
   still works.
 - **Margin**: the SNR above the required one, in red with "the link fails" when it is negative.
+
+## Explaining the solve
+
+Tools > Explain the solve opens a classroom window that takes a native solve apart, on the Nodalys backend (ngspice
+keeps its internals to itself). It reads three things:
+
+- **Newton iterations** of the last operating point: the residual and the step of each iteration, normalized so 1 is
+  the tolerance the convergence test allows, and whether a device limited the step. The same trace the Operating
+  point tab plots.
+- **The MNA matrix at the operating point**: press **Explain the current circuit** to compile and solve the circuit
+  as it stands, and the window shows the assembled matrix with its unknowns labeled (`V(2)` for a node voltage,
+  `I(V1)` for a source branch current), its right-hand side and its solution. The picker above the grid switches
+  between the whole matrix and **one part's stamp** — what that part alone contributes — so a resistor's four
+  conductance entries or a source's branch coupling can be read by themselves. The assembled matrix also carries the
+  tiny gmin stabilization conductance on the node diagonals, which no single part stamps. Circuits up to 40 unknowns
+  fit the grid; larger ones are left to the netlist.
+- **The capacitor companion at the first transient step**: the first step integrates with backward Euler, so a
+  capacitor stamps a conductance G_eq = C/h in parallel with a current source I_eq = -C·v0/h, where v0 is its
+  operating-point voltage and h the **First step (s)** field. The table lists every capacitor with its C, v0, G_eq
+  and I_eq, which is exactly what the transient stamps at that step.
+
+The matrix and the companions are computed when Explain is pressed, from the circuit as it stands; the Newton
+iterations come from the last run. Nothing here changes the circuit or the results.
 
 ## Exports
 

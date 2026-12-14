@@ -25,15 +25,17 @@ class Circuit;
  * @brief   The kept Nodalys model of the last run, reused when the next circuit differs only in values the model can
  *          take without recompiling.
  * @details The netlist of the last run is the key: it carries the topology, the values, the models, the subcircuits
- *          and the solver options, so a line-by-line diff tells reuse from rebuild. Only resistor values and the
- *          states of the live-changeable parts (switches, push buttons, logic inputs, potentiometers) may differ;
- *          any other changed line rebuilds the session, which is always correct, only slower. The temperature of the
- *          run is part of the key too.
- * @note    Not thread-safe: the backend runs one analysis at a time on the simulation worker, and the cache belongs
- *          to that thread.
+ *          and the solver options, so a line-by-line diff tells reuse from rebuild. Only the value token of a
+ *          resistor, capacitor, inductor, DC voltage source or live-changeable part (switch, push button, logic
+ *          input) may differ; any other changed line rebuilds the session, which is always correct, only slower. The
+ *          temperature of the run is part of the key too.
+ * @note    Not thread-safe: one cache belongs to one thread. The backend keeps one for warm interactive runs on the
+ *          simulation worker, and one per thread for cold runs, so concurrent batch draws share no model.
  */
 class NodalysSessionCache {
 public:
+    explicit NodalysSessionCache(bool only_value_parts = false);
+
     [[nodiscard]] std::expected<Nodalys::LiveSession *, std::string>
     Acquire(const Circuit &circuit,
             const std::optional<double> &temperature_celsius,
@@ -53,6 +55,8 @@ private:
     std::optional<Entry> m_Entry;
     std::size_t m_Reuses = 0;
     std::size_t m_Rebuilds = 0;
+    /// Whether reuse is restricted to circuits whose parts are only values the netlist carries in full.
+    bool m_OnlyValueParts;
 };
 
 /**
@@ -86,25 +90,31 @@ Run RunOnSession(Nodalys::LiveSession &session,
 }
 
 /**
- * @brief   Acquires the kept session for a circuit and runs one analysis on it.
+ * @brief   Acquires the kept session for a circuit and runs one analysis on it, warm or cold.
  * @param[in]     circuit              Circuit to simulate, already checked.
  * @param[in]     temperature_celsius  Simulation temperature in degrees Celsius, or none for the nominal one.
- * @param[in,out] cache                The backend's kept model.
+ * @param[in,out] cache                The kept model of the thread that runs.
  * @param[in]     compute              Runs the analysis on the session, filling the messages it is handed.
  * @param[in]     convert              Turns the result of Nodalys into the result of imcsim.
+ * @param[in]     allow_warm_start     True continues from the previous solution; false forgets it first, so the answer
+ *                                     never depends on the runs this thread made before, as a batch draw requires.
  * @return  The run, or the reason the circuit cannot be compiled.
  */
 template <typename Run, typename Compute, typename Convert>
-Run RunWarm(const Circuit &circuit,
-            const std::optional<double> &temperature_celsius,
-            NodalysSessionCache &cache,
-            Compute compute,
-            Convert convert) {
+Run RunOnCachedSession(const Circuit &circuit,
+                       const std::optional<double> &temperature_celsius,
+                       NodalysSessionCache &cache,
+                       Compute compute,
+                       Convert convert,
+                       bool allow_warm_start) {
     std::vector<SimulatorMessage> warnings;
     const std::expected<Nodalys::LiveSession *, std::string> session =
         cache.Acquire(circuit, temperature_celsius, &warnings);
     if (!session) {
         return {std::unexpected(std::format("Nodalys cannot simulate this circuit: {}", session.error())), {}};
+    }
+    if (!allow_warm_start) {
+        (*session)->ForgetSolution();
     }
     return RunOnSession<Run>(**session, compute, convert, std::move(warnings));
 }

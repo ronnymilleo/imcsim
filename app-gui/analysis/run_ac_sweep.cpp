@@ -23,12 +23,15 @@ void AnalysisControls::RunACSweepAnalysis(const Core::Circuit &circuit, const Ru
         circuit,
         repeat,
         {.RunOnce =
-             [settings](const Core::Circuit &copy, const std::optional<Core::ParameterValue> &value) {
-                 return Core::RunACSweep(copy, settings, value);
+             [settings](const Core::Circuit &copy,
+                        const std::optional<Core::ParameterValue> &value,
+                        const std::optional<Core::ParameterValue> &second) {
+                 return Core::RunACSweep(copy, settings, value, {}, false, second);
              },
          .Measure = MeasureACSweep,
          .StoreSingle = [this](std::optional<Core::ACSweep> result) { m_Results.SetACSweep(std::move(result)); },
-         .StoreFamily = [this](StepFamily<Core::ACSweep> family) { m_Results.SetACSweepSteps(std::move(family)); }});
+         .StoreFamily = [this](StepFamily<Core::ACSweep> family) { m_Results.SetACSweepSteps(std::move(family)); },
+         .StoreGrid = [this](StepFamily2D<Core::ACSweep> grid) { m_Results.SetACSweepGrid(std::move(grid)); }});
 }
 
 /**

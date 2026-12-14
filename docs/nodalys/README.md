@@ -146,7 +146,7 @@
 | [`compiler.h`](../../app-core/backends/nodalys/compiler.h) / [`compiler.cpp`](../../app-core/backends/nodalys/compiler.cpp) | Translates `Core::Circuit` components, hierarchical subcircuits, parameter expressions, and logic parts directly into `Nodalys::CircuitBuilder`. |
 | [`nodalys_backend.h`](../../app-core/backends/nodalys/nodalys_backend.h) / [`nodalys_backend.cpp`](../../app-core/backends/nodalys/nodalys_backend.cpp) | Implements `Core::SimulationBackend`, reporting capabilities and executing analyses directly on Nodalys with chunk streaming for the transient, AC and DC sweeps, live pacing and diagnostic forwarding. |
 | [`nodalys_monitors.h`](../../app-core/backends/nodalys/nodalys_monitors.h) / [`nodalys_monitors.cpp`](../../app-core/backends/nodalys/nodalys_monitors.cpp) | Bridges `Core::RunMonitor` to `Nodalys::RunMonitor`: live pacing and switch aliases for the transient, partial-result conversion for the sweeps. |
-| [`session_cache.h`](../../app-core/backends/nodalys/session_cache.h) / [`session_cache.cpp`](../../app-core/backends/nodalys/session_cache.cpp) | Keeps one `Nodalys::LiveSession` across OP/DC/AC runs, reusing the compiled model when the netlist differs only in resistor values, switch states and logic-input levels; anything else rebuilds it. |
+| [`session_cache.h`](../../app-core/backends/nodalys/session_cache.h) / [`session_cache.cpp`](../../app-core/backends/nodalys/session_cache.cpp) | Keeps one `Nodalys::LiveSession` per thread across OP/DC/AC runs, reusing the compiled model when the netlist differs only in the value token of a resistor, capacitor, inductor, DC source, switch or logic input; anything else rebuilds it. |
 
 ### 3. Parallel Execution Model
 
@@ -159,6 +159,11 @@ and giving each worker its own numeric LU and row-scaling workspace, so no mutab
 frequency sweep runs on it: the operating point and reactive system are built serially, the DC and reactive matrices are
 assembled once and shared read-only, and each frequency assembles its complex matrix into its own worker workspace and
 factors and solves with the shared ordering, writing results by frequency index.
+
+A sweep started from an item of an outer batch (a parameter step, a step grid, a Monte Carlo draw) keeps its own team
+serial: `Core::RunBatch` marks its worker threads (`IsInsideConcurrentBatch()`), the backend passes the bound through
+`RunMonitor::MaxThreads`, and the sweep honors it. The outer team already occupies the cores, so a team per item would
+oversubscribe them; a lone stepped run, whose outer batch is serial, still sweeps its frequencies on all cores.
 
 The standard alternatives were weighed and rejected for this codebase. The C++17 parallel algorithms (PSTL) are not
 usably shipped by two of the three CI toolchains: Apple's libc++ gates them behind `-fexperimental-library` and the
@@ -212,15 +217,41 @@ warm-starts Newton from the previous solution, skipping the nodeset pull as a sw
 re-run converges in a few iterations and the symbolic ordering is reused — numbers are refactorized, not re-derived.
 `ComputeDCSweep` and `ComputeACSweep` run on the kept model and seed their first solve from the last operating point; a
 DC sweep brings the swept and stepped sources back to the circuit's values afterwards, so the model still matches the
-circuit as it stands. A topology change needs a new session.
+circuit as it stands. `ForgetSolution` drops the previous solution so the next analysis starts cold: a batch of
+value-only runs (Monte Carlo draws, stepped runs) needs this, since a warm start would make each answer depend on the
+runs its thread executed before it. A topology change needs a new session.
 
-The backend keeps one session across runs ([`session_cache.cpp`](../../app-core/backends/nodalys/session_cache.cpp)):
-the netlist of the last run is the key, and a line-by-line diff decides reuse from rebuild. Only resistor values,
-switch states and logic-input levels may differ — any other changed line (topology, models, subcircuits, options,
-markers, sources, capacitors, potentiometers) rebuilds the session, which is always correct, only slower. The run
-temperature is part of the key. The cache belongs to the simulation worker thread, as every backend run does. A warm
-re-run says so in its messages ("live session warm-started from the previous solution"), and the iteration count of
-each solve is in the convergence line.
+The backend keeps sessions across runs ([`session_cache.cpp`](../../app-core/backends/nodalys/session_cache.cpp)):
+the netlist of the last run is the key, and a line-by-line diff decides reuse from rebuild. Only the value token of a
+resistor, capacitor, inductor, DC voltage source, switch or logic input may differ — any other changed line (topology,
+a rewired part, models, subcircuits, options, markers, a source waveform, potentiometers) rebuilds the session, which
+is always correct, only slower. The run temperature is part of the key. One cache belongs to one thread: the backend
+keeps one for warm interactive runs on the simulation worker, and one per thread for cold runs, so the workers of a
+parallel batch each reuse their own model and share nothing. The cold caches are further restricted to circuits whose
+parts are only values the netlist carries in full (resistors, capacitors, inductors, sources, rails, switches, logic
+inputs): a part whose compiled model holds parameters the netlist does not show (the figures of an IGBT, the body
+diode of a MOSFET) could change without the diff seeing it, so such a circuit compiles per cold run as before. A
+serial Monte Carlo analysis of N draws on a value-part circuit compiles once and applies each draw's values to the
+kept model; every draw starts cold, so the results are bitwise identical on any thread count. A warm re-run says so
+in its messages ("live session warm-started from the previous solution"), and the iteration count of each solve is in
+the convergence line.
+
+[`explain.h`](../../nodalys/include/nodalys/explain.h) takes a solve apart for the classroom:
+`ExplainOperatingPointMatrix` compiles a circuit, finds its operating point and returns the labeled MNA system (node
+voltages and named branch currents), its right-hand side, its solution and one stamp per device — each device stamped
+alone into an empty system, so its contribution reads by itself. `ExplainFirstStepCompanions` returns the
+backward-Euler companion model of every capacitor at the first transient step (G = C/h, I_eq = -C·v0/h from the
+operating-point voltage). The device base carries two small contracts for this: a virtual `GetBranch()` (the branch
+unknown a device carries, -1 otherwise) and a `Capacitor` role in `DeviceRoles`. The Explain window of the GUI draws
+all of it; the Newton trace below feeds its iteration table.
+
+The operating point entries keep a **Newton trace** (`NewtonIteration` in `types.h`): one record per iteration with
+the normalized residual (`MnaSystem::ResidualNorm`, the worst KCL/KVL mismatch over the tolerance its row allows),
+the normalized step from the previous iterate, and whether a device limited it. `ConvergenceOptions::Trace` points
+at the vector to fill; the two operating point entries set it and move the trace into `OperatingPointResult`, while
+transient steps and batch sweeps leave it null and the loop untouched. The trace counts across the passes of a
+gmin/source-stepping fallback, so a difficult circuit shows the whole recovery. The Operating point tab plots it on
+a logarithmic axis for teaching and debugging.
 
 ---
 

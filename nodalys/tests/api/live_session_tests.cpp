@@ -217,3 +217,122 @@ TEST_CASE("A live session's DC sweep brings the swept source back to the circuit
         CHECK_THAT(after->NodeVoltages[node], Catch::Matchers::WithinAbs(before->NodeVoltages[node], 1e-9));
     }
 }
+
+TEST_CASE("A live session applies capacitor and inductor values without recompiling", "[nodalys][live_session]") {
+    const Nodalys::Circuit circuit = ParseCircuit(RC_PARTS);
+    auto session = Nodalys::LiveSession::Create(circuit);
+    REQUIRE(session.has_value());
+    REQUIRE(session->ComputeOperatingPoint().has_value());
+    REQUIRE(session->ApplyChanges({{.Element = "C1", .Quantity = Nodalys::LiveQuantity::CAPACITANCE, .Value = 2e-6}})
+                .empty());
+
+    const Nodalys::AcSweepConfig config{.StartFrequency = 10.0,
+                                        .StopFrequency = 100e3,
+                                        .PointsPerDecade = 10,
+                                        .SweepType = Nodalys::FrequencySweepType::DECADE};
+    const auto kept = session->ComputeACSweep(config);
+    REQUIRE(kept.has_value());
+    const Nodalys::Circuit changed = ParseCircuit("V1 in 0 DC 0 AC 1\nR1 in out 1k\nC1 out 0 2u\n");
+    auto fresh = Nodalys::CircuitAccess::CloneForRun(changed);
+    REQUIRE(fresh.has_value());
+    const auto reference = Nodalys::ComputeACSweep(*fresh, config, Nodalys::ConvergenceOptions{}, nullptr);
+    REQUIRE(reference.has_value());
+    REQUIRE(kept->Frequencies.size() == reference->Frequencies.size());
+    for (std::size_t node = 0; node < kept->NodeMagnitudesDecibels.size(); ++node) {
+        REQUIRE(kept->NodeMagnitudesDecibels[node].size() == reference->NodeMagnitudesDecibels[node].size());
+        for (std::size_t point = 0; point < kept->NodeMagnitudesDecibels[node].size(); ++point) {
+            CHECK_THAT(kept->NodeMagnitudesDecibels[node][point],
+                       Catch::Matchers::WithinAbs(reference->NodeMagnitudesDecibels[node][point], 1e-9));
+        }
+    }
+
+    // An inductor takes its value the same way, and a quantity the device does not know is refused
+    const Nodalys::Circuit rl = ParseCircuit("V1 in 0 DC 0 AC 1\nR1 in out 1k\nL1 out 0 1m\n");
+    auto rl_session = Nodalys::LiveSession::Create(rl);
+    REQUIRE(rl_session.has_value());
+    REQUIRE(rl_session->ComputeOperatingPoint().has_value());
+    REQUIRE(rl_session->ApplyChanges({{.Element = "L1", .Quantity = Nodalys::LiveQuantity::INDUCTANCE, .Value = 2e-3}})
+                .empty());
+    const auto rl_kept = rl_session->ComputeACSweep(config);
+    REQUIRE(rl_kept.has_value());
+    const Nodalys::Circuit rl_changed = ParseCircuit("V1 in 0 DC 0 AC 1\nR1 in out 1k\nL1 out 0 2m\n");
+    auto rl_fresh = Nodalys::CircuitAccess::CloneForRun(rl_changed);
+    REQUIRE(rl_fresh.has_value());
+    const auto rl_reference = Nodalys::ComputeACSweep(*rl_fresh, config, Nodalys::ConvergenceOptions{}, nullptr);
+    REQUIRE(rl_reference.has_value());
+    REQUIRE(rl_kept->NodeMagnitudesDecibels.size() == rl_reference->NodeMagnitudesDecibels.size());
+    for (std::size_t node = 0; node < rl_kept->NodeMagnitudesDecibels.size(); ++node) {
+        REQUIRE(rl_kept->NodeMagnitudesDecibels[node].size() == rl_reference->NodeMagnitudesDecibels[node].size());
+        for (std::size_t point = 0; point < rl_kept->NodeMagnitudesDecibels[node].size(); ++point) {
+            CHECK_THAT(rl_kept->NodeMagnitudesDecibels[node][point],
+                       Catch::Matchers::WithinAbs(rl_reference->NodeMagnitudesDecibels[node][point], 1e-9));
+        }
+    }
+    CHECK(rl_session->ApplyChanges({{.Element = "L1", .Quantity = Nodalys::LiveQuantity::CAPACITANCE, .Value = 1.0}})
+          == std::vector<std::string>{"L1"});
+}
+
+TEST_CASE("ForgetSolution makes the next operating point cold, as a batch draw needs", "[nodalys][live_session]") {
+    const Nodalys::Circuit circuit = ParseCircuit(DIODE_PARTS);
+    auto session = Nodalys::LiveSession::Create(circuit);
+    REQUIRE(session.has_value());
+    REQUIRE(session->ComputeOperatingPoint().has_value());
+    REQUIRE(session->ApplyChanges({{.Element = "R1", .Quantity = Nodalys::LiveQuantity::RESISTANCE, .Value = 1100.0}})
+                .empty());
+    session->ForgetSolution();
+
+    std::vector<Nodalys::DiagnosticMessage> messages;
+    const auto cold = session->ComputeOperatingPoint({}, &messages);
+    REQUIRE(cold.has_value());
+    CHECK_FALSE(HasWarmNote(messages));
+
+    // The cold answer on the kept model is bitwise the one a fresh compile finds, so a draw never depends on the
+    // draws its thread ran before it
+    const Nodalys::Circuit changed = ParseCircuit("V1 in 0 DC 5\nR1 in out 1.1k\nD1 out 0 DMOD\n"
+                                                  ".model DMOD D(IS=1e-14 N=1.5 RS=2)\n");
+    auto fresh = Nodalys::CircuitAccess::CloneForRun(changed);
+    REQUIRE(fresh.has_value());
+    const auto reference = Nodalys::ComputeOperatingPoint(*fresh, Nodalys::ConvergenceOptions{}, nullptr);
+    REQUIRE(reference.has_value());
+    CHECK(cold->NodeVoltages == reference->NodeVoltages);
+}
+
+TEST_CASE("The operating point trace records each Newton iteration and ends within tolerance",
+          "[nodalys][live_session]") {
+    const Nodalys::Circuit circuit = ParseCircuit(DIODE_PARTS);
+    auto session = Nodalys::LiveSession::Create(circuit);
+    REQUIRE(session.has_value());
+    const auto point = session->ComputeOperatingPoint();
+    REQUIRE(point.has_value());
+    REQUIRE_FALSE(point->NewtonTrace.empty());
+    for (std::size_t index = 0; index < point->NewtonTrace.size(); ++index) {
+        CHECK(point->NewtonTrace[index].Iteration == static_cast<int>(index) + 1);
+        CHECK(point->NewtonTrace[index].Residual >= 0.0);
+        CHECK(point->NewtonTrace[index].StepDelta >= 0.0);
+    }
+    const Nodalys::NewtonIteration &last = point->NewtonTrace.back();
+    CHECK(last.Residual <= 1.0);
+    CHECK(last.StepDelta <= 1.0);
+    CHECK_FALSE(last.IsLimited);
+    CHECK(point->NewtonTrace.front().Residual > last.Residual);
+}
+
+TEST_CASE("A linear divider converges in two iterations with a tiny residual", "[nodalys][live_session]") {
+    const Nodalys::Circuit circuit = ParseCircuit(DIVIDER_PARTS);
+    auto session = Nodalys::LiveSession::Create(circuit);
+    REQUIRE(session.has_value());
+    const auto point = session->ComputeOperatingPoint();
+    REQUIRE(point.has_value());
+    REQUIRE(point->NewtonTrace.size() == 2);
+    CHECK(point->NewtonTrace.back().Residual < 1e-6);
+}
+
+TEST_CASE("The free operating point entry carries the trace too", "[nodalys][live_session]") {
+    const Nodalys::Circuit circuit = ParseCircuit(DIODE_PARTS);
+    auto compiled = Nodalys::CircuitAccess::CloneForRun(circuit);
+    REQUIRE(compiled.has_value());
+    const auto point = Nodalys::ComputeOperatingPoint(*compiled, Nodalys::ConvergenceOptions{}, nullptr);
+    REQUIRE(point.has_value());
+    CHECK_FALSE(point->NewtonTrace.empty());
+    CHECK(point->NewtonTrace.back().Residual <= 1.0);
+}
