@@ -330,10 +330,12 @@ TEST_CASE("ToSpiceNetlist writes a clock as a pulse with its own short edges", "
     clock.SetParameters({.Frequency = 1e3, .DutyCycle = 0.25, .LogicLevel = 3.3, .StartDelay = 1e-3});
     Core::Circuit circuit;
     circuit.Add(clock, {1});
-    // Period 1 ms, an edge of 1 us, and a flat top of 0.25 ms - 1 us = 249 us, so the duty reads as 0.25
+    // Period 1 ms, an edge of 1 us, and a flat top of 0.25 ms - 1 us = 249 us, so the duty reads as 0.25; a comment
+    // carries the raw figures too, so a duty edit below the edge share still changes the netlist
     CHECK(circuit.ToSpiceNetlist()
           == "* imcsim netlist\n"
              "V1 1 0 DC 0 PULSE(0 3.3 1m 1u 1u 249u 1m)\n"
+             "* V1 clock F=1000 DUTY=0.25 LEVEL=3.3 DELAY=0.001\n"
              ".end\n");
 }
 

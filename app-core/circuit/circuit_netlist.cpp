@@ -42,6 +42,7 @@
 #include "circuit/subcircuit.h"
 #include "spice/spice_value.h"
 #include <algorithm>
+#include <complex>
 #include <cstddef>
 #include <format>
 #include <iterator>
@@ -321,6 +322,8 @@ std::string FormatSolverOptions(const Circuit &circuit) {
 /**
  * @brief   A pulse from the terminal to ground. The part fixes its own rise and fall times, a small share of the
  *          period, so the user never sets them.
+ * @details A comment carries the raw figures too, since the pulse width clamps to zero for a duty share below the edge
+ *          and would otherwise hide a duty-cycle edit from model reuse.
  */
 std::string FormatClock(const Clock &clock, const std::vector<int> &nodes) {
     const ClockParameters &figures = clock.GetParameters();
@@ -336,7 +339,13 @@ std::string FormatClock(const Clock &clock, const std::vector<int> &nodes) {
                        FormatSpiceValue(edge),
                        FormatSpiceValue(edge),
                        FormatSpiceValue(width),
-                       FormatSpiceValue(period));
+                       FormatSpiceValue(period))
+         + std::format("* {} clock F={} DUTY={} LEVEL={} DELAY={}\n",
+                       clock.GetName(),
+                       figures.Frequency,
+                       figures.DutyCycle,
+                       figures.LogicLevel,
+                       figures.StartDelay);
 }
 
 /**
@@ -404,6 +413,8 @@ std::string FormatOpAmpPart(const OpAmp &op_amp, const std::vector<int> &nodes, 
 
 /**
  * @brief   The wiper, terminal 3, splits the track into two resistors.
+ * @details A comment carries the total resistance and the wiper position too, since the track resistances clamp to a
+ *          minimum and would otherwise hide a wiper edit near either end from model reuse.
  */
 std::string FormatPotentiometer(const Potentiometer &pot, const std::vector<int> &nodes) {
     return std::format("R-{}a {} {} {}\n",
@@ -415,7 +426,8 @@ std::string FormatPotentiometer(const Potentiometer &pot, const std::vector<int>
                        pot.GetName(),
                        nodes[2],
                        nodes[1],
-                       FormatSpiceValue(pot.GetSecondTrackResistance()));
+                       FormatSpiceValue(pot.GetSecondTrackResistance()))
+         + std::format("* {} potentiometer R={} WIPER={}\n", pot.GetName(), pot.GetValue(), pot.GetWiper());
 }
 
 std::string
@@ -602,6 +614,8 @@ std::string FormatTransmissionLine(const TransmissionLine &line, const std::vect
 /**
  * @brief   A comment in place of a Touchstone block, which no SPICE element reads: the netlist names its nodes and its
  *          file, and Nodalys takes the S-parameters from the schematic.
+ * @details The network itself is carried as comment lines too, the reference impedance and every S-parameter point,
+ *          so editing the data changes the netlist and model reuse never serves a stale block.
  */
 std::string FormatTouchstoneBlock(const TouchstoneBlock &block, const std::vector<int> &nodes) {
     std::string text = std::format("* {}", block.GetName());
@@ -609,9 +623,19 @@ std::string FormatTouchstoneBlock(const TouchstoneBlock &block, const std::vecto
         text += std::format(" {}", node);
     }
     const std::string &file = block.GetFileName();
-    return text
-         + std::format(" Touchstone block {}: S-parameters simulated by Nodalys only\n",
-                       file.empty() ? std::string("without a file") : std::format("\"{}\"", file));
+    text += std::format(" Touchstone block {}: S-parameters simulated by Nodalys only\n",
+                        file.empty() ? std::string("without a file") : std::format("\"{}\"", file));
+    // The network itself is carried too, so editing the S-parameters changes the netlist and reuse never runs stale
+    const TouchstoneData &data = block.GetData();
+    text += std::format("* {} Z0={}\n", block.GetName(), data.ReferenceOhms);
+    for (const SParameterPoint &point : data.Points) {
+        text += std::format("* {} S {}", block.GetName(), point.FrequencyHz);
+        for (const std::complex<double> &element : point.Matrix) {
+            text += std::format(" {} {}", element.real(), element.imag());
+        }
+        text += "\n";
+    }
+    return text;
 }
 
 std::string FormatTransferFunctionBlock(const Component &component, const std::vector<int> &nodes) {
@@ -637,17 +661,30 @@ std::string FormatTransferFunctionBlock(const Component &component, const std::v
                        FormatCoefficientList(block.GetDenominator()));
 }
 
+/**
+ * @brief   A comment in place of an RF block, which no SPICE element reads; it carries every figure the native Nodalys
+ *          block compiles from, so the netlist is a faithful key for model reuse. An optional figure reads "none".
+ */
 std::string FormatRfBlock(const RfBlock &block, const std::vector<int> &nodes) {
     const RfBlockParameters &params = block.GetParameters();
-    return std::format("* {} {} {} {} RF block: G={}dB NF={}dB Zin={} Zout={}: simulated by Nodalys only\n",
+    const auto figure = [](const std::optional<double> &value) {
+        return value ? std::format("{}", *value) : std::string("none");
+    };
+    return std::format("* {} {} {} {} RF block: G={}dB NF={}dB P1dB={}dBm IIP3={}dBm Zin={} Zout={} "
+                       "LOPN={}dBc/Hz LOFOFF={}Hz IQ={}A: simulated by Nodalys only\n",
                        block.GetName(),
                        nodes[0],
                        nodes[1],
                        nodes[2],
                        params.GainDecibels,
                        params.NoiseFigureDecibels,
+                       figure(params.InputP1dBDbm),
+                       figure(params.InputIip3Dbm),
                        params.InputImpedanceOhms,
-                       params.OutputImpedanceOhms);
+                       params.OutputImpedanceOhms,
+                       figure(params.LoPhaseNoiseDbcHz),
+                       params.LoPhaseNoiseOffsetHz,
+                       params.SupplyCurrentAmps);
 }
 
 /**
@@ -733,11 +770,16 @@ std::string FormatSwitchingPart(const Component &component, const std::vector<in
 
 /**
  * @brief   Gates and flip-flops write their model once, then the elements that build the part from it.
+ * @details A comment carries the output stage too, which the digital model and the bridges do not name, so an edit
+ *          between push-pull and open-drain changes the netlist and model reuse never serves a stale part.
  */
 std::string FormatLogicFamilyPart(const Component &component, const std::vector<int> &nodes, NetlistExtras &extras) {
     const auto &logic = static_cast<const LogicPart &>(component);
     extras.Models += FormatLogicModels(logic);
-    return FormatLogicPart(logic, nodes, extras.NextExtraNode);
+    const std::string_view output_mode =
+        logic.GetParameters().OutputMode == LogicOutputMode::OPEN_DRAIN ? "OPEN_DRAIN" : "PUSH_PULL";
+    return FormatLogicPart(logic, nodes, extras.NextExtraNode)
+         + std::format("* {} logic OUTPUT={}\n", logic.GetName(), output_mode);
 }
 
 /**
