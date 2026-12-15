@@ -26,7 +26,16 @@ void DrawPartItems(const ContextMenuServices &services, CommandItems &items) {
     if (ImGui::MenuItem("Properties...", "Enter")) {
         services.Popover.Request();
     }
-    if (services.Shown.GetSelectedElement()->GetComponent().GetType() == Core::ComponentType::SUBCIRCUIT) {
+    Core::Component &component = services.Shown.GetSelectedElement()->GetComponent();
+    if (component.SupportsFidelity()) {
+        const bool is_ideal = component.GetFidelity() == Core::ComponentFidelity::IDEAL;
+        if (ImGui::MenuItem(is_ideal ? "Switch to Real" : "Switch to Ideal")) {
+            component.SetFidelity(is_ideal ? Core::ComponentFidelity::REAL : Core::ComponentFidelity::IDEAL);
+            services.Shown.MarkModified();
+            services.Shown.CommitUndoStep();
+        }
+    }
+    if (component.GetType() == Core::ComponentType::SUBCIRCUIT) {
         items.Draw("Edit Block Contents", EditorCommand::EDIT_BLOCK);
     }
     ImGui::Separator();

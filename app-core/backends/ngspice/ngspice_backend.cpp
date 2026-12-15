@@ -71,7 +71,7 @@ std::vector<SimulatorMessage> FindBodyDiodeWarnings(const Circuit &circuit) {
             continue;
         }
         const auto &mosfet = static_cast<const MOSFET &>(*part);
-        if (mosfet.HasLibraryModel()) {
+        if (mosfet.HasLibraryModel() || mosfet.GetFidelity() == ComponentFidelity::IDEAL) {
             continue;
         }
         const MOSFETParameters &parameters = mosfet.GetParameters();

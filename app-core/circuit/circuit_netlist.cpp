@@ -34,6 +34,7 @@
 #include "circuit/components/transmission_line.h"
 #include "circuit/components/voltage_controlled_switch.h"
 #include "circuit/library_model.h"
+#include "circuit/library_model_parser.h"
 #include "circuit/netlist_logic.h"
 #include "circuit/netlist_sources.h"
 #include "circuit/netlist_subcircuits.h"
@@ -179,6 +180,108 @@ std::string FormatIGBT(const IGBT &igbt,
                        FormatSpiceValue(figures.MaxCollectorCurrent));
 }
 
+std::string FormatFidelityComment(const Component &component) {
+    if (component.GetFidelity() == ComponentFidelity::IDEAL) {
+        return std::format("* {} fidelity=IDEAL\n", component.GetName());
+    }
+    return {};
+}
+
+std::string FormatDiodePart(const Circuit &circuit,
+                            const Diode &diode,
+                            const std::vector<int> &nodes,
+                            std::vector<std::string> &model_names,
+                            std::string &models) {
+    if (diode.GetFidelity() == ComponentFidelity::IDEAL) {
+        if (const auto resolved = ResolveDiodeParameters(circuit, diode)) {
+            const std::string model_name = std::format("DIDEAL_{}", diode.GetName());
+            AddModelLine(model_name,
+                         FormatDiodeModel(model_name, MakeIdealDiodeParameters(diode.GetType(), *resolved)),
+                         model_names,
+                         models);
+            return std::format("{} {} {} {}\n", diode.GetName(), nodes[0], nodes[1], model_name)
+                 + FormatFidelityComment(diode);
+        }
+        return std::format("{} {} {} {}\n", diode.GetName(), nodes[0], nodes[1], diode.GetSpiceModelName())
+             + FormatFidelityComment(diode);
+    }
+    const std::string model_name = diode.GetSpiceModelName();
+    if (!diode.HasLibraryModel()) {
+        AddModelLine(model_name, FormatDiodeModel(model_name, diode.GetParameters()), model_names, models);
+    }
+    return std::format("{} {} {} {}\n", diode.GetName(), nodes[0], nodes[1], model_name);
+}
+
+std::string FormatBJTPart(const Circuit &circuit,
+                          const BJT &bjt,
+                          const std::vector<int> &nodes,
+                          std::vector<std::string> &model_names,
+                          std::string &models) {
+    if (bjt.GetFidelity() == ComponentFidelity::IDEAL) {
+        if (const auto resolved = ResolveBJTParameters(circuit, bjt)) {
+            const std::string model_name = std::format("QIDEAL_{}", bjt.GetName());
+            AddModelLine(model_name,
+                         FormatBJTModel(bjt.GetType(), model_name, MakeIdealBJTParameters(*resolved)),
+                         model_names,
+                         models);
+            return std::format("{} {} {} {} {}\n", bjt.GetName(), nodes[0], nodes[1], nodes[2], model_name)
+                 + FormatFidelityComment(bjt);
+        }
+        return std::format("{} {} {} {} {}\n", bjt.GetName(), nodes[0], nodes[1], nodes[2], bjt.GetSpiceModelName())
+             + FormatFidelityComment(bjt);
+    }
+    const std::string model_name = bjt.GetSpiceModelName();
+    if (!bjt.HasLibraryModel()) {
+        AddModelLine(model_name, FormatBJTModel(bjt.GetType(), model_name, bjt.GetParameters()), model_names, models);
+    }
+    return std::format("{} {} {} {} {}\n", bjt.GetName(), nodes[0], nodes[1], nodes[2], model_name);
+}
+
+std::string FormatMOSFETPart(const Circuit &circuit,
+                             const MOSFET &mosfet,
+                             const std::vector<int> &nodes,
+                             std::vector<std::string> &model_names,
+                             std::string &models) {
+    if (mosfet.GetFidelity() == ComponentFidelity::IDEAL) {
+        if (const auto resolved = ResolveMOSFETParameters(circuit, mosfet)) {
+            const MOSFETParameters ideal = MakeIdealMOSFETParameters(*resolved);
+            const std::string model_name = std::format("MIDEAL_{}", mosfet.GetName());
+            AddModelLine(model_name, FormatMOSFETModel(mosfet.GetType(), model_name, ideal), model_names, models);
+            return std::format("{} {} {} {} {} {} W={:.6g} L={:.6g}\n",
+                               mosfet.GetName(),
+                               nodes[0],
+                               nodes[1],
+                               nodes[2],
+                               nodes[2],
+                               model_name,
+                               ideal.Width,
+                               ideal.Length)
+                 + FormatFidelityComment(mosfet);
+        }
+    }
+    const std::string model_name = mosfet.GetSpiceModelName();
+    if (mosfet.HasLibraryModel()) {
+        const LibraryModel *library = circuit.FindLibraryModel(mosfet.GetLibraryModel());
+        if (library != nullptr && IsVdmosLibraryModel(*library)) {
+            return std::format("{} {} {} {} {}\n", mosfet.GetName(), nodes[0], nodes[1], nodes[2], model_name)
+                 + FormatFidelityComment(mosfet);
+        }
+        return std::format("{} {} {} {} {} {}\n", mosfet.GetName(), nodes[0], nodes[1], nodes[2], nodes[2], model_name)
+             + FormatFidelityComment(mosfet);
+    }
+    const MOSFETParameters &parameters = mosfet.GetParameters();
+    AddModelLine(model_name, FormatMOSFETModel(mosfet.GetType(), model_name, parameters), model_names, models);
+    return std::format("{} {} {} {} {} {} W={:.6g} L={:.6g}\n",
+                       mosfet.GetName(),
+                       nodes[0],
+                       nodes[1],
+                       nodes[2],
+                       nodes[2],
+                       model_name,
+                       parameters.Width,
+                       parameters.Length);
+}
+
 /**
  * @brief   The line of a diode, a transistor or an IGBT, with the line of its model added to models the first time it
  * comes up.
@@ -193,44 +296,15 @@ std::string FormatModeledPart(const Circuit &circuit,
                               std::string &models) {
     const ComponentType type = component.GetType();
     if (IsDiode(type)) {
-        const auto &diode = static_cast<const Diode &>(component);
-        const std::string model_name = diode.GetSpiceModelName();
-        if (!diode.HasLibraryModel()) {
-            AddModelLine(model_name, FormatDiodeModel(model_name, diode.GetParameters()), model_names, models);
-        }
-        return std::format("{} {} {} {}\n", diode.GetName(), nodes[0], nodes[1], model_name);
+        return FormatDiodePart(circuit, static_cast<const Diode &>(component), nodes, model_names, models);
     }
     if (IsBJT(type)) {
-        const auto &bjt = static_cast<const BJT &>(component);
-        const std::string model_name = bjt.GetSpiceModelName();
-        if (!bjt.HasLibraryModel()) {
-            AddModelLine(model_name, FormatBJTModel(type, model_name, bjt.GetParameters()), model_names, models);
-        }
-        return std::format("{} {} {} {} {}\n", bjt.GetName(), nodes[0], nodes[1], nodes[2], model_name);
+        return FormatBJTPart(circuit, static_cast<const BJT &>(component), nodes, model_names, models);
     }
     if (IsIGBT(type)) {
         return FormatIGBT(static_cast<const IGBT &>(component), nodes, model_names, models);
     }
-    const auto &mosfet = static_cast<const MOSFET &>(component);
-    const std::string model_name = mosfet.GetSpiceModelName();
-    if (mosfet.HasLibraryModel()) {
-        const LibraryModel *library = circuit.FindLibraryModel(mosfet.GetLibraryModel());
-        if (library != nullptr && IsVdmosLibraryModel(*library)) {
-            return std::format("{} {} {} {} {}\n", mosfet.GetName(), nodes[0], nodes[1], nodes[2], model_name);
-        }
-        return std::format("{} {} {} {} {} {}\n", mosfet.GetName(), nodes[0], nodes[1], nodes[2], nodes[2], model_name);
-    }
-    const MOSFETParameters &parameters = mosfet.GetParameters();
-    AddModelLine(model_name, FormatMOSFETModel(type, model_name, parameters), model_names, models);
-    return std::format("{} {} {} {} {} {} W={:.6g} L={:.6g}\n",
-                       mosfet.GetName(),
-                       nodes[0],
-                       nodes[1],
-                       nodes[2],
-                       nodes[2],
-                       model_name,
-                       parameters.Width,
-                       parameters.Length);
+    return FormatMOSFETPart(circuit, static_cast<const MOSFET &>(component), nodes, model_names, models);
 }
 
 /**

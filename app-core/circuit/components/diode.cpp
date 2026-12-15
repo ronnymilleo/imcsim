@@ -15,6 +15,11 @@ namespace Core {
 
 namespace {
 
+/// Sharp ideal emission coefficient giving a ~20-45 mV turn-on knee while keeping Newton steps well-conditioned.
+constexpr double IDEAL_DIODE_EMISSION_COEFFICIENT = 0.05;
+/// High reverse breakdown voltage so idealized non-Zener diodes and LEDs never break down unexpectedly.
+constexpr double IDEAL_DIODE_BREAKDOWN_VOLTAGE = 1e6;
+
 /// Grouped by part, default model first. LEDs are tuned for the typical forward voltage at 20 mA of their datasheets
 /// below (1.85 V red, 2.2 V green, 3.3 V blue), Zeners break down at
 /// their voltage at 5 mA. Ratings are the average forward current and the power dissipation of these datasheets:
@@ -229,6 +234,27 @@ std::string FormatDiodeModel(const std::string_view spice_name, const DiodeParam
                        parameters.JunctionPotential,
                        parameters.GradingCoefficient,
                        parameters.TransitTime);
+}
+
+/**
+ * @brief   Strips parasitic resistance, junction capacitance, and reverse-recovery transit time for ideal simulation.
+ * @param[in] type  Kind of diode (`DIODE`, `ZENER_DIODE`, or `LED`).
+ * @param[in] base  Underlying real model or custom parameters.
+ * @return  Idealized diode parameters with `SeriesResistance`, `JunctionCapacitance`, and `TransitTime` set to
+ *          zero, a sharp junction (`EmissionCoefficient = 0.05`), and preserved datasheet ratings. Zener diodes keep
+ *          their `BreakdownVoltage` and `BreakdownCurrent` so regulation remains intact, while normal diodes and LEDs
+ *          raise `BreakdownVoltage` to 1 MV so reverse breakdown does not trigger unexpectedly.
+ */
+DiodeParameters MakeIdealDiodeParameters(const ComponentType type, const DiodeParameters &base) {
+    DiodeParameters ideal = base;
+    ideal.EmissionCoefficient = IDEAL_DIODE_EMISSION_COEFFICIENT;
+    ideal.SeriesResistance = 0.0;
+    ideal.JunctionCapacitance = 0.0;
+    ideal.TransitTime = 0.0;
+    if (type != ComponentType::ZENER_DIODE) {
+        ideal.BreakdownVoltage = IDEAL_DIODE_BREAKDOWN_VOLTAGE;
+    }
+    return ideal;
 }
 
 } // namespace Core

@@ -221,6 +221,33 @@ bool DrawModelChoice(Part &part,
     return is_model_changed || are_parameters_changed;
 }
 
+void DrawWrappedNote(const char *text) {
+    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetFontSize() * DESCRIPTION_WRAP_FONT_SIZES);
+    ImGui::TextDisabled("%s", text);
+    ImGui::PopTextWrapPos();
+}
+
+bool DrawFidelityChoice(Core::Component &component) {
+    if (!component.SupportsFidelity()) {
+        return false;
+    }
+    const Core::ComponentFidelity current = component.GetFidelity();
+    DrawFieldLabel("Fidelity");
+    bool changed = false;
+    if (ImGui::RadioButton("Real", current == Core::ComponentFidelity::REAL)
+        && current != Core::ComponentFidelity::REAL) {
+        component.SetFidelity(Core::ComponentFidelity::REAL);
+        changed = true;
+    }
+    ImGui::SameLine();
+    if (ImGui::RadioButton("Ideal", current == Core::ComponentFidelity::IDEAL)
+        && current != Core::ComponentFidelity::IDEAL) {
+        component.SetFidelity(Core::ComponentFidelity::IDEAL);
+        changed = true;
+    }
+    return changed;
+}
+
 /**
  * @brief   The transistors of the input pair of a custom macromodel, which the specification fields leave out since
  *          they are not a number.
@@ -273,6 +300,16 @@ void LoadModelFields(ModelFields &fields, const Core::Component &component, Valu
  * @param[in,out] schematic  Schematic providing library models and marked modified on edits.
  */
 void DrawDiode(Core::Diode &diode, ModelFields &fields, Schematic &schematic) {
+    if (DrawFidelityChoice(diode)) {
+        schematic.MarkModified();
+    }
+    if (diode.GetFidelity() == Core::ComponentFidelity::IDEAL) {
+        DrawWrappedNote(diode.GetType() == Core::ComponentType::ZENER_DIODE
+                            ? "Ideal: strips RS, CJO, and TT with a sharp knee while keeping Zener BV regulation and "
+                              "the selected model"
+                            : "Ideal: strips RS, CJO, and TT with a sharp junction (N=0.05) while keeping the selected "
+                              "model");
+    }
     if (DrawModelChoice(diode,
                         Core::GetDiodeModels(diode.GetType()),
                         Core::CUSTOM_DIODE_MODEL_NAME,
@@ -296,6 +333,13 @@ void DrawDiode(Core::Diode &diode, ModelFields &fields, Schematic &schematic) {
  * @param[in,out] schematic  Schematic providing library models and marked modified on edits.
  */
 void DrawBJT(Core::BJT &bjt, ModelFields &fields, Schematic &schematic) {
+    if (DrawFidelityChoice(bjt)) {
+        schematic.MarkModified();
+    }
+    if (bjt.GetFidelity() == Core::ComponentFidelity::IDEAL) {
+        DrawWrappedNote("Ideal: strips Early effect (VAF), IKF, ISE, terminal resistances, capacitances, and TF "
+                        "while keeping IS, BF/BR, and the selected model");
+    }
     if (DrawModelChoice(bjt,
                         Core::GetBJTModels(bjt.GetType()),
                         Core::CUSTOM_BJT_MODEL_NAME,
@@ -317,6 +361,13 @@ void DrawBJT(Core::BJT &bjt, ModelFields &fields, Schematic &schematic) {
  * @param[in,out] schematic  Schematic providing library models and marked modified on edits.
  */
 void DrawMOSFET(Core::MOSFET &mosfet, ModelFields &fields, Schematic &schematic) {
+    if (DrawFidelityChoice(mosfet)) {
+        schematic.MarkModified();
+    }
+    if (mosfet.GetFidelity() == Core::ComponentFidelity::IDEAL) {
+        DrawWrappedNote("Ideal: strips LAMBDA, RD/RS, overlap/gate/Miller capacitances, RG, and body parasitics "
+                        "while keeping VTO, KP, and the selected model");
+    }
     if (DrawModelChoice(mosfet,
                         Core::GetMOSFETModels(mosfet.GetType()),
                         Core::CUSTOM_MOSFET_MODEL_NAME,
@@ -336,7 +387,7 @@ void DrawMOSFET(Core::MOSFET &mosfet, ModelFields &fields, Schematic &schematic)
         ImGui::TextDisabled("The body diode runs on both engines, but N, RB and TT on Nodalys only; ngspice warns "
                             "when they are set");
         ImGui::TextDisabled("The max ratings are checked after each simulation");
-    } else if (mosfet.GetParameters().IsVdmos) {
+    } else if (mosfet.GetParameters().IsVdmos && mosfet.GetFidelity() != Core::ComponentFidelity::IDEAL) {
         ImGui::TextDisabled("Power VDMOS runs natively on Nodalys; ngspice runs a level 1 approximation");
     }
 }
@@ -369,11 +420,22 @@ void DrawIGBT(Core::IGBT &igbt, ModelFields &fields, Schematic &schematic) {
  * @param[in,out] schematic   Marked modified when model or parameters change.
  */
 void DrawOpAmp(Core::OpAmp &op_amp, ModelFields &fields, ValueField &main_value, Schematic &schematic) {
+    if (DrawFidelityChoice(op_amp)) {
+        if (op_amp.IsCustom()) {
+            LoadParameterFields(OP_AMP_FIELDS, fields.OpAmp, op_amp.GetParameters());
+        } else if (op_amp.IsIdeal()) {
+            main_value.Load(op_amp.GetIdealBandwidth());
+        }
+        schematic.MarkModified();
+    }
     if (DrawModelChoice(op_amp,
                         Core::GetOpAmpModels(op_amp.GetType()),
                         Core::CUSTOM_OP_AMP_MODEL_NAME,
                         OP_AMP_FIELDS,
                         fields.OpAmp)) {
+        if (op_amp.IsIdeal()) {
+            main_value.Load(op_amp.GetIdealBandwidth());
+        }
         schematic.MarkModified();
     }
     if (op_amp.IsIdeal()) {

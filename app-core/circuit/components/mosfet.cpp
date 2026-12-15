@@ -446,4 +446,30 @@ std::vector<std::string_view> ListBodyDiodeFiguresWithoutLevel1(const MOSFETPara
     return names;
 }
 
+/**
+ * @brief   Strips channel-length modulation, terminal resistances, overlap/gate/Miller capacitances, VDMOS mode,
+ *          and body-diode parasitics for ideal level-1 quadratic MOSFET simulation.
+ * @param[in] base  Underlying real model or custom parameters.
+ * @return  Idealized level-1 MOSFET parameters keeping `ThresholdVoltage`, `Transconductance`, `Width`, `Length`,
+ *          body junction DC conduction (`BodyEmissionCoefficient = 1.0`), and datasheet ratings.
+ */
+MOSFETParameters MakeIdealMOSFETParameters(const MOSFETParameters &base) {
+    MOSFETParameters ideal = base;
+    ideal.ChannelModulation = 0.0;
+    ideal.DrainResistance = 0.0;
+    ideal.SourceResistance = 0.0;
+    ideal.GateSourceOverlap = 0.0;
+    ideal.GateDrainOverlap = 0.0;
+    ideal.BodyEmissionCoefficient = 1.0;
+    ideal.BodySeriesResistance = 0.0;
+    ideal.BodyJunctionCapacitance = 0.0;
+    ideal.BodyTransitTime = 0.0;
+    ideal.IsVdmos = false;
+    ideal.GateResistance = 0.0;
+    ideal.GateSourceCapacitance = 0.0;
+    ideal.GateDrainMinCapacitance = 0.0;
+    ideal.GateDrainMaxCapacitance = 0.0;
+    return ideal;
+}
+
 } // namespace Core

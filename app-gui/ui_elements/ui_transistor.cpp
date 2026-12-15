@@ -5,6 +5,8 @@
 
 #include "ui_elements/ui_transistor.h"
 
+#include <format>
+#include <string>
 #include <utility>
 
 namespace GUI {
@@ -50,7 +52,10 @@ void UITransistor::DrawTerminals(SchematicCanvas &canvas, const ViewTransform &v
  */
 void UITransistor::DrawLabels(SchematicCanvas &canvas, const ViewTransform &view, const ImU32 color) const {
     DrawLabel(canvas, view, {LABEL_OFFSET_X, -LABEL_OFFSET_Y}, {1.0f, 0.0f}, GetComponent().GetName(), color);
-    DrawLabel(canvas, view, {LABEL_OFFSET_X, LABEL_OFFSET_Y}, {1.0f, 0.0f}, GetModelName(), color);
+    const std::string model = GetComponent().GetFidelity() == Core::ComponentFidelity::IDEAL
+                                ? std::format("{} (ideal)", GetModelName())
+                                : std::string(GetModelName());
+    DrawLabel(canvas, view, {LABEL_OFFSET_X, LABEL_OFFSET_Y}, {1.0f, 0.0f}, model, color);
 }
 
 /**

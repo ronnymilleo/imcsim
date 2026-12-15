@@ -100,6 +100,7 @@ std::span<const MOSFETModel> GetMOSFETModels(ComponentType type);
 const MOSFETModel *FindMOSFETModel(ComponentType type, std::string_view name);
 std::string FormatMOSFETModel(ComponentType type, std::string_view spice_name, const MOSFETParameters &parameters);
 std::vector<std::string_view> ListBodyDiodeFiguresWithoutLevel1(const MOSFETParameters &parameters);
+MOSFETParameters MakeIdealMOSFETParameters(const MOSFETParameters &base);
 
 } // namespace Core
 
