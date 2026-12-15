@@ -241,4 +241,24 @@ FormatBJTModel(const ComponentType type, const std::string_view spice_name, cons
                        parameters.TransitTime);
 }
 
+/**
+ * @brief   Strips Early effect, high-current roll-off, base-emitter leakage, terminal resistances, junction
+ *          capacitances, and forward transit time for ideal Ebers-Moll simulation.
+ * @param[in] base  Underlying real model or custom parameters.
+ * @return  Idealized BJT parameters keeping `SaturationCurrent`, `ForwardBeta`, `ReverseBeta`, and datasheet ratings.
+ */
+BJTParameters MakeIdealBJTParameters(const BJTParameters &base) {
+    BJTParameters ideal = base;
+    ideal.EarlyVoltage = 0.0;
+    ideal.ForwardKneeCurrent = 0.0;
+    ideal.LeakageSaturationCurrent = 0.0;
+    ideal.BaseResistance = 0.0;
+    ideal.CollectorResistance = 0.0;
+    ideal.EmitterResistance = 0.0;
+    ideal.EmitterCapacitance = 0.0;
+    ideal.CollectorCapacitance = 0.0;
+    ideal.TransitTime = 0.0;
+    return ideal;
+}
+
 } // namespace Core

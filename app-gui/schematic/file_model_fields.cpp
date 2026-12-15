@@ -375,6 +375,9 @@ void WriteModelFields(const Core::Component &component, nlohmann::json &object) 
     if (const ModelFieldCodec *codec = FindModelCodec(component.GetType())) {
         codec->Write(component, object);
     }
+    if (component.SupportsFidelity() && component.GetFidelity() == Core::ComponentFidelity::IDEAL) {
+        object["fidelity"] = Core::GetFidelityName(Core::ComponentFidelity::IDEAL);
+    }
 }
 
 /**
@@ -385,8 +388,32 @@ void WriteModelFields(const Core::Component &component, nlohmann::json &object) 
  */
 std::expected<void, std::string> ReadModelFields(const nlohmann::json &object, Core::Component &component) {
     if (const ModelFieldCodec *codec = FindModelCodec(component.GetType())) {
-        return codec->Read(object, component);
+        if (const auto read = codec->Read(object, component); !read) {
+            return read;
+        }
     }
+    if (!component.SupportsFidelity()) {
+        return {};
+    }
+    const auto found = object.find("fidelity");
+    if (found == object.end()) {
+        return {};
+    }
+    if (!found->is_string()) {
+        return std::unexpected("has no valid fidelity");
+    }
+    const std::optional<Core::ComponentFidelity> fidelity =
+        Core::ParseComponentFidelity(found->get<std::string_view>());
+    if (!fidelity) {
+        return std::unexpected("has no valid fidelity");
+    }
+    if (component.GetType() == Core::ComponentType::OP_AMP) {
+        if (*fidelity == Core::ComponentFidelity::IDEAL || component.GetFidelity() == Core::ComponentFidelity::IDEAL) {
+            component.SetFidelity(*fidelity);
+        }
+        return {};
+    }
+    component.SetFidelity(*fidelity);
     return {};
 }
 

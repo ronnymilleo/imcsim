@@ -91,6 +91,7 @@ bool IsDiode(ComponentType type);
 std::span<const DiodeModel> GetDiodeModels(ComponentType type);
 const DiodeModel *FindDiodeModel(ComponentType type, std::string_view name);
 std::string FormatDiodeModel(std::string_view spice_name, const DiodeParameters &parameters);
+DiodeParameters MakeIdealDiodeParameters(ComponentType type, const DiodeParameters &base);
 
 } // namespace Core
 

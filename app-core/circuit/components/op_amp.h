@@ -106,8 +106,14 @@ public:
     const char *GetModelName() const;
     std::string GetSpiceModelName() const;
 
+    // Fidelity
+    ComponentFidelity GetFidelity() const override;
+    void SetFidelity(ComponentFidelity fidelity) override;
+
 private:
     ModelChoice<OpAmpModel, OpAmpParameters> m_Choice;
+    /// Last real model or custom specifications selected, restored when switching from Ideal back to Real.
+    ModelChoice<OpAmpModel, OpAmpParameters> m_LastRealChoice;
     double m_IdealBandwidth;
 };
 

@@ -189,3 +189,27 @@ TEST_CASE("PartEditor handles custom semiconductor models, library models, subci
     editor.FocusNetName();
     RunFrame(gui, [&] { editor.Draw(); });
 }
+
+TEST_CASE("PartEditor renders Fidelity controls for Ideal Diode, BJT, MOSFET, and Real OpAmp",
+          "[part_editor][fidelity]") {
+    TestSupport::HeadlessImGui gui;
+    GUI::Schematic schematic;
+    GUI::Preferences preferences;
+    GUI::PartEditor editor(schematic, preferences);
+
+    schematic.AddElement(GUI::CreateElement(Core::ComponentType::DIODE, {0, 0}, GUI::Rotation::R0));
+    schematic.GetElement(0).GetComponent().SetFidelity(Core::ComponentFidelity::IDEAL);
+    schematic.AddElement(GUI::CreateElement(Core::ComponentType::ZENER_DIODE, {4, 0}, GUI::Rotation::R0));
+    schematic.GetElement(1).GetComponent().SetFidelity(Core::ComponentFidelity::IDEAL);
+    schematic.AddElement(GUI::CreateElement(Core::ComponentType::NPN, {8, 0}, GUI::Rotation::R0));
+    schematic.GetElement(2).GetComponent().SetFidelity(Core::ComponentFidelity::IDEAL);
+    schematic.AddElement(GUI::CreateElement(Core::ComponentType::NMOS, {12, 0}, GUI::Rotation::R0));
+    schematic.GetElement(3).GetComponent().SetFidelity(Core::ComponentFidelity::IDEAL);
+    schematic.AddElement(GUI::CreateElement(Core::ComponentType::OP_AMP, {16, 0}, GUI::Rotation::R0));
+    schematic.GetElement(4).GetComponent().SetFidelity(Core::ComponentFidelity::REAL);
+
+    for (std::size_t idx = 0; idx < schematic.GetElements().size(); ++idx) {
+        schematic.SelectElement(idx);
+        RunFrame(gui, [&] { editor.Draw(); });
+    }
+}

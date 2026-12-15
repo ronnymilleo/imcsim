@@ -665,3 +665,36 @@ TEST_CASE("NodalysBackend::RunTransient warm-reuses its kept model and cold-reus
     CHECK(cold_rebuilds + cold_reuses == 2);
     CHECK(cold_reuses >= 1);
 }
+
+TEST_CASE("Switching a diode between Real and Ideal rebuilds the session cache", "[session_cache][fidelity]") {
+    Core::VoltageSource supply;
+    supply.SetName("V1");
+    supply.SetValue(5.0);
+    Core::Resistor series;
+    series.SetName("R1");
+    series.SetValue(1e3);
+    Core::Diode diode(Core::ComponentType::DIODE);
+    diode.SetName("D1");
+    diode.SetCustomParameters({.EmissionCoefficient = 0.05, .BreakdownVoltage = 1e6});
+    Core::Ground reference;
+    Core::Circuit circuit;
+    circuit.Add(supply, {1, 0});
+    circuit.Add(series, {1, 2});
+    circuit.Add(diode, {2, 0});
+    circuit.Add(reference, {0});
+
+    Core::NodalysSessionCache cache;
+    REQUIRE(cache.Acquire(circuit, std::nullopt).has_value());
+    CHECK(cache.GetRebuildCount() == 1);
+
+    // Even when custom parameters match the idealized parameters, toggling Ideal rebuilds the session
+    diode.SetFidelity(Core::ComponentFidelity::IDEAL);
+    REQUIRE(cache.Acquire(circuit, std::nullopt).has_value());
+    CHECK(cache.GetRebuildCount() == 2);
+    CHECK(cache.GetReuseCount() == 0);
+
+    diode.SetFidelity(Core::ComponentFidelity::REAL);
+    REQUIRE(cache.Acquire(circuit, std::nullopt).has_value());
+    CHECK(cache.GetRebuildCount() == 3);
+    CHECK(cache.GetReuseCount() == 0);
+}

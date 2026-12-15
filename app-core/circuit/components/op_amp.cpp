@@ -201,7 +201,8 @@ FormatInputStage(const OpAmpParameters &parameters, const double tail_current, c
  * @brief   Creates an ideal op-amp with a gain-bandwidth product of 1 MHz.
  */
 OpAmp::OpAmp()
-    : Component(ComponentType::OP_AMP, 0.0), m_Choice(MODELS.front()), m_IdealBandwidth(DEFAULT_IDEAL_BANDWIDTH) {
+    : Component(ComponentType::OP_AMP, 0.0), m_Choice(MODELS.front()), m_LastRealChoice(MODELS[1]),
+      m_IdealBandwidth(DEFAULT_IDEAL_BANDWIDTH) {
 }
 
 /**
@@ -225,6 +226,14 @@ const OpAmpModel *OpAmp::GetModel() const {
  * @param[in] model  An entry from GetOpAmpModels(); the op-amp keeps a reference to it.
  */
 void OpAmp::SetModel(const OpAmpModel &model) {
+    if (!model.Ideal) {
+        m_Choice.SetModel(model);
+        m_LastRealChoice.SetModel(model);
+        return;
+    }
+    if (!IsIdeal()) {
+        m_LastRealChoice = m_Choice;
+    }
     m_Choice.SetModel(model);
 }
 
@@ -267,6 +276,7 @@ bool OpAmp::IsCustom() const {
  */
 void OpAmp::SetCustom() {
     m_Choice.SetCustom();
+    m_LastRealChoice = m_Choice;
 }
 
 /**
@@ -275,6 +285,7 @@ void OpAmp::SetCustom() {
  */
 void OpAmp::SetCustomParameters(const OpAmpParameters &parameters) {
     m_Choice.SetCustomParameters(parameters);
+    m_LastRealChoice = m_Choice;
 }
 
 /**
@@ -319,6 +330,32 @@ std::string OpAmp::GetSpiceModelName() const {
         return m_Choice.GetModel()->SpiceName;
     }
     return std::format("imcsim_opamp_{}", GetName());
+}
+
+/**
+ * @brief   Returns whether the op-amp is currently using the ideal model or a real macromodel.
+ * @return  ComponentFidelity::IDEAL when IsIdeal() is true, otherwise ComponentFidelity::REAL.
+ */
+ComponentFidelity OpAmp::GetFidelity() const {
+    return IsIdeal() ? ComponentFidelity::IDEAL : ComponentFidelity::REAL;
+}
+
+/**
+ * @brief   Switches between the ideal op-amp model and the remembered real model or custom specifications.
+ * @param[in] fidelity  IDEAL switches to the Ideal model while keeping the last real choice; REAL restores it
+ *                      (defaulting to uA741 when no real model was chosen yet).
+ */
+void OpAmp::SetFidelity(const ComponentFidelity fidelity) {
+    if (fidelity == ComponentFidelity::IDEAL) {
+        if (!IsIdeal()) {
+            m_LastRealChoice = m_Choice;
+            m_Choice.SetModel(MODELS.front());
+        }
+        return;
+    }
+    if (IsIdeal()) {
+        m_Choice = m_LastRealChoice;
+    }
 }
 
 /**

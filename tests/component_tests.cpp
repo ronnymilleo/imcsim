@@ -1051,3 +1051,195 @@ TEST_CASE("A source tells the step its noise or random values force on a transie
     source.SetSourceType(Core::VoltageSource::SourceType::RANDOM);
     CHECK(source.GetSignalStep() == 7e-6);
 }
+
+TEST_CASE("ComponentFidelity names convert both ways and only supported types accept fidelity",
+          "[component][fidelity]") {
+    CHECK(std::string_view(Core::GetFidelityName(Core::ComponentFidelity::IDEAL)) == "ideal");
+    CHECK(std::string_view(Core::GetFidelityName(Core::ComponentFidelity::REAL)) == "real");
+    CHECK(Core::ParseComponentFidelity("ideal") == Core::ComponentFidelity::IDEAL);
+    CHECK(Core::ParseComponentFidelity("real") == Core::ComponentFidelity::REAL);
+    CHECK_FALSE(Core::ParseComponentFidelity("Ideal"));
+    CHECK_FALSE(Core::ParseComponentFidelity("unknown"));
+
+    for (const Core::ComponentType type :
+         {Core::ComponentType::DIODE, Core::ComponentType::ZENER_DIODE, Core::ComponentType::LED}) {
+        CHECK(Core::Diode(type).SupportsFidelity());
+    }
+    for (const Core::ComponentType type : {Core::ComponentType::NPN, Core::ComponentType::PNP}) {
+        CHECK(Core::BJT(type).SupportsFidelity());
+    }
+    for (const Core::ComponentType type : {Core::ComponentType::NMOS, Core::ComponentType::PMOS}) {
+        CHECK(Core::MOSFET(type).SupportsFidelity());
+    }
+    CHECK(Core::OpAmp().SupportsFidelity());
+
+    Core::Resistor resistor;
+    CHECK_FALSE(resistor.SupportsFidelity());
+    CHECK(resistor.GetFidelity() == Core::ComponentFidelity::REAL);
+    resistor.SetFidelity(Core::ComponentFidelity::IDEAL);
+    CHECK(resistor.GetFidelity() == Core::ComponentFidelity::REAL);
+
+    Core::Capacitor capacitor;
+    CHECK_FALSE(capacitor.SupportsFidelity());
+    Core::VoltageSource source;
+    CHECK_FALSE(source.SupportsFidelity());
+}
+
+TEST_CASE("Diodes and transistors preserve their model across Real and Ideal toggles and Clone",
+          "[component][fidelity]") {
+    Core::Diode diode(Core::ComponentType::DIODE);
+    diode.SetName("D1");
+    const Core::DiodeModel *rectifier = Core::FindDiodeModel(Core::ComponentType::DIODE, "1N4007");
+    REQUIRE(rectifier != nullptr);
+    diode.SetModel(*rectifier);
+    CHECK(diode.SupportsFidelity());
+    CHECK(diode.GetFidelity() == Core::ComponentFidelity::REAL);
+    diode.SetFidelity(Core::ComponentFidelity::IDEAL);
+    CHECK(diode.GetFidelity() == Core::ComponentFidelity::IDEAL);
+    CHECK(std::string_view(diode.GetModelName()) == "1N4007");
+    const auto cloned_diode = diode.Clone();
+    CHECK(cloned_diode->GetFidelity() == Core::ComponentFidelity::IDEAL);
+    diode.SetFidelity(Core::ComponentFidelity::REAL);
+    CHECK(diode.GetFidelity() == Core::ComponentFidelity::REAL);
+    CHECK(diode.GetModel() == rectifier);
+
+    Core::BJT bjt(Core::ComponentType::NPN);
+    bjt.SetName("Q1");
+    bjt.SetCustom();
+    Core::BJTParameters bjt_params = bjt.GetParameters();
+    bjt_params.ForwardBeta = 250.0;
+    bjt.SetCustomParameters(bjt_params);
+    bjt.SetFidelity(Core::ComponentFidelity::IDEAL);
+    CHECK(bjt.SupportsFidelity());
+    CHECK(bjt.IsCustom());
+    CHECK(bjt.GetParameters().ForwardBeta == 250.0);
+    CHECK(bjt.Clone()->GetFidelity() == Core::ComponentFidelity::IDEAL);
+
+    Core::MOSFET mosfet(Core::ComponentType::NMOS);
+    mosfet.SetName("M1");
+    mosfet.SetLibraryModel("MY_VDMOS");
+    mosfet.SetFidelity(Core::ComponentFidelity::IDEAL);
+    CHECK(mosfet.SupportsFidelity());
+    CHECK(mosfet.HasLibraryModel());
+    CHECK(mosfet.GetLibraryModel() == "MY_VDMOS");
+    CHECK(mosfet.Clone()->GetFidelity() == Core::ComponentFidelity::IDEAL);
+    mosfet.SetFidelity(Core::ComponentFidelity::REAL);
+    CHECK(mosfet.GetLibraryModel() == "MY_VDMOS");
+}
+
+TEST_CASE("OpAmp synchronizes GetFidelity and SetFidelity with Ideal and remembers its real choice",
+          "[component][fidelity]") {
+    Core::OpAmp op_amp;
+    op_amp.SetName("U1");
+    CHECK(op_amp.SupportsFidelity());
+    CHECK(op_amp.IsIdeal());
+    CHECK(op_amp.GetFidelity() == Core::ComponentFidelity::IDEAL);
+
+    // First toggle to Real defaults to uA741
+    op_amp.SetFidelity(Core::ComponentFidelity::REAL);
+    CHECK_FALSE(op_amp.IsIdeal());
+    CHECK(op_amp.GetFidelity() == Core::ComponentFidelity::REAL);
+    CHECK(std::string_view(op_amp.GetModelName()) == "uA741");
+
+    // Picking a real ready model and toggling Ideal <-> Real preserves it
+    const Core::OpAmpModel *tl072 = Core::FindOpAmpModel(Core::ComponentType::OP_AMP, "TL072");
+    REQUIRE(tl072 != nullptr);
+    op_amp.SetModel(*tl072);
+    op_amp.SetIdealBandwidth(5e6);
+    op_amp.SetFidelity(Core::ComponentFidelity::IDEAL);
+    CHECK(op_amp.IsIdeal());
+    CHECK(op_amp.GetFidelity() == Core::ComponentFidelity::IDEAL);
+    CHECK(op_amp.GetIdealBandwidth() == 5e6);
+    const auto cloned = op_amp.Clone();
+    CHECK(cloned->GetFidelity() == Core::ComponentFidelity::IDEAL);
+    cloned->SetFidelity(Core::ComponentFidelity::REAL);
+    CHECK(std::string_view(static_cast<const Core::OpAmp &>(*cloned).GetModelName()) == "TL072");
+
+    op_amp.SetFidelity(Core::ComponentFidelity::REAL);
+    CHECK(op_amp.GetModel() == tl072);
+
+    // Custom parameters are also preserved across Ideal <-> Real toggles
+    Core::OpAmpParameters custom = op_amp.GetParameters();
+    custom.SlewRate = 13.0;
+    op_amp.SetCustomParameters(custom);
+    op_amp.SetFidelity(Core::ComponentFidelity::IDEAL);
+    CHECK(op_amp.IsIdeal());
+    op_amp.SetFidelity(Core::ComponentFidelity::REAL);
+    CHECK(op_amp.IsCustom());
+    CHECK(op_amp.GetParameters().SlewRate == 13.0);
+
+    // Selecting Ideal directly via SetModel remembers the real model too
+    op_amp.SetModel(*Core::FindOpAmpModel(Core::ComponentType::OP_AMP, "Ideal"));
+    CHECK(op_amp.GetFidelity() == Core::ComponentFidelity::IDEAL);
+    op_amp.SetFidelity(Core::ComponentFidelity::REAL);
+    CHECK(op_amp.IsCustom());
+    CHECK(op_amp.GetParameters().SlewRate == 13.0);
+}
+
+TEST_CASE("Idealization helpers strip parasitics while preserving core gains, Zener BV, and ratings",
+          "[component][fidelity]") {
+    const Core::DiodeModel *switching = Core::FindDiodeModel(Core::ComponentType::DIODE, "1N4148");
+    REQUIRE(switching != nullptr);
+    const Core::DiodeParameters ideal_diode =
+        Core::MakeIdealDiodeParameters(Core::ComponentType::DIODE, switching->Parameters);
+    CHECK(ideal_diode.SeriesResistance == 0.0);
+    CHECK(ideal_diode.JunctionCapacitance == 0.0);
+    CHECK(ideal_diode.TransitTime == 0.0);
+    CHECK(ideal_diode.EmissionCoefficient < 0.2);
+    CHECK(ideal_diode.BreakdownVoltage >= 1e6);
+    CHECK(ideal_diode.MaxForwardCurrent == switching->Parameters.MaxForwardCurrent);
+    CHECK(Core::Diode::IsValidParameters(ideal_diode));
+
+    const Core::DiodeModel *zener = Core::FindDiodeModel(Core::ComponentType::ZENER_DIODE, "5V1");
+    REQUIRE(zener != nullptr);
+    const Core::DiodeParameters ideal_zener =
+        Core::MakeIdealDiodeParameters(Core::ComponentType::ZENER_DIODE, zener->Parameters);
+    CHECK(ideal_zener.BreakdownVoltage == 5.1);
+    CHECK(ideal_zener.BreakdownCurrent == zener->Parameters.BreakdownCurrent);
+    CHECK(ideal_zener.SeriesResistance == 0.0);
+    CHECK(ideal_zener.JunctionCapacitance == 0.0);
+    CHECK(Core::Diode::IsValidParameters(ideal_zener));
+
+    const Core::BJTModel *npn = Core::FindBJTModel(Core::ComponentType::NPN, "BC547B");
+    REQUIRE(npn != nullptr);
+    const Core::BJTParameters ideal_bjt = Core::MakeIdealBJTParameters(npn->Parameters);
+    CHECK(ideal_bjt.SaturationCurrent == npn->Parameters.SaturationCurrent);
+    CHECK(ideal_bjt.ForwardBeta == npn->Parameters.ForwardBeta);
+    CHECK(ideal_bjt.ReverseBeta == npn->Parameters.ReverseBeta);
+    CHECK(ideal_bjt.EarlyVoltage == 0.0);
+    CHECK(ideal_bjt.ForwardKneeCurrent == 0.0);
+    CHECK(ideal_bjt.LeakageSaturationCurrent == 0.0);
+    CHECK(ideal_bjt.BaseResistance == 0.0);
+    CHECK(ideal_bjt.CollectorResistance == 0.0);
+    CHECK(ideal_bjt.EmitterResistance == 0.0);
+    CHECK(ideal_bjt.EmitterCapacitance == 0.0);
+    CHECK(ideal_bjt.CollectorCapacitance == 0.0);
+    CHECK(ideal_bjt.TransitTime == 0.0);
+    CHECK(ideal_bjt.MaxPower == npn->Parameters.MaxPower);
+    CHECK(Core::BJT::IsValidParameters(ideal_bjt));
+
+    const Core::MOSFETModel *vdmos = Core::FindMOSFETModel(Core::ComponentType::NMOS, "IRLZ44N");
+    REQUIRE(vdmos != nullptr);
+    const Core::MOSFETParameters ideal_mos = Core::MakeIdealMOSFETParameters(vdmos->Parameters);
+    CHECK(ideal_mos.ThresholdVoltage == vdmos->Parameters.ThresholdVoltage);
+    CHECK(ideal_mos.Transconductance == vdmos->Parameters.Transconductance);
+    CHECK(ideal_mos.Width == vdmos->Parameters.Width);
+    CHECK(ideal_mos.Length == vdmos->Parameters.Length);
+    CHECK_FALSE(ideal_mos.IsVdmos);
+    CHECK(ideal_mos.ChannelModulation == 0.0);
+    CHECK(ideal_mos.DrainResistance == 0.0);
+    CHECK(ideal_mos.SourceResistance == 0.0);
+    CHECK(ideal_mos.GateSourceOverlap == 0.0);
+    CHECK(ideal_mos.GateDrainOverlap == 0.0);
+    CHECK(ideal_mos.GateResistance == 0.0);
+    CHECK(ideal_mos.GateSourceCapacitance == 0.0);
+    CHECK(ideal_mos.GateDrainMinCapacitance == 0.0);
+    CHECK(ideal_mos.GateDrainMaxCapacitance == 0.0);
+    CHECK(ideal_mos.BodySaturationCurrent == vdmos->Parameters.BodySaturationCurrent);
+    CHECK(ideal_mos.BodyEmissionCoefficient == 1.0);
+    CHECK(ideal_mos.BodySeriesResistance == 0.0);
+    CHECK(ideal_mos.BodyJunctionCapacitance == 0.0);
+    CHECK(ideal_mos.BodyTransitTime == 0.0);
+    CHECK(Core::ListBodyDiodeFiguresWithoutLevel1(ideal_mos).empty());
+    CHECK(Core::MOSFET::IsValidParameters(ideal_mos));
+}

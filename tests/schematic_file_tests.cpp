@@ -1688,3 +1688,70 @@ TEST_CASE("A behavioral source keeps its expression as written, and loads with t
     REQUIRE(defaults.Elements.size() == 1);
     CHECK(static_cast<const Core::BehavioralSource &>(defaults.Elements[0]->GetComponent()).GetExpression() == "1");
 }
+
+TEST_CASE("Diodes, BJTs, and MOSFETs save and restore Ideal fidelity while keeping their underlying models",
+          "[schematic_file][fidelity]") {
+    std::vector<std::unique_ptr<GUI::UIElement>> elements;
+    elements.push_back(GUI::CreateElement(Core::ComponentType::ZENER_DIODE, {0, 0}, GUI::Rotation::R0));
+    auto &zener = static_cast<Core::Diode &>(elements.back()->GetComponent());
+    zener.SetName("D1");
+    zener.SetModel(*Core::FindDiodeModel(Core::ComponentType::ZENER_DIODE, "12V"));
+    zener.SetFidelity(Core::ComponentFidelity::IDEAL);
+
+    elements.push_back(GUI::CreateElement(Core::ComponentType::NPN, {6, 0}, GUI::Rotation::R0));
+    auto &bjt = static_cast<Core::BJT &>(elements.back()->GetComponent());
+    bjt.SetName("Q1");
+    bjt.SetCustom();
+    Core::BJTParameters bjt_params = bjt.GetParameters();
+    bjt_params.ForwardBeta = 333.0;
+    bjt.SetCustomParameters(bjt_params);
+    bjt.SetFidelity(Core::ComponentFidelity::IDEAL);
+
+    elements.push_back(GUI::CreateElement(Core::ComponentType::NMOS, {12, 0}, GUI::Rotation::R0));
+    auto &mos = static_cast<Core::MOSFET &>(elements.back()->GetComponent());
+    mos.SetName("M1");
+    mos.SetLibraryModel("LIB_MOS");
+    mos.SetFidelity(Core::ComponentFidelity::IDEAL);
+
+    elements.push_back(GUI::CreateElement(Core::ComponentType::DIODE, {18, 0}, GUI::Rotation::R0));
+    auto &real_diode = static_cast<Core::Diode &>(elements.back()->GetComponent());
+    real_diode.SetName("D2");
+
+    const std::string saved = GUI::SaveSchematic(elements, {}, {}, {});
+    CHECK(saved.contains(R"("fidelity": "ideal")"));
+    CHECK_FALSE(saved.contains(R"("fidelity": "real")"));
+
+    const GUI::LoadedSchematic loaded = LoadOrFail(saved);
+    CHECK(loaded.Warnings.empty());
+    REQUIRE(loaded.Elements.size() == 4);
+
+    auto &zener_copy = static_cast<Core::Diode &>(loaded.Elements[0]->GetComponent());
+    CHECK(zener_copy.GetFidelity() == Core::ComponentFidelity::IDEAL);
+    CHECK(std::string_view(zener_copy.GetModelName()) == "12V");
+    zener_copy.SetFidelity(Core::ComponentFidelity::REAL);
+    CHECK(std::string_view(zener_copy.GetModelName()) == "12V");
+
+    const auto &bjt_copy = static_cast<const Core::BJT &>(loaded.Elements[1]->GetComponent());
+    CHECK(bjt_copy.GetFidelity() == Core::ComponentFidelity::IDEAL);
+    CHECK(bjt_copy.IsCustom());
+    CHECK(bjt_copy.GetParameters().ForwardBeta == 333.0);
+
+    const auto &mos_copy = static_cast<const Core::MOSFET &>(loaded.Elements[2]->GetComponent());
+    CHECK(mos_copy.GetFidelity() == Core::ComponentFidelity::IDEAL);
+    CHECK(mos_copy.HasLibraryModel());
+    CHECK(mos_copy.GetLibraryModel() == "LIB_MOS");
+
+    CHECK(loaded.Elements[3]->GetComponent().GetFidelity() == Core::ComponentFidelity::REAL);
+}
+
+TEST_CASE("Invalid fidelity values in a file skip the element with a warning", "[schematic_file][fidelity]") {
+    const GUI::LoadedSchematic loaded = LoadOrFail(Document(
+        R"({"type": "Diode", "name": "D1", "model": "1N4148", "fidelity": "bogus", "x": 0, "y": 0, "rotation": 0},
+           {"type": "Diode", "name": "D2", "model": "1N4148", "fidelity": 1, "x": 4, "y": 0, "rotation": 0},
+           {"type": "Diode", "name": "D3", "model": "1N4148", "x": 8, "y": 0, "rotation": 0})",
+        ""));
+    REQUIRE(loaded.Elements.size() == 1);
+    CHECK(loaded.Elements[0]->GetComponent().GetName() == "D3");
+    CHECK(loaded.Elements[0]->GetComponent().GetFidelity() == Core::ComponentFidelity::REAL);
+    CHECK(loaded.Warnings.size() == 2);
+}
