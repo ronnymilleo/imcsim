@@ -7,17 +7,16 @@
 
 #include "analyses/common/analysis_preamble.h"
 #include "analyses/common/solution_readout.h"
+#include "analyses/transient/dense_output.h"
 #include "analyses/transient/transient_collector.h"
 #include "analyses/transient/transient_devices.h"
-#include "devices/sources/independent_sources.h"
-#include "devices/sources/transient_noise.h"
+#include "analyses/transient/transient_events.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <format>
 #include <limits>
 #include <optional>
-#include <random>
 #include <utility>
 
 namespace Nodalys {
@@ -40,8 +39,6 @@ constexpr double MIN_ERROR_RATIO = 1e-3;
 /// Exponent that turns an error ratio into a step ratio; the error of the integration methods goes with the cube of the
 /// step.
 constexpr double STEP_ERROR_EXPONENT = -1.0 / 3.0;
-/// How many times the voltage tolerance the local truncation error may be.
-constexpr double TRUNCATION_TOLERANCE_FACTOR = 7.0;
 /// Share of the largest step below which a step that switches a device is accepted whatever its error estimate: the
 /// estimate then measures the jump in slope at the switch, which no smaller step removes.
 constexpr double SWITCH_RESOLUTION_SHARE = 1e-6;
@@ -60,10 +57,23 @@ struct StepState {
     bool IsRestart = true;
     double NextCorner = std::numeric_limits<double>::infinity();
     double NextSourceCorner = std::numeric_limits<double>::infinity();
+    double PendingEventCorner = std::numeric_limits<double>::infinity();
+    double LastEventProbeStart = -std::numeric_limits<double>::infinity();
     std::vector<double> Now;
     std::vector<double> Old;
     std::vector<double> Older;
     std::vector<double> CurrentsNow;
+    std::vector<double> CurrentsOld;
+    std::vector<double> CurrentsOlder;
+};
+
+/**
+ * @struct  StepPlan
+ * @brief   Flags telling whether the planned step lands on a scheduled corner or an event corner.
+ */
+struct StepPlan {
+    bool ReachesSourceOrDeviceCorner = false;
+    bool ReachesEventCorner = false;
 };
 
 /**
@@ -74,75 +84,6 @@ struct SteppingOutcome {
     bool IsStopped = false;
     std::optional<std::string> Failure;
 };
-
-/**
- * @brief   Scales the third divided difference of a point into the local truncation error of the step that made it.
- * @details The trapezoidal rule errs by h^3 y'''/12, and the third divided difference is y'''/6, so the factor is
- *          h^3 / 2. Variable-step BDF-2 errs by the derivative error of its parabola, h (h + h_p) y'''/6, divided by
- *          its leading coefficient a0 = (1 + 2w) / ((1 + w) h), which is h^3 (1 + w)^2 / (w (1 + 2w)) times the
- *          divided difference, with w = h / h_p; at a constant step that is the known 2/9 h^3 y'''.
- * @param[in] method         Method of the step.
- * @param[in] step           Length h of the step.
- * @param[in] previous_step  Length h_p of the step before it.
- * @return  The factor that multiplies the absolute value of the third divided difference.
- */
-double TruncationErrorFactor(const IntegrationMethod method, const double step, const double previous_step) {
-    const double cube = step * step * step;
-    if (method == IntegrationMethod::GEAR2) {
-        const double ratio = step / previous_step;
-        return cube * (1.0 + ratio) * (1.0 + ratio) / (ratio * (1.0 + 2.0 * ratio));
-    }
-    return 0.5 * cube;
-}
-
-/**
- * @brief   Estimates the local truncation error of a step as a share of what the tolerances allow.
- * @param[in] compiled  Compiled circuit, which tells the nodes that carry a dynamic state.
- * @param[in] state     The stepping, with the points before the step.
- * @param[in] x_new     The solution at the end of the step.
- * @param[in] method    Integration method of the step.
- * @param[in] options   Tolerances of the solve.
- * @return  The largest share over the dynamic nodes; above 1 the step errs more than allowed. Zero while there are
- *          not three steps behind to take the difference from.
- */
-double EstimateTruncationRatio(const CompiledCircuit &compiled,
-                               const StepState &state,
-                               const std::vector<double> &x_new,
-                               const IntegrationMethod method,
-                               const ConvergenceOptions &options) {
-    double ratio = 0.0;
-    if (state.PreviousStep <= 0.0 || state.OlderStep <= 0.0) {
-        return ratio;
-    }
-    const int size = compiled.System->GetSize();
-    for (int index = 0; index < size; ++index) {
-        if (!compiled.DynamicNode[static_cast<std::size_t>(index)]) {
-            continue;
-        }
-        const std::size_t i = static_cast<std::size_t>(index);
-        const double d1 = (x_new[i] - state.Now[i]) / state.Step;
-        const double d2 = (state.Now[i] - state.Old[i]) / state.PreviousStep;
-        const double d3 = (state.Old[i] - state.Older[i]) / state.OlderStep;
-        const double d12 = (d1 - d2) / (state.Step + state.PreviousStep);
-        const double d23 = (d2 - d3) / (state.PreviousStep + state.OlderStep);
-        const double d123 = (d12 - d23) / (state.Step + state.PreviousStep + state.OlderStep);
-        const double error = TruncationErrorFactor(method, state.Step, state.PreviousStep) * std::fabs(d123);
-        const double scale_v = std::max({std::fabs(x_new[i]), std::fabs(state.Now[i]), std::fabs(state.Old[i])});
-        const double tolerance = TRUNCATION_TOLERANCE_FACTOR * (options.RelTol * scale_v + options.VoltageAbsTol);
-        ratio = std::max(ratio, error / tolerance);
-    }
-    return ratio;
-}
-
-void SeedDeviceRandomness(CompiledCircuit &compiled, const TransientConfig &settings) {
-    const std::uint64_t base_seed =
-        settings.Seed != 0 ? static_cast<std::uint64_t>(settings.Seed) : std::random_device{}();
-    for (std::size_t index = 0; index < compiled.Devices.size(); ++index) {
-        if (IndependentSourceDevice *source = compiled.Devices[index]->AsIndependentSource()) {
-            source->SetRandomSeed(MixTransientSeed(base_seed, index));
-        }
-    }
-}
 
 /**
  * @brief   Solves the point the transient starts from: the initial conditions when the circuit has them, the
@@ -201,17 +142,45 @@ bool RetryForMissedBreakpoint(CompiledCircuit &compiled, StepState &state) {
     return true;
 }
 
+bool RetryForEvent(CompiledCircuit &compiled,
+                   const TransientConfig &settings,
+                   const ConvergenceOptions &options,
+                   StepState &state,
+                   std::vector<double> &x_new) {
+    const double step_end = state.Time + state.Step;
+    const double tol = EventTimeTolerance(step_end);
+    if (state.Time == state.LastEventProbeStart && std::fabs(step_end - state.PendingEventCorner) <= tol) {
+        return false;
+    }
+    const EventSearchRequest request{.StartTime = state.Time,
+                                     .EndTime = step_end,
+                                     .PreviousStep = state.PreviousStep,
+                                     .IsRestart = state.IsRestart,
+                                     .Method = settings.Method,
+                                     .Options = options,
+                                     .StartX = state.Now};
+    if (const std::optional<double> event_time = LocateStepEvent(compiled, request, x_new)) {
+        state.PendingEventCorner = *event_time;
+        state.LastEventProbeStart = state.Time;
+        state.Step = *event_time - state.Time;
+        return true;
+    }
+    return false;
+}
+
 /**
  * @brief   Plans the next step so that it ends on the stop time, or on the corner it would otherwise jump over.
- * @return  True when the step ends on the corner.
+ * @return  Flags indicating whether the step ends on a scheduled corner or an event corner.
  */
-bool PlanStep(StepState &state, const double stop_time) {
+StepPlan PlanStep(StepState &state, const double stop_time) {
     state.Step = std::min(state.Step, stop_time - state.Time);
-    const bool reaches_corner = state.Time + state.Step >= state.NextCorner;
-    if (reaches_corner) {
-        state.Step = state.NextCorner - state.Time;
+    const double corner = std::min(state.NextCorner, state.PendingEventCorner);
+    if (state.Time + state.Step < corner) {
+        return {};
     }
-    return reaches_corner;
+    state.Step = corner - state.Time;
+    return {.ReachesSourceOrDeviceCorner = state.NextCorner <= corner,
+            .ReachesEventCorner = state.PendingEventCorner <= corner};
 }
 
 NewtonOutcome SolveStep(CompiledCircuit &compiled,
@@ -272,8 +241,82 @@ void ResetAfterDiscontinuity(StepState &state) {
     state.OlderStep = 0.0;
     state.Old = state.Now;
     state.Older = state.Now;
+    state.CurrentsOld = state.CurrentsNow;
+    state.CurrentsOlder = state.CurrentsNow;
     if (std::isfinite(state.NextCorner)) {
         state.Step = std::max(std::min(state.Step, CORNER_STEP_SHARE * (state.NextCorner - state.Time)), MIN_STEP);
+    }
+}
+
+void AppendSegmentPoints(const StepState &state,
+                         TransientCollector &collector,
+                         const std::vector<double> &x_end,
+                         const std::vector<double> &currents_end,
+                         const double end_time,
+                         const bool ends_at_switch) {
+    collector.AppendSegment({.Grid = {.StartTime = state.Time,
+                                      .EndTime = end_time,
+                                      .PreviousStep = state.PreviousStep,
+                                      .OlderStep = state.OlderStep},
+                             .X = {.Older = state.Older, .Old = state.Old, .Start = state.Now, .End = x_end},
+                             .Currents = {.Older = state.CurrentsOlder,
+                                          .Old = state.CurrentsOld,
+                                          .Start = state.CurrentsNow,
+                                          .End = currents_end}},
+                            ends_at_switch);
+}
+
+bool TryInterpolatePreSwitchSegment(CompiledCircuit &compiled,
+                                    const EventSearchRequest &request,
+                                    const StepState &state,
+                                    TransientCollector &collector,
+                                    std::vector<double> &x_new) {
+    if (!collector.HasGridPointBefore(request.EndTime)) {
+        return false;
+    }
+    const std::optional<std::vector<double>> pre_x = SolvePreEventPoint(compiled, request, x_new);
+    if (!pre_x) {
+        return false;
+    }
+    AppendSegmentPoints(state, collector, *pre_x, ReadCurrentValues(compiled, *pre_x), request.EndTime, true);
+    RestorePostEventPoint(compiled, request, x_new);
+    return true;
+}
+
+void AdvanceStepHistory(StepState &state,
+                        const std::vector<double> &x_new,
+                        std::vector<double> currents_new,
+                        const double end_time) {
+    state.CurrentsOlder = std::exchange(state.CurrentsOld, std::exchange(state.CurrentsNow, std::move(currents_new)));
+    state.Older = std::exchange(state.Old, std::exchange(state.Now, x_new));
+    state.Time = end_time;
+    state.OlderStep = std::exchange(state.PreviousStep, state.Step);
+    state.IsRestart = false;
+}
+
+void UpdateStepAfterAccept(CompiledCircuit &compiled,
+                           StepState &state,
+                           const double ratio,
+                           const StepPlan &plan,
+                           const bool has_switched,
+                           const double max_step) {
+    if (plan.ReachesEventCorner || state.Time >= state.PendingEventCorner - EventTimeTolerance(state.Time)) {
+        state.PendingEventCorner = std::numeric_limits<double>::infinity();
+        state.LastEventProbeStart = -std::numeric_limits<double>::infinity();
+    }
+    const double next = state.Step
+                      * std::clamp(LTE_SAFETY * std::pow(std::max(ratio, MIN_ERROR_RATIO), STEP_ERROR_EXPONENT),
+                                   STEP_SHRINK_LIMIT,
+                                   STEP_GROW_LIMIT);
+    state.Step = std::clamp(next, MIN_STEP, max_step);
+    const bool reaches_source_corner = plan.ReachesSourceOrDeviceCorner && state.NextCorner >= state.NextSourceCorner;
+    if (reaches_source_corner || has_switched) {
+        NoteDeviceCorners(compiled, state.Time, max_step);
+    }
+    state.NextCorner = FindNextCorner(compiled, state.Time);
+    state.NextSourceCorner = FindNextSourceCorner(compiled, state.Time);
+    if (plan.ReachesSourceOrDeviceCorner || has_switched) {
+        ResetAfterDiscontinuity(state);
     }
 }
 
@@ -281,40 +324,36 @@ void ResetAfterDiscontinuity(StepState &state) {
  * @brief   Accepts a step: hands it to the devices and the collector, moves the history on and chooses the next step.
  */
 void AcceptStep(CompiledCircuit &compiled,
+                const TransientConfig &settings,
+                const ConvergenceOptions &options,
                 StepState &state,
                 TransientCollector &collector,
-                const std::vector<double> &x_new,
+                std::vector<double> &x_new,
                 const double ratio,
-                const bool reaches_corner,
+                const StepPlan &plan,
                 const double max_step) {
     const bool has_switched = HasDeviceSwitched(compiled);
+    const double end_time = plan.ReachesSourceOrDeviceCorner
+                              ? state.NextCorner
+                              : (plan.ReachesEventCorner ? state.PendingEventCorner : state.Time + state.Step);
+    const EventSearchRequest request{.StartTime = state.Time,
+                                     .EndTime = end_time,
+                                     .PreviousStep = state.PreviousStep,
+                                     .IsRestart = state.IsRestart,
+                                     .Method = settings.Method,
+                                     .Options = options,
+                                     .StartX = state.Now};
+    const bool pre_done = has_switched && TryInterpolatePreSwitchSegment(compiled, request, state, collector, x_new);
     AcceptDeviceStep(compiled, x_new);
     std::vector<double> currents_new = ReadCurrentValues(compiled, x_new);
-    collector.AppendSegment({.Time = state.Time, .X = state.Now, .Currents = state.CurrentsNow},
-                            {.Time = state.Time + state.Step, .X = x_new, .Currents = currents_new});
-    if (reaches_corner) {
-        collector.AppendCorner(state.NextCorner, x_new, currents_new);
+    if (!pre_done) {
+        AppendSegmentPoints(state, collector, x_new, currents_new, end_time, false);
     }
-    state.CurrentsNow = std::move(currents_new);
-    state.Older = std::exchange(state.Old, std::exchange(state.Now, x_new));
-    state.Time = reaches_corner ? state.NextCorner : state.Time + state.Step;
-    state.OlderStep = std::exchange(state.PreviousStep, state.Step);
-    state.IsRestart = false;
-    const double next = state.Step
-                      * std::clamp(LTE_SAFETY * std::pow(std::max(ratio, MIN_ERROR_RATIO), STEP_ERROR_EXPONENT),
-                                   STEP_SHRINK_LIMIT,
-                                   STEP_GROW_LIMIT);
-    state.Step = std::clamp(next, MIN_STEP, max_step);
-    const bool reaches_source_corner = reaches_corner && state.NextCorner >= state.NextSourceCorner;
-    if (reaches_source_corner || has_switched) {
-        NoteDeviceCorners(compiled, state.Time, max_step);
+    if (plan.ReachesSourceOrDeviceCorner || has_switched) {
+        collector.AppendCorner(end_time, x_new, currents_new);
     }
-    // A device whose state decides its corners, such as a fuse about to blow, moves its next one at every point
-    state.NextCorner = FindNextCorner(compiled, state.Time);
-    state.NextSourceCorner = FindNextSourceCorner(compiled, state.Time);
-    if (reaches_corner || has_switched) {
-        ResetAfterDiscontinuity(state);
-    }
+    AdvanceStepHistory(state, x_new, std::move(currents_new), end_time);
+    UpdateStepAfterAccept(compiled, state, ratio, plan, has_switched, max_step);
 }
 
 StepState InitStepState(CompiledCircuit &compiled,
@@ -324,6 +363,8 @@ StepState InitStepState(CompiledCircuit &compiled,
                         TransientCollector &collector) {
     StepState state;
     state.CurrentsNow = ReadCurrentValues(compiled, x_start);
+    state.CurrentsOld = state.CurrentsNow;
+    state.CurrentsOlder = state.CurrentsNow;
     collector.Append(0.0, x_start, state.CurrentsNow);
     state.Step = std::min(max_step, stop_time);
     state.Old = x_start;
@@ -342,22 +383,33 @@ bool AdvanceStepIteration(CompiledCircuit &compiled,
                           StepState &state,
                           TransientCollector &collector,
                           std::optional<std::string> &failure) {
-    const bool reaches_corner = PlanStep(state, settings.StopTime);
+    const StepPlan plan = PlanStep(state, settings.StopTime);
     std::vector<double> x_new = state.Now;
     const NewtonOutcome outcome = SolveStep(compiled, state, settings.Method, options, x_new);
     if (!outcome.Converged) {
         failure = RetryAfterNonConvergence(compiled, state, outcome);
         return false;
     }
-    if (RetryForMissedBreakpoint(compiled, state)) {
+    if (RetryForEvent(compiled, settings, options, state, x_new)) {
         return false;
     }
-    const double ratio = EstimateTruncationRatio(compiled, state, x_new, settings.Method, options);
+    if (!plan.ReachesEventCorner && RetryForMissedBreakpoint(compiled, state)) {
+        return false;
+    }
+    const double ratio =
+        EstimateTruncationRatio(compiled.DynamicNode,
+                                {.StartTime = state.Time,
+                                 .EndTime = state.Time + state.Step,
+                                 .PreviousStep = state.PreviousStep,
+                                 .OlderStep = state.OlderStep},
+                                {.Older = state.Older, .Old = state.Old, .Start = state.Now, .End = x_new},
+                                settings.Method,
+                                options);
     if (IsRejectedByError(ratio, state.Step, max_step, HasDeviceSwitched(compiled))) {
         failure = RetryAfterRejection(compiled, state, ratio);
         return false;
     }
-    AcceptStep(compiled, state, collector, x_new, ratio, reaches_corner, max_step);
+    AcceptStep(compiled, settings, options, state, collector, x_new, ratio, plan, max_step);
     return true;
 }
 
@@ -403,9 +455,10 @@ std::expected<TransientResult, std::string> ComputeTransient(CompiledCircuit &co
                                                              const ConvergenceOptions &options,
                                                              std::vector<DiagnosticMessage> *messages) {
     const double output_step = settings.TimeStep > 0.0 ? settings.TimeStep : (settings.StopTime / 1000.0);
-    const double max_step = std::min(output_step, FindMaxDeviceStep(compiled, settings.StopTime));
+    const double configured_max = settings.MaxStep > 0.0 ? settings.MaxStep : output_step;
+    const double max_step = std::min(configured_max, FindMaxDeviceStep(compiled, settings.StopTime));
     TransientCollector collector(compiled, output_step);
-    SeedDeviceRandomness(compiled, settings);
+    SeedDeviceRandomness(compiled, settings.Seed);
     std::expected<std::vector<double>, std::string> x_start =
         SolveStart(compiled, has_initial_conditions, output_step, options, messages);
     if (!x_start) {

@@ -215,7 +215,7 @@ bool ThyristorDevice::ShouldRelease(const std::vector<double> &x, const bool is_
  */
 void ThyristorDevice::UpdateState(const std::vector<double> &x) {
     const bool is_recovering = m_StampTime < m_RecoveryEnds;
-    if (m_IsStep && IsPastCriticalDvDt(BranchVoltage(x, m_Anode, m_Cathode))) {
+    if (!m_SavedIsConducting && m_IsStep && IsPastCriticalDvDt(BranchVoltage(x, m_Anode, m_Cathode))) {
         m_IsDvDtFired = true;
     }
     if (m_IsConducting) {
@@ -274,7 +274,13 @@ void ThyristorDevice::Stamp(MnaSystem &sys, const std::vector<double> &x, const 
     }
     m_IsStep = time.IsTransient && !time.UseInitialConditions;
     m_StampTime = time.Time;
-    UpdateState(x);
+    if (time.HoldDiscreteState) {
+        m_IsConducting = m_SavedIsConducting;
+        m_RecoveryEnds = m_SavedRecoveryEnds;
+        m_IsDvDtFired = m_SavedIsDvDtFired;
+    } else {
+        UpdateState(x);
+    }
     StampBranch(sys, x);
     StampGate(sys, x);
 }
@@ -417,6 +423,51 @@ double ThyristorDevice::NextBreakpoint(const double time) const {
     }
     const double crossing = std::min(PredictHoldingCurrentCrossing(), PredictGateTurnOffCrossing());
     return crossing - time >= MIN_BREAKPOINT_GAP ? crossing : std::numeric_limits<double>::infinity();
+}
+
+/**
+ * @brief   Exposes threshold indicators for breakover/re-firing, gate/holding-current switching, and GTO turn-off.
+ * @return  Always 3.
+ */
+std::size_t ThyristorDevice::EventCount() const {
+    return 3;
+}
+
+/**
+ * @brief   Evaluates the signed threshold indicator relative to the committed discrete latch state.
+ * @param[in] index  Zero-based indicator index (`0` breakover/refire, `1` gate/holding current, `2` GTO turn-off).
+ * @param[in] x      Solution vector to evaluate.
+ * @return  Negative in the pre-event committed state, zero at threshold, non-negative past it.
+ */
+double ThyristorDevice::EvaluateEvent(const std::size_t index, const std::vector<double> &x) const {
+    const double vak = BranchVoltage(x, m_Anode, m_Cathode);
+    if (!m_SavedIsConducting) {
+        if (index == 0) {
+            const double blocking = Magnitude(vak);
+            double ind = m_Parameters.BreakoverVoltage > 0.0 ? blocking - m_Parameters.BreakoverVoltage : -1.0;
+            if (m_Accepted.Time < m_SavedRecoveryEnds
+                && Magnitude(m_Accepted.Voltage) <= m_Parameters.OnThresholdVoltage) {
+                const double refire = blocking - m_Parameters.OnThresholdVoltage;
+                ind = m_Parameters.BreakoverVoltage > 0.0 ? std::max(ind, refire) : refire;
+            }
+            return ind;
+        }
+        if (index == 1) {
+            const double gate_margin = Magnitude(GateCurrent(x)) - m_Parameters.GateTriggerCurrent;
+            return m_Parameters.IsBidirectional ? gate_margin : std::min(gate_margin, vak);
+        }
+        return -1.0;
+    }
+    if (index == 1 && m_Accepted.Time >= m_SavedRecoveryEnds && !m_SavedIsDvDtFired) {
+        const BranchLine line = OnStateLine(vak);
+        const double on_current = line.Conductance * vak + line.Offset;
+        return std::min(m_HoldingCurrent - Magnitude(on_current),
+                        m_Parameters.GateTriggerCurrent - Magnitude(GateCurrent(x)));
+    }
+    if (index == 2 && m_Parameters.GateTurnOffCurrent > 0.0) {
+        return -GateCurrent(x) - m_Parameters.GateTurnOffCurrent;
+    }
+    return -1.0;
 }
 
 /**

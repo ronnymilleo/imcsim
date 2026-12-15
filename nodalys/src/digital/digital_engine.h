@@ -11,6 +11,7 @@
 #include "digital/digital_elements.h"
 #include "digital/digital_scheduler.h"
 #include "nodalys/types.h"
+#include <cstddef>
 #include <limits>
 #include <memory>
 #include <string>
@@ -41,7 +42,7 @@ struct CompiledDigitalElementSpec {
  * @brief   Circuit-wide event-driven digital simulation engine synchronized with the MNA solver through A2D and D2A
  *          bridges.
  */
-class DigitalEngineDevice final : public Device, public NonlinearDevice, public TransientDevice {
+class DigitalEngineDevice final : public Device, public NonlinearDevice, public TransientDevice, public EventDevice {
 public:
     explicit DigitalEngineDevice(const std::vector<CompiledDigitalElementSpec> &specs);
 
@@ -65,6 +66,8 @@ public:
     double NextBreakpoint(double time) const override;
     void NoteCorner(double time, double max_step) override;
     [[nodiscard]] double MissedBreakpoint(double step_start, double step_end) const override;
+    [[nodiscard]] std::size_t EventCount() const override;
+    [[nodiscard]] double EvaluateEvent(std::size_t index, const std::vector<double> &x) const override;
 
     // Diagnostics
     [[nodiscard]] bool HasHitLoopGuard() const;
@@ -102,6 +105,8 @@ private:
     void BuildBridges(const std::vector<CompiledDigitalElementSpec> &specs,
                       const std::vector<int> &net_to_unknown,
                       const std::vector<bool> &net_is_driven);
+    void CommitTrialState(double committed_time);
+    void RestoreTrialFromCommitted();
     void InitializeState();
     void EvaluateDcState(const std::vector<double> &x);
     void EvaluateTransientTrial(const std::vector<double> &x, double target_time);

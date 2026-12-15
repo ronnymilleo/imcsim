@@ -26,13 +26,17 @@ SwitchDevice::SwitchDevice(const int node_a,
       m_Parameters(parameters), m_Resistance(parameters.OffResistance) {
 }
 
-void SwitchDevice::Stamp(MnaSystem &sys, const std::vector<double> &x, const TimeContext & /*time*/) {
-    const double control = NodeVoltage(x, m_ControlPositive) - NodeVoltage(x, m_ControlNegative);
+void SwitchDevice::Stamp(MnaSystem &sys, const std::vector<double> &x, const TimeContext &time) {
     const SwitchParameters &p = m_Parameters;
-    if (!m_IsClosed && control >= p.Threshold + p.Hysteresis) {
-        m_IsClosed = true;
-    } else if (m_IsClosed && control <= p.Threshold - p.Hysteresis) {
-        m_IsClosed = false;
+    if (time.HoldDiscreteState) {
+        m_IsClosed = m_SavedIsClosed;
+    } else {
+        const double control = NodeVoltage(x, m_ControlPositive) - NodeVoltage(x, m_ControlNegative);
+        if (!m_IsClosed && control >= p.Threshold + p.Hysteresis) {
+            m_IsClosed = true;
+        } else if (m_IsClosed && control <= p.Threshold - p.Hysteresis) {
+            m_IsClosed = false;
+        }
     }
     m_Resistance = m_IsClosed ? p.OnResistance : p.OffResistance;
     StampConductance(sys, m_NodeA, m_NodeB, 1.0 / m_Resistance);
@@ -62,6 +66,31 @@ void SwitchDevice::RejectStep() {
 
 bool SwitchDevice::HasSwitched() const {
     return m_IsClosed != m_SavedIsClosed;
+}
+
+/**
+ * @brief   Exposes the single hysteretic control-voltage threshold indicator of the switch.
+ * @return  Always 1.
+ */
+std::size_t SwitchDevice::EventCount() const {
+    return 1;
+}
+
+/**
+ * @brief   Evaluates the signed distance from the active switching threshold relative to the committed state.
+ * @param[in] index  Zero-based indicator index (`0`).
+ * @param[in] x      Solution vector to evaluate.
+ * @return  Positive once the control voltage crosses the open/close hysteresis threshold, negative before.
+ */
+double SwitchDevice::EvaluateEvent(const std::size_t index, const std::vector<double> &x) const {
+    if (index != 0) {
+        return -1.0;
+    }
+    const double control = NodeVoltage(x, m_ControlPositive) - NodeVoltage(x, m_ControlNegative);
+    if (!m_SavedIsClosed) {
+        return control - (m_Parameters.Threshold + m_Parameters.Hysteresis);
+    }
+    return (m_Parameters.Threshold - m_Parameters.Hysteresis) - control;
 }
 
 std::unique_ptr<Device> SwitchDevice::Clone() const {

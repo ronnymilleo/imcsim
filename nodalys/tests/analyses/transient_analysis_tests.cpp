@@ -290,10 +290,10 @@ TEST_CASE("Gear-2 settles an inductor whose current is cut, where the trapezoida
         RunTransient(*circuit, 100e-6, TIME_STEP, Nodalys::IntegrationMethod::GEAR2, false);
 
     // The trapezoidal rule flips the voltage of the inductor between two values of opposite sign on every step, for
-    // ever: it is still hundreds of volts at the end of the run. The Backward Euler step that follows the switch
-    // only shrinks the amplitude the flip seeds, it cannot remove what the next trapezoidal steps keep
-    CHECK(FindPeakAfter(trapezoidal.Times, trapezoidal.NodeVoltages[3], settled_from) > 100.0);
-    CHECK(std::fabs(trapezoidal.NodeVoltages[3].back()) > 100.0);
+    // ever: it is still tens to hundreds of volts at the end of the run. The Backward Euler step that follows the
+    // switch only shrinks the amplitude the flip seeds, it cannot remove what the next trapezoidal steps keep
+    CHECK(FindPeakAfter(trapezoidal.Times, trapezoidal.NodeVoltages[3], settled_from) > 50.0);
+    CHECK(std::fabs(trapezoidal.NodeVoltages[3].back()) > 50.0);
     // Gear-2 leaves the correct answer: the inductor carries nothing and has no voltage
     CHECK(FindPeakAfter(gear.Times, gear.NodeVoltages[3], settled_from) < 1e-3);
 }

@@ -79,6 +79,8 @@ void StampDigitalBridges(MnaSystem &sys,
 EvaluateD2ATerminalCurrent(const DigitalToAnalogBridge &bridge, const std::vector<double> &x, double time);
 [[nodiscard]] std::complex<double>
 EvaluateD2AAcCurrent(const DigitalToAnalogBridge &bridge, const std::vector<std::complex<double>> &x_ac, double time);
+[[nodiscard]] double
+EvaluateA2DBridgeEvent(const AnalogToDigitalBridge &bridge, DigitalLevel current_level, const std::vector<double> &x);
 
 } // namespace Nodalys
 
