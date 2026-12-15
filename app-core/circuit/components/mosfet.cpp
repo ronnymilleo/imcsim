@@ -377,8 +377,11 @@ const MOSFETModel *FindMOSFETModel(const ComponentType type, const std::string_v
  * @return  The line, newline included, with values in exponent notation and six significant digits.
  * @details The body diode is the drain junction of level 1, with the body on the source: IS is its saturation
  *          current, CBD its zero-bias capacitance, PB its potential and MJ its grading coefficient, each the same
- *          figure, in the same unit, as IS, CJO, VJ and M of the part. N, RB and TT have no level 1 parameter (see
- *          ListBodyDiodeFiguresWithoutLevel1()).
+ *          figure, in the same unit, as IS, CJO, VJ and M of the part. N, RB and TT have no level 1 parameter, so
+ *          ngspice leaves them at the default and warns; they are written only when set away from that default, so
+ *          the netlist still carries every figure the native Nodalys device compiles from (see
+ *          ListBodyDiodeFiguresWithoutLevel1()). A VDMOS part also carries RG, CGS, CGDMIN, CGDMAX and A, which
+ *          Nodalys simulates natively while ngspice approximates the part as level 1 and ignores them.
  */
 std::string
 FormatMOSFETModel(const ComponentType type, const std::string_view spice_name, const MOSFETParameters &parameters) {
@@ -388,21 +391,41 @@ FormatMOSFETModel(const ComponentType type, const std::string_view spice_name, c
     const double cgdo = parameters.IsVdmos && parameters.GateDrainOverlap == 0.0
                           ? parameters.GateDrainMinCapacitance / parameters.Width
                           : parameters.GateDrainOverlap;
-    return std::format(".model {} {}(LEVEL=1 VTO={:.6g} KP={:.6g} LAMBDA={:.6g} RD={:.6g} RS={:.6g} CGSO={:.6g} "
-                       "CGDO={:.6g} IS={:.6g} CBD={:.6g} PB={:.6g} MJ={:.6g})\n",
-                       spice_name,
-                       type == ComponentType::PMOS ? "PMOS" : "NMOS",
-                       parameters.ThresholdVoltage,
-                       parameters.Transconductance,
-                       parameters.ChannelModulation,
-                       parameters.DrainResistance,
-                       parameters.SourceResistance,
-                       cgso,
-                       cgdo,
-                       parameters.BodySaturationCurrent,
-                       parameters.BodyJunctionCapacitance,
-                       parameters.BodyJunctionPotential,
-                       parameters.BodyGradingCoefficient);
+    std::string card = std::format(".model {} {}(LEVEL=1 VTO={:.6g} KP={:.6g} LAMBDA={:.6g} RD={:.6g} RS={:.6g} "
+                                   "CGSO={:.6g} CGDO={:.6g} IS={:.6g} CBD={:.6g} PB={:.6g} MJ={:.6g}",
+                                   spice_name,
+                                   type == ComponentType::PMOS ? "PMOS" : "NMOS",
+                                   parameters.ThresholdVoltage,
+                                   parameters.Transconductance,
+                                   parameters.ChannelModulation,
+                                   parameters.DrainResistance,
+                                   parameters.SourceResistance,
+                                   cgso,
+                                   cgdo,
+                                   parameters.BodySaturationCurrent,
+                                   parameters.BodyJunctionCapacitance,
+                                   parameters.BodyJunctionPotential,
+                                   parameters.BodyGradingCoefficient);
+    // The body diode figures level 1 has no parameter for, written only when set away from the default it keeps
+    const MOSFETParameters defaults;
+    if (parameters.BodyEmissionCoefficient != defaults.BodyEmissionCoefficient) {
+        card += std::format(" N={:.6g}", parameters.BodyEmissionCoefficient);
+    }
+    if (parameters.BodySeriesResistance != defaults.BodySeriesResistance) {
+        card += std::format(" RB={:.6g}", parameters.BodySeriesResistance);
+    }
+    if (parameters.BodyTransitTime != defaults.BodyTransitTime) {
+        card += std::format(" TT={:.6g}", parameters.BodyTransitTime);
+    }
+    if (parameters.IsVdmos) {
+        card += std::format(" RG={:.6g} CGS={:.6g} CGDMIN={:.6g} CGDMAX={:.6g} A={:.6g}",
+                            parameters.GateResistance,
+                            parameters.GateSourceCapacitance,
+                            parameters.GateDrainMinCapacitance,
+                            parameters.GateDrainMaxCapacitance,
+                            parameters.MillerShapeA);
+    }
+    return card + ")\n";
 }
 
 /**
