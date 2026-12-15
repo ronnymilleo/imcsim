@@ -9,6 +9,7 @@
  */
 
 #include "backends/nodalys/nodalys_backend.h"
+#include "circuit/circuit.h"
 #include "circuit/components/bjt.h"
 #include "circuit/components/diode.h"
 #include "circuit/components/ground.h"
@@ -268,4 +269,20 @@ TEST_CASE("A part naming a library model the circuit lacks reports it") {
     const Core::OperatingPointRun run = backend.RunOperatingPoint(circuit, std::nullopt, false);
     REQUIRE(!run.Result.has_value());
     REQUIRE(run.Result.error().find("does not have") != std::string::npos);
+}
+
+TEST_CASE("A Boyle macromodel carries its supply current in the netlist even when the input pair draws more",
+          "[op_amp]") {
+    Core::OpAmp op;
+    op.SetName("U1");
+    const Core::OpAmpModel *model = Core::FindOpAmpModel(Core::ComponentType::OP_AMP, "uA741");
+    REQUIRE(model != nullptr);
+    op.SetModel(*model);
+    Core::OpAmpParameters parameters = op.GetParameters();
+    // Below the tail current the IP source clamps to zero, so the raw figure is carried as a comment instead
+    parameters.SupplyCurrent = 1.234e-6;
+    op.SetCustomParameters(parameters);
+    Core::Circuit circuit;
+    circuit.Add(op, {1, 2, 3, 4, 5});
+    CHECK(circuit.ToSpiceNetlist().contains("* SupplyCurrent=1.234e-06"));
 }

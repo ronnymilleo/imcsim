@@ -52,28 +52,6 @@ std::map<std::string, std::size_t> ReusableValueTokens(const Circuit &circuit) {
     return tokens;
 }
 
-/**
- * @brief   Whether every part of the circuit is one whose compiled model is its netlisted value alone.
- * @details Resistors, capacitors, inductors, sources, supply rails, switches, push buttons and logic inputs compile to
- *          a value the netlist carries in full, so a value-only diff tells the whole change. Every other part may hold
- *          parameters the netlist does not carry (the on-state line, tail and co-packaged diode of an IGBT, the body
- *          diode of a MOSFET), which a diff would miss; a cache that must never run a stale model rebuilds for them.
- */
-bool HasOnlyValueParts(const Circuit &circuit) {
-    for (const CircuitEntry &entry : circuit.GetEntries()) {
-        const ComponentType type = entry.Part->GetType();
-        const bool is_value_part = type == ComponentType::RESISTOR || type == ComponentType::CAPACITOR
-                                || type == ComponentType::INDUCTOR || type == ComponentType::VOLTAGE_SOURCE
-                                || type == ComponentType::CURRENT_SOURCE || type == ComponentType::VCC
-                                || type == ComponentType::GROUND || IsSwitch(type)
-                                || type == ComponentType::LOGIC_INPUT;
-        if (!is_value_part) {
-            return false;
-        }
-    }
-    return true;
-}
-
 std::vector<std::string> SplitLines(const std::string &text) {
     std::vector<std::string> lines;
     std::istringstream stream(text);
@@ -184,16 +162,6 @@ DiffReusableValues(const std::string &old_netlist, const std::string &new_netlis
 } // namespace
 
 /**
- * @brief   Creates a cache, optionally restricted to circuits whose parts are only values.
- * @param[in] only_value_parts  True rebuilds whenever the circuit holds a part whose compiled model is more than its
- *                              netlisted value, since a parameter the netlist does not carry (the figures of an IGBT,
- *                              the body diode of a MOSFET) could change without the netlist showing it. A cache of cold
- *                              batch runs asks for this; the warm interactive cache does not.
- */
-NodalysSessionCache::NodalysSessionCache(const bool only_value_parts) : m_OnlyValueParts(only_value_parts) {
-}
-
-/**
  * @brief   Returns the session for a circuit, reusing the kept model when only reusable values changed.
  * @param[in]     circuit              Circuit to simulate, already checked.
  * @param[in]     temperature_celsius  Simulation temperature in degrees Celsius, or none for the nominal one.
@@ -205,7 +173,7 @@ NodalysSessionCache::Acquire(const Circuit &circuit,
                              const std::optional<double> &temperature_celsius,
                              std::vector<SimulatorMessage> *messages) {
     const std::string netlist = circuit.ToSpiceNetlist();
-    if (m_Entry && m_Entry->Temperature == temperature_celsius && (!m_OnlyValueParts || HasOnlyValueParts(circuit))) {
+    if (m_Entry && m_Entry->Temperature == temperature_celsius) {
         if (const std::optional<std::vector<Nodalys::LiveChange>> changes =
                 DiffReusableValues(m_Entry->Netlist, netlist, circuit)) {
             if (m_Entry->Session.ApplyChanges(*changes).empty()) {

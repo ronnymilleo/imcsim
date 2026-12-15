@@ -144,8 +144,10 @@ TEST_CASE("A GTO writes one instance of its subcircuit, however many there are",
     chopper.Circuit.Add(second, {5, 6, 7});
 
     const std::string netlist = chopper.Circuit.ToSpiceNetlist();
-    CHECK(netlist.contains("X-GTO1 1 2 3 imcsim_gto RG=10 RT=10m\n"));
-    CHECK(netlist.contains("X-GTO2 5 6 7 imcsim_gto RG=1 RT=10m\n"));
+    CHECK(netlist.contains("X-GTO1 1 2 3 imcsim_gto RG=10 RT=10m V0=800m ROFF=1G IH=5m IGT=1m VGT=800m VBO=0 DVDT=0 "
+                           "TQ=0 KIH=0 IGQ=500m\n"));
+    CHECK(netlist.contains("X-GTO2 5 6 7 imcsim_gto RG=1 RT=10m V0=800m ROFF=1G IH=5m IGT=100m VGT=800m VBO=0 DVDT=0 "
+                           "TQ=0 KIH=0 IGQ=2\n"));
     CHECK(netlist.find(".subckt imcsim_gto") == netlist.rfind(".subckt imcsim_gto"));
     CHECK(netlist.contains(".ends imcsim_gto\n"));
 }

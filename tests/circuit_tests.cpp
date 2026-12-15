@@ -330,10 +330,12 @@ TEST_CASE("ToSpiceNetlist writes a clock as a pulse with its own short edges", "
     clock.SetParameters({.Frequency = 1e3, .DutyCycle = 0.25, .LogicLevel = 3.3, .StartDelay = 1e-3});
     Core::Circuit circuit;
     circuit.Add(clock, {1});
-    // Period 1 ms, an edge of 1 us, and a flat top of 0.25 ms - 1 us = 249 us, so the duty reads as 0.25
+    // Period 1 ms, an edge of 1 us, and a flat top of 0.25 ms - 1 us = 249 us, so the duty reads as 0.25; a comment
+    // carries the raw figures too, so a duty edit below the edge share still changes the netlist
     CHECK(circuit.ToSpiceNetlist()
           == "* imcsim netlist\n"
              "V1 1 0 DC 0 PULSE(0 3.3 1m 1u 1u 249u 1m)\n"
+             "* V1 clock F=1000 DUTY=0.25 LEVEL=3.3 DELAY=0.001\n"
              ".end\n");
 }
 
@@ -499,7 +501,8 @@ TEST_CASE("ToSpiceNetlist writes transistors in SPICE terminal order with the MO
 TEST_CASE("ToSpiceNetlist gives the body diode of a custom MOSFET to the drain junction of level 1", "[circuit]") {
     Core::MOSFET nmos(Core::ComponentType::NMOS);
     nmos.SetName("M1");
-    // N, RB and TT have no level 1 parameter, so they stay out of the card whatever their value
+    // N, RB and TT have no level 1 parameter, so ngspice leaves them at the default; the card still carries them
+    // when set away from it, so the netlist is a faithful key for model reuse
     nmos.SetCustomParameters({.BodySaturationCurrent = 2.5e-12,
                               .BodyEmissionCoefficient = 1.3,
                               .BodySeriesResistance = 0.01,
@@ -511,7 +514,7 @@ TEST_CASE("ToSpiceNetlist gives the body diode of a custom MOSFET to the drain j
     circuit.Add(nmos, {1, 2, 0});
     const std::string netlist = circuit.ToSpiceNetlist();
     CHECK(netlist.contains(".model MCUSTOM_M1 NMOS(LEVEL=1 VTO=0 KP=2e-05 LAMBDA=0 RD=0 RS=0 CGSO=0 CGDO=0 "
-                           "IS=2.5e-12 CBD=1.2e-09 PB=0.7 MJ=0.4)\n"));
+                           "IS=2.5e-12 CBD=1.2e-09 PB=0.7 MJ=0.4 N=1.3 RB=0.01 TT=5e-08)\n"));
 }
 
 TEST_CASE("ToSpiceNetlist probes every transistor terminal, with the current flowing into it", "[circuit]") {

@@ -169,9 +169,14 @@ TEST_CASE("The netlist names a Touchstone block in a comment, and its ports are 
     circuit.Add(load, {2, 0});
     circuit.Add(ground, {0});
 
+    const std::string touchstone_netlist = Core::WriteSpiceNetlist(circuit);
     CHECK_THAT(
-        Core::WriteSpiceNetlist(circuit),
+        touchstone_netlist,
         ContainsSubstring("* SNP1 1 2 0 Touchstone block \"attenuator.s2p\": S-parameters simulated by Nodalys"));
+    // The network itself is carried as comments, so editing the S-parameters changes the netlist
+    CHECK_THAT(touchstone_netlist, ContainsSubstring("* SNP1 Z0=50"));
+    CHECK_THAT(touchstone_netlist, ContainsSubstring("* SNP1 S 1e+06"));
+    CHECK_THAT(touchstone_netlist, ContainsSubstring("* SNP1 S 4e+06"));
 
     const std::vector<Core::CurrentProbe> probes = Core::GetCurrentProbes(block);
     REQUIRE(probes.size() == 2);

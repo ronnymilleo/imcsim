@@ -489,6 +489,7 @@ std::string FormatOpAmpSubcircuit(const std::string_view name, const OpAmpParame
                        "IP 7 4 {12}\n"
                        ".model DM1 D(IS=1e-20)\n"
                        ".model DM3 D(IS=1e-16)\n"
+                       "* SupplyCurrent={14}\n"
                        ".ends {13}\n",
                        FormatNumber(collector_capacitance),
                        FormatNumber(TAIL_EARLY_VOLTAGE / tail_current),
@@ -503,7 +504,8 @@ std::string FormatOpAmpSubcircuit(const std::string_view name, const OpAmpParame
                        FormatNumber(parameters.PositiveHeadroom + LIMITER_DIODE_DROPS),
                        FormatNumber(parameters.NegativeHeadroom + LIMITER_DIODE_DROPS),
                        FormatNumber(rest_of_supply_current),
-                       name);
+                       name,
+                       parameters.SupplyCurrent);
 }
 
 } // namespace Core

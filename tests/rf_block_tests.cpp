@@ -203,7 +203,13 @@ TEST_CASE("Nodalys simulates an RF IC block in S-parameters and HB power sweep w
     circuit.AddPort({1, 1, 50.0});
     circuit.AddPort({2, 2, 50.0});
 
-    CHECK_THAT(circuit.ToSpiceNetlist(), ContainsSubstring("RF block"));
+    // The comment carries every figure the native block compiles from, so a parameter edit changes the netlist
+    const std::string rf_netlist = circuit.ToSpiceNetlist();
+    CHECK_THAT(rf_netlist, ContainsSubstring("RF block"));
+    CHECK_THAT(rf_netlist, ContainsSubstring("P1dB=-10dBm"));
+    CHECK_THAT(rf_netlist, ContainsSubstring("IIP3=0dBm"));
+    CHECK_THAT(rf_netlist, ContainsSubstring("LOPN=none"));
+    CHECK_THAT(rf_netlist, ContainsSubstring("IQ=0.02A"));
     CHECK(Core::GetCurrentNames(rf) == std::vector<std::string>{"RF1.IN", "RF1.OUT"});
 
     const TestSupport::NodalysInUse guard;
