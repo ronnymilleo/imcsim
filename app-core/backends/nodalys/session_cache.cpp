@@ -150,39 +150,74 @@ std::optional<std::set<std::string>> ChangedReusableElements(const std::vector<s
     return changed;
 }
 
+std::optional<Nodalys::LiveQuantity> DirectValueQuantity(const ComponentType type) {
+    switch (type) {
+    case ComponentType::RESISTOR:
+        return Nodalys::LiveQuantity::RESISTANCE;
+    case ComponentType::CAPACITOR:
+        return Nodalys::LiveQuantity::CAPACITANCE;
+    case ComponentType::INDUCTOR:
+        return Nodalys::LiveQuantity::INDUCTANCE;
+    default:
+        return std::nullopt;
+    }
+}
+
+void AppendPotentiometerChanges(const Potentiometer &pot,
+                                const std::set<std::string> &changed,
+                                std::vector<Nodalys::LiveChange> &changes) {
+    const std::string &name = pot.GetName();
+    if (!changed.contains(name) && !changed.contains(std::format("R-{}a", name))
+        && !changed.contains(std::format("R-{}b", name))) {
+        return;
+    }
+    const double frac = std::clamp(pot.GetWiper(), MIN_POTENTIOMETER_WIPER, 1.0 - MIN_POTENTIOMETER_WIPER);
+    changes.push_back({.Element = std::format("R-{}a", name),
+                       .Quantity = Nodalys::LiveQuantity::RESISTANCE,
+                       .Value = pot.GetValue() * frac});
+    changes.push_back({.Element = std::format("R-{}b", name),
+                       .Quantity = Nodalys::LiveQuantity::RESISTANCE,
+                       .Value = pot.GetValue() * (1.0 - frac)});
+}
+
 void AppendPartValueChanges(const Component &part,
                             const std::set<std::string> &changed,
                             std::vector<Nodalys::LiveChange> &changes) {
     const ComponentType type = part.GetType();
     const std::string &name = part.GetName();
-    if (type == ComponentType::RESISTOR && changed.contains(name)) {
-        changes.push_back({.Element = name, .Quantity = Nodalys::LiveQuantity::RESISTANCE, .Value = part.GetValue()});
-    } else if (type == ComponentType::CAPACITOR && changed.contains(name)) {
-        changes.push_back({.Element = name, .Quantity = Nodalys::LiveQuantity::CAPACITANCE, .Value = part.GetValue()});
-    } else if (type == ComponentType::INDUCTOR && changed.contains(name)) {
-        changes.push_back({.Element = name, .Quantity = Nodalys::LiveQuantity::INDUCTANCE, .Value = part.GetValue()});
-    } else if (type == ComponentType::VOLTAGE_SOURCE && changed.contains(name)
-               && static_cast<const Source &>(part).GetSourceType() == Source::SourceType::DC) {
-        changes.push_back({.Element = name, .Quantity = Nodalys::LiveQuantity::DC_VOLTAGE, .Value = part.GetValue()});
-    } else if (IsSwitch(type) && changed.contains(std::format("R-{}", name))) {
-        changes.push_back({.Element = name,
-                           .Quantity = Nodalys::LiveQuantity::RESISTANCE,
-                           .Value = static_cast<const Switch &>(part).GetResistance()});
-    } else if (type == ComponentType::LOGIC_INPUT && changed.contains(name)) {
-        changes.push_back({.Element = name,
-                           .Quantity = Nodalys::LiveQuantity::DC_VOLTAGE,
-                           .Value = static_cast<const LogicInput &>(part).GetVoltage()});
-    } else if (type == ComponentType::POTENTIOMETER
-               && (changed.contains(name) || changed.contains(std::format("R-{}a", name))
-                   || changed.contains(std::format("R-{}b", name)))) {
-        const auto &pot = static_cast<const Potentiometer &>(part);
-        const double frac = std::clamp(pot.GetWiper(), MIN_POTENTIOMETER_WIPER, 1.0 - MIN_POTENTIOMETER_WIPER);
-        changes.push_back({.Element = std::format("R-{}a", name),
-                           .Quantity = Nodalys::LiveQuantity::RESISTANCE,
-                           .Value = pot.GetValue() * frac});
-        changes.push_back({.Element = std::format("R-{}b", name),
-                           .Quantity = Nodalys::LiveQuantity::RESISTANCE,
-                           .Value = pot.GetValue() * (1.0 - frac)});
+    if (const std::optional<Nodalys::LiveQuantity> direct = DirectValueQuantity(type)) {
+        if (changed.contains(name)) {
+            changes.push_back({.Element = name, .Quantity = *direct, .Value = part.GetValue()});
+        }
+        return;
+    }
+    switch (type) {
+    case ComponentType::VOLTAGE_SOURCE:
+        if (changed.contains(name) && static_cast<const Source &>(part).GetSourceType() == Source::SourceType::DC) {
+            changes.push_back(
+                {.Element = name, .Quantity = Nodalys::LiveQuantity::DC_VOLTAGE, .Value = part.GetValue()});
+        }
+        break;
+    case ComponentType::SWITCH:
+    case ComponentType::PUSH_BUTTON:
+        if (changed.contains(std::format("R-{}", name))) {
+            changes.push_back({.Element = name,
+                               .Quantity = Nodalys::LiveQuantity::RESISTANCE,
+                               .Value = static_cast<const Switch &>(part).GetResistance()});
+        }
+        break;
+    case ComponentType::LOGIC_INPUT:
+        if (changed.contains(name)) {
+            changes.push_back({.Element = name,
+                               .Quantity = Nodalys::LiveQuantity::DC_VOLTAGE,
+                               .Value = static_cast<const LogicInput &>(part).GetVoltage()});
+        }
+        break;
+    case ComponentType::POTENTIOMETER:
+        AppendPotentiometerChanges(static_cast<const Potentiometer &>(part), changed, changes);
+        break;
+    default:
+        break;
     }
 }
 
