@@ -143,7 +143,8 @@ const char *GetThyristorSubcircuitName() {
  *          puts on it, however fast it rises, as a thyristor driven correctly does. Nodalys models both.
  */
 std::string FormatThyristorSubcircuit() {
-    return ".subckt imcsim_scr a k g params: RG=100 RT=0.01\n"
+    return ".subckt imcsim_scr a k g params: RG=100 RT=0.01 V0=0.8 ROFF=1G IH=5m IGT=1m VGT=0.8 VBO=0 DVDT=0 TQ=0 "
+           "KIH=0 IGQ=0\n"
            "Dt a nrt IMCSIM_SCR_DT\n"
            "Rt nrt na {RT}\n"
            "Q1 n2 n1 na IMCSIM_SCR_QP\n"
@@ -187,7 +188,8 @@ const char *GetGtoSubcircuitName() {
  *          exports, and no simulation has checked it.
  */
 std::string FormatGtoSubcircuit() {
-    return ".subckt imcsim_gto a k g params: RG=1 RT=0.01\n"
+    return ".subckt imcsim_gto a k g params: RG=1 RT=0.01 V0=0.8 ROFF=1G IH=5m IGT=0.1 VGT=0.8 VBO=0 DVDT=0 TQ=0 "
+           "KIH=0 IGQ=2\n"
            "Dt a nrt IMCSIM_GTO_DT\n"
            "Rt nrt na {RT}\n"
            "Q1 n2 n1 na IMCSIM_GTO_QP\n"
@@ -232,7 +234,8 @@ std::string FormatGtoSubcircuit() {
  *          window shows and exports. It ran on ngspice until the TRIAC became a Nodalys part, with the behavior above.
  */
 std::string FormatTriacSubcircuit() {
-    return ".subckt imcsim_triac mt2 mt1 g params: RG=100 RT=0.01\n"
+    return ".subckt imcsim_triac mt2 mt1 g params: RG=100 RT=0.01 V0=0.8 ROFF=1G IH=5m IGT=1m VGT=0.8 VBO=0 DVDT=0 "
+           "TQ=0 KIH=0 IGQ=0\n"
            "Dtp mt2 nrtp IMCSIM_TRIAC_DT\n"
            "Rtp nrtp nap {RT}\n"
            "Q1p n2p n1p nap IMCSIM_TRIAC_QP\n"

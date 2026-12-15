@@ -302,8 +302,10 @@ TEST_CASE("A thyristor writes one instance of its two-transistor subcircuit, how
     rectifier.Circuit.Add(second, {4, 5, 6});
 
     const std::string netlist = rectifier.Circuit.ToSpiceNetlist();
-    CHECK(netlist.contains("X-SCR1 1 2 3 imcsim_scr RG=100 RT=10m\n"));
-    CHECK(netlist.contains("X-SCR2 4 5 6 imcsim_scr RG=100 RT=10m\n"));
+    CHECK(netlist.contains("X-SCR1 1 2 3 imcsim_scr RG=100 RT=10m V0=800m ROFF=1G IH=5m IGT=1m VGT=800m VBO=0 DVDT=0 "
+                           "TQ=0 KIH=0 IGQ=0\n"));
+    CHECK(netlist.contains("X-SCR2 4 5 6 imcsim_scr RG=100 RT=10m V0=800m ROFF=1G IH=5m IGT=1m VGT=800m VBO=0 DVDT=0 "
+                           "TQ=0 KIH=0 IGQ=0\n"));
     CHECK(netlist.find(".subckt imcsim_scr") == netlist.rfind(".subckt imcsim_scr"));
     CHECK(netlist.contains(".ends imcsim_scr\n"));
 }
@@ -375,8 +377,10 @@ TEST_CASE("A TRIAC writes one instance of its anti-parallel subcircuit, however 
     dimmer.Circuit.Add(second, {4, 5, 6});
 
     const std::string netlist = dimmer.Circuit.ToSpiceNetlist();
-    CHECK(netlist.contains("X-TR1 1 2 3 imcsim_triac RG=100 RT=10m\n"));
-    CHECK(netlist.contains("X-TR2 4 5 6 imcsim_triac RG=100 RT=10m\n"));
+    CHECK(netlist.contains("X-TR1 1 2 3 imcsim_triac RG=100 RT=10m V0=800m ROFF=1G IH=5m IGT=1m VGT=800m VBO=0 DVDT=0 "
+                           "TQ=0 KIH=0 IGQ=0\n"));
+    CHECK(netlist.contains("X-TR2 4 5 6 imcsim_triac RG=100 RT=10m V0=800m ROFF=1G IH=5m IGT=1m VGT=800m VBO=0 DVDT=0 "
+                           "TQ=0 KIH=0 IGQ=0\n"));
     CHECK(netlist.find(".subckt imcsim_triac") == netlist.rfind(".subckt imcsim_triac"));
     CHECK(netlist.contains(".ends imcsim_triac\n"));
 }

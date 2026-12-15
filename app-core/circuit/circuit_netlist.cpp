@@ -144,7 +144,11 @@ std::string FormatComponentValue(const Component &component) {
 /**
  * @brief   An instance of the subcircuit the Netlist window shows for an IGBT; see FormatIGBTSubcircuit().
  * @details Its parameters are the channel and the capacitances of its datasheet figures, split as the datasheet gives
- *          them: \f$C_{gc} = C_{res}\f$, \f$C_{ge} = C_{ies} - C_{res}\f$ and \f$C_{ce} = C_{oes} - C_{res}\f$.
+ *          them: \f$C_{gc} = C_{res}\f$, \f$C_{ge} = C_{ies} - C_{res}\f$ and \f$C_{ce} = C_{oes} - C_{res}\f$. It also
+ *          carries every figure the native Nodalys device compiles from, so the netlist is a faithful key for model
+ *          reuse: the transconductance and its test current (GFS, IGFS), the on-state line (V0, RCE), the tail
+ *          (TAILF, TAILT), and the co-packaged diode forward voltage with the rated current it is given at (VF,
+ *          IRATED). The display subcircuit declares them but does not use them; Nodalys reads them from the part.
  */
 std::string FormatIGBT(const IGBT &igbt,
                        const std::vector<int> &nodes,
@@ -152,7 +156,8 @@ std::string FormatIGBT(const IGBT &igbt,
                        std::string &models) {
     const IGBTParameters &figures = igbt.GetParameters();
     AddModelLine(GetIGBTSubcircuitName(), FormatIGBTSubcircuit(), model_names, models);
-    return std::format("X-{} {} {} {} {} VTO={} KP={} CGC={} CGE={} CCE={}\n",
+    return std::format("X-{} {} {} {} {} VTO={} KP={} CGC={} CGE={} CCE={} GFS={} IGFS={} V0={} RCE={} TAILF={} "
+                       "TAILT={} VF={} IRATED={}\n",
                        igbt.GetName(),
                        nodes[0],
                        nodes[1],
@@ -162,7 +167,15 @@ std::string FormatIGBT(const IGBT &igbt,
                        FormatSpiceValue(GetChannelGain(figures)),
                        FormatSpiceValue(figures.ReverseTransferCapacitance),
                        FormatSpiceValue(figures.InputCapacitance - figures.ReverseTransferCapacitance),
-                       FormatSpiceValue(figures.OutputCapacitance - figures.ReverseTransferCapacitance));
+                       FormatSpiceValue(figures.OutputCapacitance - figures.ReverseTransferCapacitance),
+                       FormatSpiceValue(figures.Transconductance),
+                       FormatSpiceValue(figures.TransconductanceCurrent),
+                       FormatSpiceValue(figures.OnThresholdVoltage),
+                       FormatSpiceValue(figures.OnResistance),
+                       FormatSpiceValue(figures.TailFraction),
+                       FormatSpiceValue(figures.TailTimeConstant),
+                       FormatSpiceValue(figures.DiodeForwardVoltage),
+                       FormatSpiceValue(figures.MaxCollectorCurrent));
 }
 
 /**
@@ -480,19 +493,36 @@ ThyristorSubcircuit GetThyristorSubcircuit(const ComponentType type) {
 /**
  * @brief   An instance of the subcircuit of an SCR, a TRIAC or a GTO, which takes the gate and slope resistances; see
  *          FormatThyristorSubcircuit(), FormatTriacSubcircuit() and FormatGtoSubcircuit().
+ * @details It also carries every figure the native Nodalys device compiles from, so the netlist is a faithful key for
+ *          model reuse: the on-state line (V0), the blocking resistance (ROFF), the holding and gate trigger currents
+ *          (IH, IGT), the gate threshold (VGT), the breakover (VBO), the critical dv/dt (DVDT), the turn-off time (TQ),
+ *          the temperature coefficient of the holding current (KIH) and the GTO gate turn-off current (IGQ). The
+ *          direction is the subcircuit itself: a TRIAC conducts both ways, an SCR and a GTO one way. The display
+ *          subcircuit declares the figures but does not use them; Nodalys reads them from the part.
  */
 std::string FormatThyristor(const Thyristor &thyristor, const std::vector<int> &nodes, NetlistExtras &extras) {
     const ThyristorParameters &figures = thyristor.GetParameters();
     const ThyristorSubcircuit subcircuit = GetThyristorSubcircuit(thyristor.GetType());
     AddModelLine(subcircuit.Name, subcircuit.Text, extras.ModelNames, extras.Models);
-    return std::format("X-{} {} {} {} {} RG={} RT={}\n",
+    return std::format("X-{} {} {} {} {} RG={} RT={} V0={} ROFF={} IH={} IGT={} VGT={} VBO={} DVDT={} TQ={} KIH={} "
+                       "IGQ={}\n",
                        thyristor.GetName(),
                        nodes[0],
                        nodes[1],
                        nodes[2],
                        subcircuit.Name,
                        FormatSpiceValue(figures.GateResistance),
-                       FormatSpiceValue(figures.OnResistance));
+                       FormatSpiceValue(figures.OnResistance),
+                       FormatSpiceValue(figures.OnThresholdVoltage),
+                       FormatSpiceValue(figures.OffResistance),
+                       FormatSpiceValue(figures.HoldingCurrent),
+                       FormatSpiceValue(figures.GateTriggerCurrent),
+                       FormatSpiceValue(figures.GateTriggerVoltage),
+                       FormatSpiceValue(figures.BreakoverVoltage),
+                       FormatSpiceValue(figures.CriticalDvDt),
+                       FormatSpiceValue(figures.TurnOffTime),
+                       FormatSpiceValue(figures.HoldingCurrentTemperatureCoefficient),
+                       FormatSpiceValue(figures.GateTurnOffCurrent));
 }
 
 /**

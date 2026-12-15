@@ -145,13 +145,16 @@ const char *GetIGBTSubcircuitName() {
  * @return  The ".subckt" block, newline included.
  * @details The classic two-device picture of an IGBT: an N-channel MOSFET whose drain draws the base of a PNP, so the
  *          channel current is multiplied by the bipolar part, with the capacitances of the datasheet around them.
- *          `VTO`, `KP` and the capacitances are parameters of the instance.
+ *          `VTO`, `KP` and the capacitances are parameters of the instance. The instance also passes the figures the
+ *          native Nodalys device compiles from (GFS, IGFS, V0, RCE, TAILF, TAILT, VF, IRATED); they are declared here
+ *          so the line parses, but the display subcircuit does not use them, since Nodalys reads them from the part.
  * @note    imcsim does not run it: the ngspice backend refuses an IGBT, which Nodalys simulates as one device with the
  *          on-state line and the tail current of its datasheet, so the subcircuit is only in the netlist the Netlist
  *          window shows and exports, and no simulation has checked it.
  */
 std::string FormatIGBTSubcircuit() {
-    return ".subckt imcsim_igbt c g e params: VTO=5.5 KP=2.5 CGC=50p CGE=1.55n CCE=60p\n"
+    return ".subckt imcsim_igbt c g e params: VTO=5.5 KP=2.5 CGC=50p CGE=1.55n CCE=60p GFS=10 IGFS=20 V0=0.8 "
+           "RCE=0.04 TAILF=0.2 TAILT=200n VF=0 IRATED=20\n"
            "M1 b g e e IMCSIM_IGBT_MN L=1 W=1\n"
            "Q1 e b c IMCSIM_IGBT_QP\n"
            "Cgc g c {CGC}\n"
