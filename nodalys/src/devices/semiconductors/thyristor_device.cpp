@@ -325,6 +325,13 @@ std::complex<double> ThyristorDevice::AcTerminalCurrent(const int terminal,
     }
 }
 
+void ThyristorDevice::ResetTransientState() {
+    m_IsConducting = m_SavedIsConducting = m_IsStep = m_HasHistory = m_IsDvDtFired = m_SavedIsDvDtFired = false;
+    m_StampTime = m_RecoveryEnds = m_SavedRecoveryEnds = 0.0;
+    m_Accepted = {};
+    m_Previous = {};
+}
+
 /**
  * @brief   Keeps the state of the step that converged and moves the main-branch history on.
  * @details The first call after an operating point or an initial point has no step behind it: the history starts at

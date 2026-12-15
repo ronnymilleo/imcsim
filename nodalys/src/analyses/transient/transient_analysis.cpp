@@ -94,17 +94,21 @@ std::expected<std::vector<double>, std::string> SolveStart(CompiledCircuit &comp
                                                            const bool has_initial_conditions,
                                                            const double output_step,
                                                            const ConvergenceOptions &options,
-                                                           std::vector<DiagnosticMessage> *messages) {
+                                                           std::vector<DiagnosticMessage> *messages,
+                                                           const std::vector<double> *initial_op) {
     if (const std::optional<std::string> unsupported = CheckTransientDevices(compiled)) {
         return std::unexpected(*unsupported);
     }
-    const TimeContext initial = has_initial_conditions ? TimeContext{.IsTransient = true,
-                                                                     .UseInitialConditions = true,
-                                                                     .IsTransientStart = true,
-                                                                     .Time = 0.0,
-                                                                     .TimeStep = output_step}
-                                                       : TimeContext{.IsTransientStart = true};
-    std::vector<double> x(static_cast<std::size_t>(compiled.System->GetSize()), 0.0);
+    const auto size = static_cast<std::size_t>(compiled.System->GetSize());
+    const bool is_warm = !has_initial_conditions && initial_op != nullptr && initial_op->size() == size;
+    const TimeContext initial = has_initial_conditions
+                                  ? TimeContext{.IsTransient = true,
+                                                .UseInitialConditions = true,
+                                                .IsTransientStart = true,
+                                                .Time = 0.0,
+                                                .TimeStep = output_step}
+                                  : TimeContext{.IsTransientStart = true, .AppliesNodesets = !is_warm};
+    std::vector<double> x = is_warm ? *initial_op : std::vector<double>(size, 0.0);
     const NewtonOutcome outcome = SolveNewton(compiled, x, initial, options);
     if (!outcome.Converged) {
         return std::unexpected(DescribeFailure(has_initial_conditions
@@ -446,6 +450,8 @@ SteppingOutcome RunSteppingLoop(CompiledCircuit &compiled,
  *                                        or stop the run.
  * @param[in]     options                 Numerical limits of the solves.
  * @param[out]    messages                Diagnostic messages collected during the analysis; may be null.
+ * @param[in]     initial_op              Optional operating-point solution to seed `t = 0` when starting without
+ *                                        initial conditions.
  * @return  The points on the output grid and at the corners of the sources, or an error description.
  */
 std::expected<TransientResult, std::string> ComputeTransient(CompiledCircuit &compiled,
@@ -453,23 +459,22 @@ std::expected<TransientResult, std::string> ComputeTransient(CompiledCircuit &co
                                                              const bool has_initial_conditions,
                                                              const RunMonitor &monitor,
                                                              const ConvergenceOptions &options,
-                                                             std::vector<DiagnosticMessage> *messages) {
+                                                             std::vector<DiagnosticMessage> *messages,
+                                                             const std::vector<double> *initial_op) {
+    ResetTransientDevices(compiled);
     const double output_step = settings.TimeStep > 0.0 ? settings.TimeStep : (settings.StopTime / 1000.0);
     const double configured_max = settings.MaxStep > 0.0 ? settings.MaxStep : output_step;
     const double max_step = std::min(configured_max, FindMaxDeviceStep(compiled, settings.StopTime));
     TransientCollector collector(compiled, output_step);
     SeedDeviceRandomness(compiled, settings.Seed);
     std::expected<std::vector<double>, std::string> x_start =
-        SolveStart(compiled, has_initial_conditions, output_step, options, messages);
+        SolveStart(compiled, has_initial_conditions, output_step, options, messages, initial_op);
     if (!x_start) {
         return std::unexpected(x_start.error());
     }
     AcceptDeviceStep(compiled, *x_start);
     StepState state = InitStepState(compiled, std::move(*x_start), max_step, settings.StopTime, collector);
-    ChunkPublisher publisher{.Monitor = monitor,
-                             .LastSend = std::chrono::steady_clock::now(),
-                             .ChunkEnd = ResolveChunkSpan(monitor),
-                             .Sent = 0};
+    ChunkPublisher publisher = MakeChunkPublisher(monitor);
     const SteppingOutcome stepping =
         RunSteppingLoop(compiled, settings, max_step, options, state, collector, publisher, messages);
     const bool is_complete = !stepping.IsStopped && !stepping.Failure;

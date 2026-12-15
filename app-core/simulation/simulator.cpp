@@ -228,6 +228,9 @@ OperatingPointRun RunOperatingPoint(const Circuit &circuit,
  *                             with the first; none steps a single parameter. The two must differ.
  * @param[in] monitor   Where the run looks for a stop request, reports its progress and hands over the points made so
  *                      far; the default runs it in one piece.
+ * @param[in] allow_warm_restart  True lets a backend with a kept model reuse it and seed from the previous solution;
+ *                      only a single interactive run may ask, never a batch draw. A backend without a kept model
+ *                      ignores it.
  * @return  The voltages at every time point or an error, plus every line ngspice printed. Invalid settings
  *          are rejected before reaching the backend. A run that was stopped returns the points made until then, with
  *          IsComplete false.
@@ -240,6 +243,7 @@ TransientRun RunTransient(const Circuit &circuit,
                           const TransientSettings &settings,
                           const std::optional<ParameterValue> &parameter,
                           const RunMonitor &monitor,
+                          bool allow_warm_restart,
                           const std::optional<ParameterValue> &second_parameter) {
     std::optional<std::string> settings_error = CheckTransientSettings(settings);
     if (!settings_error) {
@@ -252,7 +256,7 @@ TransientRun RunTransient(const Circuit &circuit,
     if (!applied) {
         return {std::unexpected(applied.error()), {}};
     }
-    return GetBackend().RunTransient(applied->Simulated, settings, applied->Temperature, monitor);
+    return GetBackend().RunTransient(applied->Simulated, settings, applied->Temperature, monitor, allow_warm_restart);
 }
 
 /**

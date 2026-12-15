@@ -323,6 +323,15 @@ bool MosfetDevice::HasOverlapCapacitance() const {
     return m_Cgs > 0.0 || m_Cgd > 0.0;
 }
 
+void MosfetDevice::ResetTransientState() {
+    m_BodyDiode.ResetTransientState();
+    m_HistoryGs = {};
+    m_SavedHistoryGs = {};
+    m_HistoryGd = {};
+    m_SavedHistoryGd = {};
+    m_Gcgs = m_Ieqgs = m_Gcgd = m_Ieqgd = 0.0;
+}
+
 void MosfetDevice::AcceptStep(const std::vector<double> &x) {
     m_BodyDiode.AcceptStep(x);
     if (!HasOverlapCapacitance()) {

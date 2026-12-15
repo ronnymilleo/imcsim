@@ -19,6 +19,7 @@
 #include "circuit/components/resistor.h"
 #include "circuit/components/switch.h"
 #include "circuit/components/voltage_source.h"
+#include "simulation/live_change.h"
 #include "simulation/simulation_backend.h"
 #include "test_printers.h"
 #include <catch2/catch_test_macros.hpp>
@@ -458,7 +459,7 @@ TEST_CASE("A MOSFET body-diode edit rebuilds the session instead of serving a st
     CHECK(cache.GetRebuildCount() == 2);
 }
 
-TEST_CASE("A potentiometer wiper edit near the track end rebuilds the session even when the resistances clamp",
+TEST_CASE("A potentiometer wiper edit near the track end reuses the session and matches a cold run",
           "[session_cache]") {
     Core::VoltageSource supply;
     supply.SetName("V1");
@@ -478,14 +479,75 @@ TEST_CASE("A potentiometer wiper edit near the track end rebuilds the session ev
     circuit.Add(reference, {0});
 
     Core::NodalysSessionCache cache;
-    REQUIRE(cache.Acquire(circuit, std::nullopt).has_value());
+    const auto first = cache.Acquire(circuit, std::nullopt);
+    REQUIRE(first.has_value());
     CHECK(cache.GetRebuildCount() == 1);
 
-    // Both track resistances clamp to the same values, but the wiper figure the netlist carries still changes
+    // Both track resistances clamp to 1 mOhm in the SPICE netlist, so only the metadata comment changes
     pot.SetWiper(5e-6);
+    const auto second = cache.Acquire(circuit, std::nullopt);
+    REQUIRE(second.has_value());
+    CHECK(*second == *first);
+    CHECK(cache.GetRebuildCount() == 1);
+    CHECK(cache.GetReuseCount() == 1);
+
+    const auto reused_op = (*second)->ComputeOperatingPoint();
+    REQUIRE(reused_op.has_value());
+    Core::NodalysSessionCache cold_cache;
+    const auto cold_session = cold_cache.Acquire(circuit, std::nullopt);
+    REQUIRE(cold_session.has_value());
+    const auto cold_op = (*cold_session)->ComputeOperatingPoint();
+    REQUIRE(cold_op.has_value());
+    CHECK_THAT(reused_op->NodeVoltages[2], Catch::Matchers::WithinAbs(cold_op->NodeVoltages[2], 1e-12));
+}
+
+TEST_CASE("Potentiometer wiper and resistance edits reuse the kept session, while rewiring rebuilds",
+          "[session_cache]") {
+    Core::VoltageSource supply;
+    supply.SetName("V1");
+    supply.SetValue(10.0);
+    Core::Potentiometer pot;
+    pot.SetName("RV1");
+    pot.SetValue(10e3);
+    pot.SetWiper(0.5);
+    Core::Ground reference;
+    Core::Circuit circuit;
+    circuit.Add(supply, {1, 0});
+    circuit.Add(pot, {1, 0, 2});
+    circuit.Add(reference, {0});
+
+    Core::NodalysSessionCache cache;
+    const auto first = cache.Acquire(circuit, std::nullopt);
+    REQUIRE(first.has_value());
+    CHECK(cache.GetRebuildCount() == 1);
+
+    pot.SetWiper(0.25);
     REQUIRE(cache.Acquire(circuit, std::nullopt).has_value());
+    CHECK(cache.GetRebuildCount() == 1);
+    CHECK(cache.GetReuseCount() == 1);
+
+    const auto wiper_op = (*first)->ComputeOperatingPoint();
+    REQUIRE(wiper_op.has_value());
+    CHECK_THAT(wiper_op->NodeVoltages[2], Catch::Matchers::WithinAbs(7.5, 1e-6));
+
+    pot.SetValue(20e3);
+    pot.SetWiper(0.8);
+    REQUIRE(cache.Acquire(circuit, std::nullopt).has_value());
+    CHECK(cache.GetRebuildCount() == 1);
+    CHECK(cache.GetReuseCount() == 2);
+
+    const auto value_op = (*first)->ComputeOperatingPoint();
+    REQUIRE(value_op.has_value());
+    CHECK_THAT(value_op->NodeVoltages[2], Catch::Matchers::WithinAbs(2.0, 1e-6));
+
+    // Rewiring the potentiometer flips terminals 1 and 2 and must rebuild the session
+    Core::Circuit rewired;
+    rewired.Add(supply, {1, 0});
+    rewired.Add(pot, {0, 1, 2});
+    rewired.Add(reference, {0});
+    REQUIRE(cache.Acquire(rewired, std::nullopt).has_value());
     CHECK(cache.GetRebuildCount() == 2);
-    CHECK(cache.GetReuseCount() == 0);
+    CHECK(cache.GetReuseCount() == 2);
 }
 
 TEST_CASE("A logic gate output-stage edit rebuilds the session", "[session_cache]") {
@@ -529,4 +591,77 @@ TEST_CASE("A native operating point carries its Newton trace, and ngspice carrie
     const Core::OperatingPointRun spice = ngspice.RunOperatingPoint(divider.Circuit, std::nullopt, false);
     REQUIRE(spice.Result.has_value());
     CHECK(spice.Result->NewtonTrace.empty());
+}
+
+TEST_CASE("NodalysBackend::RunTransient warm-reuses its kept model and cold-reuses per-thread models",
+          "[session_cache]") {
+    Core::VoltageSource supply;
+    supply.SetName("V1");
+    supply.SetValue(10.0);
+    Core::Potentiometer pot;
+    pot.SetName("RV1");
+    pot.SetValue(10e3);
+    pot.SetWiper(0.5);
+    Core::Capacitor shunt;
+    shunt.SetName("C1");
+    shunt.SetValue(0.1e-6);
+    Core::Ground reference;
+    Core::Circuit circuit;
+    circuit.Add(supply, {1, 0});
+    circuit.Add(pot, {1, 0, 2});
+    circuit.Add(shunt, {2, 0});
+    circuit.Add(reference, {0});
+
+    const Core::TransientSettings settings{.StopTime = 10e-3, .TimeStep = 50e-6};
+    Core::NodalysBackend backend;
+
+    // Warm interactive transient seeds from kept OP without leaving LastSolution dirty
+    REQUIRE(backend.RunOperatingPoint(circuit, std::nullopt, true).Result.has_value());
+    pot.SetWiper(0.2);
+    const Core::TransientRun warm_run = backend.RunTransient(circuit, settings, std::nullopt, {}, true);
+    REQUIRE(warm_run.Result.has_value());
+    CHECK(HasMessage(warm_run.Messages, "nodalys: live session seeded the transient from the previous solution"));
+    CHECK_THAT(warm_run.Result->NodeVoltages[2].back(), Catch::Matchers::WithinAbs(8.0, 1e-2));
+
+    // Mid-run live changes during a warm transient take effect and restore the kept model for the next run
+    Core::RunControl control;
+    bool sent = false;
+    Core::RunMonitor monitor{.Control = &control,
+                             .OnChunk =
+                                 [&](const Core::Transient &chunk) {
+                                     if (!sent && chunk.Times.back() > 2e-3) {
+                                         sent = true;
+                                         pot.SetWiper(0.8);
+                                         control.SendChanges(Core::DescribeLiveChange(pot));
+                                     }
+                                 },
+                             .LivePace = settings.StopTime / 0.3};
+    pot.SetWiper(0.5);
+    const Core::TransientRun live_run = backend.RunTransient(circuit, settings, std::nullopt, monitor, true);
+    REQUIRE(live_run.Result.has_value());
+    REQUIRE(sent);
+    CHECK_THAT(live_run.Result->NodeVoltages[2].back(), Catch::Matchers::WithinAbs(2.0, 0.05));
+
+    // Reverting circuit wiper to 0.5 runs cleanly against the restored kept session
+    pot.SetWiper(0.5);
+    const Core::TransientRun restored_run = backend.RunTransient(circuit, settings, std::nullopt, {}, true);
+    REQUIRE(restored_run.Result.has_value());
+    CHECK_THAT(restored_run.Result->NodeVoltages[2].back(), Catch::Matchers::WithinAbs(5.0, 1e-2));
+
+    // Cold batch transients reuse the thread-local ColdSessionCache without warm-seeding
+    const std::size_t cold_rebuilds_before = backend.GetColdRebuildCount();
+    const std::size_t cold_reuses_before = backend.GetColdReuseCount();
+    const Core::TransientRun cold_first = backend.RunTransient(circuit, settings, std::nullopt, {}, false);
+    pot.SetWiper(0.3);
+    const Core::TransientRun cold_second = backend.RunTransient(circuit, settings, std::nullopt, {}, false);
+    REQUIRE(cold_first.Result.has_value());
+    REQUIRE(cold_second.Result.has_value());
+    CHECK_FALSE(
+        HasMessage(cold_first.Messages, "nodalys: live session seeded the transient from the previous solution"));
+    CHECK_FALSE(
+        HasMessage(cold_second.Messages, "nodalys: live session seeded the transient from the previous solution"));
+    const std::size_t cold_rebuilds = backend.GetColdRebuildCount() - cold_rebuilds_before;
+    const std::size_t cold_reuses = backend.GetColdReuseCount() - cold_reuses_before;
+    CHECK(cold_rebuilds + cold_reuses == 2);
+    CHECK(cold_reuses >= 1);
 }

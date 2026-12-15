@@ -55,6 +55,12 @@ std::complex<double> SwitchDevice::AcTerminalCurrent(const int terminal,
     return terminal == 0 ? current : -current;
 }
 
+void SwitchDevice::ResetTransientState() {
+    m_IsClosed = false;
+    m_SavedIsClosed = false;
+    m_Resistance = m_Parameters.OffResistance;
+}
+
 void SwitchDevice::AcceptStep(const std::vector<double> & /*x*/) {
     m_SavedIsClosed = m_IsClosed;
 }

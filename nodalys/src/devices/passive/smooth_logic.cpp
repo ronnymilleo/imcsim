@@ -308,6 +308,13 @@ bool SmoothLogicDevice::HasTransientState() const {
     return m_Internal >= 0 && m_FilterCapacitance > 0.0;
 }
 
+void SmoothLogicDevice::ResetTransientState() {
+    m_CapConductance = 0.0;
+    m_CapEquivalent = 0.0;
+    m_History = {};
+    m_SavedHistory = {};
+}
+
 /**
  * @brief   Commits the accepted transient step values.
  * @param[in] x  Converged transient solution vector.

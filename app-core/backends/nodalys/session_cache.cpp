@@ -10,8 +10,10 @@
 #include "circuit/circuit.h"
 #include "circuit/components/component.h"
 #include "circuit/components/logic_input.h"
+#include "circuit/components/potentiometer.h"
 #include "circuit/components/source.h"
 #include "circuit/components/switch.h"
+#include <algorithm>
 #include <expected>
 #include <format>
 #include <map>
@@ -25,31 +27,48 @@ namespace Core {
 
 namespace {
 
+/// Clamping bound matching `CompilePotentiometer` in Nodalys, so near-end track edits match a cold compile.
+constexpr double MIN_POTENTIOMETER_WIPER = 1e-6;
+
+/**
+ * @struct  ReusableElements
+ * @brief   Netlist element names whose values the kept Nodalys model can update without recompiling.
+ */
+struct ReusableElements {
+    std::map<std::string, std::size_t> ValueTokens;
+    std::set<std::string> Potentiometers;
+};
+
 /**
  * @brief   The netlist elements whose values the kept Nodalys model can take without recompiling, each with the token
  *          of its line that carries the value.
  * @details Resistors, capacitors, inductors and switches write "name node node value"; a DC voltage source writes
  *          "name node node DC value" and a logic input "name node 0 DC value". A switch is written "R-" plus its
- *          name, while the model knows it by the name alone. A source with an AC or transient waveform, a
- *          potentiometer and every other part are left out: a change to them rebuilds the session, which is always
- *          correct, only slower.
+ *          name, while the model knows it by the name alone. A potentiometer writes "R-<name>a", "R-<name>b" and a
+ *          comment carrying its total resistance and wiper position. A source with an AC or transient waveform and
+ *          every other part are left out: a change to them rebuilds the session, which is always correct, only slower.
  */
-std::map<std::string, std::size_t> ReusableValueTokens(const Circuit &circuit) {
-    std::map<std::string, std::size_t> tokens;
+ReusableElements CollectReusableElements(const Circuit &circuit) {
+    ReusableElements reusable;
     for (const CircuitEntry &entry : circuit.GetEntries()) {
         const Component &part = *entry.Part;
         const ComponentType type = part.GetType();
+        const std::string &name = part.GetName();
         if (type == ComponentType::RESISTOR || type == ComponentType::CAPACITOR || type == ComponentType::INDUCTOR) {
-            tokens.emplace(part.GetName(), 3);
+            reusable.ValueTokens.emplace(name, 3);
         } else if (IsSwitch(type)) {
-            tokens.emplace(std::format("R-{}", part.GetName()), 3);
+            reusable.ValueTokens.emplace(std::format("R-{}", name), 3);
+        } else if (type == ComponentType::POTENTIOMETER) {
+            reusable.ValueTokens.emplace(std::format("R-{}a", name), 3);
+            reusable.ValueTokens.emplace(std::format("R-{}b", name), 3);
+            reusable.Potentiometers.insert(name);
         } else if (type == ComponentType::LOGIC_INPUT
                    || (type == ComponentType::VOLTAGE_SOURCE
                        && static_cast<const Source &>(part).GetSourceType() == Source::SourceType::DC)) {
-            tokens.emplace(part.GetName(), 4);
+            reusable.ValueTokens.emplace(name, 4);
         }
     }
-    return tokens;
+    return reusable;
 }
 
 std::vector<std::string> SplitLines(const std::string &text) {
@@ -72,15 +91,40 @@ std::vector<std::string> SplitTokens(const std::string &line) {
     return tokens;
 }
 
+bool IsPotentiometerCommentChange(const std::vector<std::string> &old_tokens,
+                                  const std::vector<std::string> &new_tokens,
+                                  const std::set<std::string> &potentiometers) {
+    return old_tokens.size() == 5 && new_tokens.size() == 5 && old_tokens[0] == "*" && new_tokens[0] == "*"
+        && old_tokens[1] == new_tokens[1] && old_tokens[2] == "potentiometer" && new_tokens[2] == "potentiometer"
+        && old_tokens[3].starts_with("R=") && new_tokens[3].starts_with("R=") && old_tokens[4].starts_with("WIPER=")
+        && new_tokens[4].starts_with("WIPER=") && potentiometers.contains(new_tokens[1]);
+}
+
+bool IsSingleTokenValueChange(const std::vector<std::string> &old_tokens,
+                              const std::vector<std::string> &new_tokens,
+                              const std::map<std::string, std::size_t> &value_tokens) {
+    const auto value_token = value_tokens.find(new_tokens.front());
+    if (value_token == value_tokens.end() || old_tokens.front() != new_tokens.front()
+        || value_token->second >= new_tokens.size()) {
+        return false;
+    }
+    for (std::size_t token = 0; token < new_tokens.size(); ++token) {
+        if (token != value_token->second && new_tokens[token] != old_tokens[token]) {
+            return false;
+        }
+    }
+    return true;
+}
+
 /**
  * @brief   The reusable elements whose value token differs, or nothing when any other part of a line differs.
- * @details Only the value token of a reusable element may differ: its name, nodes and every other token must stay,
- *          so a rewired part or a source that gained a waveform rebuilds the session instead of reusing a model whose
- *          topology or kind no longer matches the circuit.
+ * @details Only the value token of a reusable element (or the `R=` / `WIPER=` metadata of a potentiometer) may differ:
+ *          its name, nodes and every other token must stay, so a rewired part or a source that gained a waveform
+ *          rebuilds the session instead of reusing a model whose topology or kind no longer matches the circuit.
  */
 std::optional<std::set<std::string>> ChangedReusableElements(const std::vector<std::string> &old_lines,
                                                              const std::vector<std::string> &new_lines,
-                                                             const std::map<std::string, std::size_t> &reusable) {
+                                                             const ReusableElements &reusable) {
     if (old_lines.size() != new_lines.size()) {
         return std::nullopt;
     }
@@ -94,19 +138,52 @@ std::optional<std::set<std::string>> ChangedReusableElements(const std::vector<s
         if (new_tokens.empty() || old_tokens.size() != new_tokens.size()) {
             return std::nullopt;
         }
-        const auto value_token = reusable.find(new_tokens.front());
-        if (value_token == reusable.end() || old_tokens.front() != new_tokens.front()
-            || value_token->second >= new_tokens.size()) {
-            return std::nullopt;
+        if (IsPotentiometerCommentChange(old_tokens, new_tokens, reusable.Potentiometers)) {
+            changed.insert(new_tokens[1]);
+            continue;
         }
-        for (std::size_t token = 0; token < new_tokens.size(); ++token) {
-            if (token != value_token->second && new_tokens[token] != old_tokens[token]) {
-                return std::nullopt;
-            }
+        if (!IsSingleTokenValueChange(old_tokens, new_tokens, reusable.ValueTokens)) {
+            return std::nullopt;
         }
         changed.insert(new_tokens.front());
     }
     return changed;
+}
+
+void AppendPartValueChanges(const Component &part,
+                            const std::set<std::string> &changed,
+                            std::vector<Nodalys::LiveChange> &changes) {
+    const ComponentType type = part.GetType();
+    const std::string &name = part.GetName();
+    if (type == ComponentType::RESISTOR && changed.contains(name)) {
+        changes.push_back({.Element = name, .Quantity = Nodalys::LiveQuantity::RESISTANCE, .Value = part.GetValue()});
+    } else if (type == ComponentType::CAPACITOR && changed.contains(name)) {
+        changes.push_back({.Element = name, .Quantity = Nodalys::LiveQuantity::CAPACITANCE, .Value = part.GetValue()});
+    } else if (type == ComponentType::INDUCTOR && changed.contains(name)) {
+        changes.push_back({.Element = name, .Quantity = Nodalys::LiveQuantity::INDUCTANCE, .Value = part.GetValue()});
+    } else if (type == ComponentType::VOLTAGE_SOURCE && changed.contains(name)
+               && static_cast<const Source &>(part).GetSourceType() == Source::SourceType::DC) {
+        changes.push_back({.Element = name, .Quantity = Nodalys::LiveQuantity::DC_VOLTAGE, .Value = part.GetValue()});
+    } else if (IsSwitch(type) && changed.contains(std::format("R-{}", name))) {
+        changes.push_back({.Element = name,
+                           .Quantity = Nodalys::LiveQuantity::RESISTANCE,
+                           .Value = static_cast<const Switch &>(part).GetResistance()});
+    } else if (type == ComponentType::LOGIC_INPUT && changed.contains(name)) {
+        changes.push_back({.Element = name,
+                           .Quantity = Nodalys::LiveQuantity::DC_VOLTAGE,
+                           .Value = static_cast<const LogicInput &>(part).GetVoltage()});
+    } else if (type == ComponentType::POTENTIOMETER
+               && (changed.contains(name) || changed.contains(std::format("R-{}a", name))
+                   || changed.contains(std::format("R-{}b", name)))) {
+        const auto &pot = static_cast<const Potentiometer &>(part);
+        const double frac = std::clamp(pot.GetWiper(), MIN_POTENTIOMETER_WIPER, 1.0 - MIN_POTENTIOMETER_WIPER);
+        changes.push_back({.Element = std::format("R-{}a", name),
+                           .Quantity = Nodalys::LiveQuantity::RESISTANCE,
+                           .Value = pot.GetValue() * frac});
+        changes.push_back({.Element = std::format("R-{}b", name),
+                           .Quantity = Nodalys::LiveQuantity::RESISTANCE,
+                           .Value = pot.GetValue() * (1.0 - frac)});
+    }
 }
 
 /**
@@ -117,31 +194,7 @@ std::optional<std::set<std::string>> ChangedReusableElements(const std::vector<s
 std::vector<Nodalys::LiveChange> ValueChangesFor(const Circuit &circuit, const std::set<std::string> &changed) {
     std::vector<Nodalys::LiveChange> changes;
     for (const CircuitEntry &entry : circuit.GetEntries()) {
-        const Component &part = *entry.Part;
-        const ComponentType type = part.GetType();
-        const std::string &name = part.GetName();
-        if (type == ComponentType::RESISTOR && changed.contains(name)) {
-            changes.push_back(
-                {.Element = name, .Quantity = Nodalys::LiveQuantity::RESISTANCE, .Value = part.GetValue()});
-        } else if (type == ComponentType::CAPACITOR && changed.contains(name)) {
-            changes.push_back(
-                {.Element = name, .Quantity = Nodalys::LiveQuantity::CAPACITANCE, .Value = part.GetValue()});
-        } else if (type == ComponentType::INDUCTOR && changed.contains(name)) {
-            changes.push_back(
-                {.Element = name, .Quantity = Nodalys::LiveQuantity::INDUCTANCE, .Value = part.GetValue()});
-        } else if (type == ComponentType::VOLTAGE_SOURCE && changed.contains(name)
-                   && static_cast<const Source &>(part).GetSourceType() == Source::SourceType::DC) {
-            changes.push_back(
-                {.Element = name, .Quantity = Nodalys::LiveQuantity::DC_VOLTAGE, .Value = part.GetValue()});
-        } else if (IsSwitch(type) && changed.contains(std::format("R-{}", name))) {
-            changes.push_back({.Element = name,
-                               .Quantity = Nodalys::LiveQuantity::RESISTANCE,
-                               .Value = static_cast<const Switch &>(part).GetResistance()});
-        } else if (type == ComponentType::LOGIC_INPUT && changed.contains(name)) {
-            changes.push_back({.Element = name,
-                               .Quantity = Nodalys::LiveQuantity::DC_VOLTAGE,
-                               .Value = static_cast<const LogicInput &>(part).GetVoltage()});
-        }
+        AppendPartValueChanges(*entry.Part, changed, changes);
     }
     return changes;
 }
@@ -152,7 +205,7 @@ std::vector<Nodalys::LiveChange> ValueChangesFor(const Circuit &circuit, const s
 std::optional<std::vector<Nodalys::LiveChange>>
 DiffReusableValues(const std::string &old_netlist, const std::string &new_netlist, const Circuit &circuit) {
     const std::optional<std::set<std::string>> changed =
-        ChangedReusableElements(SplitLines(old_netlist), SplitLines(new_netlist), ReusableValueTokens(circuit));
+        ChangedReusableElements(SplitLines(old_netlist), SplitLines(new_netlist), CollectReusableElements(circuit));
     if (!changed) {
         return std::nullopt;
     }

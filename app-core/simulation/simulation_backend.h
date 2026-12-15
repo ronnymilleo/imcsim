@@ -170,13 +170,17 @@ public:
      * @param[in] temperature_celsius  Temperature of the run in degrees Celsius, or none for the default one.
      * @param[in] monitor              Where to look for a stop request and report progress, and who receives the points
      *                                 as they are made; a backend that cannot split the run ignores it.
+     * @param[in] allow_warm_restart   True lets a backend with a kept model reuse it and seed from the previous
+     *                                 solution; only a single interactive run asks, never a batch draw. A backend
+     *                                 without a kept model ignores it.
      * @return  The values at every time point or an error, plus the messages of the backend. A run that was stopped
      *          returns the points made until then, with IsComplete false.
      */
     virtual TransientRun RunTransient(const Circuit &circuit,
                                       const TransientSettings &settings,
                                       const std::optional<double> &temperature_celsius,
-                                      const RunMonitor &monitor) = 0;
+                                      const RunMonitor &monitor,
+                                      bool allow_warm_restart = false) = 0;
     /**
      * @brief   Sweeps the small-signal response of a circuit across frequency.
      * @param[in] circuit              Circuit to simulate, already checked.

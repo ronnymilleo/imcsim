@@ -9,10 +9,12 @@
 #include "analyses/analyses.h"
 #include "analyses/common/analysis_preamble.h"
 #include "analyses/common/solution_readout.h"
+#include "analyses/transient/transient_devices.h"
 #include "api/circuit_impl.h"
 #include "compiler/compiled_circuit.h"
 #include "devices/device.h"
 #include "devices/sources/independent_sources.h"
+#include <algorithm>
 #include <optional>
 #include <utility>
 
@@ -27,6 +29,67 @@ namespace {
 struct SavedSource {
     IndependentSourceDevice *Source;
     double Value;
+};
+
+/**
+ * @class   TransientSessionGuard
+ * @brief   Saves pre-run values of elements mutated by mid-run live changes and resets transient device state on exit.
+ */
+class TransientSessionGuard {
+public:
+    explicit TransientSessionGuard(CompiledCircuit &compiled) : m_Compiled(compiled) {}
+
+    ~TransientSessionGuard() {
+        for (auto it = m_Saved.rbegin(); it != m_Saved.rend(); ++it) {
+            it->Device->ApplyLiveChange(it->Quantity, it->Value);
+        }
+        ResetTransientDevices(m_Compiled);
+    }
+
+    TransientSessionGuard(const TransientSessionGuard &) = delete;
+    TransientSessionGuard &operator=(const TransientSessionGuard &) = delete;
+
+    RunMonitor WrapMonitor(const RunMonitor &monitor) {
+        RunMonitor wrapped = monitor;
+        if (monitor.TakeLiveChanges) {
+            wrapped.TakeLiveChanges = [this, &monitor]() {
+                std::vector<LiveChange> changes = monitor.TakeLiveChanges();
+                RecordBeforeApplying(changes);
+                return changes;
+            };
+        }
+        return wrapped;
+    }
+
+private:
+    struct SavedLiveValue {
+        LiveEditableDevice *Device;
+        LiveQuantity Quantity;
+        double Value;
+    };
+
+    CompiledCircuit &m_Compiled;
+    std::vector<SavedLiveValue> m_Saved;
+
+    void RecordBeforeApplying(const std::vector<LiveChange> &changes) {
+        for (const LiveChange &change : changes) {
+            const auto found = m_Compiled.ElementsByName.find(change.Element);
+            LiveEditableDevice *editable =
+                found == m_Compiled.ElementsByName.end() ? nullptr : found->second->AsLiveEditable();
+            if (editable == nullptr) {
+                continue;
+            }
+            const bool already_saved = std::ranges::any_of(m_Saved, [&](const SavedLiveValue &saved) {
+                return saved.Device == editable && saved.Quantity == change.Quantity;
+            });
+            if (already_saved) {
+                continue;
+            }
+            if (const std::optional<double> original = editable->GetLiveValue(change.Quantity)) {
+                m_Saved.push_back({.Device = editable, .Quantity = change.Quantity, .Value = *original});
+            }
+        }
+    }
 };
 
 /**
@@ -104,9 +167,9 @@ std::vector<std::string> LiveSession::ApplyChanges(const std::vector<LiveChange>
     std::vector<std::string> failed;
     for (const LiveChange &change : changes) {
         const auto found = m_Impl->Compiled.ElementsByName.find(change.Element);
-        TransientDevice *transient =
-            found == m_Impl->Compiled.ElementsByName.end() ? nullptr : found->second->AsTransient();
-        if (transient == nullptr || !transient->ApplyLiveChange(change.Quantity, change.Value)) {
+        LiveEditableDevice *editable =
+            found == m_Impl->Compiled.ElementsByName.end() ? nullptr : found->second->AsLiveEditable();
+        if (editable == nullptr || !editable->ApplyLiveChange(change.Quantity, change.Value)) {
             failed.push_back(change.Element);
         }
     }
@@ -200,6 +263,38 @@ std::expected<AcSweepResult, std::string> LiveSession::ComputeACSweep(const AcSw
         messages->push_back({"nodalys: live session seeded the AC sweep from the previous solution", false});
     }
     return Nodalys::ComputeACSweep(m_Impl->Compiled, config, options, messages, monitor.MaxThreads, monitor, initial);
+}
+
+/**
+ * @brief   Runs a time-domain transient analysis on the kept model, seeding the initial OP when available.
+ * @details Mid-run live parameter changes and transient device states are restored on return so the kept model remains
+ *          consistent with the circuit and ready for subsequent analyses; `LastSolution` is not replaced.
+ * @param[in]     config                  Stop time, output step, max step, integration method, and random seed.
+ * @param[in]     has_initial_conditions  Whether to start from the circuit's initial conditions instead of an OP.
+ * @param[in]     monitor                 Progress, chunk streaming, live-change, and stop callbacks.
+ * @param[in]     options                 Numerical limits of the solves.
+ * @param[out]    messages                Diagnostic messages collected during the analysis; may be null.
+ * @return  The transient waveforms, or an error description.
+ */
+std::expected<TransientResult, std::string> LiveSession::ComputeTransient(const TransientConfig &config,
+                                                                          const bool has_initial_conditions,
+                                                                          const RunMonitor &monitor,
+                                                                          const ConvergenceOptions &options,
+                                                                          std::vector<DiagnosticMessage> *messages) {
+    const std::vector<double> *initial =
+        !has_initial_conditions && m_Impl->LastSolution ? &*m_Impl->LastSolution : nullptr;
+    if (initial != nullptr && messages != nullptr) {
+        messages->push_back({"nodalys: live session seeded the transient from the previous solution", false});
+    }
+    TransientSessionGuard guard(m_Impl->Compiled);
+    const RunMonitor session_monitor = guard.WrapMonitor(monitor);
+    return Nodalys::ComputeTransient(m_Impl->Compiled,
+                                     config,
+                                     has_initial_conditions,
+                                     session_monitor,
+                                     options,
+                                     messages,
+                                     initial);
 }
 
 } // namespace Nodalys

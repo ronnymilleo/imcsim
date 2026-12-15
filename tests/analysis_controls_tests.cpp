@@ -219,7 +219,8 @@ public:
     Core::TransientRun RunTransient(const Core::Circuit &circuit,
                                     const Core::TransientSettings &,
                                     const std::optional<double> &,
-                                    const Core::RunMonitor &) override {
+                                    const Core::RunMonitor &,
+                                    bool) override {
         for (const Core::CircuitEntry &entry : circuit.GetEntries()) {
             if (entry.Part->GetName() == "R1" && entry.Part->GetValue() > 1e3) {
                 return {std::unexpected("no convergence"), {}};
@@ -319,9 +320,10 @@ public:
     Core::TransientRun RunTransient(const Core::Circuit &circuit,
                                     const Core::TransientSettings &settings,
                                     const std::optional<double> &temperature_celsius,
-                                    const Core::RunMonitor &monitor) override {
+                                    const Core::RunMonitor &monitor,
+                                    const bool allow_warm_restart) override {
         m_Hold->Enter();
-        return FailingAboveBackend::RunTransient(circuit, settings, temperature_celsius, monitor);
+        return FailingAboveBackend::RunTransient(circuit, settings, temperature_celsius, monitor, allow_warm_restart);
     }
 
 private:

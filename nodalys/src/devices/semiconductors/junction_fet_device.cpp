@@ -183,6 +183,14 @@ double JunctionFetDevice::OutputNoiseVariance(const std::vector<double> &x_dc,
                                  frequency_hz);
 }
 
+void JunctionFetDevice::ResetTransientState() {
+    m_HistoryGs = {};
+    m_SavedHistoryGs = {};
+    m_HistoryGd = {};
+    m_SavedHistoryGd = {};
+    m_Gcgs = m_Ieqgs = m_Gcgd = m_Ieqgd = 0.0;
+}
+
 void JunctionFetDevice::AcceptStep(const std::vector<double> &x) {
     if (!HasCapacitance()) {
         return;

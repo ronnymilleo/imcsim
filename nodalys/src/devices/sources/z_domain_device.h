@@ -47,6 +47,7 @@ public:
     void StampFrequencyDelta(const ComplexStamper &stamper, double omega) const override;
 
     // TransientDevice role
+    void ResetTransientState() override;
     void AcceptStep(const std::vector<double> &x) override;
     void RejectStep() override;
     bool HasSwitched() const override;

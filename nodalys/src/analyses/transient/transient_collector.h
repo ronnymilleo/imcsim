@@ -83,6 +83,7 @@ private:
 };
 
 // Chunk streaming and live changes
+[[nodiscard]] ChunkPublisher MakeChunkPublisher(const RunMonitor &monitor);
 [[nodiscard]] double ResolveChunkSpan(const RunMonitor &monitor);
 void PublishChunk(const TransientResult &result, ChunkPublisher &publisher, double progress);
 [[nodiscard]] bool IsChunkDue(const ChunkPublisher &publisher, double time, std::size_t point_count);

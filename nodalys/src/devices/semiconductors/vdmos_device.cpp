@@ -190,6 +190,15 @@ double VdmosDevice::OutputNoiseVariance(const std::vector<double> &x_dc,
     return variance + m_BodyDiode.OutputNoiseVariance(x_dc, adjoint, frequency_hz);
 }
 
+void VdmosDevice::ResetTransientState() {
+    m_BodyDiode.ResetTransientState();
+    m_HistoryGs = {};
+    m_SavedHistoryGs = {};
+    m_HistoryGd = {};
+    m_SavedHistoryGd = {};
+    m_Gcgs = m_Ieqgs = m_Gcgd = m_Ieqgd = 0.0;
+}
+
 void VdmosDevice::AcceptStep(const std::vector<double> &x) {
     m_BodyDiode.AcceptStep(x);
     if (!HasGateCapacitances()) {

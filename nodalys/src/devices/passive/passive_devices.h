@@ -20,7 +20,7 @@ namespace Nodalys {
  *          operating point the capacitor is an open circuit. With an initial condition and uic, the first point starts
  *          from it.
  */
-class CapacitorDevice : public Device, public SensitiveDevice, public TransientDevice {
+class CapacitorDevice : public Device, public SensitiveDevice, public TransientDevice, public LiveEditableDevice {
 public:
     CapacitorDevice(int node_a, int node_b, double capacitance, double initial_voltage, bool has_initial);
 
@@ -53,11 +53,15 @@ public:
                                            const std::vector<double> &x_dc,
                                            const std::vector<std::complex<double>> &x_ac,
                                            double omega) const override;
+    void ResetTransientState() override;
     void AcceptStep(const std::vector<double> &x) override;
     void RejectStep() override;
 
-    [[nodiscard]] DeviceRoles GetRoles() override { return {.Sensitive = this, .Transient = this, .Capacitor = this}; }
+    [[nodiscard]] DeviceRoles GetRoles() override {
+        return {.Sensitive = this, .Transient = this, .LiveEditable = this, .Capacitor = this};
+    }
 
+    [[nodiscard]] std::optional<double> GetLiveValue(LiveQuantity quantity) const override;
     bool ApplyLiveChange(LiveQuantity quantity, double value) override;
     [[nodiscard]] std::optional<SensitivityDescriptor> DescribeSensitivity() const override;
     [[nodiscard]] double DcSensitivityDerivative(const DcAdjointView &point) const override;
@@ -84,7 +88,11 @@ private:
  *          short (v = 0). In a transient with the trapezoidal rule, v(t+h) = (2L/h)(i(t+h) − i(t)) − v(t) stamps a
  *          resistance 2L/h on the branch row.
  */
-class InductorDevice : public Device, public SensitiveDevice, public TransientDevice, public BranchDevice {
+class InductorDevice : public Device,
+                       public SensitiveDevice,
+                       public TransientDevice,
+                       public BranchDevice,
+                       public LiveEditableDevice {
 public:
     InductorDevice(int node_a, int node_b, int branch, double inductance, double initial_current, bool has_initial);
 
@@ -121,11 +129,15 @@ public:
                                            const std::vector<double> &x_dc,
                                            const std::vector<std::complex<double>> &x_ac,
                                            double omega) const override;
+    void ResetTransientState() override;
     void AcceptStep(const std::vector<double> &x) override;
     void RejectStep() override;
 
-    [[nodiscard]] DeviceRoles GetRoles() override { return {.Sensitive = this, .Transient = this, .Branch = this}; }
+    [[nodiscard]] DeviceRoles GetRoles() override {
+        return {.Sensitive = this, .Transient = this, .LiveEditable = this, .Branch = this};
+    }
 
+    [[nodiscard]] std::optional<double> GetLiveValue(LiveQuantity quantity) const override;
     bool ApplyLiveChange(LiveQuantity quantity, double value) override;
     [[nodiscard]] std::optional<SensitivityDescriptor> DescribeSensitivity() const override;
     [[nodiscard]] double DcSensitivityDerivative(const DcAdjointView &point) const override;
@@ -147,7 +159,7 @@ private:
  * @class   ResistorDevice
  * @brief   A resistor between two nodes; also the model of a closed or open contact.
  */
-class ResistorDevice : public Device, public SensitiveDevice, public TransientDevice {
+class ResistorDevice : public Device, public SensitiveDevice, public LiveEditableDevice {
 public:
     ResistorDevice(int node_a, int node_b, double resistance, bool noisy = true);
 
@@ -177,8 +189,9 @@ public:
                                double frequency_hz) const override;
     void SetTemperature(const ThermalConditions &thermal) override;
 
-    [[nodiscard]] DeviceRoles GetRoles() override { return {.Sensitive = this, .Transient = this}; }
+    [[nodiscard]] DeviceRoles GetRoles() override { return {.Sensitive = this, .LiveEditable = this}; }
 
+    [[nodiscard]] std::optional<double> GetLiveValue(LiveQuantity quantity) const override;
     bool ApplyLiveChange(LiveQuantity quantity, double value) override;
     [[nodiscard]] std::optional<SensitivityDescriptor> DescribeSensitivity() const override;
     [[nodiscard]] double DcSensitivityDerivative(const DcAdjointView &point) const override;
@@ -188,6 +201,7 @@ public:
 private:
     int m_NodeA;
     int m_NodeB;
+    double m_Resistance;
     double m_Conductance;
     bool m_Noisy;
     /// \f$4kT\f$ of the thermal noise; a resistor keeps its value at any temperature, as no temperature coefficient is

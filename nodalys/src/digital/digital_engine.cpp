@@ -231,6 +231,10 @@ bool DigitalEngineDevice::SupportsHarmonicBalance() const {
     return false;
 }
 
+void DigitalEngineDevice::ResetTransientState() {
+    InitializeState();
+}
+
 /**
  * @brief   Commits the solved transient step's discrete events, sequential states, and sampled A2D voltages.
  * @param[in] x  Converged solution vector at the end of the accepted step.

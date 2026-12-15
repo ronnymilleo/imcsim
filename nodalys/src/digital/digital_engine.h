@@ -60,6 +60,7 @@ public:
     bool SupportsHarmonicBalance() const override;
 
     // TransientDevice interface
+    void ResetTransientState() override;
     void AcceptStep(const std::vector<double> &x) override;
     void RejectStep() override;
     bool HasSwitched() const override;

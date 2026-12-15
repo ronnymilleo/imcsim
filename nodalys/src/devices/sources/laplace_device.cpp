@@ -6,6 +6,7 @@
 #include "devices/sources/laplace_device.h"
 
 #include "devices/stamp_helpers.h"
+#include <algorithm>
 #include <cstddef>
 #include <utility>
 
@@ -96,6 +97,13 @@ std::complex<double> LaplaceSourceDevice::AcTerminalCurrent(const int terminal,
         return current;
     }
     return terminal == 1 ? -current : std::complex<double>{0.0, 0.0};
+}
+
+void LaplaceSourceDevice::ResetTransientState() {
+    std::ranges::fill(m_History, ChargeHistory{});
+    std::ranges::fill(m_SavedHistory, ChargeHistory{});
+    std::ranges::fill(m_Companions, Companion{});
+    m_HasCompanionStep = false;
 }
 
 void LaplaceSourceDevice::AcceptStep(const std::vector<double> &x) {

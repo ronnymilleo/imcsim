@@ -27,8 +27,9 @@ class Circuit;
  * @details The netlist of the last run is the key: it carries the topology, the values, the models, the subcircuits
  *          and the solver options, and every compile-relevant figure of every part, so a line-by-line diff tells
  *          reuse from rebuild. Only the value token of a resistor, capacitor, inductor, DC voltage source or
- *          live-changeable part (switch, push button, logic input) may differ; any other changed line rebuilds the
- *          session, which is always correct, only slower. The temperature of the run is part of the key too.
+ *          live-changeable part (switch, push button, logic input, potentiometer) may differ; any other changed line
+ *          rebuilds the session, which is always correct, only slower. The temperature of the run is part of the key
+ *          too.
  * @note    Not thread-safe: one cache belongs to one thread. The backend keeps one for warm interactive runs on the
  *          simulation worker, and one per thread for cold runs, so concurrent batch draws share no model.
  */
