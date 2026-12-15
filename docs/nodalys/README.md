@@ -1,5 +1,7 @@
 # **Nodalys** Technical Documentation
 
+[Documentation Hub](../README.md) · **Release 0.24.0**
+
 **Nodalys** (a contraction of ***nodal** ana**lys**is*) is the clean-room C++23 circuit simulation engine of `imcsim`. It is structured as an autonomous, self-contained library (`nodalys/`) with zero external dependencies, accompanied by a standalone CLI executable (`nodalys`) and an integration bridge connecting it directly into `imcsim` (`app-core/backends/nodalys/`).
 
 ---
@@ -11,7 +13,7 @@
    - Algorithms: DC MNA formulation, dense LU with row equilibration and iterative refinement, damped Newton-Raphson (`pnjlim`, `fetlim`, logic stage damping), *Gmin stepping*, *Source stepping*, and homotopic continuation.
    - Benchmark tables: **Analytical Golden vs. `ngspice` vs. `Nodalys`**.
 3. **[Time-Domain Transient Analysis (`.tran`)](./transient_analysis.md)**
-   - Algorithms: Norton charge companion models (`ChargeModel`), Backward Euler + Trapezoidal Rule, adaptive step control via 3rd divided-difference LTE (Nagel SPICE2 Eq. 5.26), waveform/switch *breakpoints*, inertial logic propagation delay, and linear output interpolation.
+   - Algorithms: Norton charge companion models (`ChargeModel`), Backward Euler, Trapezoidal Rule, and Gear-2, adaptive step control via 3rd divided-difference LTE (`dense_output.*`), waveform/device *breakpoints*, Anderson-Björck exact threshold event root finding (`transient_events.*`), cubic dense output, and `LiveSession::ComputeTransient`.
    - Benchmark tables: **Analytical Golden vs. `ngspice` vs. `Nodalys`**.
 4. **[Small-Signal AC / Bode Analysis (`.ac`)](./ac_analysis.md)**
    - Algorithms: Exact linearization around the DC operating point, complex MNA solver $\mathbf{Y}(j\omega)\mathbf{V} = \mathbf{I}_{\text{AC}}$, $C^1$-continuous depletion capacitance ($f_1, f_2, f_3$) and Gummel-Poon diffusion charge ($Q_{DE} = \tau_F I_{\text{fwd}}/q_b$), and phase in $(-180^\circ, +180^\circ]$.
@@ -71,7 +73,7 @@
     - Algorithms: unilateral three-terminal (`in`, `out`, `ref`) matched port conductances $G_{\text{in}}, G_{\text{out}}$, IEEE 290 K two-port noise figure, and smooth $C^\infty$ odd-symmetric compression calibrated to optional input $P_{1\text{dB}}$ and $\text{IIP}_3$ for single-tone and two-tone Harmonic Balance.
     - Verification: S-parameter gain/isolation/match, two-port noise extraction across 1/3/6 dB, single-tone HB $P_{1\text{dB}}$ sweep, two-tone HB $\text{IIP}_3$ sweep, and transient compression.
 
-19. **[Transfer-Function Sources (`LAPLACE` $H(s)$ and `ZDOMAIN` $H(z)$)](./transfer_function_sources.md)**
+20. **[Transfer-Function Sources (`LAPLACE` $H(s)$ and `ZDOMAIN` $H(z)$)](./transfer_function_sources.md)**
     - Algorithms: controllable canonical MNA state-space realization for proper rational $H(s)$ across DC, AC, SP, Noise, Pole-Zero, Harmonic Balance, and Transient (Trapezoidal and Gear-2), plus zero-order hold Direct Form II Transposed $H(z)$ blocks with sample-instant breakpoints and step-rejection rollback.
     - Verification: analytical 1st/2nd-order filters, closed-loop integrators, Nyquist frequency response, step-rejection invariance, and SPICE `LAPLACE`/`ZDOMAIN` netlist and subcircuit parsing.
 
@@ -85,41 +87,48 @@
 │   │   ├── nodalys.h                  Umbrella header including all public headers
 │   │   ├── analyses.h                 Analysis configs, options, and Compute* entry points
 │   │   ├── results.h                  Analysis result structures and accessors
-│   │   ├── types.h                    Component parameters, units, and enums
+│   │   ├── large_signal_results.h     Harmonic balance, power sweep, and load-pull result types
+│   │   ├── types.h                    Component parameters, units, Newton trace, and enums
+│   │   ├── semiconductor_types.h      Diode, BJT, MOSFET, VDMOS, JFET, MESFET, Thyristor, and IGBT parameters
+│   │   ├── waveform_types.h           Source waveform and random-source parameter structs
 │   │   ├── circuit.h                  Opaque Circuit handle
-│   │   ├── live_session.h             Kept-model session: value changes and warm-started re-runs
+│   │   ├── live_session.h             Kept-model session: value changes, OP/DC/AC warm starts, ComputeTransient
 │   │   ├── circuit_builder.h          Fluent CircuitBuilder for components & models
+│   │   ├── explain.h                  Classroom MNA matrix stamps and first-step companion introspection
 │   │   ├── expression.h               Expression of voltages, currents and time with exact derivatives
 │   │   ├── netlist_parser.h           SPICE netlist parser and ParseSpiceNumber
 │   │   ├── subcircuit_text.h          SPICE-text .subckt expander API
 │   │   ├── exporters.h                CSV, JSON, SPICE Raw, and Touchstone exporters
 │   │   └── logic_bridge.h             Logic level conversion helpers, groundwork for co-simulation
 │   └── src/
-│       ├── api/                       CircuitBuilder implementation, Circuit internals, and the LiveSession kept model
-│       ├── analyses/                  Solvers: .op, .dc, .tran, .ac, .tf, .noise, .sp, .pz, .sens (DC and AC), .hb
-│       ├── bridge/                    Logic level conversion helpers (no co-simulation yet)
+│       ├── api/                       CircuitBuilder implementation, Circuit internals, Explain, and LiveSession
+│       ├── analyses/                  Solvers: .op, .dc, .tran (transient_events.*, dense_output.*), .ac, .tf, .noise, .sp, .stb, .pz, .sens (DC/AC), .hb
+│       ├── bridge/                    Logic level conversion helpers (groundwork for external RTL co-simulation)
 │       ├── cli/                       Standalone CLI binary entry point (`nodalys`)
 │       ├── compiler/                  CircuitDescription, CircuitCompiler, macromodels, and CompiledCircuit
-│       ├── devices/                   Passive, source, semiconductor, fuse, switch, and smooth logic models
+│       ├── devices/                   Device roles (EventDevice, LiveEditableDevice, TransientDevice) & circuit models
+│       ├── digital/                   Event-driven DigitalEngineDevice with A2D/D2A bridges and rollback
 │       ├── export/                    CSV, JSON, SPICE Raw, and Touchstone multi-format exporters
 │       ├── expression/                Parser, evaluation and derivatives of behavioral source expressions
-│       ├── linear/                    BasicDenseMatrix (LU), FFT, and QZ generalized eigenvalue solver
+│       ├── linear/                    BasicSparseLu (Gilbert-Peierls + AMD), BasicDenseMatrix, FFT, and QZ eigensolver
 │       ├── mna/                       MnaSystem (real and complex matrix assembly) and the batched sparse solve
-│       ├── newton/                    Damped Newton-Raphson, Gmin/Source stepping
+│       ├── newton/                    Damped Newton-Raphson, Gmin/Source stepping, and NewtonIteration trace
 │       ├── parallel/                  Per-batch std::jthread worker team for independent indexed items
 │       ├── parser/                    SPICE netlist parser, and the expansion of subcircuits kept as SPICE text
 │       └── text/                      SPICE number and case-insensitive text helpers
 └── app-core/backends/nodalys/         imcsim Integration Bridge
     ├── compiler.h / .cpp              Translates Core::Circuit to Nodalys::Circuit
     ├── compiler_context.h             Shared probe planning and node/parameter helpers
-    ├── compiler_parts.h / .cpp        Passives, sources, semiconductors, switches, fuses, and op-amps
-    ├── compiler_logic.h / .cpp        Continuous logic gates and flip-flops
+    ├── compiler_parts.h / .cpp        Passives, sources, Ideal/Real semiconductors, switches, fuses, and op-amps
+    ├── compiler_logic.h / .cpp        Continuous and event-driven logic gates and flip-flops
     ├── model_parser.h / .cpp          SPICE .model card parsing into Nodalys parameters
     ├── parameter_conversion.h / .cpp  Component parameter mapping
     ├── spice_block_check.h / .cpp     Pre-run validation for SPICE-text blocks
-    ├── nodalys_results.h / .cpp       Translates Nodalys results to Core result types
+    ├── nodalys_configs.h / .cpp       Translates Core analysis settings into Nodalys configs
+    ├── nodalys_results.h / .cpp       Translates Nodalys results (including NewtonTrace) to Core result types
     ├── nodalys_monitors.h / .cpp      Bridges Core run monitors to Nodalys monitors (live transient, sweeps)
-    ├── session_cache.h / .cpp         Keeps the compiled model across runs, reusing it on value-only changes
+    ├── nodalys_unsupported_parts.h / .cpp  Registers unsupported-part diagnostics per backend
+    ├── session_cache.h / .cpp         Per-thread LiveSession cache with potentiometer and netlist-complete cold reuse
     └── nodalys_backend.h / .cpp       Core::SimulationBackend implementation (NodalysBackend)
 ```
 
@@ -127,26 +136,27 @@
 
 | Module / Directory | Responsibility |
 | :--- | :--- |
-| `include/nodalys/` | Public C++23 interface exporting `CircuitBuilder`, `Circuit`, `LiveSession`, `AddSubcircuitText`, `ParseNetlist`, and free analysis functions in [`analyses.h`](../../nodalys/include/nodalys/analyses.h) (`ComputeOperatingPoint`, `ComputeTransient`, `ComputeDCSweep`, `ComputeACSweep`, `ComputeTransferFunction`, `ComputeNoise`, `ComputeSParameters`, `ComputePoleZero`, `ComputeSensitivity`, `ComputeAcSensitivity`, `ComputeHarmonicBalance`). |
+| `include/nodalys/` | Public C++23 interface exporting `CircuitBuilder`, `Circuit`, `LiveSession`, `explain.h`, `AddSubcircuitText`, `ParseNetlist`, and free analysis functions in [`analyses.h`](../../nodalys/include/nodalys/analyses.h) (`ComputeOperatingPoint`, `ComputeTransient`, `ComputeDCSweep`, `ComputeACSweep`, `ComputeTransferFunction`, `ComputeNoise`, `ComputeSParameters`, `ComputeLoopStability`, `ComputePoleZero`, `ComputeSensitivity`, `ComputeAcSensitivity`, `ComputeHarmonicBalance`, `ComputeHarmonicBalancePowerSweep`, `ComputeHarmonicBalanceLoadPull`). |
 | `src/mna/` | Real and complex Modified Nodal Analysis (MNA) matrix assembly, transpose solve, dynamic $G_{\min}$ stabilization, residual verification, and the batched sparse solve (`batched_solve.h`): many systems sharing one sparsity pattern factored on a worker team with one symbolic ordering (plus one union ordering on pattern drift) and per-worker numeric workspaces. |
-| `src/linear/` | `BasicDenseMatrix<Scalar>` (LU decomposition), Moler-Stewart QZ generalized eigenvalue solver (`ComputeGeneralizedEigenvalues`), and internal radix-2 Cooley-Tukey FFT (`FftPlan`, `RealToHarmonics`, `HarmonicsToReal`). |
-| `src/newton/` | Damped nonlinear Newton-Raphson driver with semiconductor junction damping (`pnjlim`, `fetlim`), logic output limiting, and fallback homotopy strategies (*Gmin stepping* and *Source stepping*). |
-| `src/parallel/` | `RunBatch`, a per-batch team of `std::jthread` workers that runs independent indexed items over a deterministic static partition, with optional cancellation and progress; the batched sparse solve (and through it the AC frequency sweep) is its first user. |
-| `src/devices/` | Device models: linear passives, independent/controlled/behavioral sources, hysteretic switches, relays, transformers, fuses, ideal & Boyle op-amps, nonlinear semiconductors (Shockley diode, Gummel-Poon BJT, Shichman-Hodges Level-1 MOSFET), and smooth continuous logic gates. |
-| `src/expression/` | The language of the behavioral source: a recursive-descent parser to a flat program, forward-mode automatic differentiation, and the value and partial derivatives of every operator and function ([`behavioral_source.md`](./behavioral_source.md)). |
-| `src/analyses/` | Complete numerical solvers for DC Operating Point, DC Sweep (1D/2D), Time-Domain Transient, AC Small-Signal Sweep, DC Transfer Function, AC Adjoint Noise, Multiport S-Parameters, Pole-Zero, DC and AC Sensitivity, and Harmonic Balance. |
-| `src/bridge/` | Groundwork for a future co-simulation bridge: conversion between voltages and logic levels (`0`, `1`, `X`, `Z`) against the rails of the smooth logic parameters, a $C^\infty$ `tanh` ramp between two voltages, and a `CoSimPin` descriptor. No device, transient hook or Verilog engine uses them yet. |
-| `src/parser/` & `src/export/` | SPICE netlist syntax parser supporting engineering scales (`1k`, `100n`, `4.7u`), the expansion of a subcircuit kept as SPICE text, which the `X` lines of a netlist use too (`subcircuit_*.cpp`, `netlist_subcircuits.cpp`, [`subcircuit_text.md`](./subcircuit_text.md)) and multi-format simulation result export (CSV, JSON, SPICE Raw, Touchstone). |
-| `src/cli/` | Standalone CLI tool (`nodalys`) processing netlists from files or `stdin` with command-line options (`--analysis`, `--format`, `--output`). |
+| `src/linear/` | Gilbert-Peierls sparse LU (`BasicSparseLu`) with AMD ordering, `BasicDenseMatrix<Scalar>`, Moler-Stewart QZ generalized eigenvalue solver (`ComputeGeneralizedEigenvalues`), and internal radix-2 Cooley-Tukey FFT (`FftPlan`, `RealToHarmonics`, `HarmonicsToReal`). |
+| `src/newton/` | Damped nonlinear Newton-Raphson driver with semiconductor junction damping (`pnjlim`, `fetlim`), logic output limiting, fallback homotopy strategies (*Gmin stepping* and *Source stepping*), and optional `NewtonIteration` tracing (`ConvergenceOptions::Trace`). |
+| `src/parallel/` | `RunBatch`, a per-batch team of `std::jthread` workers running independent indexed items over a deterministic static partition with cancellation and progress; used by the batched sparse solve and AC frequency sweeps. |
+| `src/devices/` | Device models and role interfaces (`EventDevice`, `LiveEditableDevice`, `TransientDevice`): passives, coupled inductors, transmission lines, independent/controlled/behavioral/`LAPLACE`/`ZDOMAIN` sources, hysteretic switches, relays, fuses, RF blocks, ideal & Boyle op-amps, semiconductors (diode, BJT, Level-1 MOSFET, VDMOS, JFET, MESFET, Thyristor/TRIAC/DIAC/GTO, IGBT), and smooth continuous logic gates. |
+| `src/digital/` | Event-driven `DigitalEngineDevice` with hysteretic A2D and Thevenin D2A bridges, discrete scheduler, and `EventDevice` root-finding rollback (`HoldDiscreteState`). |
+| `src/expression/` | Behavioral source language: recursive-descent parser to a flat program, forward-mode automatic differentiation, and value/partial derivatives ([`behavioral_source.md`](./behavioral_source.md)). |
+| `src/analyses/` | Complete numerical solvers for `.op`, `.dc` (1D/2D), `.tran` (including `transient_events.*` and `dense_output.*`), `.ac`, `.tf`, `.noise`, `.sp`, `.stb`, `.pz`, `.sens` (DC and AC), and `.hb` (1-tone/2-tone, power sweep, load-pull). |
+| `src/bridge/` | Groundwork for external co-simulation: voltage/logic-level conversion (`0`, `1`, `X`, `Z`), $C^\infty$ `tanh` ramp, and `CoSimPin` descriptor; no external Verilog/Verilator engine is attached yet. |
+| `src/parser/` & `src/export/` | SPICE netlist parser (`1k`, `100n`, `4.7u`), `.subckt` / `X` expansion ([`subcircuit_text.md`](./subcircuit_text.md)), and multi-format export (CSV, JSON, SPICE Raw, Touchstone). |
+| `src/cli/` | Standalone CLI tool (`nodalys`) processing netlists from files or `stdin` (`--analysis`, `--format`, `--output`). |
 
 ### 2. imcsim GUI & Model Bridge (`app-core/backends/nodalys/`)
 
 | File | Responsibility |
 | :--- | :--- |
-| [`compiler.h`](../../app-core/backends/nodalys/compiler.h) / [`compiler.cpp`](../../app-core/backends/nodalys/compiler.cpp) | Translates `Core::Circuit` components, hierarchical subcircuits, parameter expressions, and logic parts directly into `Nodalys::CircuitBuilder`. |
-| [`nodalys_backend.h`](../../app-core/backends/nodalys/nodalys_backend.h) / [`nodalys_backend.cpp`](../../app-core/backends/nodalys/nodalys_backend.cpp) | Implements `Core::SimulationBackend`, reporting capabilities and executing analyses directly on Nodalys with chunk streaming for the transient, AC and DC sweeps, live pacing and diagnostic forwarding. |
-| [`nodalys_monitors.h`](../../app-core/backends/nodalys/nodalys_monitors.h) / [`nodalys_monitors.cpp`](../../app-core/backends/nodalys/nodalys_monitors.cpp) | Bridges `Core::RunMonitor` to `Nodalys::RunMonitor`: live pacing and switch aliases for the transient, partial-result conversion for the sweeps. |
-| [`session_cache.h`](../../app-core/backends/nodalys/session_cache.h) / [`session_cache.cpp`](../../app-core/backends/nodalys/session_cache.cpp) | Keeps one `Nodalys::LiveSession` per thread across OP/DC/AC runs, reusing the compiled model when the netlist differs only in the value token of a resistor, capacitor, inductor, DC source, switch or logic input; anything else rebuilds it. |
+| [`compiler.h`](../../app-core/backends/nodalys/compiler.h) / [`compiler.cpp`](../../app-core/backends/nodalys/compiler.cpp) | Translates `Core::Circuit` components, hierarchical subcircuits, parameter expressions, Ideal/Real component fidelity (`compiler_parts.cpp`), and logic parts into `Nodalys::CircuitBuilder`. |
+| [`nodalys_backend.h`](../../app-core/backends/nodalys/nodalys_backend.h) / [`nodalys_backend.cpp`](../../app-core/backends/nodalys/nodalys_backend.cpp) | Implements `Core::SimulationBackend`, executing analyses (including `.stb` and `LiveSession::ComputeTransient`) with chunk streaming, live pacing, and diagnostic forwarding. |
+| [`nodalys_monitors.h`](../../app-core/backends/nodalys/nodalys_monitors.h) / [`nodalys_monitors.cpp`](../../app-core/backends/nodalys/nodalys_monitors.cpp) | Bridges `Core::RunMonitor` to `Nodalys::RunMonitor`: live pacing and switch/potentiometer aliases for transient, partial-result conversion for sweeps. |
+| [`session_cache.h`](../../app-core/backends/nodalys/session_cache.h) / [`session_cache.cpp`](../../app-core/backends/nodalys/session_cache.cpp) | Keeps one `Nodalys::LiveSession` per thread across `.op`/`.dc`/`.ac`/`.tran`, reusing the compiled model for R, C, L, DC voltage sources, switches, logic inputs, and potentiometers (`R=` / `WIPER=`), with netlist-complete cold reuse across batch runs. |
 
 ### 3. Parallel Execution Model
 
@@ -208,50 +218,35 @@ Across platforms (Linux, Windows, macOS) the `mt19937_64` bits and the hand-writ
 [`monte_carlo.cpp`](../../app-core/simulation/monte_carlo.cpp)) are fixed; only the last digit of `log`, `sqrt` and `cos`
 may differ between math libraries. Solver convergence tolerances (`ConvergenceOptions`) are unchanged by any of this.
 
-### Live Simulation Base
+### Live Simulation Base, Introspection, and Component Fidelity
 
 [`LiveSession`](../../nodalys/include/nodalys/live_session.h) keeps one compiled circuit and its last operating point in
-memory across analyses, the base the live transient of P4 builds on. `ApplyChanges` updates element values in the kept
-model without recompiling (the same `LiveChange` path a live transient uses between chunks); `ComputeOperatingPoint`
-warm-starts Newton from the previous solution, skipping the nodeset pull as a sweep continuation does, so a value-only
-re-run converges in a few iterations and the symbolic ordering is reused — numbers are refactorized, not re-derived.
-`ComputeDCSweep` and `ComputeACSweep` run on the kept model and seed their first solve from the last operating point; a
-DC sweep brings the swept and stepped sources back to the circuit's values afterwards, so the model still matches the
-circuit as it stands. `ForgetSolution` drops the previous solution so the next analysis starts cold: a batch of
-value-only runs (Monte Carlo draws, stepped runs) needs this, since a warm start would make each answer depend on the
-runs its thread executed before it. A topology change needs a new session.
+memory across analyses. `ApplyChanges` updates `LiveEditableDevice` values in the kept model without recompiling;
+`ComputeOperatingPoint` warm-starts Newton from the previous solution (reusing the symbolic ordering when the sparsity
+pattern is unchanged); `ComputeDCSweep` and `ComputeACSweep` seed their first solve from `LastSolution` (restoring
+swept sources afterward); and `ComputeTransient` runs transient analyses directly on the kept model, seeding the
+$t = 0$ OP when available while `TransientSessionGuard` calls `TransientDevice::ResetTransientState()` and restores any
+`LiveEditableDevice` values mutated mid-run via `RunMonitor::TakeLiveChanges`. `ForgetSolution` drops `LastSolution`
+so parallel or batched value-only runs start cold and stay order-independent.
 
-The backend keeps sessions across runs ([`session_cache.cpp`](../../app-core/backends/nodalys/session_cache.cpp)):
-the netlist of the last run is the key, and a line-by-line diff decides reuse from rebuild. Only the value token of a
-resistor, capacitor, inductor, DC voltage source, switch or logic input may differ — any other changed line (topology,
-a rewired part, models, subcircuits, options, markers, a source waveform, potentiometers) rebuilds the session, which
-is always correct, only slower. The run temperature is part of the key. One cache belongs to one thread: the backend
-keeps one for warm interactive runs on the simulation worker, and one per thread for cold runs, so the workers of a
-parallel batch each reuse their own model and share nothing. The cold caches are further restricted to circuits whose
-parts are only values the netlist carries in full (resistors, capacitors, inductors, sources, rails, switches, logic
-inputs): a part whose compiled model holds parameters the netlist does not show (the figures of an IGBT, the body
-diode of a MOSFET) could change without the diff seeing it, so such a circuit compiles per cold run as before. A
-serial Monte Carlo analysis of N draws on a value-part circuit compiles once and applies each draw's values to the
-kept model; every draw starts cold, so the results are bitwise identical on any thread count. A warm re-run says so
-in its messages ("live session warm-started from the previous solution"), and the iteration count of each solve is in
-the convergence line.
+In `imcsim`, [`session_cache.cpp`](../../app-core/backends/nodalys/session_cache.cpp) keeps one warm interactive session
+cache on the simulation worker and one per-thread cold cache (`ColdSessionCache()`) for batch runs (Monte Carlo draws,
+2-D/3-D parameter step grids). A line-by-line netlist diff (including temperature) reuses the kept model when only the
+value token of a resistor, capacitor, inductor, DC voltage source, switch, or logic input changes, or when a
+potentiometer's `R=` / `WIPER=` metadata changes (mapped to `R-<name>a` and `R-<name>b`); any topology, waveform, or
+model parameter change triggers a clean rebuild. Because the netlist carries every compile-relevant figure of every
+part, the earlier value-only circuit restriction on cold caches is lifted: Monte Carlo and stepped runs across full
+semiconductor circuits reuse the kept model per worker thread and start every draw cold.
 
-[`explain.h`](../../nodalys/include/nodalys/explain.h) takes a solve apart for the classroom:
-`ExplainOperatingPointMatrix` compiles a circuit, finds its operating point and returns the labeled MNA system (node
-voltages and named branch currents), its right-hand side, its solution and one stamp per device — each device stamped
-alone into an empty system, so its contribution reads by itself. `ExplainFirstStepCompanions` returns the
-backward-Euler companion model of every capacitor at the first transient step (G = C/h, I_eq = -C·v0/h from the
-operating-point voltage). The device base carries two small contracts for this: a virtual `GetBranch()` (the branch
-unknown a device carries, -1 otherwise) and a `Capacitor` role in `DeviceRoles`. The Explain window of the GUI draws
-all of it; the Newton trace below feeds its iteration table.
-
-The operating point entries keep a **Newton trace** (`NewtonIteration` in `types.h`): one record per iteration with
-the normalized residual (`MnaSystem::ResidualNorm`, the worst KCL/KVL mismatch over the tolerance its row allows),
-the normalized step from the previous iterate, and whether a device limited it. `ConvergenceOptions::Trace` points
-at the vector to fill; the two operating point entries set it and move the trace into `OperatingPointResult`, while
-transient steps and batch sweeps leave it null and the loop untouched. The trace counts across the passes of a
-gmin/source-stepping fallback, so a difficult circuit shows the whole recovery. The Operating point tab plots it on
-a logarithmic axis for teaching and debugging.
+- **Explain Mode ([`explain.h`](../../nodalys/include/nodalys/explain.h)):** `ExplainOperatingPointMatrix` returns the
+  labeled MNA system, right-hand side, solution, and isolated per-device stamps; `ExplainFirstStepCompanions` reports the
+  first-step Backward Euler companion model of each capacitor ($G = C/h$, $I_{\text{eq}} = -C v_0 / h$).
+- **Convergence View (`NewtonIteration` in `types.h`):** When `ConvergenceOptions::Trace` is supplied, each Newton
+  iterate records its normalized residual (`MnaSystem::ResidualNorm`), step norm, and limiting state across fallback
+  passes into `OperatingPointResult::NewtonTrace`, feeding `imcsim`'s logarithmic convergence plot.
+- **Component Fidelity (`ComponentFidelity::IDEAL` / `REAL`):** Diodes, Zeners, LEDs, BJTs, MOSFETs, and op-amps in
+  `imcsim` can switch individually between Ideal and Real fidelity (`compiler_parts.cpp`), stripping or keeping parasitic
+  resistances, capacitances, and second-order limits consistently across both `Nodalys` and `ngspice`.
 
 ---
 
@@ -262,16 +257,17 @@ a logarithmic axis for teaching and debugging.
 | Analysis (`AnalysisKind`) | SPICE Command | `ngspice` | `Nodalys` | `Nodalys` Implementation & Notes |
 | :--- | :---: | :---: | :---: | :--- |
 | **Operating Point** | `.op` | ✅ | ✅ **Ready** | [`dc_analysis.cpp`](../../nodalys/src/analyses/dc/dc_analysis.cpp) — Newton-Raphson + `pnjlim`/`fetlim` + *Gmin stepping* + *Source stepping* + bistable logic damping. |
-| **DC Sweep** (1D & 2D) | `.dc` | ✅ | ✅ **Ready** | [`dc_analysis.cpp`](../../nodalys/src/analyses/dc/dc_analysis.cpp) — 1-source or 2-source (`Swept` + `Stepped`) sweep with homotopic warm-start continuation. |
-| **Transient** | `.tran` | ✅ | ✅ **Ready** | [`transient_analysis.cpp`](../../nodalys/src/analyses/transient/transient_analysis.cpp) — Trapezoidal + Backward Euler, 3rd divided-difference LTE, *breakpoints*, live chunk streaming, and logic delays. |
-| **AC Sweep (Bode)** | `.ac` | ✅ | ✅ **Ready** | [`ac_analysis.cpp`](../../nodalys/src/analyses/ac/ac_analysis.cpp) — Operating point linearization + complex MNA solver $\mathbf{Y}(j\omega)\mathbf{V} = \mathbf{I}$ (gain in dB and phase in $(-180^\circ, +180^\circ]$), `dec`, `oct` or `lin` sweep. |
+| **DC Sweep** (1D & 2D) | `.dc` | ✅ | ✅ **Ready** | [`dc_analysis.cpp`](../../nodalys/src/analyses/dc/dc_analysis.cpp) — 1-source or 2-source (`Swept` + `Stepped`) sweep with homotopic warm-start continuation, plus 2-D/3-D parameter step grids in `imcsim`. |
+| **Transient** | `.tran` | ✅ | ✅ **Ready** | [`transient_analysis.cpp`](../../nodalys/src/analyses/transient/transient_analysis.cpp) — Backward Euler, Trapezoidal, and Gear-2, 3rd divided-difference LTE, Anderson-Björck exact event root finding (`transient_events.*`), cubic dense output (`dense_output.*`), and kept-model `LiveSession::ComputeTransient`. |
+| **AC Sweep (Bode)** | `.ac` | ✅ | ✅ **Ready** | [`ac_analysis.cpp`](../../nodalys/src/analyses/ac/ac_analysis.cpp) — Operating point linearization + parallel complex MNA solver $\mathbf{Y}(j\omega)\mathbf{V} = \mathbf{I}$ (`dec`/`oct`/`lin`), with stepped 2-D/3-D AC heat map view in `imcsim`. |
 | **Transfer Function** | `.tf` | ✅ | ✅ **Ready** | [`tf_analysis.cpp`](../../nodalys/src/analyses/tf/tf_analysis.cpp) — Small-signal DC gain ($A_v$ or $R_m$), input impedance $Z_{\text{in}}$, and output impedance $Z_{\text{out}}$. |
 | **Noise Analysis** | `.noise` | ✅ | ✅ **Ready** | [`noise_analysis.cpp`](../../nodalys/src/analyses/noise/noise_analysis.cpp) — Adjoint complex solver $\mathbf{Y}(j\omega)^T \lambda = \mathbf{e}_{\text{out}}$, input/output spectral densities ($\text{V}/\sqrt{\text{Hz}}$), log-log RMS integration, and per-component noise shares, `dec`, `oct` or `lin` sweep. |
-| **S-Parameters** | `.sp` | ✅ | ✅ **Ready** | [`sp_analysis.cpp`](../../nodalys/src/analyses/sp/sp_analysis.cpp) — Multiport scattering matrix $\mathbf{S}(j\omega)$ from one port up, single-LU multi-RHS solve, exact $\mathbf{Z}$ and $\mathbf{Y}$ matrices (absent where the circuit has none), Return Loss, Insertion Loss, VSWR, Input Impedance, and Touchstone export. |
+| **S-Parameters** | `.sp` | ✅ | ✅ **Ready** | [`sp_analysis.cpp`](../../nodalys/src/analyses/sp/sp_analysis.cpp) — Multiport scattering matrix $\mathbf{S}(j\omega)$ from one port up, single-LU multi-RHS solve, exact $\mathbf{Z}$ and $\mathbf{Y}$ matrices (absent where the circuit has none), Return Loss, Insertion Loss, VSWR, Input Impedance, 2-port stability ($K$, $\mu$, $\mu'$, circles) & noise ($NF$, $F_{\min}$, $R_n$, $\Gamma_{\text{opt}}$), and Touchstone export. |
+| **Loop Stability** | `.stb` | ❌ | ✅ **Ready** | [`stb_analysis.cpp`](../../nodalys/src/analyses/stb/stb_analysis.cpp) — Bilateral dual-injection return ratio $T(j\omega)$, phase margin, and gain margin across a `0 V` loop probe without disturbing DC bias or loading. |
 | **Pole-Zero** | `.pz` | ✅ | ✅ **Ready** | [`pz_analysis.cpp`](../../nodalys/src/analyses/pz/pz_analysis.cpp) — Generalized eigenvalue solver $(\mathbf{G}, -\mathbf{C})$ and Rosenbrock pencil $(\mathbf{A}_z, -\mathbf{B}_z)$ via pure C++23 QZ algorithm, after balancing and exact removal of algebraic rows ([`pencil_reduction.cpp`](../../nodalys/src/linear/eigen/pencil_reduction.cpp)), with the checks of [`pz_checks.cpp`](../../nodalys/src/analyses/pz/pz_checks.cpp). |
 | **Sensitivity** | `.sens` | ✅ | ✅ **Ready** | [`sens_analysis.cpp`](../../nodalys/src/analyses/sens/sens_analysis.cpp) — Transposed adjoint solve $\mathbf{J}^T \boldsymbol{\lambda} = \mathbf{d}$, analytical device derivatives, 100% normalized scale, and subcircuit/potentiometer aggregation. |
 | **AC Sensitivity** | `.sens ... ac` | ❌ (wrong with forward-biased devices) | ✅ **Ready** | [`ac_sens_analysis.cpp`](../../nodalys/src/analyses/ac_sens/ac_sens_analysis.cpp) — Transposed complex adjoint solve per frequency, the bias term of the nonlinear devices through the DC adjoint, and the change of gain and phase for 1 % of each part, read from `.sens <out> ac dec|oct|lin <np> <fstart> <fstop>` by the netlist parser and the CLI ([`ac_sens_analysis.md`](./ac_sens_analysis.md)). |
-| **Harmonic Balance** | `.hb` | ❌ | ✅ **Ready** | [`hb_analysis.cpp`](../../nodalys/src/analyses/hb/hb_analysis.cpp) — Exclusive AFT Newton-Raphson solver with pure C++23 radix-2 FFT, Toeplitz/circulant conversion Jacobian, and source/gmin stepping continuation. |
+| **Harmonic Balance** | `.hb` | ❌ | ✅ **Ready** | [`hb_analysis.cpp`](../../nodalys/src/analyses/hb/hb_analysis.cpp) — Exclusive AFT Newton-Raphson solver (1-tone and 2-tone mixing, power sweep / $P_{1\text{dB}}$ / PAE / LSSP, and load-pull contours) with pure C++23 radix-2 FFT and source/gmin stepping continuation. |
 | **Truth Table** | Multiple `.op` | ✅ | ✅ **Ready** | Fully supported natively in imcsim UI without ngspice via smooth continuous logic macromodels ($C^\infty$). |
 
 ---
@@ -288,12 +284,11 @@ a logarithmic axis for teaching and debugging.
 | **Transfer-Function Sources** | `LAPLACE` $H(s)$, `ZDOMAIN` $H(z)$ | `LAPLACE` (convolution) | ✅ **Ready** | Controllable canonical state-space $H(s)$ (DC, AC, SP, Noise, PZ, HB, Transient) and zero-order hold $H(z)$ (DC, AC, SP, Noise, HB, Transient) ([`transfer_function_sources.md`](./transfer_function_sources.md)). |
 | **Fuses** | `imcsim_fuse` subcircuit | ✅ | ✅ **Ready** | Native device with a thermal state and a latch, with the blow time of `ngspice` within 3 % ([`fuse_device.md`](./fuse_device.md)). |
 | **Controlled Sources** | VCVS, VCCS, CCCS, CCVS | ✅ | ✅ **Ready** | Stamped into linear MNA system; zero-voltage current probes handled natively. |
-| **Semiconductors** | Diode, Zener, LED, BJT (NPN/PNP), MOSFET (NMOS/PMOS) | ✅ | ✅ **Ready** | Shockley diode, Gummel-Poon BJT, Shichman-Hodges Level-1 MOSFET with charge depletion/diffusion, and a body diode with series resistance, junction capacitance and reverse recovery ([`mosfet_device.md`](./mosfet_device.md)). |
-| **IGBT** | N-channel IGBT, optional co-packaged diode | ❌ | ✅ **Ready** | Native device from datasheet figures: channel and on-state line, constant capacitances, turn-off tail ([`igbt_device.md`](./igbt_device.md)). |
-| **Macromodels** | Ideal Op-Amp, Boyle Op-Amp (LTC AN48) | ✅ | ✅ **Ready** | Real datasheet-level macromodel with CMRR, slew rate, finite gain-bandwidth, and output clamp. |
-| **Continuous Logic ($C^\infty$)** | NOT, BUFFER, AND, NAND, OR, NOR, XOR, XNOR, Schmitt Trigger | ✅ (`digital.cm`) | ✅ **Ready** | Hyperbolic tangent smooth macromodels with inertial delay RC filtering and Thevenin output stages. |
-| **Sequential Logic** | D Flip-Flop, SR Latch, SR Flip-Flop, T Flip-Flop, JK Flip-Flop | ✅ (`digital.cm`) | ✅ **Ready** | Cross-coupled multi-stage implementations with Newton-Raphson voltage change damping; the D flip-flop is the classic 7474 six-gate form, whose active-high asynchronous set and reset (`CircuitBuilder::AddDFlipFlop()`) override the clock. |
-| **Co-Simulation Bridge** | Verilog discrete-to-analog converter | ❌ | Planned *(groundwork only)* | Only the level conversion helpers and a smooth ramp exist in `src/bridge/`; the event-driven digital engine with analog bridges and the Verilog module hook that would use them are not written yet. |
+| **Semiconductors** | Diode, Zener, LED, BJT, MOSFET, VDMOS, JFET, MESFET | ✅ | ✅ **Ready** | Shockley diode, Gummel-Poon BJT, Shichman-Hodges Level-1 MOSFET with body diode ([`mosfet_device.md`](./mosfet_device.md)), VDMOS, JFET, and MESFET; per-part Ideal/Real fidelity in `imcsim`. |
+| **Power Switches** | SCR, TRIAC, DIAC, GTO, IGBT | ❌ (subckt) | ✅ **Ready** | Native [`ThyristorDevice`](./thyristor_device.md) (with `EventDevice` root-found commutation and $dv/dt$ / $t_q$ / temperature $I_H$) and datasheet [`IgbtDevice`](./igbt_device.md) with turn-off tail. |
+| **Macromodels** | Ideal Op-Amp, Boyle Op-Amp (LTC AN48) | ✅ | ✅ **Ready** | Datasheet-level macromodel with CMRR, slew rate, finite gain-bandwidth, output clamp, and Ideal/Real fidelity toggle. |
+| **Continuous & Event-Driven Logic** | Gates, Schmitt Trigger, Latches, Flip-Flops | ✅ (`digital.cm`) | ✅ **Ready** | Smooth $C^\infty$ tanh macromodels plus event-driven `DigitalEngineDevice` (`src/digital/`) with A2D/D2A bridges and `EventDevice` root-found rollback. |
+| **Verilog / RTL Co-Simulation** | External digital simulator bridge | ❌ | Planned *(groundwork only)* | Voltage/logic level helpers and `CoSimPin` exist in `src/bridge/`; attaching an external Verilog/Verilator runtime remains planned. |
 
 ---
 
@@ -301,15 +296,18 @@ a logarithmic axis for teaching and debugging.
 
 | Feature / Tool | Status in `Nodalys` | Description |
 | :--- | :---: | :--- |
-| **Standalone CLI (`nodalys`)** | ✅ **Ready** | Command-line tool accepting standard SPICE netlists from arguments or standard input (`stdin`); `--analysis sens` runs both the DC and the AC `.sens` of a netlist ([`ac_sens_analysis.md`](./ac_sens_analysis.md)). |
-| **Multi-Format Export** | ✅ **Ready** | Standalone exporter formatting results into CSV, JSON, SPICE Raw, and Touchstone (.sNp) formats (`--format`), including two-port `.sp` noise parameters (`NF_dB`, `Fmin_dB`, `Rn_Ohm`, `GammaOpt`) and AC sensitivity. |
-| **Component Parameter Stepping** | ✅ **Ready** | Steps $R, C, L$ across `.tran`, `.ac`, and `.dc` runs directly through `imcsim` controls. |
+| **Standalone CLI (`nodalys`)** | ✅ **Ready** | Command-line tool accepting standard SPICE netlists from arguments or `stdin` (`--analysis` includes `op`, `tran`, `dc`, `ac`, `tf`, `noise`, `sp`, `pz`, `sens`, `hb`, `stb`). |
+| **Multi-Format Export** | ✅ **Ready** | Standalone exporter formatting results into CSV, JSON, SPICE Raw, and Touchstone (`.sNp`), including two-port `.sp` noise parameters, `.stb`, and AC sensitivity. |
+| **2-D / 3-D Parameter Sweeps & AC Heat Map** | ✅ **Ready** | Multi-dimensional stepped grids across `.tran`, `.ac`, and `.dc` with nested-batch `MaxThreads` budgeting and `imcsim` 2-D AC gain/phase heat map slices. |
+| **Advanced Monte Carlo & Cold Cache Reuse** | ✅ **Ready** | Parallel seeded draws (`MixSeed`) with component match groups, Latin hypercube sampling, yield evaluation, and netlist-complete cold `LiveSession` reuse per worker thread. |
+| **Convergence View & Explain Mode** | ✅ **Ready** | Logarithmic `NewtonTrace` iteration plot (`ConvergenceOptions::Trace`) plus classroom MNA matrix stamp and first-step capacitor companion breakdown (`explain.h`). |
+| **Component Fidelity Levels** | ✅ **Ready** | Per-component `Ideal` / `Real` toggle on diodes, BJTs, MOSFETs, and op-amps (`ComponentFidelity`) mapped consistently across `Nodalys` and `ngspice`. |
+| **Live Simulation Mode** | ✅ **Ready** | Clock-paced live transient running on kept `LiveSession::ComputeTransient`, with mid-run `LiveEditableDevice` updates (including potentiometers) and automatic pre-run restore. |
 | **Fourier / Spectrum Analysis** | ✅ **Ready** | High-resolution FFT post-processed over `ComputeTransient` waveforms. |
-| **Live Simulation Mode** | ✅ **Ready** | Live transient paced against the clock (`simulation/live_pace.h`, shared with ngspice), paused and resumed, with changes applied between chunks. |
-| **Temperature Sweep ($T$)** | ✅ **Ready** | `Circuit::SetTemperature()` applies the SPICE temperature laws of the diode, BJT and MOSFET relative to the nominal $T_{\text{nom}} = 27\,^\circ\text{C}$, and `temper` in an expression reads it. |
-| **Initial Conditions (`.ic`, `.nodeset`)** | ✅ **Ready** | Element-level `uic` on capacitors ($V_0$) and inductors ($I_0$), node `.ic` (held in the operating point, or the start of the capacitors on the node with `uic`; see [`transient_analysis.md`](./transient_analysis.md)) and `.nodeset`, a first Newton pass pulled to the guesses and then released ([`dc_analysis.md`](./dc_analysis.md), 1.7). |
-| **Gear-2 / BDF-2 Integration** | ✅ **Ready** | Variable-step Gear-2 beside the trapezoidal rule and Backward Euler, picked by `TransientConfig::Method` or the integration method of the solver options, with 3rd divided-difference LTE step control ([`transient_analysis.md`](./transient_analysis.md), 1.2). |
-| **Vendor SPICE `.subckt` Parsing** | ✅ **Ready** | `AddSubcircuitText()` reads a subcircuit kept as text, and `ParseNetlist()` and the CLI place the `X` lines of a netlist through it, with its parameters, `{expressions}`, `.model` cards and nested subcircuits; what it cannot simulate is refused with the line ([`subcircuit_text.md`](./subcircuit_text.md)). |
+| **Temperature Sweep ($T$)** | ✅ **Ready** | `Circuit::SetTemperature()` applies SPICE temperature laws of the diode, BJT, MOSFET, and thyristor $I_H(T)$ relative to $T_{\text{nom}} = 27\,^\circ\text{C}$, plus `temper` in expressions. |
+| **Initial Conditions (`.ic`, `.nodeset`)** | ✅ **Ready** | Element `uic`, node `.ic` ([`transient_analysis.md`](./transient_analysis.md)), and `.nodeset` two-pass pull/release ([`dc_analysis.md`](./dc_analysis.md), 1.7). |
+| **Gear-2 / BDF-2 Integration** | ✅ **Ready** | Variable-step Gear-2 beside Trapezoidal and Backward Euler, picked by `TransientConfig::Method` or solver options (auto-selected on circuits with a fuse or thyristor). |
+| **Vendor SPICE `.subckt` Parsing** | ✅ **Ready** | `AddSubcircuitText()` and `ParseNetlist()` expand `.subckt` / `X` blocks with parameters, `{expressions}`, `.model` cards, and nested blocks ([`subcircuit_text.md`](./subcircuit_text.md)). |
 
 ---
 
@@ -348,78 +346,23 @@ Measured on one development machine with `./out/release/bin/imcsim-tests "[.benc
 
 ### 5. Roadmap
 
-`Nodalys` is the default simulation backend of `imcsim`. Having reached feature parity on the analyses and part models used across the shipped examples, the phases below record what has landed alongside the remaining performance and capability work.
+`Nodalys` is the default simulation backend of `imcsim`. Through Release `0.24.0`, core SPICE parity, sparse LU solving, RF/large-signal analyses, classroom introspection, and live kept-model transients have shipped; the sections below separate shipped milestones from remaining future work.
 
-#### Done
+#### Done (through 0.24.0)
 
-| Item | SPICE Command | Notes |
-| :--- | :---: | :--- |
-| **Default Backend in `imcsim`** | — | `Nodalys` is the default simulation engine in `imcsim` (`Edit > Preferences > Simulation`). |
-| **Pole-Zero Analysis** | `.pz` | QZ algorithm over $(\mathbf{G}, -\mathbf{C})$ and the Rosenbrock pencil. |
-| **DC Sensitivity** | `.sens` | One transposed adjoint solve $\mathbf{J}^T \boldsymbol{\lambda} = \mathbf{d}$ for every part. |
-| **AC Sensitivity** | `.sens ... ac` | One transposed complex solve per frequency, plus the bias term of the nonlinear devices; the Sensitivity analysis of `imcsim` has an AC kind for it. |
-| **RF S-Parameters** | `.sp` | One or more ports, power waves, Z and Y matrices, Touchstone export, Smith chart in `imcsim`. |
-| **2-Port RF Stability Metrics** | `.sp` | Rollett $K$, Edwards-Sinsky $\mu$/$\mu'$, MAG/MSG, unilateral gain, and Smith-chart stability circles in `imcsim`. |
-| **Harmonic Balance (1-Tone)** | `.hb` | AFT Newton with source and gmin stepping; refused above 4000 dense unknowns. |
-| **Live Transient** | — | Paced against the clock and paused through the pace `imcsim` shares with `ngspice`. |
-| **Gear-2 / BDF-2 Integration** | `.options method=gear` | Variable-step BDF-2 beside Trapezoidal and Backward Euler, used automatically on circuits with a fuse when Integration is Default ([`transient_analysis.md`](./transient_analysis.md)). |
-| **Behavioral Sources** | `B` element | Free expressions of node voltages, currents, and time with forward-mode automatic differentiation ([`behavioral_source.md`](./behavioral_source.md)). |
-| **Temperature** | `.temp`, `tnom` | SPICE temperature laws of the diode, BJT, and MOSFET relative to `tnom`, plus `temper` in expressions. |
-| **Noise & Random Sources in Transient** | `TRNOISE`, `TRRANDOM` | White, $1/f$, and telegraph noise plus uniform, Gaussian, exponential, and Poisson draws from a seeded generator ([`random_draws.cpp`](../../nodalys/src/devices/sources/random_draws.cpp)). |
-| **SPICE-Text Subcircuits** | `.subckt` / `X` | Vendor `.subckt` models kept as SPICE text, with parameters, `{expressions}`, `.model` cards, and nested blocks ([`subcircuit_text.md`](./subcircuit_text.md)). |
-| **Node Initial Conditions** | `.ic`, `.nodeset` | Node `.ic` clamped in transient startup OP ([`transient_analysis.md`](./transient_analysis.md)) and `.nodeset` two-pass pull/release ([`dc_analysis.md`](./dc_analysis.md), 1.7). |
-| **Parallel Monte Carlo, Parameter Steps & Truth Tables** | — | Independent runs dispatched across worker threads via `RunBatch` ([`parallel_runs.h`](../../app-core/simulation/parallel_runs.h)) when `SupportsConcurrentRuns` is true. |
-| **Parallel AC Sweep** | `.ac` | Frequency points dispatched across a per-batch `std::jthread` team ([`parallel_batch.h`](../../nodalys/src/parallel/parallel_batch.h)) with a static partition and one shared symbolic ordering; bitwise identical to the serial sweep on any core count while the sparsity pattern is stable. |
-| **Batched Sparse Solve** | — | Many real or complex systems sharing one sparsity pattern solved on a worker team with one symbolic ordering and per-worker numeric workspaces ([`batched_solve.h`](../../nodalys/src/mna/batched_solve.h)); the AC sweep runs on it, and Monte Carlo and power sweeps can adopt it. |
-| **Transmission Lines & Differential Ports** | `T`, `P` | Differential `CircuitPort` (`NegativeNode`), lossless Bergeron `.tran`, and dispersive skin-effect / $\tan\delta$ telegrapher lines in `.ac`, `.sp`, `.noise`, `.sens ... ac`, and `.hb` ([`transmission_line.md`](./transmission_line.md)). |
-
-#### Phase 1 — Remaining Performance Parity
-
-| Item | Why | Today |
+| Milestone | Scope | Notes |
 | :--- | :--- | :--- |
-| **Sparse MNA Solver** (KLU-style, AMD ordering, symbolic reuse) | The dense LU makes the analyses users run most the slowest on larger circuits: the transient runs at 0.07x to 0.26x of `ngspice` and the AC sweep of a 100-node network at 0.34x (section 4), and it caps harmonic balance at 4000 unknowns. | Dense LU |
+| **Core & RF Analyses** | `.op`, `.dc`, `.tran`, `.ac`, `.tf`, `.noise`, `.sp`, `.stb`, `.pz`, `.sens` (DC & AC), `.hb` | Includes 2-port RF stability & noise, bilateral `.stb` loop stability, 1-tone/2-tone `.hb`, power sweep ($P_{1\text{dB}}$, PAE, LSSP), and load-pull contours. |
+| **Sparse MNA & Parallelism** | `BasicSparseLu`, `batched_solve.h`, `parallel_batch.h` | Gilbert-Peierls sparse LU + AMD ordering, batched symbolic reuse, and per-batch `std::jthread` workers with nested-batch `MaxThreads` budgeting. |
+| **0.21–0.22 Foundations** | Gear-2, `B` elements, `.subckt`, `.ic`/`.nodeset`, `TRNOISE`/`TRRANDOM`, `LAPLACE`/`ZDOMAIN`, `TL`, RF blocks, IGBT, SCR/TRIAC/DIAC/GTO, VDMOS/JFET/MESFET | Native datasheet/behavioral device library and SPICE-text subcircuit expansion with deterministic seeded draws (`MixSeed`, `TransientConfig::Seed`). |
+| **0.23.0 Sweeps, Monte Carlo & Introspection** | 2-D/3-D sweeps & AC heat map, Advanced Monte Carlo, Convergence View, Explain Mode | Stepped parameter grids with AC heat map slices; Monte Carlo match groups, Latin hypercube sampling & yield; logarithmic `NewtonTrace` plot; `explain.h` matrix stamps and capacitor companions. |
+| **0.24.0 Transient Precision, Reuse & Fidelity** | Exact events, cubic dense output, `LiveSession::ComputeTransient`, netlist-complete cold reuse, Ideal/Real fidelity | `EventDevice` + Anderson-Björck root finding (`transient_events.*`); cubic dense output (`dense_output.*`); kept-model live transient & potentiometer reuse; `ComponentFidelity::IDEAL` / `REAL`; event-driven `DigitalEngineDevice` (`src/digital/`). |
 
-**Done when** the transient and AC benchmarks are no slower than `ngspice`.
+#### Planned / Future
 
-#### Phase 2 — Cheap Wins for the Users of `imcsim`
-
-| Item | Why |
-| :--- | :--- |
-| **Loop Gain / Stability** (`.stb`, Tian) | Phase and gain margin of a feedback loop without breaking it, over the existing AC solver; it fits the op-amp and regulator circuits `imcsim` is used for. |
-| **Worst-Case (EVA) and RSS Tolerance** | The DC sensitivities times the tolerances `imcsim` already keeps: instant bounds beside Monte Carlo. |
-
-#### Phase 3 — Extending Harmonic Balance and Sensitivity
-
-| Item | Why |
-| :--- | :--- |
-| **Power Sweep / P1dB / PAE / Large-Signal $S_{ij}$** | An amplitude loop over `ComputeHarmonicBalance`. |
-| **Modal Analysis and Participation Factors** | Every natural pole of $(\mathbf{G}, \mathbf{C})$ from the QZ solver, with the $L$ and $C$ that take part in each. |
-
-#### Phase 4 — Long Term, Revisited on Demand
-
-HB-AC / HB-Noise / HB-XF (`PAC`, `PNoise`, `PXF`), automatic transient noise, autonomous harmonic balance for
-oscillators and phase noise, multi-tone harmonic balance (IMD, IIP3, mixers), circuit envelope and load-pull. They
-serve RF and IC designers more than the interactive use `imcsim` is built for, they all grow with the dense HB
-Jacobian until the sparse solver of phase 1 lands, and each one also costs `imcsim` an Output tab, its exports, file
-settings and tests, as harmonic balance did.
-
-#### Reference: Analyses Beyond Upstream `ngspice 47`
-
-Comparison against upstream `ngspice 47` (`src/spicelib/analysis/`): upstream ships time-domain shooting `.pss`, small-signal Volterra distortion (`.disto`, up to 3rd order), manual `TRNOISE`/`TRRANDOM` sources, and only an unimplemented `WITH_HB` parser stub.
-
-| Analysis / Capability | Domain | `ngspice 47` (Upstream) | `Nodalys` / `imcsim` Today | Effort | Notes & Value Over `ngspice` |
-| :--- | :--- | :--- | :--- | :---: | :--- |
-| **Harmonic Balance (1-Tone Driven, `.hb`)** | RF / Nonlinear | Stub only (`WITH_HB` unimplemented; `.pss` uses shooting) | ✅ **Ready** | — | Direct frequency-domain steady state without waiting out long startup transients. |
-| **Power Sweep / P1dB / PAE / LSSP** | RF / Large-Signal | Not available (`.ac`/`.sp` are strictly small-signal) | Planned | Low | Amplitude/power loop over `ComputeHarmonicBalance` for compression (`P1dB`), PAE, and large-signal $S_{ij}$. |
-| **Load-Pull Contours** | RF / Large-Signal | Not available | Planned | Low / Medium | Complex load-impedance sweep via HB plotted as constant-power / efficiency contours on the Smith chart. |
-| **Loop Gain / Stability (`.stb` — Tian)** | Analog / Control | Not available | Planned | Low | Virtual bidirectional V/I probe in feedback loops computing open-loop $T(j\omega)$, phase margin, and gain margin without breaking DC bias or impedance loading. |
-| **Worst-Case (EVA) & RSS Tolerance** | Tolerance / Yield | Not available (manual scripting or Monte Carlo only) | Monte Carlo only | Low | Combines sensitivity vectors with `imcsim` component tolerances for instant RSS bounds and extreme-value corners. |
-| **2-Port RF Stability & Noise (`NF`, `Fmin`, `Rn`, `Sopt`)** | RF / Small-Signal | `.sp` supports `CKTspnoise`, but lacks $K$/$\mu$/circles | $K$, $\mu$, MAG/MSG & stability circles **Ready**; RF noise (`donoise`) planned | Low | Rollett $K$, $\mu$, $\mu'$, MAG/MSG, and Smith-chart stability circles are live in `imcsim`; multiport RF noise figures remain planned. |
-| **Modal / Eigenvalue & Participation Factors** | Linear Dynamics | SISO `.pz` only | SISO `.pz` only | Low / Medium | Computes all natural poles of $(\mathbf{G}, \mathbf{C})$ via QZ and ranks $L$/$C$ participation per mode to pinpoint resonances without choosing an I/O pair. |
-| **AC Sensitivity** | Sensitivity | Has `.sens ac`, wrong with forward-biased devices | ✅ **Ready** | — | Adjoint solves over the complex AC MNA plus the bias term of the nonlinear devices ([`ac_sens_analysis.md`](./ac_sens_analysis.md)). |
-| **HB & Transient Adjoint Sensitivity** | Sensitivity | Legacy `.sens2` transient unmaintained/off | DC and AC `.sens` only | Medium | Periodic HB Jacobian and time-domain companion matrices. |
-| **HB-AC / HB-Noise / HB-XF (`PAC`/`PNoise`/`PXF`)** | Periodic Small-Signal | Upstream has `.pss` shooting only (no HB conversion) | Planned | Medium / High | Linearizes around the converged HB periodic solution via the harmonic conversion matrix for mixers, choppers, and SMPS. |
-| **Automatic Transient Noise (`.trannoise`)** | Time / Noise | Manual `TRNOISE`/`TRRANDOM` voltage/current sources only | Planned | Medium / High | Automatically injects bandwidth-scaled thermal, shot, and $1/f$ noise per device during `.tran` for SNR and oscillator/comparator jitter. |
-| **Autonomous HB (Oscillators + Phase Noise)** | RF / Oscillators | `.pss` shooting only (needs stabilization time) | Planned *(fixed `f0`)* | High | Solves unknown oscillation frequency $f_0$ jointly in HB Newton with a phase constraint; suited to high-$Q$ crystal and LC oscillators. |
-| **Multi-Tone HB (IMD2 / IMD3 / IIP3 / Mixers)** | RF / Nonlinear | Not available (`.disto` is 3rd-order small-signal only) | Planned *(single-tone)* | High | Multidimensional spectral basis ($k_1 f_1 + k_2 f_2$) for non-commensurate LO+RF tones and large-signal intermodulation. |
-| **Circuit Envelope** | RF / Modulated | Not available | Planned | High | Integrates slow baseband modulation envelopes in time while solving the RF carrier spectrum via HB at each step. |
+| Item | Scope | Why |
+| :--- | :--- | :--- |
+| **Electrothermal Simulation** | Coupled thermal network | Self-heating power dissipation feeding dynamic junction temperature back into semiconductor and fuse parameters during `.tran` and `.op`. |
+| **Verilog / Verilator Co-Simulation** | External RTL bridge | Attaching an external Verilog/Verilator simulation loop to `src/bridge/` (`logic_bridge.h`) and `DigitalEngineDevice`. |
+| **Persistent Thread Pool & Heat Map Export** | Scheduler / UI export | Optional shared pool if high-frequency interactive re-runs justify replacing per-batch `std::jthread` teams, plus direct CSV/image export of 2-D/3-D heat map grids. |
+| **Long-Term RF & Tolerance Extensions** | On demand | Worst-case (EVA) / RSS tolerance bounds, modal participation factors, HB-AC / PNoise (`PAC`/`PNoise`/`PXF`), automatic `.trannoise`, autonomous oscillator HB, and circuit envelope. |
