@@ -85,6 +85,9 @@ EvaluateElementDc(const DigitalElement &element, const std::vector<DigitalLevel>
 [[nodiscard]] std::vector<DigitalLevel> EvaluateElementTransient(const DigitalElement &element,
                                                                  const std::vector<DigitalLevel> &inputs,
                                                                  DigitalElementState &state);
+void ResolveDigitalDcFixedPoint(const std::vector<DigitalElement> &elements,
+                                std::vector<DigitalLevel> &levels,
+                                std::vector<DigitalElementState> &states);
 
 } // namespace Nodalys
 

@@ -6,9 +6,13 @@
 #include "analyses/transient/transient_devices.h"
 
 #include "devices/device.h"
+#include "devices/sources/independent_sources.h"
+#include "devices/sources/transient_noise.h"
 #include <algorithm>
+#include <cstdint>
 #include <limits>
 #include <memory>
+#include <random>
 
 namespace Nodalys {
 
@@ -93,6 +97,20 @@ std::optional<std::string> CheckTransientDevices(const CompiledCircuit &compiled
         }
     }
     return std::nullopt;
+}
+
+/**
+ * @brief   Seeds all random/noise independent sources deterministically from `seed` (or hardware entropy when zero).
+ * @param[in,out] compiled  Compiled circuit holding the devices.
+ * @param[in]     seed      User-configured seed, or `0` to draw a fresh seed.
+ */
+void SeedDeviceRandomness(CompiledCircuit &compiled, const unsigned int seed) {
+    const std::uint64_t base_seed = seed != 0 ? static_cast<std::uint64_t>(seed) : std::random_device{}();
+    for (std::size_t index = 0; index < compiled.Devices.size(); ++index) {
+        if (IndependentSourceDevice *source = compiled.Devices[index]->AsIndependentSource()) {
+            source->SetRandomSeed(MixTransientSeed(base_seed, index));
+        }
+    }
 }
 
 /**

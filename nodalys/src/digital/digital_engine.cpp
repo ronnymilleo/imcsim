@@ -13,7 +13,6 @@ namespace Nodalys {
 
 namespace {
 
-constexpr int MAX_DC_PASSES = 64;
 constexpr double BREAKPOINT_EPS = 1e-15;
 constexpr double MIN_EDGE_DURATION = 1e-12;
 constexpr double CROSSING_NUDGE_FRACTION = 1e-9;
@@ -25,38 +24,6 @@ std::vector<DigitalLevel> GatherInputs(const DigitalElement &element, const Digi
         inputs.push_back(net == INVALID_DIGITAL_NET ? DigitalLevel::LOW : scheduler.GetLevel(net));
     }
     return inputs;
-}
-
-std::vector<DigitalLevel> GatherDcInputs(const DigitalElement &element, const std::vector<DigitalLevel> &levels) {
-    std::vector<DigitalLevel> inputs;
-    inputs.reserve(element.Inputs.size());
-    for (const DigitalNetId net : element.Inputs) {
-        inputs.push_back((net < levels.size()) ? levels[net] : DigitalLevel::LOW);
-    }
-    return inputs;
-}
-
-void ResolveDcFixedPoint(const std::vector<DigitalElement> &elements,
-                         std::vector<DigitalLevel> &levels,
-                         std::vector<DigitalElementState> &states) {
-    for (int pass = 0; pass < MAX_DC_PASSES; ++pass) {
-        bool changed = false;
-        for (std::size_t elem_i = 0; elem_i < elements.size(); ++elem_i) {
-            const DigitalElement &elem = elements[elem_i];
-            const std::vector<DigitalLevel> outs =
-                EvaluateElementDc(elem, GatherDcInputs(elem, levels), states[elem_i]);
-            for (std::size_t k = 0; k < elem.Outputs.size() && k < outs.size(); ++k) {
-                const DigitalNetId out_net = elem.Outputs[k];
-                if (out_net != 0 && levels[out_net] != outs[k]) {
-                    levels[out_net] = outs[k];
-                    changed = true;
-                }
-            }
-        }
-        if (!changed) {
-            break;
-        }
-    }
 }
 
 std::vector<bool> ClassifyAnalogBusUnknowns(const std::vector<CompiledDigitalElementSpec> &specs) {
@@ -199,6 +166,10 @@ void DigitalEngineDevice::Stamp(MnaSystem &sys, const std::vector<double> &x, co
         return;
     }
     m_LastEvalTime = context.Time;
+    if (context.HoldDiscreteState) {
+        StampDigitalBridges(sys, m_CommittedA2D, m_CommittedD2A, context.Time);
+        return;
+    }
     EvaluateTransientTrial(x, context.Time);
     StampDigitalBridges(sys, m_TrialA2D, m_TrialD2A, context.Time);
 }
@@ -239,7 +210,7 @@ std::complex<double> DigitalEngineDevice::AcTerminalCurrent(const int terminal,
  * @return  Populated DeviceRoles struct.
  */
 DeviceRoles DigitalEngineDevice::GetRoles() {
-    return {.Nonlinear = this, .Transient = this};
+    return {.Nonlinear = this, .Transient = this, .Event = this};
 }
 
 /**
@@ -268,15 +239,7 @@ void DigitalEngineDevice::AcceptStep(const std::vector<double> &x) {
     for (AnalogToDigitalBridge &bridge : m_TrialA2D) {
         bridge.LastVoltage = ReadUnknownVoltage(x, bridge.Unknown);
     }
-    m_CommittedTime = m_TrialScheduler.CurrentTime();
-    m_LastEvalTime = m_CommittedTime;
-    m_CommittedScheduler.RestoreSnapshot(m_TrialScheduler.CaptureSnapshot());
-    m_CommittedA2D = m_TrialA2D;
-    m_CommittedD2A = m_TrialD2A;
-    m_CommittedElements = m_TrialElements;
-    m_HasCommittedStart = true;
-    m_TrialHasSwitched = false;
-    m_TrialFirstCrossingTime = std::numeric_limits<double>::infinity();
+    CommitTrialState(m_TrialScheduler.CurrentTime());
 }
 
 /**
@@ -284,12 +247,7 @@ void DigitalEngineDevice::AcceptStep(const std::vector<double> &x) {
  */
 void DigitalEngineDevice::RejectStep() {
     m_LastEvalTime = m_CommittedTime;
-    m_TrialScheduler.RestoreSnapshot(m_CommittedScheduler.CaptureSnapshot());
-    m_TrialA2D = m_CommittedA2D;
-    m_TrialD2A = m_CommittedD2A;
-    m_TrialElements = m_CommittedElements;
-    m_TrialHasSwitched = false;
-    m_TrialFirstCrossingTime = std::numeric_limits<double>::infinity();
+    RestoreTrialFromCommitted();
 }
 
 /**
@@ -321,14 +279,7 @@ double DigitalEngineDevice::NextBreakpoint(const double time) const {
  */
 void DigitalEngineDevice::NoteCorner(const double time, const double /*max_step*/) {
     if (time == 0.0 && !m_HasCommittedStart) {
-        m_CommittedTime = 0.0;
-        m_CommittedScheduler.RestoreSnapshot(m_TrialScheduler.CaptureSnapshot());
-        m_CommittedA2D = m_TrialA2D;
-        m_CommittedD2A = m_TrialD2A;
-        m_CommittedElements = m_TrialElements;
-        m_HasCommittedStart = true;
-        m_TrialHasSwitched = false;
-        m_TrialFirstCrossingTime = std::numeric_limits<double>::infinity();
+        CommitTrialState(0.0);
     }
 }
 
@@ -351,6 +302,28 @@ double DigitalEngineDevice::MissedBreakpoint(const double step_start, const doub
         return std::min(step_end - BREAKPOINT_EPS, m_TrialFirstCrossingTime + CROSSING_NUDGE_FRACTION * span);
     }
     return std::numeric_limits<double>::infinity();
+}
+
+/**
+ * @brief   Returns the number of analog-to-digital input threshold indicators monitored by this engine.
+ * @return  Number of A2D input bridges.
+ */
+std::size_t DigitalEngineDevice::EventCount() const {
+    return m_CommittedA2D.size();
+}
+
+/**
+ * @brief   Evaluates the signed A2D threshold indicator for `index` relative to the committed logic state.
+ * @param[in] index  Zero-based A2D bridge index.
+ * @param[in] x      Solution vector to evaluate.
+ * @return  Negative in the pre-event committed logic level, zero at threshold, non-negative past it.
+ */
+double DigitalEngineDevice::EvaluateEvent(const std::size_t index, const std::vector<double> &x) const {
+    if (index >= m_CommittedA2D.size()) {
+        return -1.0;
+    }
+    const AnalogToDigitalBridge &bridge = m_CommittedA2D[index];
+    return EvaluateA2DBridgeEvent(bridge, m_CommittedScheduler.GetLevel(bridge.Net), x);
 }
 
 /**
@@ -411,6 +384,27 @@ void DigitalEngineDevice::BuildBridges(const std::vector<CompiledDigitalElementS
     m_InitialElementStates.assign(m_Elements.size(), {});
 }
 
+void DigitalEngineDevice::CommitTrialState(const double committed_time) {
+    m_CommittedTime = committed_time;
+    m_LastEvalTime = committed_time;
+    m_CommittedScheduler.RestoreSnapshot(m_TrialScheduler.CaptureSnapshot());
+    m_CommittedA2D = m_TrialA2D;
+    m_CommittedD2A = m_TrialD2A;
+    m_CommittedElements = m_TrialElements;
+    m_HasCommittedStart = true;
+    m_TrialHasSwitched = false;
+    m_TrialFirstCrossingTime = std::numeric_limits<double>::infinity();
+}
+
+void DigitalEngineDevice::RestoreTrialFromCommitted() {
+    m_TrialScheduler.RestoreSnapshot(m_CommittedScheduler.CaptureSnapshot());
+    m_TrialA2D = m_CommittedA2D;
+    m_TrialD2A = m_CommittedD2A;
+    m_TrialElements = m_CommittedElements;
+    m_TrialHasSwitched = false;
+    m_TrialFirstCrossingTime = std::numeric_limits<double>::infinity();
+}
+
 void DigitalEngineDevice::InitializeState() {
     m_HasCommittedStart = false;
     m_CommittedTime = 0.0;
@@ -421,11 +415,7 @@ void DigitalEngineDevice::InitializeState() {
     m_TrialScheduler.Reset(m_NetCount, DigitalLevel::UNKNOWN);
     m_TrialScheduler.SetLevelDirect(0, DigitalLevel::LOW);
     m_CommittedScheduler.RestoreSnapshot(m_TrialScheduler.CaptureSnapshot());
-    m_TrialA2D = m_CommittedA2D;
-    m_TrialD2A = m_CommittedD2A;
-    m_TrialElements = m_CommittedElements;
-    m_TrialHasSwitched = false;
-    m_TrialFirstCrossingTime = std::numeric_limits<double>::infinity();
+    RestoreTrialFromCommitted();
 }
 
 void DigitalEngineDevice::EvaluateDcState(const std::vector<double> &x) {
@@ -441,7 +431,7 @@ void DigitalEngineDevice::EvaluateDcState(const std::vector<double> &x) {
         bridge.LastVoltage = ReadUnknownVoltage(x, bridge.Unknown);
         levels[bridge.Net] = ClassifyDcBridgeVoltage(bridge.LastVoltage, bridge);
     }
-    ResolveDcFixedPoint(m_Elements, levels, m_TrialElements);
+    ResolveDigitalDcFixedPoint(m_Elements, levels, m_TrialElements);
     for (std::size_t net = 0; net < m_NetCount; ++net) {
         m_TrialScheduler.SetLevelDirect(static_cast<DigitalNetId>(net), levels[net]);
     }
@@ -453,13 +443,7 @@ void DigitalEngineDevice::EvaluateDcState(const std::vector<double> &x) {
 }
 
 void DigitalEngineDevice::EvaluateTransientTrial(const std::vector<double> &x, const double target_time) {
-    m_TrialScheduler.RestoreSnapshot(m_CommittedScheduler.CaptureSnapshot());
-    m_TrialA2D = m_CommittedA2D;
-    m_TrialD2A = m_CommittedD2A;
-    m_TrialElements = m_CommittedElements;
-    m_TrialHasSwitched = false;
-    m_TrialFirstCrossingTime = std::numeric_limits<double>::infinity();
-
+    RestoreTrialFromCommitted();
     SampleA2DBridges(m_TrialA2D, x, m_CommittedTime, target_time, m_TrialScheduler, m_TrialFirstCrossingTime);
     m_TrialScheduler.AdvanceTo(target_time,
                                [this](const DigitalNetId net, const double event_time, const DigitalLevel level) {

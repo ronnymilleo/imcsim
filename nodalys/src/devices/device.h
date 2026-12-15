@@ -15,6 +15,7 @@
 #include "mna/mna_system.h"
 #include "nodalys/types.h"
 #include <complex>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <memory>
@@ -25,6 +26,7 @@ namespace Nodalys {
 
 class BranchDevice;
 class CapacitorDevice;
+class EventDevice;
 class FrequencyDevice;
 class IndependentSourceDevice;
 class NonlinearDevice;
@@ -41,6 +43,7 @@ struct DeviceRoles {
     IndependentSourceDevice *IndependentSource = nullptr; ///< Independent voltage or current source view.
     const NonlinearDevice *Nonlinear = nullptr;           ///< Newton-Raphson and Harmonic Balance nonlinear capability.
     TransientDevice *Transient = nullptr;                 ///< Stateful time-integration and breakpoint capability.
+    const EventDevice *Event = nullptr;                   ///< Continuous threshold-crossing event indicator view.
     const CapacitorDevice *Capacitor = nullptr;           ///< Linear capacitor view, for the companion-model explain.
     const BranchDevice *Branch = nullptr;                 ///< Branch-current unknown view, for labeling the system.
 };
@@ -162,6 +165,33 @@ public:
         (void)x;
         return 0.0;
     }
+};
+
+/**
+ * @class   EventDevice
+ * @brief   Role interface for devices exposing continuous threshold-crossing event indicators for exact root finding.
+ */
+class EventDevice {
+public:
+    /**
+     * @brief   Destroys the event device role interface.
+     */
+    virtual ~EventDevice() = default;
+
+    /**
+     * @brief   Returns the number of continuous threshold-crossing event indicators exposed by this device.
+     * @return  Indicator count.
+     */
+    [[nodiscard]] virtual std::size_t EventCount() const = 0;
+
+    /**
+     * @brief   Evaluates the `index`-th threshold indicator at `x` relative to the committed discrete state.
+     * @details Returns `< 0` in the pre-event committed state, `0` at the exact threshold, and `>= 0` once crossed.
+     * @param[in] index  Zero-based indicator index in `[0, EventCount())`.
+     * @param[in] x      Solution vector at which to evaluate the indicator.
+     * @return  Signed event indicator value.
+     */
+    [[nodiscard]] virtual double EvaluateEvent(std::size_t index, const std::vector<double> &x) const = 0;
 };
 
 /**
@@ -388,6 +418,12 @@ public:
      * @return  Pointer to the TransientDevice interface, or nullptr when stateless.
      */
     [[nodiscard]] TransientDevice *AsTransient() { return GetRoles().Transient; }
+
+    /**
+     * @brief   Returns the threshold-crossing event capability when this device exposes event indicators.
+     * @return  Pointer to the EventDevice interface, or nullptr.
+     */
+    [[nodiscard]] const EventDevice *AsEvent() { return GetRoles().Event; }
 
     /**
      * @brief   Creates an independent copy of this device for an isolated simulation run.

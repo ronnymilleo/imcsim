@@ -21,6 +21,7 @@ namespace Nodalys {
 [[nodiscard]] std::optional<std::string> CheckTransientDevices(const CompiledCircuit &compiled);
 
 // Step lifecycle
+void SeedDeviceRandomness(CompiledCircuit &compiled, unsigned int seed);
 void NoteDeviceCorners(CompiledCircuit &compiled, double time, double max_step);
 void AcceptDeviceStep(CompiledCircuit &compiled, const std::vector<double> &x);
 void RejectDeviceStep(CompiledCircuit &compiled);
