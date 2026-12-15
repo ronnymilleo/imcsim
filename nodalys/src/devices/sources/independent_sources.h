@@ -85,6 +85,7 @@ public:
     void SetSourceScale(double scale);
     void SetRandomSeed(std::uint64_t seed);
 
+    void ResetTransientState() override;
     double NextBreakpoint(double time) const override;
 
     [[nodiscard]] DeviceRoles GetRoles() override {
@@ -132,6 +133,7 @@ public:
 
     double SamplePeriodicCurrent(int terminal, double time_seconds) const;
 
+    void ResetTransientState() override;
     void Stamp(MnaSystem &sys, const std::vector<double> &x, const TimeContext &time) override;
     void StampAc(MnaSystem &reactive, const std::vector<double> &x_dc) const override;
     double TerminalCurrent(int terminal, const std::vector<double> &x) const override;
@@ -152,7 +154,7 @@ private:
  * @class   VoltageSourceDevice
  * @brief   An independent voltage source between two nodes as a branch unknown.
  */
-class VoltageSourceDevice : public IndependentSourceDevice, public BranchDevice {
+class VoltageSourceDevice : public IndependentSourceDevice, public BranchDevice, public LiveEditableDevice {
 public:
     VoltageSourceDevice(int node_a,
                         int node_b,
@@ -172,6 +174,7 @@ public:
 
     [[nodiscard]] DeviceRoles GetRoles() override {
         DeviceRoles roles = IndependentSourceDevice::GetRoles();
+        roles.LiveEditable = this;
         roles.Branch = this;
         return roles;
     }
@@ -183,6 +186,7 @@ public:
                                            const std::vector<double> &x_dc,
                                            const std::vector<std::complex<double>> &x_ac,
                                            double omega) const override;
+    [[nodiscard]] std::optional<double> GetLiveValue(LiveQuantity quantity) const override;
     bool ApplyLiveChange(LiveQuantity quantity, double value) override;
     [[nodiscard]] std::optional<SensitivityDescriptor> DescribeSensitivity() const override;
     [[nodiscard]] double DcSensitivityDerivative(const DcAdjointView &point) const override;

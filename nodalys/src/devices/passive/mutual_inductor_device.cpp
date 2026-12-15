@@ -39,16 +39,7 @@ double ComputeWindingFlux(const std::vector<MutualWinding> &windings,
 MutualInductorDevice::MutualInductorDevice(std::vector<MutualWinding> windings, std::vector<double> inductance_matrix)
     : m_Windings(std::move(windings)), m_InductanceMatrix(std::move(inductance_matrix)), m_Histories(m_Windings.size()),
       m_SavedHistories(m_Windings.size()) {
-    const std::size_t count = m_Windings.size();
-    for (std::size_t row = 0; row < count; ++row) {
-        double initial_flux = 0.0;
-        for (std::size_t col = 0; col < count; ++col) {
-            const double initial_current = m_Windings[col].HasInitial ? m_Windings[col].InitialCurrent : 0.0;
-            initial_flux += m_InductanceMatrix[row * count + col] * initial_current;
-        }
-        m_Histories[row].Charge = initial_flux;
-    }
-    m_SavedHistories = m_Histories;
+    InitHistories();
 }
 
 void MutualInductorDevice::Stamp(MnaSystem &sys, const std::vector<double> & /*x*/, const TimeContext &time) {
@@ -105,6 +96,10 @@ std::complex<double> MutualInductorDevice::AcTerminalCurrent(const int terminal,
     return x_ac[static_cast<std::size_t>(branch)];
 }
 
+void MutualInductorDevice::ResetTransientState() {
+    InitHistories();
+}
+
 void MutualInductorDevice::AcceptStep(const std::vector<double> &x) {
     const std::size_t count = m_Windings.size();
     for (std::size_t row = 0; row < count; ++row) {
@@ -121,6 +116,20 @@ void MutualInductorDevice::RejectStep() {
 
 std::unique_ptr<Device> MutualInductorDevice::Clone() const {
     return std::make_unique<MutualInductorDevice>(*this);
+}
+
+void MutualInductorDevice::InitHistories() {
+    const std::size_t count = m_Windings.size();
+    m_Histories.assign(count, {});
+    for (std::size_t row = 0; row < count; ++row) {
+        double initial_flux = 0.0;
+        for (std::size_t col = 0; col < count; ++col) {
+            const double initial_current = m_Windings[col].HasInitial ? m_Windings[col].InitialCurrent : 0.0;
+            initial_flux += m_InductanceMatrix[row * count + col] * initial_current;
+        }
+        m_Histories[row].Charge = initial_flux;
+    }
+    m_SavedHistories = m_Histories;
 }
 
 } // namespace Nodalys

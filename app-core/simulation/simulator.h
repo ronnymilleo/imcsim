@@ -24,6 +24,7 @@ TransientRun RunTransient(const Circuit &circuit,
                           const TransientSettings &settings,
                           const std::optional<ParameterValue> &parameter = std::nullopt,
                           const RunMonitor &monitor = {},
+                          bool allow_warm_restart = false,
                           const std::optional<ParameterValue> &second_parameter = std::nullopt);
 ACSweepRun RunACSweep(const Circuit &circuit,
                       const ACSweepSettings &settings,

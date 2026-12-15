@@ -31,7 +31,8 @@ public:
     TransientRun RunTransient(const Circuit &circuit,
                               const TransientSettings &settings,
                               const std::optional<double> &temperature_celsius,
-                              const RunMonitor &monitor) override;
+                              const RunMonitor &monitor,
+                              bool allow_warm_restart = false) override;
     DCSweepRun RunDCSweep(const Circuit &circuit,
                           const DCSweepSettings &settings,
                           const std::optional<double> &temperature_celsius,
@@ -64,7 +65,7 @@ public:
 
 private:
     BackendCapabilities m_Capabilities;
-    /// The kept model of the last warm OP/DC/AC run, reused on value-only changes; confined to the simulation worker.
+    /// The kept model of the last warm run, reused on value-only changes; confined to the simulation worker.
     NodalysSessionCache m_SessionCache;
 };
 

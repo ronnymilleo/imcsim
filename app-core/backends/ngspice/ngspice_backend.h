@@ -28,7 +28,8 @@ public:
     TransientRun RunTransient(const Circuit &circuit,
                               const TransientSettings &settings,
                               const std::optional<double> &temperature_celsius,
-                              const RunMonitor &monitor) override;
+                              const RunMonitor &monitor,
+                              bool allow_warm_restart = false) override;
     ACSweepRun RunACSweep(const Circuit &circuit,
                           const ACSweepSettings &settings,
                           const std::optional<double> &temperature_celsius,

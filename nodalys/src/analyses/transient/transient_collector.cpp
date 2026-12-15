@@ -25,8 +25,8 @@ void ApplyLiveChanges(CompiledCircuit &compiled, const RunMonitor &monitor, std:
         if (found == compiled.ElementsByName.end()) {
             continue;
         }
-        TransientDevice *transient = found->second->AsTransient();
-        if ((transient == nullptr || !transient->ApplyLiveChange(change.Quantity, change.Value)) && messages) {
+        LiveEditableDevice *editable = found->second->AsLiveEditable();
+        if ((editable == nullptr || !editable->ApplyLiveChange(change.Quantity, change.Value)) && messages) {
             messages->push_back({std::format("nodalys: cannot apply live change to {}", change.Element), true});
         }
     }
@@ -149,6 +149,18 @@ void TransientCollector::AppendFinalPointIfNeeded(const double stop_time,
         || std::fabs(m_Result.Times.back() - stop_time) > TRANSIENT_STOP_POINT_TOLERANCE * std::max(1.0, stop_time)) {
         Append(stop_time, x, currents);
     }
+}
+
+/**
+ * @brief   Initializes chunk-streaming state at the start of a transient run.
+ * @param[in] monitor  Caller run monitor.
+ * @return  Initialized ChunkPublisher.
+ */
+ChunkPublisher MakeChunkPublisher(const RunMonitor &monitor) {
+    return {.Monitor = monitor,
+            .LastSend = std::chrono::steady_clock::now(),
+            .ChunkEnd = ResolveChunkSpan(monitor),
+            .Sent = 0};
 }
 
 /**

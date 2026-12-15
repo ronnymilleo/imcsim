@@ -159,6 +159,17 @@ void ZDomainSourceDevice::StampFrequencyDelta(const ComplexStamper &stamper, con
     stamper.Add(m_OutNeg, m_CtrlNeg, delta);
 }
 
+void ZDomainSourceDevice::ResetTransientState() {
+    std::ranges::fill(m_AcceptedState, 0.0);
+    m_AcceptedSampleIndex = 0;
+    m_AcceptedHeldOutput = 0.0;
+    m_PendingOutput = 0.0;
+    m_HasAcceptedStart = false;
+    m_LastStartedFromUic = false;
+    m_LastWasTransient = false;
+    m_LastStepSampled = false;
+}
+
 void ZDomainSourceDevice::AcceptStep(const std::vector<double> &x) {
     const double u = BranchVoltage(x, m_CtrlPos, m_CtrlNeg);
     if (!m_HasAcceptedStart) {

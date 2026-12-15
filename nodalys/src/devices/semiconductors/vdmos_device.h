@@ -45,6 +45,7 @@ public:
     double OutputNoiseVariance(const std::vector<double> &x_dc,
                                const std::vector<std::complex<double>> &adjoint,
                                double frequency_hz) const override;
+    void ResetTransientState() override;
     void AcceptStep(const std::vector<double> &x) override;
     void RejectStep() override;
     void SetTemperature(const ThermalConditions &thermal) override;

@@ -110,6 +110,16 @@ std::complex<double> CapacitorDevice::AcTerminalCurrent(const int terminal,
     return terminal == 0 ? current : -current;
 }
 
+void CapacitorDevice::ResetTransientState() {
+    m_History = {};
+    if (m_HasInitial) {
+        m_History.Charge = m_Capacitance * m_InitialVoltage;
+    }
+    m_SavedHistory = m_History;
+    m_LastConductance = 0.0;
+    m_EquivalentCurrent = 0.0;
+}
+
 void CapacitorDevice::AcceptStep(const std::vector<double> &x) {
     const double voltage = BranchVoltage(x, m_NodeA, m_NodeB);
     const double current = m_LastConductance * voltage + m_EquivalentCurrent;
@@ -119,6 +129,10 @@ void CapacitorDevice::AcceptStep(const std::vector<double> &x) {
 
 void CapacitorDevice::RejectStep() {
     m_History = m_SavedHistory;
+}
+
+std::optional<double> CapacitorDevice::GetLiveValue(const LiveQuantity quantity) const {
+    return quantity == LiveQuantity::CAPACITANCE ? std::optional<double>(m_Capacitance) : std::nullopt;
 }
 
 bool CapacitorDevice::ApplyLiveChange(const LiveQuantity quantity, const double value) {
@@ -228,6 +242,14 @@ std::complex<double> InductorDevice::AcTerminalCurrent(const int terminal,
     return terminal == 0 ? current : -current;
 }
 
+void InductorDevice::ResetTransientState() {
+    m_History = {};
+    if (m_HasInitial) {
+        m_History.Charge = m_Inductance * m_InitialCurrent;
+    }
+    m_SavedHistory = m_History;
+}
+
 void InductorDevice::AcceptStep(const std::vector<double> &x) {
     const double current = x[static_cast<std::size_t>(m_Branch)];
     m_History = AdvanceHistory(m_History, m_Inductance * current, BranchVoltage(x, m_NodeA, m_NodeB));
@@ -236,6 +258,10 @@ void InductorDevice::AcceptStep(const std::vector<double> &x) {
 
 void InductorDevice::RejectStep() {
     m_History = m_SavedHistory;
+}
+
+std::optional<double> InductorDevice::GetLiveValue(const LiveQuantity quantity) const {
+    return quantity == LiveQuantity::INDUCTANCE ? std::optional<double>(m_Inductance) : std::nullopt;
 }
 
 bool InductorDevice::ApplyLiveChange(const LiveQuantity quantity, const double value) {
@@ -278,7 +304,7 @@ std::unique_ptr<Device> InductorDevice::Clone() const {
  * @param[in] noisy       True to include Johnson-Nyquist thermal noise in `.noise` analysis.
  */
 ResistorDevice::ResistorDevice(const int node_a, const int node_b, const double resistance, const bool noisy)
-    : m_NodeA(node_a), m_NodeB(node_b), m_Conductance(1.0 / resistance), m_Noisy(noisy) {
+    : m_NodeA(node_a), m_NodeB(node_b), m_Resistance(resistance), m_Conductance(1.0 / resistance), m_Noisy(noisy) {
 }
 
 /**
@@ -286,7 +312,7 @@ ResistorDevice::ResistorDevice(const int node_a, const int node_b, const double 
  * @return  Resistance in Ohms.
  */
 double ResistorDevice::GetResistance() const {
-    return 1.0 / m_Conductance;
+    return m_Resistance;
 }
 
 /**
@@ -294,6 +320,7 @@ double ResistorDevice::GetResistance() const {
  * @param[in] resistance  New resistance in Ohms.
  */
 void ResistorDevice::SetResistance(const double resistance) {
+    m_Resistance = resistance;
     m_Conductance = 1.0 / resistance;
 }
 
@@ -330,6 +357,10 @@ double ResistorDevice::OutputNoiseVariance(const std::vector<double> & /*x_dc*/,
  */
 void ResistorDevice::SetTemperature(const ThermalConditions &thermal) {
     m_FourKt = GetFourKt(thermal);
+}
+
+std::optional<double> ResistorDevice::GetLiveValue(const LiveQuantity quantity) const {
+    return quantity == LiveQuantity::RESISTANCE ? std::optional<double>(m_Resistance) : std::nullopt;
 }
 
 bool ResistorDevice::ApplyLiveChange(const LiveQuantity quantity, const double value) {

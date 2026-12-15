@@ -14,6 +14,7 @@
 #include <nodalys/nodalys.h>
 
 #include <cstddef>
+#include <nodalys/circuit_builder.h>
 #include <string>
 #include <utility>
 #include <vector>
@@ -62,6 +63,31 @@ bool HasWarmNote(const std::vector<Nodalys::DiagnosticMessage> &messages) {
         }
     }
     return false;
+}
+
+bool HasMessage(const std::vector<Nodalys::DiagnosticMessage> &messages, const std::string &text) {
+    for (const Nodalys::DiagnosticMessage &message : messages) {
+        if (message.Text == text) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void CheckTransientMatches(const Nodalys::TransientResult &actual,
+                           const Nodalys::TransientResult &expected,
+                           const double tol = 1e-9) {
+    REQUIRE(actual.Times.size() == expected.Times.size());
+    REQUIRE(actual.NodeVoltages.size() == expected.NodeVoltages.size());
+    for (std::size_t i = 0; i < actual.Times.size(); ++i) {
+        CHECK_THAT(actual.Times[i], Catch::Matchers::WithinAbs(expected.Times[i], tol));
+    }
+    for (std::size_t node = 0; node < actual.NodeVoltages.size(); ++node) {
+        REQUIRE(actual.NodeVoltages[node].size() == expected.NodeVoltages[node].size());
+        for (std::size_t i = 0; i < actual.NodeVoltages[node].size(); ++i) {
+            CHECK_THAT(actual.NodeVoltages[node][i], Catch::Matchers::WithinAbs(expected.NodeVoltages[node][i], tol));
+        }
+    }
 }
 
 } // namespace
@@ -335,4 +361,234 @@ TEST_CASE("The free operating point entry carries the trace too", "[nodalys][liv
     REQUIRE(point.has_value());
     CHECK_FALSE(point->NewtonTrace.empty());
     CHECK(point->NewtonTrace.back().Residual <= 1.0);
+}
+
+TEST_CASE("LiveSession::ComputeTransient resets stateful devices so repeated runs match a cold run",
+          "[nodalys][live_session]") {
+    SECTION("RLC circuit with initial condition") {
+        Nodalys::CircuitBuilder builder;
+        builder.AddVdc("V1", 1, 0, 5.0);
+        builder.AddResistor("R1", 1, 2, 100.0);
+        builder.AddInductor("L1", 2, 3, 1e-3);
+        builder.AddCapacitor("C1", 3, 0, 1e-6, 0.0);
+        auto circuit = builder.Build();
+        REQUIRE(circuit.has_value());
+
+        const Nodalys::TransientConfig cfg{.StopTime = 1e-3, .TimeStep = 10e-6, .MaxStep = 10e-6};
+        const auto cold = Nodalys::ComputeTransient(*circuit, cfg, true);
+        REQUIRE(cold.has_value());
+
+        auto session = Nodalys::LiveSession::Create(*circuit);
+        REQUIRE(session.has_value());
+        const auto first = session->ComputeTransient(cfg, true);
+        const auto second = session->ComputeTransient(cfg, true);
+        REQUIRE(first.has_value());
+        REQUIRE(second.has_value());
+        CheckTransientMatches(*first, *cold, 1e-9);
+        CheckTransientMatches(*second, *cold, 1e-9);
+    }
+
+    SECTION("Hysteretic switch") {
+        Nodalys::CircuitBuilder builder;
+        builder.AddVpulse("V1",
+                          1,
+                          0,
+                          {.Low = 0.0,
+                           .High = 5.0,
+                           .Delay = 0.2e-3,
+                           .RiseTime = 0.1e-3,
+                           .FallTime = 0.1e-3,
+                           .Width = 0.4e-3,
+                           .Period = 1.0});
+        builder.AddSwitch("S1", 1, 2, 1, 0, {.Threshold = 2.5, .Hysteresis = 0.5});
+        builder.AddResistor("R1", 2, 0, 1e3);
+        auto circuit = builder.Build();
+        REQUIRE(circuit.has_value());
+
+        const Nodalys::TransientConfig cfg{.StopTime = 1e-3, .TimeStep = 10e-6, .MaxStep = 10e-6};
+        const auto cold = Nodalys::ComputeTransient(*circuit, cfg);
+        REQUIRE(cold.has_value());
+
+        auto session = Nodalys::LiveSession::Create(*circuit);
+        REQUIRE(session.has_value());
+        const auto first = session->ComputeTransient(cfg);
+        const auto second = session->ComputeTransient(cfg);
+        REQUIRE(first.has_value());
+        REQUIRE(second.has_value());
+        CheckTransientMatches(*first, *cold, 1e-9);
+        CheckTransientMatches(*second, *cold, 1e-9);
+    }
+
+    SECTION("Fuse that blows during the first run starts cold and unblown on the second") {
+        Nodalys::CircuitBuilder builder;
+        builder.AddVdc("V1", 1, 0, 5.0);
+        builder.AddFuse("FU1",
+                        1,
+                        2,
+                        {.RatedCurrent = 1.0, .MeltingI2t = 0.01, .ColdResistance = 0.01, .BlownResistance = 1e9});
+        builder.AddResistor("R1", 2, 0, 2.5);
+        auto circuit = builder.Build();
+        REQUIRE(circuit.has_value());
+
+        const Nodalys::TransientConfig cfg{.StopTime = 0.1,
+                                           .TimeStep = 1e-3,
+                                           .MaxStep = 1e-3,
+                                           .Method = Nodalys::IntegrationMethod::GEAR2};
+        const auto cold = Nodalys::ComputeTransient(*circuit, cfg);
+        REQUIRE(cold.has_value());
+        CHECK(cold->NodeVoltages[2].front() > 4.9);
+        CHECK(cold->NodeVoltages[2].back() < 1e-3);
+
+        auto session = Nodalys::LiveSession::Create(*circuit);
+        REQUIRE(session.has_value());
+        const auto first = session->ComputeTransient(cfg);
+        const auto second = session->ComputeTransient(cfg);
+        REQUIRE(first.has_value());
+        REQUIRE(second.has_value());
+        CheckTransientMatches(*first, *cold, 1e-9);
+        CheckTransientMatches(*second, *cold, 1e-9);
+    }
+
+    SECTION("Thyristor that latches on during the first run starts blocking on the second") {
+        Nodalys::CircuitBuilder builder;
+        builder.AddVdc("V1", 1, 0, 12.0);
+        builder.AddThyristor("SCR1", 1, 2, 3, {});
+        builder.AddResistor("R1", 2, 0, 100.0);
+        builder.AddVpulse("Vg",
+                          3,
+                          2,
+                          {.Low = 0.0,
+                           .High = 5.0,
+                           .Delay = 0.2e-3,
+                           .RiseTime = 1e-6,
+                           .FallTime = 1e-6,
+                           .Width = 50e-6,
+                           .Period = 1.0});
+        auto circuit = builder.Build();
+        REQUIRE(circuit.has_value());
+
+        const Nodalys::TransientConfig cfg{.StopTime = 1e-3,
+                                           .TimeStep = 10e-6,
+                                           .MaxStep = 10e-6,
+                                           .Method = Nodalys::IntegrationMethod::GEAR2};
+        const auto cold = Nodalys::ComputeTransient(*circuit, cfg);
+        REQUIRE(cold.has_value());
+        CHECK(cold->NodeVoltages[2].front() < 1e-3);
+        CHECK(cold->NodeVoltages[2].back() > 10.0);
+
+        auto session = Nodalys::LiveSession::Create(*circuit);
+        REQUIRE(session.has_value());
+        const auto first = session->ComputeTransient(cfg);
+        const auto second = session->ComputeTransient(cfg);
+        REQUIRE(first.has_value());
+        REQUIRE(second.has_value());
+        CheckTransientMatches(*first, *cold, 1e-9);
+        CheckTransientMatches(*second, *cold, 1e-9);
+    }
+
+    SECTION("Digital D flip-flop toggles identically across repeated runs") {
+        Nodalys::CircuitBuilder builder;
+        builder.AddClock("CLK", 1, 0, {.Frequency = 1e6, .DutyCycle = 0.5, .LogicLevel = 5.0, .StartDelay = 0.5e-6});
+        builder.AddDigitalDFlipFlop("FF1", 2, 3, 3, 1, {});
+        builder.AddResistor("RQ", 2, 0, 1e4);
+        builder.AddResistor("RQB", 3, 0, 1e4);
+        auto circuit = builder.Build();
+        REQUIRE(circuit.has_value());
+
+        const Nodalys::TransientConfig cfg{.StopTime = 4.5e-6, .TimeStep = 50e-9, .MaxStep = 50e-9};
+        const auto cold = Nodalys::ComputeTransient(*circuit, cfg);
+        REQUIRE(cold.has_value());
+
+        auto session = Nodalys::LiveSession::Create(*circuit);
+        REQUIRE(session.has_value());
+        const auto first = session->ComputeTransient(cfg);
+        const auto second = session->ComputeTransient(cfg);
+        REQUIRE(first.has_value());
+        REQUIRE(second.has_value());
+        CheckTransientMatches(*first, *cold, 1e-9);
+        CheckTransientMatches(*second, *cold, 1e-9);
+    }
+}
+
+TEST_CASE("LiveSession::ComputeTransient seeds from kept OP without replacing LastSolution",
+          "[nodalys][live_session]") {
+    Nodalys::CircuitBuilder builder;
+    builder.AddVpulse(
+        "V1",
+        1,
+        0,
+        {.Low = 5.0, .High = 0.0, .Delay = 0.2e-3, .RiseTime = 1e-6, .FallTime = 1e-6, .Width = 1.0, .Period = 2.0});
+    builder.AddResistor("R1", 1, 2, 1e3);
+    builder.AddDiode("D1", 2, 0, {.SaturationCurrent = 1e-14, .EmissionCoefficient = 1.5, .SeriesResistance = 2.0});
+    auto circuit = builder.Build();
+    REQUIRE(circuit.has_value());
+
+    auto session = Nodalys::LiveSession::Create(*circuit);
+    REQUIRE(session.has_value());
+    const auto op_before = session->ComputeOperatingPoint();
+    REQUIRE(op_before.has_value());
+    REQUIRE(op_before->NodeVoltages[2] > 0.5);
+
+    std::vector<Nodalys::DiagnosticMessage> messages;
+    const Nodalys::TransientConfig cfg{.StopTime = 1e-3, .TimeStep = 10e-6, .MaxStep = 10e-6};
+    const auto tran = session->ComputeTransient(cfg, false, {}, {}, &messages);
+    REQUIRE(tran.has_value());
+    CHECK(HasMessage(messages, "nodalys: live session seeded the transient from the previous solution"));
+    // Transient ends at 0 V input, far from the 5 V DC operating point
+    CHECK_THAT(tran->NodeVoltages[2].back(), Catch::Matchers::WithinAbs(0.0, 1e-3));
+
+    // LastSolution remained at the 5 V DC operating point (not replaced by the 0 V transient endpoint)
+    std::vector<Nodalys::DiagnosticMessage> op_messages;
+    const auto op_after = session->ComputeOperatingPoint({}, &op_messages);
+    REQUIRE(op_after.has_value());
+    CHECK(HasWarmNote(op_messages));
+    CHECK_THAT(op_after->NodeVoltages[2], Catch::Matchers::WithinAbs(op_before->NodeVoltages[2], 1e-5));
+    CHECK(op_after->NewtonTrace.size() <= 2);
+}
+
+TEST_CASE("LiveSession::ComputeTransient applies mid-run live changes and restores pre-run values afterwards",
+          "[nodalys][live_session]") {
+    Nodalys::CircuitBuilder builder;
+    builder.AddVdc("V1", 1, 0, 10.0);
+    builder.AddResistor("R-SW1", 1, 2, 1e9);
+    builder.AddPotentiometer("RV1", 2, 3, 0, 10e3, 0.5);
+    auto circuit = builder.Build();
+    REQUIRE(circuit.has_value());
+
+    auto session = Nodalys::LiveSession::Create(*circuit);
+    REQUIRE(session.has_value());
+
+    bool sent = false;
+    Nodalys::RunMonitor monitor;
+    monitor.ChunkSpan = 2e-3;
+    monitor.AfterChunk = [](double) { return true; };
+    monitor.TakeLiveChanges = [&sent]() -> std::vector<Nodalys::LiveChange> {
+        if (sent) {
+            return {};
+        }
+        sent = true;
+        return {{.Element = "R-SW1", .Quantity = Nodalys::LiveQuantity::RESISTANCE, .Value = 1e-3},
+                {.Element = "R-RV1a", .Quantity = Nodalys::LiveQuantity::RESISTANCE, .Value = 2e3},
+                {.Element = "R-RV1b", .Quantity = Nodalys::LiveQuantity::RESISTANCE, .Value = 8e3}};
+    };
+
+    const Nodalys::TransientConfig cfg{.StopTime = 10e-3, .TimeStep = 100e-6, .MaxStep = 100e-6};
+    const auto live_run = session->ComputeTransient(cfg, false, monitor);
+    REQUIRE(live_run.has_value());
+    // Initially open -> ~0 V; after closing switch and turning pot to 2k/8k -> 8 V
+    CHECK_THAT(live_run->NodeVoltages[3].front(), Catch::Matchers::WithinAbs(0.0, 1e-3));
+    CHECK_THAT(live_run->NodeVoltages[3].back(), Catch::Matchers::WithinAbs(8.0, 1e-3));
+
+    // Subsequent run without live changes sees the restored pre-run model (switch open, pot at 0.5)
+    const auto next_run = session->ComputeTransient(cfg);
+    REQUIRE(next_run.has_value());
+    CHECK_THAT(next_run->NodeVoltages[3].front(), Catch::Matchers::WithinAbs(0.0, 1e-3));
+    CHECK_THAT(next_run->NodeVoltages[3].back(), Catch::Matchers::WithinAbs(0.0, 1e-3));
+
+    // Closing only the switch via ApplyChanges confirms the potentiometer track also returned to 50% (5 V)
+    REQUIRE(session->ApplyChanges({{.Element = "R-SW1", .Quantity = Nodalys::LiveQuantity::RESISTANCE, .Value = 1e-3}})
+                .empty());
+    const auto op = session->ComputeOperatingPoint();
+    REQUIRE(op.has_value());
+    CHECK_THAT(op->NodeVoltages[3], Catch::Matchers::WithinAbs(5.0, 1e-3));
 }

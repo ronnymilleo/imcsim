@@ -47,6 +47,7 @@ public:
                                            const std::vector<double> &x_dc,
                                            const std::vector<std::complex<double>> &x_ac,
                                            double omega) const override;
+    void ResetTransientState() override;
     void AcceptStep(const std::vector<double> &x) override;
     void RejectStep() override;
 
@@ -59,6 +60,8 @@ private:
     std::vector<double> m_InductanceMatrix; ///< Row-major symmetric \f$N \times N\f$ matrix \f$\mathbf{L}\f$.
     std::vector<ChargeHistory> m_Histories;
     std::vector<ChargeHistory> m_SavedHistories;
+
+    void InitHistories();
 };
 
 } // namespace Nodalys

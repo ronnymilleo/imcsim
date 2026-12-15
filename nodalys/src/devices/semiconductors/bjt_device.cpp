@@ -408,6 +408,14 @@ bool BjtDevice::HasTransientState() const {
         || m_Parameters.CollectorCapacitance > 0.0;
 }
 
+void BjtDevice::ResetTransientState() {
+    m_HistoryBe = {};
+    m_SavedHistoryBe = {};
+    m_HistoryBc = {};
+    m_SavedHistoryBc = {};
+    m_Gqbe = m_Ieqbe = m_Gqbc = m_Ieqbc = 0.0;
+}
+
 void BjtDevice::AcceptStep(const std::vector<double> &x) {
     if (!HasTransientState()) {
         return;

@@ -193,6 +193,13 @@ bool DiodeDevice::HasTransientState() const {
     return m_Parameters.JunctionCapacitance > 0.0 || m_Parameters.TransitTime > 0.0;
 }
 
+void DiodeDevice::ResetTransientState() {
+    m_History = {};
+    m_SavedHistory = {};
+    m_CapConductance = 0.0;
+    m_CapEquivalent = 0.0;
+}
+
 void DiodeDevice::AcceptStep(const std::vector<double> &x) {
     if (!HasTransientState()) {
         return;

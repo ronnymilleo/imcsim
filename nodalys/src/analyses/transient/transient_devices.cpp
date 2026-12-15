@@ -100,6 +100,18 @@ std::optional<std::string> CheckTransientDevices(const CompiledCircuit &compiled
 }
 
 /**
+ * @brief   Restores every transient device in `compiled` to its clean pre-run state.
+ * @param[in,out] compiled  Compiled circuit holding the devices.
+ */
+void ResetTransientDevices(CompiledCircuit &compiled) {
+    for (const std::unique_ptr<Device> &device : compiled.Devices) {
+        if (TransientDevice *transient = device->AsTransient()) {
+            transient->ResetTransientState();
+        }
+    }
+}
+
+/**
  * @brief   Seeds all random/noise independent sources deterministically from `seed` (or hardware entropy when zero).
  * @param[in,out] compiled  Compiled circuit holding the devices.
  * @param[in]     seed      User-configured seed, or `0` to draw a fresh seed.
