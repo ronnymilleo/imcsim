@@ -25,16 +25,16 @@ class Circuit;
  * @brief   The kept Nodalys model of the last run, reused when the next circuit differs only in values the model can
  *          take without recompiling.
  * @details The netlist of the last run is the key: it carries the topology, the values, the models, the subcircuits
- *          and the solver options, so a line-by-line diff tells reuse from rebuild. Only the value token of a
- *          resistor, capacitor, inductor, DC voltage source or live-changeable part (switch, push button, logic
- *          input) may differ; any other changed line rebuilds the session, which is always correct, only slower. The
- *          temperature of the run is part of the key too.
+ *          and the solver options, and every compile-relevant figure of every part, so a line-by-line diff tells
+ *          reuse from rebuild. Only the value token of a resistor, capacitor, inductor, DC voltage source or
+ *          live-changeable part (switch, push button, logic input) may differ; any other changed line rebuilds the
+ *          session, which is always correct, only slower. The temperature of the run is part of the key too.
  * @note    Not thread-safe: one cache belongs to one thread. The backend keeps one for warm interactive runs on the
  *          simulation worker, and one per thread for cold runs, so concurrent batch draws share no model.
  */
 class NodalysSessionCache {
 public:
-    explicit NodalysSessionCache(bool only_value_parts = false);
+    NodalysSessionCache() = default;
 
     [[nodiscard]] std::expected<Nodalys::LiveSession *, std::string>
     Acquire(const Circuit &circuit,
@@ -55,8 +55,6 @@ private:
     std::optional<Entry> m_Entry;
     std::size_t m_Reuses = 0;
     std::size_t m_Rebuilds = 0;
-    /// Whether reuse is restricted to circuits whose parts are only values the netlist carries in full.
-    bool m_OnlyValueParts;
 };
 
 /**

@@ -56,12 +56,12 @@ Nodalys::IntegrationMethod ToNodalysMethod(const Circuit &circuit) {
  * @brief   The kept model of the calling thread's cold runs, one per thread so concurrent batch draws share nothing.
  * @details A batch draw reuses the model its thread compiled for a previous draw, applying the new values without
  *          recompiling; every draw starts cold, so its answer never depends on which draws ran before it on that
- *          thread. Reuse is restricted to circuits whose parts are only values the netlist carries in full, so a
- *          parameter the netlist does not show can never leave a stale model behind. The cache dies with its thread,
- *          which a batch team's workers do when the batch ends.
+ *          thread. The netlist carries every compile-relevant figure of every part, so a draw that changes only
+ *          values reuses the model, while one that changes a parameter rebuilds it and never runs stale. The cache
+ *          dies with its thread, which a batch team's workers do when the batch ends.
  */
 NodalysSessionCache &ColdSessionCache() {
-    thread_local NodalysSessionCache cache(true);
+    thread_local NodalysSessionCache cache;
     return cache;
 }
 
