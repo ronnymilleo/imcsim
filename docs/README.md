@@ -1,0 +1,40 @@
+# imcsim Documentation
+
+[Back to project README](../README.md)
+
+This hub indexes all guides, device model references, build instructions and engine documentation for **imcsim**.
+
+## Getting Started
+
+| Document | Description |
+| :--- | :--- |
+| [Tutorial](tutorial.md) | Step-by-step walkthrough that builds, simulates and exports a half-wave rectifier in ~10 minutes |
+| [Building from Source & Packaging](building.md) | Dependencies, CMake/Ninja builds on Linux, macOS and Windows, AUR, tests and settings paths |
+| [Themes](themes.md) | Side-by-side comparison of all 9 built-in themes (7 dark and 2 light) |
+
+## User Guide
+
+| Document | Description |
+| :--- | :--- |
+| [Editor & Schematics](guide/editor.md) | Interface layout, drafting, shortcuts, hierarchical blocks, imported SPICE subcircuits and file format |
+| [Parts & Properties](guide/parts.md) | Part placement, standard values, terminal order, current signs, Ideal vs Real fidelity and probes |
+| [Running & Live Mode](guide/running_and_live.md) | Choosing between Nodalys and ngspice, solver options, Convergence View, Explain Mode and Live transients |
+| [Analyses & Sweeps](guide/analyses.md) | OP, Transient, AC/DC sweeps, 1-D/2-D/3-D stepping, Monte Carlo, Noise, TF, Sensitivity, PZ, `.stb` and Truth Table |
+| [RF, Plots & Exports](guide/rf_and_plots.md) | Harmonic Balance, S-parameters, Link Budget, cursors, math channels, spectrum, overlays and SVG/CSV exports |
+
+## Simulation Models
+
+| Document | Description |
+| :--- | :--- |
+| [Models Overview](models/overview.md) | How imcsim models components, Ideal vs Real fidelity levels and engine differences |
+| [Passives & Sources](models/passive_and_sources.md) | Resistors, capacitors, inductors, potentiometers, transformers, fuses and independent/controlled/behavioral sources |
+| [Semiconductors & Op-Amps](models/semiconductors_and_opamps.md) | Diodes, BJTs, MOSFETs, VDMOS, IGBTs, SCR/TRIAC/GTO/DIAC thyristors and ideal/Boyle op-amps |
+| [RF & Digital](models/rf_and_digital.md) | Transmission lines, Touchstone blocks, RF IC blocks, digital gates, flip-flops and analog/digital bridges |
+
+## Nodalys Engine & Architecture
+
+| Document | Description |
+| :--- | :--- |
+| [Nodalys Technical Documentation](nodalys/README.md) | Clean-room C++23 solver architecture, MNA equations, device stamps and benchmark comparisons against ngspice |
+| [Architecture](architecture.md) | Include layer rules and Mermaid dependency diagrams for `nodalys`, `app-core` and `app-gui` |
+| [Nodalys Class Diagram](nodalys/class_diagram.html) | Interactive HTML class diagram generated from the `nodalys/` codebase |

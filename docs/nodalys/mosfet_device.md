@@ -5,7 +5,7 @@ The MOSFET of `Nodalys` is the SPICE level 1 (Shichman-Hodges) model,
 `CircuitBuilder::AddMosfet(name, drain, gate, source, is_nmos, MosfetParameters)` or from an `M` line whose `.model`
 card is `NMOS` or `PMOS`. Its body is tied to the source, as in a discrete part, so there is no body effect, and the
 junction from the body to the drain is its body diode. The MOSFETs of `imcsim` reach it through the same builder (see
-the MOSFETs section of [`docs/models.md`](../models.md)).
+the MOSFETs section of [`semiconductors_and_opamps.md`](../models/semiconductors_and_opamps.md)).
 
 ---
 
