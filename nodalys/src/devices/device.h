@@ -15,9 +15,11 @@
 #include "mna/mna_system.h"
 #include "nodalys/types.h"
 #include <complex>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <string_view>
 #include <vector>
 
@@ -25,8 +27,10 @@ namespace Nodalys {
 
 class BranchDevice;
 class CapacitorDevice;
+class EventDevice;
 class FrequencyDevice;
 class IndependentSourceDevice;
+class LiveEditableDevice;
 class NonlinearDevice;
 class SensitiveDevice;
 class TransientDevice;
@@ -41,6 +45,8 @@ struct DeviceRoles {
     IndependentSourceDevice *IndependentSource = nullptr; ///< Independent voltage or current source view.
     const NonlinearDevice *Nonlinear = nullptr;           ///< Newton-Raphson and Harmonic Balance nonlinear capability.
     TransientDevice *Transient = nullptr;                 ///< Stateful time-integration and breakpoint capability.
+    LiveEditableDevice *LiveEditable = nullptr;           ///< Interactive live parameter-update capability.
+    const EventDevice *Event = nullptr;                   ///< Continuous threshold-crossing event indicator view.
     const CapacitorDevice *Capacitor = nullptr;           ///< Linear capacitor view, for the companion-model explain.
     const BranchDevice *Branch = nullptr;                 ///< Branch-current unknown view, for labeling the system.
 };
@@ -165,9 +171,63 @@ public:
 };
 
 /**
+ * @class   EventDevice
+ * @brief   Role interface for devices exposing continuous threshold-crossing event indicators for exact root finding.
+ */
+class EventDevice {
+public:
+    /**
+     * @brief   Destroys the event device role interface.
+     */
+    virtual ~EventDevice() = default;
+
+    /**
+     * @brief   Returns the number of continuous threshold-crossing event indicators exposed by this device.
+     * @return  Indicator count.
+     */
+    [[nodiscard]] virtual std::size_t EventCount() const = 0;
+
+    /**
+     * @brief   Evaluates the `index`-th threshold indicator at `x` relative to the committed discrete state.
+     * @details Returns `< 0` in the pre-event committed state, `0` at the exact threshold, and `>= 0` once crossed.
+     * @param[in] index  Zero-based indicator index in `[0, EventCount())`.
+     * @param[in] x      Solution vector at which to evaluate the indicator.
+     * @return  Signed event indicator value.
+     */
+    [[nodiscard]] virtual double EvaluateEvent(std::size_t index, const std::vector<double> &x) const = 0;
+};
+
+/**
+ * @class   LiveEditableDevice
+ * @brief   Role interface for devices whose primary parameter can be read and updated live on a kept session.
+ */
+class LiveEditableDevice {
+public:
+    /**
+     * @brief   Destroys the live-editable device role interface.
+     */
+    virtual ~LiveEditableDevice() = default;
+
+    /**
+     * @brief   Reads the current parameter value for `quantity`, or `std::nullopt` when unsupported.
+     * @param[in] quantity  Parameter kind to inspect.
+     * @return  Current parameter value in SI units, or `std::nullopt`.
+     */
+    [[nodiscard]] virtual std::optional<double> GetLiveValue(LiveQuantity quantity) const = 0;
+
+    /**
+     * @brief   Applies an interactive live parameter change to the kept device.
+     * @param[in] quantity  Parameter kind to update.
+     * @param[in] value     New parameter value in SI units.
+     * @return  True if this device supports changing `quantity`.
+     */
+    virtual bool ApplyLiveChange(LiveQuantity quantity, double value) = 0;
+};
+
+/**
  * @class   TransientDevice
  * @brief   Role interface for devices participating in transient step commit/rollback, discrete mode switching,
- *          waveform breakpoint scheduling, or interactive live parameter changes.
+ *          or waveform breakpoint scheduling.
  */
 class TransientDevice {
 public:
@@ -175,6 +235,11 @@ public:
      * @brief   Destroys the transient device role interface.
      */
     virtual ~TransientDevice() = default;
+
+    /**
+     * @brief   Restores all transient integration, latching, and history state to the clean pre-run state.
+     */
+    virtual void ResetTransientState() {}
 
     /**
      * @brief   Saves the state of the accepted point `x` after each converged transient step.
@@ -207,18 +272,6 @@ public:
     virtual double NextBreakpoint(double time) const {
         (void)time;
         return std::numeric_limits<double>::infinity();
-    }
-
-    /**
-     * @brief   Applies an interactive live parameter change during transient simulation.
-     * @param[in] quantity  Parameter kind to update.
-     * @param[in] value     New parameter value in SI units.
-     * @return  True if this device supports changing `quantity`.
-     */
-    virtual bool ApplyLiveChange(LiveQuantity quantity, double value) {
-        (void)quantity;
-        (void)value;
-        return false;
     }
 
     /**
@@ -388,6 +441,18 @@ public:
      * @return  Pointer to the TransientDevice interface, or nullptr when stateless.
      */
     [[nodiscard]] TransientDevice *AsTransient() { return GetRoles().Transient; }
+
+    /**
+     * @brief   Returns the live-editable parameter capability when this device supports live value changes.
+     * @return  Pointer to the LiveEditableDevice interface, or nullptr when unsupported.
+     */
+    [[nodiscard]] LiveEditableDevice *AsLiveEditable() { return GetRoles().LiveEditable; }
+
+    /**
+     * @brief   Returns the threshold-crossing event capability when this device exposes event indicators.
+     * @return  Pointer to the EventDevice interface, or nullptr.
+     */
+    [[nodiscard]] const EventDevice *AsEvent() { return GetRoles().Event; }
 
     /**
      * @brief   Creates an independent copy of this device for an isolated simulation run.

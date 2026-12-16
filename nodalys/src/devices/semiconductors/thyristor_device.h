@@ -9,6 +9,7 @@
 
 #include "devices/device.h"
 #include "nodalys/types.h"
+#include <cstddef>
 
 namespace Nodalys {
 
@@ -48,7 +49,7 @@ namespace Nodalys {
  *          Terminal indices: `0 = Anode (MT2)`, `1 = Cathode (MT1)`, `2 = Gate`. The gate is referenced to the
  *          cathode (MT1), through which its current returns.
  */
-class ThyristorDevice : public Device, public NonlinearDevice, public TransientDevice {
+class ThyristorDevice : public Device, public NonlinearDevice, public TransientDevice, public EventDevice {
 public:
     ThyristorDevice(int anode, int cathode, int gate, ThyristorParameters parameters);
 
@@ -61,13 +62,16 @@ public:
                                            const std::vector<double> &x_dc,
                                            const std::vector<std::complex<double>> &x_ac,
                                            double omega) const override;
+    void ResetTransientState() override;
     void AcceptStep(const std::vector<double> &x) override;
     void RejectStep() override;
     bool HasSwitched() const override;
     double NextBreakpoint(double time) const override;
+    [[nodiscard]] std::size_t EventCount() const override;
+    [[nodiscard]] double EvaluateEvent(std::size_t index, const std::vector<double> &x) const override;
     void SetTemperature(const ThermalConditions &thermal) override;
 
-    [[nodiscard]] DeviceRoles GetRoles() override { return {.Nonlinear = this, .Transient = this}; }
+    [[nodiscard]] DeviceRoles GetRoles() override { return {.Nonlinear = this, .Transient = this, .Event = this}; }
 
     [[nodiscard]] std::unique_ptr<Device> Clone() const override;
 

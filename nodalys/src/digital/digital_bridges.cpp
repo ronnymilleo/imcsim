@@ -287,4 +287,28 @@ std::complex<double> EvaluateD2AAcCurrent(const DigitalToAnalogBridge &bridge,
     return g * x_ac[static_cast<std::size_t>(bridge.Unknown)];
 }
 
+/**
+ * @brief   Evaluates the signed A2D threshold indicator relative to `current_level`.
+ * @param[in] bridge         Analog-to-digital input bridge.
+ * @param[in] current_level  Committed discrete logic level of the bridge net.
+ * @param[in] x              Solution vector to evaluate.
+ * @return  Negative before crossing, zero at threshold, non-negative past it.
+ */
+double EvaluateA2DBridgeEvent(const AnalogToDigitalBridge &bridge,
+                              const DigitalLevel current_level,
+                              const std::vector<double> &x) {
+    const double voltage = ReadUnknownVoltage(x, bridge.Unknown);
+    switch (current_level) {
+    case DigitalLevel::LOW:
+        return voltage - bridge.VThresholdHigh;
+    case DigitalLevel::HIGH:
+        return bridge.VThresholdLow - voltage;
+    case DigitalLevel::UNKNOWN:
+        return std::max(voltage - bridge.VThresholdHigh, bridge.VThresholdLow - voltage);
+    case DigitalLevel::HIGH_Z:
+    default:
+        return -1.0;
+    }
+}
+
 } // namespace Nodalys

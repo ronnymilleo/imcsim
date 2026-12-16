@@ -6,7 +6,9 @@
 #include "ui_elements/ui_diode.h"
 
 #include "circuit/components/diode.h"
+#include <format>
 #include <memory>
+#include <string>
 
 namespace GUI {
 
@@ -81,7 +83,10 @@ void UIDiode::DrawLabels(SchematicCanvas &canvas, const ViewTransform &view, con
     const auto &diode = static_cast<const Core::Diode &>(GetComponent());
     const float name_offset = diode.GetType() == Core::ComponentType::LED ? LED_NAME_OFFSET : LABEL_OFFSET;
     DrawLabel(canvas, view, {0.0f, -name_offset}, {0.0f, -1.0f}, diode.GetName(), color);
-    DrawLabel(canvas, view, {0.0f, LABEL_OFFSET}, {0.0f, 1.0f}, diode.GetModelName(), color);
+    const std::string model = diode.GetFidelity() == Core::ComponentFidelity::IDEAL
+                                ? std::format("{} (ideal)", diode.GetModelName())
+                                : std::string(diode.GetModelName());
+    DrawLabel(canvas, view, {0.0f, LABEL_OFFSET}, {0.0f, 1.0f}, model, color);
 }
 
 /**

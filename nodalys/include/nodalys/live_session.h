@@ -59,6 +59,12 @@ public:
                    const ConvergenceOptions &options = {},
                    std::vector<DiagnosticMessage> *messages = nullptr,
                    const RunMonitor &monitor = {});
+    [[nodiscard]] std::expected<TransientResult, std::string>
+    ComputeTransient(const TransientConfig &config,
+                     bool has_initial_conditions = false,
+                     const RunMonitor &monitor = {},
+                     const ConvergenceOptions &options = {},
+                     std::vector<DiagnosticMessage> *messages = nullptr);
 
 private:
     struct Impl;

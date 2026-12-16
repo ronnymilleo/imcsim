@@ -1,0 +1,107 @@
+# Parts & Configuration
+
+Back to [Editor](editor.md).
+For underlying device equations, model cards, and parameter tables, see [Simulation Models](../models/overview.md).
+
+## Component Fidelity (Ideal vs Real)
+
+Diodes, Zener diodes, LEDs, BJTs, MOSFETs/VDMOS, and op-amps support per-part **Real** (default) and **Ideal**
+fidelity levels while preserving your chosen model:
+
+- **Switching fidelity**: Toggle **Fidelity** (`Real` / `Ideal`) in the part's properties, or right-click a part
+  (or multi-selection) and pick **Switch to Ideal** / **Switch to Real**.
+- **Schematic indicator**: Ideal semiconductors display `<model> (ideal)` on the canvas; op-amps switch between the
+  ideal single-pole GBW stage and the real Boyle macromodel.
+- **What Ideal strips** (while keeping your selected real/library model intact for switching back):
+  - *Diodes / LEDs*: strips `RS`, `CJO`, and `TT` with a sharp junction (`N=0.05`). *Zeners* retain `BV` breakdown
+    regulation.
+  - *BJTs*: strips Early effect (`VAF`), high-current roll-off (`IKF`), `ISE`, terminal resistances, capacitances,
+    and `TF`, keeping `IS`, `BF`, and `BR`.
+  - *MOSFETs / VDMOS*: strips `LAMBDA`, `RD`/`RS`, gate/Miller/overlap capacitances, `RG`, and body parasitics,
+    keeping `VTO` and `KP`.
+  - *Op-amps*: strips input bias current, slew rate, output resistance, and current limit, leaving a 100 dB
+    single-pole stage with supply-rail clipping and editable **GBW** (`1 MHz` default).
+
+See [Semiconductors & Op-Amps](../models/semiconductors_and_opamps.md) for full parameter tables and ready-model
+datasheets.
+
+## Potentiometers & Switches
+
+- **Potentiometer**: Value sets total end-to-end resistance; **Wiper** slider sets tap position from `0%` (terminal
+  1) to `100%` (terminal 2). During a live run, scroll the mouse wheel over the part or its **Wiper** field to step
+  by 5% without stopping the simulation.
+- **Mechanical Switch & Push Button**: Both start open and expose a **Closed** / **Pressed** checkbox in
+  properties. Outside a live run the state holds for the whole simulation; during a live run, click a switch to
+  toggle it or hold a push button down.
+- **Voltage-Controlled Switch & Relay**: Both draw open since they actuate dynamically. Configure threshold,
+  hysteresis, and on/off resistances on a V-switch, or coil and contact ratings on a relay. See [Passive Parts &
+  Sources](../models/passive_and_sources.md).
+
+## Initial Conditions & Markers
+
+| Feature | Placement & Symbol | Behavior (without `Initial` fields) | Behavior (with `Initial` fields / `uic`) | Analyses Affected |
+|---|---|---|---|---|
+| **Initial** field (`C` / `L`) | Part property beside value | *(Not active)* | Enables `uic` (skips OP); forces `C` voltage / `L` current; empty `C`/`L` start at `0` | Transient only (logs warning) |
+| **Initial Voltage (`IC`)** | Square marker (`IC 2.5V`) | Holds node during initial OP solve, then releases for $t > 0$ | Sets initial voltage on connected capacitors lacking their own `Initial` field | Transient only |
+| **Nodeset (`NS`)** | Diamond marker (`NS 2.5V`) | Starting guess for OP Newton solve, then released (picks state in latches/bistables) | Ignored in `uic` transients | OP, non-`uic` transient, DC sweep (1st point), HB, small-signal |
+
+- **Placement rules**: Ground cannot take `IC` or `NS`, each marker requires a connected part, and two markers on
+  the same node must agree. Inside a block body, a marker applies to every instance; on a block pin, it applies to
+  the external net.
+- **Engine note**: Both engines interpret `IC` and `NS` identically, except ngspice disables **Transfer function**
+  on circuits containing a `Nodeset` (Nodalys runs it).
+
+## Power Semiconductors & Fuses
+
+- **Fuses**: Choose a preset (`100 mA`, `500 mA`, `1 A`, `5 A` fast, `1 A` slow-blow) or set rated current, melting
+  $I^2t$, cold/blown resistance, and cooling time constant. Fuses start closed in OP, AC, and DC sweeps; during a
+  transient, exceeding the thermal limit opens the fuse permanently, draws a break gap on the symbol, and logs the
+  blow time (fuses inside blocks still simulate, without canvas breaks/warnings).
+- **IGBT**: Collector (`1`), Gate (`2`), Emitter (`3`). Includes `600V 30A` and `1200V 40A` presets (with
+  co-packaged diode) or custom datasheet values ($V_{GE(\text{th})}$, $g_{fs}$, $V_0 + R_{CE} I_C$, capacitances,
+  tail share/$\tau$, diode $V_F$).
+- **SCR, TRIAC, GTO & DIAC**: Reference gate drives to **cathode / MT1** so gate current returns properly. TRIACs
+  fire in all four quadrants; GTOs also turn off on negative gate current $\ge I_{GQ}$; DIACs break over
+  symmetrically at $V_{BO}$. Optional `IH tempco` (Nodalys only) scales holding current with temperature.
+
+| Part | Terminals (`1` / `2` / `3`) | Nodalys | ngspice | Model Reference |
+|---|---|---|---|---|
+| **Fuse** | Contact / Contact | Supported | Supported | [Passive & Sources](../models/passive_and_sources.md) |
+| **IGBT** | Collector / Gate / Emitter | Supported | Refused | [Semiconductors & Op-Amps](../models/semiconductors_and_opamps.md) |
+| **SCR** | Anode / Cathode / Gate | Supported | Supported | [Semiconductors & Op-Amps](../models/semiconductors_and_opamps.md) |
+| **TRIAC** | MT2 / MT1 / Gate | Supported | Refused | [Semiconductors & Op-Amps](../models/semiconductors_and_opamps.md) |
+| **GTO** | Anode / Cathode / Gate | Supported | Refused | [Semiconductors & Op-Amps](../models/semiconductors_and_opamps.md) |
+| **DIAC** | MT2 / MT1 | Supported | Refused | [Semiconductors & Op-Amps](../models/semiconductors_and_opamps.md) |
+
+## Transformers, Transmission Lines & Touchstone
+
+- **Transformers**: Main value sets primary inductance; properties configure turns ratio, coupling $k$, and winding
+  resistances. Give the secondary winding a DC path to ground so the solver remains non-singular. See [Passive &
+  Sources](../models/passive_and_sources.md).
+- **Transmission lines**: Four-terminal coaxial symbol (Port 1: center `1`, shield `2`; Port 2: center `3`, shield
+  `4`). Properties set $Z_0$, delay, and loss terms (DC $R$, skin $R$ at reference frequency, DC $G$, loss tangent)
+  and show the quarter-wave frequency. Click **From geometry...** to calculate all parameters from microstrip,
+  stripline, or coax dimensions (`1.6m` = 1.6 mm), $\varepsilon_r$, $\tan\delta$, $\sigma$, and length. *Nodalys
+  only*: lossless runs in all analyses except pole-zero; lossy skips transient and pole-zero.
+- **Touchstone blocks (`.s1p`, `.s2p`)**: Click **Load .s1p/.s2p file...** to embed Touchstone v1 S-parameters
+  inside the schematic (no external file needed afterward). *Nodalys only*: runs in all analyses except transient
+  and pole-zero, interpolating magnitude and phase between points, holding edge values outside the band, and using
+  the real part of the first point at DC. See [RF & Digital](../models/rf_and_digital.md).
+
+## Sources & Digital Parts
+
+- **PWL sources**: Enter `(time, value)` points as text or click **Import CSV...** / **Import WAV...** (scaled to
+  **WAV peak**). Points save inside the schematic; tables over 64 points summarize with **Reset points**. See
+  [Passive & Sources](../models/passive_and_sources.md).
+- **Logic gates & flip-flops**: Thresholds are 70% (high) and 30% (low) of **Logic level**; unconnected inputs read
+  `0`. `AND`, `OR`, `NAND`, `NOR`, `XOR`, and `XNOR` support **Inputs** from `2` to `8`. Increasing inputs extends
+  the body downward and shifts the centered output pin (redraw its wire); decreasing removes bottom pins and leaves
+  loose wires. Multi-input `XOR` is high for an odd number of high inputs.
+- **Clock**: One-terminal pulse source (frequency, duty cycle `%`, logic level, start delay). Automatically chooses
+  sharp rise/fall edges across frequencies; nonzero start delay holds the clock low until the first rising edge.
+- **Logic input / output & 7-segment display**: **Logic input** (`High` checkbox) drives a net to logic level or `0
+  V`. **Logic output** and **7-segment display** (`a–g` clockwise + center) read net levels (`1`, `0`, or `X`
+  between 30%–70%) without loading the circuit.
+- **Groundless digital circuits**: Circuits built solely from logic gates, flip-flops, logic blocks, clocks, logic
+  inputs/outputs, 7-segment displays, and `VCC` simulate without a Ground symbol or output load; add Ground once
+  any analog part is present. See [RF & Digital](../models/rf_and_digital.md).

@@ -40,10 +40,11 @@ struct ComponentTraits {
     /// Text written to files, read back by ParseComponentType(). All traits strings are literals, so they end in a
     /// null character and can be returned as C strings.
     std::string_view TypeName;
-    std::string_view NamePrefix; ///< SPICE letter starting the instance name; empty when unnamed.
-    std::string_view Unit;       ///< Unit of the value (or controlled-source gain); empty when none.
-    ValueRule AcceptedValues;    ///< Value domain; a part has a value when the rule is not NONE.
-    ComponentFamily Family;      ///< Group of kinds the compiler and netlist writer treat alike.
+    std::string_view NamePrefix;   ///< SPICE letter starting the instance name; empty when unnamed.
+    std::string_view Unit;         ///< Unit of the value (or controlled-source gain); empty when none.
+    ValueRule AcceptedValues;      ///< Value domain; a part has a value when the rule is not NONE.
+    ComponentFamily Family;        ///< Group of kinds the compiler and netlist writer treat alike.
+    bool SupportsFidelity = false; ///< True for parts that can toggle between real and ideal models.
 };
 
 constexpr auto COMPONENT_TRAITS = std::to_array<ComponentTraits>({
@@ -111,6 +112,7 @@ constexpr auto COMPONENT_TRAITS = std::to_array<ComponentTraits>({
         .Unit = "",
         .AcceptedValues = ValueRule::NONE,
         .Family = ComponentFamily::SEMICONDUCTOR,
+        .SupportsFidelity = true,
     },
     {
         .Type = ComponentType::ZENER_DIODE,
@@ -119,6 +121,7 @@ constexpr auto COMPONENT_TRAITS = std::to_array<ComponentTraits>({
         .Unit = "",
         .AcceptedValues = ValueRule::NONE,
         .Family = ComponentFamily::SEMICONDUCTOR,
+        .SupportsFidelity = true,
     },
     {
         .Type = ComponentType::LED,
@@ -127,6 +130,7 @@ constexpr auto COMPONENT_TRAITS = std::to_array<ComponentTraits>({
         .Unit = "",
         .AcceptedValues = ValueRule::NONE,
         .Family = ComponentFamily::SEMICONDUCTOR,
+        .SupportsFidelity = true,
     },
     {
         .Type = ComponentType::NPN,
@@ -135,6 +139,7 @@ constexpr auto COMPONENT_TRAITS = std::to_array<ComponentTraits>({
         .Unit = "",
         .AcceptedValues = ValueRule::NONE,
         .Family = ComponentFamily::SEMICONDUCTOR,
+        .SupportsFidelity = true,
     },
     {
         .Type = ComponentType::PNP,
@@ -143,6 +148,7 @@ constexpr auto COMPONENT_TRAITS = std::to_array<ComponentTraits>({
         .Unit = "",
         .AcceptedValues = ValueRule::NONE,
         .Family = ComponentFamily::SEMICONDUCTOR,
+        .SupportsFidelity = true,
     },
     {
         .Type = ComponentType::NMOS,
@@ -151,6 +157,7 @@ constexpr auto COMPONENT_TRAITS = std::to_array<ComponentTraits>({
         .Unit = "",
         .AcceptedValues = ValueRule::NONE,
         .Family = ComponentFamily::SEMICONDUCTOR,
+        .SupportsFidelity = true,
     },
     {
         .Type = ComponentType::PMOS,
@@ -159,6 +166,7 @@ constexpr auto COMPONENT_TRAITS = std::to_array<ComponentTraits>({
         .Unit = "",
         .AcceptedValues = ValueRule::NONE,
         .Family = ComponentFamily::SEMICONDUCTOR,
+        .SupportsFidelity = true,
     },
     {
         .Type = ComponentType::VCVS,
@@ -216,6 +224,7 @@ constexpr auto COMPONENT_TRAITS = std::to_array<ComponentTraits>({
         .Unit = "",
         .AcceptedValues = ValueRule::NONE,
         .Family = ComponentFamily::AMPLIFIER,
+        .SupportsFidelity = true,
     },
     {
         .Type = ComponentType::SUBCIRCUIT,
@@ -881,6 +890,32 @@ void Component::SetMatchGroup(const std::string &group) {
 }
 
 /**
+ * @brief   Tells whether this kind of component can toggle between real and ideal simulation models.
+ * @return  True for diodes, Zeners, LEDs, BJTs, MOSFETs, and op-amps; false for every other kind.
+ */
+bool Component::SupportsFidelity() const {
+    return GetTraits(m_Type).SupportsFidelity;
+}
+
+/**
+ * @brief   Returns the simulation fidelity level of the component.
+ * @return  ComponentFidelity::IDEAL or ComponentFidelity::REAL (default).
+ */
+ComponentFidelity Component::GetFidelity() const {
+    return m_Fidelity;
+}
+
+/**
+ * @brief   Sets the simulation fidelity level of the component.
+ * @param[in] fidelity  Desired fidelity level; ignored for parts where SupportsFidelity() is false.
+ */
+void Component::SetFidelity(const ComponentFidelity fidelity) {
+    if (SupportsFidelity()) {
+        m_Fidelity = fidelity;
+    }
+}
+
+/**
  * @brief   Tells which family a kind of component belongs to.
  * @param[in] type  Kind of component.
  * @return  The family of the type, such as ComponentFamily::PASSIVE for a resistor.
@@ -966,6 +1001,36 @@ std::string NextComponentName(const std::string_view prefix, const std::vector<s
         }
     }
     return std::format("{}{}", prefix, highest + 1);
+}
+
+/**
+ * @brief   Returns the serialized name of a component fidelity level.
+ * @param[in] fidelity  Fidelity level to name.
+ * @return  "ideal" or "real"; ParseComponentFidelity() reads it back.
+ */
+const char *GetFidelityName(const ComponentFidelity fidelity) {
+    switch (fidelity) {
+    case ComponentFidelity::IDEAL:
+        return "ideal";
+    case ComponentFidelity::REAL:
+    default:
+        return "real";
+    }
+}
+
+/**
+ * @brief   Parses a fidelity level name as written by GetFidelityName().
+ * @param[in] text  Text to parse, case sensitive.
+ * @return  The matching fidelity level, or no value for an unknown name.
+ */
+std::optional<ComponentFidelity> ParseComponentFidelity(const std::string_view text) {
+    if (text == "ideal") {
+        return ComponentFidelity::IDEAL;
+    }
+    if (text == "real") {
+        return ComponentFidelity::REAL;
+    }
+    return std::nullopt;
 }
 
 } // namespace Core

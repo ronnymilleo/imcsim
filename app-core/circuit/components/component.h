@@ -115,6 +115,15 @@ enum class ComponentFamily {
     LOGIC_DISPLAY,     ///< Logic outputs and 7-segment displays, which only show the logic levels of their nodes.
 };
 
+/**
+ * @enum    ComponentFidelity
+ * @brief   Simulation detail level of a component that supports idealized vs real device behavior.
+ */
+enum class ComponentFidelity {
+    IDEAL,
+    REAL,
+};
+
 /// Largest tolerance a part may have, in percent: far beyond any real part, and well short of the 100 % that could take
 /// a value to zero.
 constexpr double MAX_TOLERANCE_PERCENT = 50.0;
@@ -191,6 +200,11 @@ public:
     const std::string &GetMatchGroup() const;
     void SetMatchGroup(const std::string &group);
 
+    // Fidelity
+    bool SupportsFidelity() const;
+    virtual ComponentFidelity GetFidelity() const;
+    virtual void SetFidelity(ComponentFidelity fidelity);
+
 protected:
     ComponentType m_Type{};
     std::string m_Name;
@@ -206,6 +220,8 @@ protected:
     /// Parts sharing a non-empty group take the same Monte Carlo draw, each within its own tolerance; empty draws
     /// alone.
     std::string m_MatchGroup;
+    /// Simulation detail level for parts that support idealized vs real models; ignored by all other parts.
+    ComponentFidelity m_Fidelity = ComponentFidelity::REAL;
 };
 
 // Type names
@@ -218,6 +234,10 @@ std::optional<ComponentType> ParseComponentType(std::string_view text);
 // Instance names
 bool IsValidName(std::string_view name, std::string_view prefix);
 std::string NextComponentName(std::string_view prefix, const std::vector<std::string> &existing_names);
+
+// Fidelity
+const char *GetFidelityName(ComponentFidelity fidelity);
+[[nodiscard]] std::optional<ComponentFidelity> ParseComponentFidelity(std::string_view text);
 
 } // namespace Core
 

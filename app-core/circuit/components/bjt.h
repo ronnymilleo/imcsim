@@ -82,6 +82,7 @@ bool IsBJT(ComponentType type);
 std::span<const BJTModel> GetBJTModels(ComponentType type);
 const BJTModel *FindBJTModel(ComponentType type, std::string_view name);
 std::string FormatBJTModel(ComponentType type, std::string_view spice_name, const BJTParameters &parameters);
+BJTParameters MakeIdealBJTParameters(const BJTParameters &base);
 
 } // namespace Core
 

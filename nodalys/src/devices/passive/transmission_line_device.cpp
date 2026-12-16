@@ -138,11 +138,7 @@ void TransmissionLineDevice::Stamp(MnaSystem &sys, const std::vector<double> & /
     StampKcl(sys);
     if (!time.IsTransient) {
         if (time.IsTransientStart) {
-            m_History.clear();
-            m_PendingCorners.clear();
-            m_LastStepTime = 0.0;
-            m_StartedFromUic = false;
-            m_HasPrevSlope = false;
+            ResetTransientState();
         }
         StampDcBranches(sys);
         return;
@@ -245,6 +241,17 @@ void TransmissionLineDevice::StampFrequencyDelta(const ComplexStamper &stamper, 
     stamper.Add(m_Branch2, m_P2Neg, -d_v_even);
     stamper.Add(m_Branch2, m_Branch1, d_i_even);
     stamper.Add(m_Branch2, m_Branch2, d_i_even);
+}
+
+void TransmissionLineDevice::ResetTransientState() {
+    m_History.clear();
+    m_PendingCorners.clear();
+    m_LastStepTime = 0.0;
+    m_StartedFromUic = false;
+    m_WaveChangedOnAccept = false;
+    m_PrevSlope1 = 0.0;
+    m_PrevSlope2 = 0.0;
+    m_HasPrevSlope = false;
 }
 
 void TransmissionLineDevice::AcceptStep(const std::vector<double> &x) {
@@ -430,10 +437,8 @@ void TransmissionLineDevice::StampTransientBergeron(MnaSystem &sys, const TimeCo
     m_LastStepTime = time.Time;
 
     if (time.IsTransientStart && time.UseInitialConditions) {
-        m_History.clear();
-        m_PendingCorners.clear();
+        ResetTransientState();
         m_StartedFromUic = true;
-        m_HasPrevSlope = false;
         sys.AddA(m_Branch1, m_P1Pos, 1.0);
         sys.AddA(m_Branch1, m_P1Neg, -1.0);
         sys.AddA(m_Branch1, m_Branch1, -z0);

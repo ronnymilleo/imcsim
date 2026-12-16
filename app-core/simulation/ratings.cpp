@@ -41,8 +41,8 @@ std::optional<std::string> BreakdownWarning(const CircuitEntry &entry, const dou
         return std::nullopt;
     }
     const auto &diode = static_cast<const Diode &>(*entry.Part);
-    // The breakdown of a library model is in its text, which is not read
-    if (diode.HasLibraryModel()) {
+    // The breakdown of a library model is in its text, and idealized non-Zener diodes raise BV beyond any circuit
+    if (diode.HasLibraryModel() || diode.GetFidelity() == ComponentFidelity::IDEAL) {
         return std::nullopt;
     }
     const double breakdown_voltage = diode.GetParameters().BreakdownVoltage;
@@ -348,8 +348,8 @@ std::vector<std::string> ThyristorRatingWarnings(const Thyristor &thyristor,
  */
 std::vector<std::string>
 RatingWarnings(const Component &part, const std::vector<double> &times, const TerminalWaveforms &terminals) {
-    // A library model carries no datasheet ratings, only the parameters ngspice reads
-    if (part.HasLibraryModel()) {
+    // A library model carries no datasheet ratings, and idealized parts have no real-world device limits
+    if (part.HasLibraryModel() || part.GetFidelity() == ComponentFidelity::IDEAL) {
         return {};
     }
     const ComponentType type = part.GetType();

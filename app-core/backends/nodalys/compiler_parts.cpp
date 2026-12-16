@@ -119,7 +119,9 @@ AddDiodePart(Nodalys::CircuitBuilder &builder, const Circuit &top_circuit, const
     if (!diode) {
         return std::unexpected(diode.error());
     }
-    builder.AddDiode(entry.Name, entry.Nodes[0], entry.Nodes[1], ToNodalys(*diode));
+    const DiodeParameters params =
+        entry.Part.GetFidelity() == ComponentFidelity::IDEAL ? MakeIdealDiodeParameters(entry.Type, *diode) : *diode;
+    builder.AddDiode(entry.Name, entry.Nodes[0], entry.Nodes[1], ToNodalys(params));
     return {};
 }
 
@@ -132,8 +134,10 @@ AddBJTPart(Nodalys::CircuitBuilder &builder, const Circuit &top_circuit, const E
     if (!bjt) {
         return std::unexpected(bjt.error());
     }
+    const BJTParameters params =
+        entry.Part.GetFidelity() == ComponentFidelity::IDEAL ? MakeIdealBJTParameters(*bjt) : *bjt;
     const std::vector<int> &nodes = entry.Nodes;
-    builder.AddBjt(entry.Name, nodes[0], nodes[1], nodes[2], entry.Type != ComponentType::PNP, ToNodalys(*bjt));
+    builder.AddBjt(entry.Name, nodes[0], nodes[1], nodes[2], entry.Type != ComponentType::PNP, ToNodalys(params));
     return {};
 }
 
@@ -146,12 +150,14 @@ AddMOSFETPart(Nodalys::CircuitBuilder &builder, const Circuit &top_circuit, cons
     if (!mosfet) {
         return std::unexpected(mosfet.error());
     }
+    const MOSFETParameters params =
+        entry.Part.GetFidelity() == ComponentFidelity::IDEAL ? MakeIdealMOSFETParameters(*mosfet) : *mosfet;
     const std::vector<int> &nodes = entry.Nodes;
     const bool is_pmos = entry.Type == ComponentType::PMOS;
-    if (mosfet->IsVdmos) {
-        builder.AddVdmos(entry.Name, nodes[0], nodes[1], nodes[2], is_pmos, ToNodalysVdmos(*mosfet));
+    if (params.IsVdmos) {
+        builder.AddVdmos(entry.Name, nodes[0], nodes[1], nodes[2], is_pmos, ToNodalysVdmos(params));
     } else {
-        builder.AddMosfet(entry.Name, nodes[0], nodes[1], nodes[2], !is_pmos, ToNodalys(*mosfet));
+        builder.AddMosfet(entry.Name, nodes[0], nodes[1], nodes[2], !is_pmos, ToNodalys(params));
     }
     return {};
 }

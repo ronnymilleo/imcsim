@@ -71,7 +71,7 @@ std::vector<SimulatorMessage> FindBodyDiodeWarnings(const Circuit &circuit) {
             continue;
         }
         const auto &mosfet = static_cast<const MOSFET &>(*part);
-        if (mosfet.HasLibraryModel()) {
+        if (mosfet.HasLibraryModel() || mosfet.GetFidelity() == ComponentFidelity::IDEAL) {
             continue;
         }
         const MOSFETParameters &parameters = mosfet.GetParameters();
@@ -615,6 +615,7 @@ NgspiceBackend::RunOperatingPoint(const Circuit &circuit, const std::optional<do
  * @param[in] temperature_celsius  Temperature of the run in degrees Celsius, or none for the default one.
  * @param[in] monitor              Where to look for a stop request and report progress, and who receives the points
  *                                 as they are made; with neither, the run goes from start to end in one piece.
+ * @param[in] allow_warm_restart   Ignored: ngspice keeps no model between runs.
  * @return  The voltages at every time point or an error, plus every line ngspice printed. A run that was stopped
  *          returns the points made until then, with IsComplete false.
  * @note    A circuit with an initial condition runs with uic, so it starts from those values instead of the operating
@@ -624,7 +625,8 @@ NgspiceBackend::RunOperatingPoint(const Circuit &circuit, const std::optional<do
 TransientRun NgspiceBackend::RunTransient(const Circuit &circuit,
                                           const TransientSettings &settings,
                                           const std::optional<double> &temperature_celsius,
-                                          const RunMonitor &monitor) {
+                                          const RunMonitor &monitor,
+                                          bool) {
     // An initial condition needs uic, which skips the operating point and starts the capacitors and inductors from
     // the IC= values written in the netlist
     const bool has_initial_conditions = circuit.HasInitialConditions();

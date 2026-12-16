@@ -42,6 +42,7 @@ public:
                                            double omega) const override;
 
     // Transient State
+    void ResetTransientState() override;
     void AcceptStep(const std::vector<double> &x) override;
     void RejectStep() override;
 

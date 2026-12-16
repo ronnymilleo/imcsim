@@ -6,6 +6,7 @@
 #ifndef NODALYS_TRANSIENT_COLLECTOR_H
 #define NODALYS_TRANSIENT_COLLECTOR_H
 
+#include "analyses/transient/dense_output.h"
 #include "compiler/compiled_circuit.h"
 #include "nodalys/analyses.h"
 #include "nodalys/results.h"
@@ -32,16 +33,6 @@ struct ChunkPublisher {
 };
 
 /**
- * @struct  SolutionPoint
- * @brief   The solution of the circuit at one instant, with the currents read from it.
- */
-struct SolutionPoint {
-    double Time;
-    const std::vector<double> &X;
-    const std::vector<double> &Currents;
-};
-
-/**
  * @class   TransientCollector
  * @brief   Interpolates adaptive transient steps onto the uniform output grid while preserving waveform corners.
  */
@@ -50,9 +41,19 @@ public:
     TransientCollector(const CompiledCircuit &compiled, double output_step);
 
     void Append(double time, const std::vector<double> &x, const std::vector<double> &currents);
-    void AppendSegment(const SolutionPoint &start, const SolutionPoint &end);
+    void AppendSegment(const DenseSegment &segment, bool ends_at_switch = false);
     void AppendCorner(double time, const std::vector<double> &x, const std::vector<double> &currents);
     void AppendFinalPointIfNeeded(double stop_time, const std::vector<double> &x, const std::vector<double> &currents);
+
+    /**
+     * @brief   Reports whether at least one uniform output-grid point lies at or before `end_time`.
+     * @param[in] end_time  Segment end time in seconds.
+     * @return  True when the next grid instant falls within `end_time`.
+     */
+    [[nodiscard]] bool HasGridPointBefore(const double end_time) const {
+        return m_OutputStep > 0.0
+            && static_cast<double>(m_NextGrid) * m_OutputStep <= end_time + TRANSIENT_TIME_TOLERANCE * m_OutputStep;
+    }
 
     /**
      * @brief   Returns the number of recorded output time points so far.
@@ -82,6 +83,7 @@ private:
 };
 
 // Chunk streaming and live changes
+[[nodiscard]] ChunkPublisher MakeChunkPublisher(const RunMonitor &monitor);
 [[nodiscard]] double ResolveChunkSpan(const RunMonitor &monitor);
 void PublishChunk(const TransientResult &result, ChunkPublisher &publisher, double progress);
 [[nodiscard]] bool IsChunkDue(const ChunkPublisher &publisher, double time, std::size_t point_count);

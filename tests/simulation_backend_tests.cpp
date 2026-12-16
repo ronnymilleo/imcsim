@@ -65,7 +65,8 @@ public:
     Core::TransientRun RunTransient(const Core::Circuit &circuit,
                                     const Core::TransientSettings &settings,
                                     const std::optional<double> &temperature_celsius,
-                                    const Core::RunMonitor &) override {
+                                    const Core::RunMonitor &,
+                                    bool) override {
         LastTransientSettings = settings;
         RecordRun(circuit, temperature_celsius);
         return {Core::Transient{.Times = {0.0}, .NodeVoltages = {}, .Currents = {}, .Warnings = {}}, {}};

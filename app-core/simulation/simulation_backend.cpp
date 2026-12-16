@@ -42,7 +42,8 @@ public:
     TransientRun RunTransient(const Circuit &,
                               const TransientSettings &,
                               const std::optional<double> &,
-                              const RunMonitor &) override {
+                              const RunMonitor &,
+                              bool) override {
         return Fail<TransientRun>();
     }
 

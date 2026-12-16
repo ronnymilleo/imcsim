@@ -25,8 +25,8 @@ void ApplyLiveChanges(CompiledCircuit &compiled, const RunMonitor &monitor, std:
         if (found == compiled.ElementsByName.end()) {
             continue;
         }
-        TransientDevice *transient = found->second->AsTransient();
-        if ((transient == nullptr || !transient->ApplyLiveChange(change.Quantity, change.Value)) && messages) {
+        LiveEditableDevice *editable = found->second->AsLiveEditable();
+        if ((editable == nullptr || !editable->ApplyLiveChange(change.Quantity, change.Value)) && messages) {
             messages->push_back({std::format("nodalys: cannot apply live change to {}", change.Element), true});
         }
     }
@@ -86,35 +86,34 @@ void TransientCollector::Append(const double time, const std::vector<double> &x,
 }
 
 /**
- * @brief   Interpolates and appends all uniform output-grid points falling inside `[start.Time, end.Time]`.
- * @param[in] start  Solution at the start of the accepted step.
- * @param[in] end    Solution at the end of the accepted step.
+ * @brief   Interpolates and appends all uniform output-grid points falling inside `[segment.Grid.StartTime,
+ *          segment.Grid.EndTime]` using continuous dense-output polynomials.
+ * @param[in] segment         Step time span and state/current history points.
+ * @param[in] ends_at_switch  When true, grid points strictly before `EndTime` use `segment` while a grid point at
+ *                            `EndTime` is deferred to the caller's post-switch `AppendCorner`.
  */
-void TransientCollector::AppendSegment(const SolutionPoint &start, const SolutionPoint &end) {
+void TransientCollector::AppendSegment(const DenseSegment &segment, const bool ends_at_switch) {
     if (m_OutputStep <= 0.0) {
-        Append(end.Time, end.X, end.Currents);
+        Append(segment.Grid.EndTime, segment.X.End, segment.Currents.End);
         return;
     }
-    const double segment_duration = end.Time - start.Time;
+    const double segment_duration = segment.Grid.EndTime - segment.Grid.StartTime;
     if (segment_duration <= 0.0) {
         return;
     }
-
-    m_Scratch.resize(start.X.size());
-    m_CurrentsScratch.resize(start.Currents.size());
-
+    const double corner_tol = TRANSIENT_TIME_TOLERANCE * std::max(std::fabs(segment.Grid.EndTime), m_OutputStep);
     while (true) {
         const double target_time = static_cast<double>(m_NextGrid) * m_OutputStep;
-        if (target_time > end.Time + TRANSIENT_TIME_TOLERANCE * m_OutputStep) {
+        if (target_time > segment.Grid.EndTime + TRANSIENT_TIME_TOLERANCE * m_OutputStep) {
             break;
         }
-        const double alpha = std::clamp((target_time - start.Time) / segment_duration, 0.0, 1.0);
-        for (std::size_t i = 0; i < m_Scratch.size(); ++i) {
-            m_Scratch[i] = start.X[i] + alpha * (end.X[i] - start.X[i]);
+        if (ends_at_switch && target_time >= segment.Grid.EndTime - corner_tol) {
+            ++m_NextGrid;
+            break;
         }
-        for (std::size_t i = 0; i < m_CurrentsScratch.size(); ++i) {
-            m_CurrentsScratch[i] = start.Currents[i] + alpha * (end.Currents[i] - start.Currents[i]);
-        }
+        const InterpolationWeights weights = ComputeDenseOutputWeights(target_time, segment.Grid);
+        EvaluateDenseOutput(weights, segment.X, m_Scratch);
+        EvaluateDenseOutput(weights, segment.Currents, m_CurrentsScratch);
         Append(target_time, m_Scratch, m_CurrentsScratch);
         ++m_NextGrid;
     }
@@ -150,6 +149,18 @@ void TransientCollector::AppendFinalPointIfNeeded(const double stop_time,
         || std::fabs(m_Result.Times.back() - stop_time) > TRANSIENT_STOP_POINT_TOLERANCE * std::max(1.0, stop_time)) {
         Append(stop_time, x, currents);
     }
+}
+
+/**
+ * @brief   Initializes chunk-streaming state at the start of a transient run.
+ * @param[in] monitor  Caller run monitor.
+ * @return  Initialized ChunkPublisher.
+ */
+ChunkPublisher MakeChunkPublisher(const RunMonitor &monitor) {
+    return {.Monitor = monitor,
+            .LastSend = std::chrono::steady_clock::now(),
+            .ChunkEnd = ResolveChunkSpan(monitor),
+            .Sent = 0};
 }
 
 /**

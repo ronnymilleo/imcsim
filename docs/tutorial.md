@@ -2,8 +2,8 @@
 
 This tutorial draws a circuit from an empty schematic, then builds a half-wave rectifier with a filter capacitor,
 simulates it, reads the results and exports them. It takes about ten minutes and touches every part of the
-application. The [user guide](user_guide.md) is the reference for what each control does, and
-[Simulation models](models.md) describes the model behind every part.
+application. The [user guide](README.md) indexes the reference for every control, and
+[Simulation models](models/overview.md) describes the model behind every part.
 
 The rectifier is a 1N4148 diode that charges a 1 µF capacitor from a 0 to 5 V square wave at 1 kHz, with a 1 kΩ load
 across the capacitor. The diode conducts while the source is high; while it is low, the load drains the capacitor, so
@@ -165,7 +165,7 @@ output. The next plots use this transient.
 - **Stepping a parameter**: the transient, AC sweep and DC sweep can run once per value of a resistor, capacitor,
   inductor or the temperature (Step a parameter, under their settings), and plot every step as a family of curves.
 
-The [user guide](user_guide.md) explains each of them in detail.
+The [analyses guide](guide/analyses.md) explains each of them in detail.
 
 View > Analysis Settings keeps the settings of the selected analysis open in a window, if you prefer them in view.
 
@@ -189,11 +189,12 @@ analysis, and the measured nodes and currents, so reopening it is one F5 away fr
 - Open the other examples in File > Examples, sorted into Basics, Diodes, Transistors, Op-amps, Switching,
   Transformers, Digital and Blocks; each has its analyses and measurements set up.
 - Group part of a circuit into a block you can place again, with pins and parameters, or bring in a vendor's op-amp
-  or diode with File > Import SPICE Library: the [user guide](user_guide.md#blocks) explains both, and the Blocks
+  or diode with File > Import SPICE Library: the [editor guide](guide/editor.md#blocks) explains both, and the Blocks
   examples show them.
 - Try the transistors, diodes and op-amps: each takes a ready model or custom SPICE parameters in its properties.
 - View > Theme switches between nine color themes, shown side by side in [Themes](themes.md). Edit > Preferences
   gathers the theme with your other choices: IEC or ANSI symbols, terminal numbers, wire colors, live effects and
   standard values.
-- Read the [user guide](user_guide.md) for terminal order, current signs and the details of each plot, and
-  [Simulation models](models.md) for what each part leaves out.
+- Read [Parts & Properties](guide/parts.md), [Running & Live Mode](guide/running_and_live.md) and
+  [RF, Plots & Exports](guide/rf_and_plots.md) for terminal order, current signs and the details of each plot, and
+  [Simulation models](models/overview.md) for what each part leaves out.

@@ -63,6 +63,10 @@ void IndependentSourceDevice::SetSourceScale(const double scale) {
     m_Scale = scale;
 }
 
+void IndependentSourceDevice::ResetTransientState() {
+    m_Scale = 1.0;
+}
+
 double IndependentSourceDevice::NextBreakpoint(const double time) const {
     return m_Breakpoints ? m_Breakpoints(time) : TransientDevice::NextBreakpoint(time);
 }
@@ -149,6 +153,11 @@ double CurrentSourceDevice::SamplePeriodicCurrent(const int terminal, const doub
     const TimeContext steady_state{.IsPeriodicSteadyState = true, .Time = time_seconds};
     const double current = EvaluateValue(steady_state);
     return terminal == 0 ? current : -current;
+}
+
+void CurrentSourceDevice::ResetTransientState() {
+    IndependentSourceDevice::ResetTransientState();
+    m_Value = 0.0;
 }
 
 void CurrentSourceDevice::Stamp(MnaSystem &sys, const std::vector<double> & /*x*/, const TimeContext &time) {
@@ -241,6 +250,10 @@ std::complex<double> VoltageSourceDevice::AcTerminalCurrent(const int terminal,
                                                             const double /*omega*/) const {
     const std::complex<double> current = x_ac[static_cast<std::size_t>(m_Branch)];
     return terminal == 0 ? current : -current;
+}
+
+std::optional<double> VoltageSourceDevice::GetLiveValue(const LiveQuantity quantity) const {
+    return quantity == LiveQuantity::DC_VOLTAGE ? std::optional<double>(GetDcValue()) : std::nullopt;
 }
 
 bool VoltageSourceDevice::ApplyLiveChange(const LiveQuantity quantity, const double value) {

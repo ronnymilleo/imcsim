@@ -128,6 +128,13 @@ std::complex<double> FuseDevice::AcTerminalCurrent(const int terminal,
     return terminal == 0 ? current : -current;
 }
 
+void FuseDevice::ResetTransientState() {
+    m_Accepted = {};
+    m_Pending = {};
+    m_Resistance = m_Parameters.ColdResistance;
+    m_IsStep = false;
+}
+
 /**
  * @brief   Keeps the state of the step that converged, or starts the run from a whole, cold fuse.
  * @details The first call after an operating point or an initial point has no step to advance: the heat starts at zero,

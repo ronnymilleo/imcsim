@@ -26,6 +26,7 @@
 #include "circuit/components/vcc.h"
 #include "circuit/components/voltage_controlled_switch.h"
 #include "circuit/components/voltage_source.h"
+#include "circuit/library_model.h"
 #include "simulation/simulator.h"
 #include <catch2/catch_test_macros.hpp>
 #include <format>
@@ -330,10 +331,12 @@ TEST_CASE("ToSpiceNetlist writes a clock as a pulse with its own short edges", "
     clock.SetParameters({.Frequency = 1e3, .DutyCycle = 0.25, .LogicLevel = 3.3, .StartDelay = 1e-3});
     Core::Circuit circuit;
     circuit.Add(clock, {1});
-    // Period 1 ms, an edge of 1 us, and a flat top of 0.25 ms - 1 us = 249 us, so the duty reads as 0.25
+    // Period 1 ms, an edge of 1 us, and a flat top of 0.25 ms - 1 us = 249 us, so the duty reads as 0.25; a comment
+    // carries the raw figures too, so a duty edit below the edge share still changes the netlist
     CHECK(circuit.ToSpiceNetlist()
           == "* imcsim netlist\n"
              "V1 1 0 DC 0 PULSE(0 3.3 1m 1u 1u 249u 1m)\n"
+             "* V1 clock F=1000 DUTY=0.25 LEVEL=3.3 DELAY=0.001\n"
              ".end\n");
 }
 
@@ -499,7 +502,8 @@ TEST_CASE("ToSpiceNetlist writes transistors in SPICE terminal order with the MO
 TEST_CASE("ToSpiceNetlist gives the body diode of a custom MOSFET to the drain junction of level 1", "[circuit]") {
     Core::MOSFET nmos(Core::ComponentType::NMOS);
     nmos.SetName("M1");
-    // N, RB and TT have no level 1 parameter, so they stay out of the card whatever their value
+    // N, RB and TT have no level 1 parameter, so ngspice leaves them at the default; the card still carries them
+    // when set away from it, so the netlist is a faithful key for model reuse
     nmos.SetCustomParameters({.BodySaturationCurrent = 2.5e-12,
                               .BodyEmissionCoefficient = 1.3,
                               .BodySeriesResistance = 0.01,
@@ -511,7 +515,7 @@ TEST_CASE("ToSpiceNetlist gives the body diode of a custom MOSFET to the drain j
     circuit.Add(nmos, {1, 2, 0});
     const std::string netlist = circuit.ToSpiceNetlist();
     CHECK(netlist.contains(".model MCUSTOM_M1 NMOS(LEVEL=1 VTO=0 KP=2e-05 LAMBDA=0 RD=0 RS=0 CGSO=0 CGDO=0 "
-                           "IS=2.5e-12 CBD=1.2e-09 PB=0.7 MJ=0.4)\n"));
+                           "IS=2.5e-12 CBD=1.2e-09 PB=0.7 MJ=0.4 N=1.3 RB=0.01 TT=5e-08)\n"));
 }
 
 TEST_CASE("ToSpiceNetlist probes every transistor terminal, with the current flowing into it", "[circuit]") {
@@ -952,4 +956,49 @@ TEST_CASE("GetElementNames lists the elements the netlist writes for each part",
     CHECK(element_count == 1 + 2 + 6 + 1 + 1 + 3 + 5 + 7);
     CHECK(Core::GetElementNames(ground).empty());
     CHECK(Core::GetElementNames(macromodel) == std::vector<std::string>{"X-U2"});
+}
+
+TEST_CASE("ToSpiceNetlist writes idealized model cards and fidelity markers for Ideal components",
+          "[circuit][fidelity]") {
+    Core::Diode diode(Core::ComponentType::DIODE);
+    diode.SetName("D1");
+    diode.SetFidelity(Core::ComponentFidelity::IDEAL);
+
+    Core::BJT bjt(Core::ComponentType::NPN);
+    bjt.SetName("Q1");
+    bjt.SetFidelity(Core::ComponentFidelity::IDEAL);
+
+    Core::MOSFET vdmos(Core::ComponentType::NMOS);
+    vdmos.SetName("M1");
+    vdmos.SetModel(*Core::FindMOSFETModel(Core::ComponentType::NMOS, "IRLZ44N"));
+    vdmos.SetFidelity(Core::ComponentFidelity::IDEAL);
+
+    Core::Diode lib_diode(Core::ComponentType::DIODE);
+    lib_diode.SetName("D2");
+    lib_diode.SetLibraryModel("LIBD");
+    lib_diode.SetFidelity(Core::ComponentFidelity::IDEAL);
+
+    Core::Circuit circuit;
+    circuit.AddLibraryModel(*Core::ReadLibraryModel(".model LIBD D(IS=1e-12 N=2 RS=5 CJO=20p TT=50n)"));
+    circuit.Add(diode, {1, 0});
+    circuit.Add(bjt, {2, 3, 0});
+    circuit.Add(vdmos, {4, 5, 0});
+    circuit.Add(lib_diode, {6, 0});
+
+    const std::string netlist = circuit.ToSpiceNetlist();
+    INFO(netlist);
+    CHECK(netlist.contains("D1 1 0 DIDEAL_D1\n"));
+    CHECK(netlist.contains("* D1 fidelity=IDEAL\n"));
+    CHECK(netlist.contains(".model DIDEAL_D1 D("));
+    CHECK(netlist.contains("Q1 2 3 0 QIDEAL_Q1\n"));
+    CHECK(netlist.contains("* Q1 fidelity=IDEAL\n"));
+    CHECK(netlist.contains(".model QIDEAL_Q1 NPN("));
+    // Idealized VDMOS drops down to a 4-terminal Level 1 MOSFET without VDMOS parameters
+    CHECK(netlist.contains("M1 4 5 0 0 MIDEAL_M1 "));
+    CHECK(netlist.contains("* M1 fidelity=IDEAL\n"));
+    CHECK(netlist.contains(".model MIDEAL_M1 NMOS(LEVEL=1 "));
+    CHECK_FALSE(netlist.contains("CGDMAX="));
+    CHECK(netlist.contains("D2 6 0 DIDEAL_D2\n"));
+    CHECK(netlist.contains("* D2 fidelity=IDEAL\n"));
+    CHECK(netlist.contains(".model DIDEAL_D2 D(IS=1e-12 N=0.05 RS=0 "));
 }

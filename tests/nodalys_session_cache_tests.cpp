@@ -10,10 +10,16 @@
 #include "circuit/components/capacitor.h"
 #include "circuit/components/diode.h"
 #include "circuit/components/ground.h"
+#include "circuit/components/igbt.h"
 #include "circuit/components/inductor.h"
+#include "circuit/components/logic_input.h"
+#include "circuit/components/logic_part.h"
+#include "circuit/components/mosfet.h"
+#include "circuit/components/potentiometer.h"
 #include "circuit/components/resistor.h"
 #include "circuit/components/switch.h"
 #include "circuit/components/voltage_source.h"
+#include "simulation/live_change.h"
 #include "simulation/simulation_backend.h"
 #include "test_printers.h"
 #include <catch2/catch_test_macros.hpp>
@@ -314,7 +320,7 @@ TEST_CASE("Cold runs of one thread reuse its kept model, and the counts tell reu
     CHECK(reuses >= 3);
 }
 
-TEST_CASE("A cache restricted to value parts rebuilds for a circuit with a model the netlist does not fully carry",
+TEST_CASE("A cache reuses a circuit with a diode when only a value changes, and rebuilds on a model edit",
           "[session_cache]") {
     Core::VoltageSource supply;
     supply.SetName("V1");
@@ -331,22 +337,24 @@ TEST_CASE("A cache restricted to value parts rebuilds for a circuit with a model
     circuit.Add(shunt, {2, 0});
     circuit.Add(reference, {0});
 
-    Core::NodalysSessionCache cache(true);
+    // The netlist carries the whole diode model, so a value-only change reuses even with a model part present
+    Core::NodalysSessionCache cache;
     REQUIRE(cache.Acquire(circuit, std::nullopt).has_value());
+    series.SetValue(2e3);
+    REQUIRE(cache.Acquire(circuit, std::nullopt).has_value());
+    CHECK(cache.GetReuseCount() == 1);
+    CHECK(cache.GetRebuildCount() == 1);
+
+    // A figure of the diode model is compile-relevant, so editing it rebuilds instead of serving a stale model
+    Core::DiodeParameters figures = shunt.GetParameters();
+    figures.SaturationCurrent *= 10.0;
+    shunt.SetCustomParameters(figures);
     REQUIRE(cache.Acquire(circuit, std::nullopt).has_value());
     CHECK(cache.GetRebuildCount() == 2);
-    CHECK(cache.GetReuseCount() == 0);
-
-    // The warm cache keeps its broader reuse: a value-only change on the same circuit still reuses
-    Core::NodalysSessionCache warm;
-    REQUIRE(warm.Acquire(circuit, std::nullopt).has_value());
-    series.SetValue(2e3);
-    REQUIRE(warm.Acquire(circuit, std::nullopt).has_value());
-    CHECK(warm.GetReuseCount() == 1);
+    CHECK(cache.GetReuseCount() == 1);
 }
 
-TEST_CASE("Cold runs of a circuit with a diode compile every time, so a model edit never runs stale",
-          "[session_cache]") {
+TEST_CASE("Cold runs of a circuit with a diode reuse the kept model when only a value changes", "[session_cache]") {
     Core::VoltageSource supply;
     supply.SetName("V1");
     supply.SetValue(5.0);
@@ -367,8 +375,208 @@ TEST_CASE("Cold runs of a circuit with a diode compile every time, so a model ed
     const std::size_t reuses_before = backend.GetColdReuseCount();
     REQUIRE(backend.RunOperatingPoint(circuit, std::nullopt, false).Result.has_value());
     REQUIRE(backend.RunOperatingPoint(circuit, std::nullopt, false).Result.has_value());
-    CHECK(backend.GetColdRebuildCount() - rebuilds_before == 2);
-    CHECK(backend.GetColdReuseCount() - reuses_before == 0);
+    series.SetValue(2e3);
+    REQUIRE(backend.RunOperatingPoint(circuit, std::nullopt, false).Result.has_value());
+    // The first run may reuse a model an earlier test left on this thread; at most one run compiles, the rest reuse
+    const std::size_t rebuilds = backend.GetColdRebuildCount() - rebuilds_before;
+    const std::size_t reuses = backend.GetColdReuseCount() - reuses_before;
+    CHECK(rebuilds + reuses == 3);
+    CHECK(reuses >= 2);
+}
+
+TEST_CASE("An IGBT co-packaged diode forward-voltage edit rebuilds the session instead of serving a stale model",
+          "[session_cache]") {
+    Core::VoltageSource supply;
+    supply.SetName("V1");
+    supply.SetValue(20.0);
+    Core::Resistor load;
+    load.SetName("R1");
+    load.SetValue(1.27);
+    Core::IGBT part;
+    part.SetName("Q1");
+    Core::VoltageSource gate;
+    gate.SetName("Vg");
+    gate.SetValue(15.0);
+    Core::Ground reference;
+    Core::Circuit circuit;
+    circuit.Add(supply, {1, 0});
+    circuit.Add(load, {1, 2});
+    circuit.Add(part, {2, 3, 0});
+    circuit.Add(gate, {3, 0});
+    circuit.Add(reference, {0});
+
+    Core::NodalysSessionCache cache;
+    REQUIRE(cache.Acquire(circuit, std::nullopt).has_value());
+    CHECK(cache.GetRebuildCount() == 1);
+
+    // The forward voltage of the co-packaged diode is a figure the netlist now carries, so an edit rebuilds
+    Core::IGBTParameters figures = part.GetParameters();
+    figures.DiodeForwardVoltage = 2.5;
+    part.SetCustomParameters(figures);
+    REQUIRE(cache.Acquire(circuit, std::nullopt).has_value());
+    CHECK(cache.GetRebuildCount() == 2);
+    CHECK(cache.GetReuseCount() == 0);
+
+    // A value-only edit on the same circuit still reuses
+    load.SetValue(2.0);
+    REQUIRE(cache.Acquire(circuit, std::nullopt).has_value());
+    CHECK(cache.GetReuseCount() == 1);
+    CHECK(cache.GetRebuildCount() == 2);
+}
+
+TEST_CASE("A MOSFET body-diode edit rebuilds the session instead of serving a stale model", "[session_cache]") {
+    Core::VoltageSource supply;
+    supply.SetName("V1");
+    supply.SetValue(5.0);
+    Core::Resistor load;
+    load.SetName("R1");
+    load.SetValue(1e3);
+    Core::MOSFET part(Core::ComponentType::NMOS);
+    part.SetName("M1");
+    Core::Ground reference;
+    Core::Circuit circuit;
+    circuit.Add(supply, {1, 0});
+    circuit.Add(load, {1, 2});
+    circuit.Add(part, {2, 1, 0});
+    circuit.Add(reference, {0});
+
+    Core::NodalysSessionCache cache;
+    REQUIRE(cache.Acquire(circuit, std::nullopt).has_value());
+    CHECK(cache.GetRebuildCount() == 1);
+
+    // The emission coefficient of the body diode has no level 1 parameter, but the netlist now carries it
+    Core::MOSFETParameters figures = part.GetParameters();
+    figures.BodyEmissionCoefficient = 1.3;
+    part.SetCustomParameters(figures);
+    REQUIRE(cache.Acquire(circuit, std::nullopt).has_value());
+    CHECK(cache.GetRebuildCount() == 2);
+    CHECK(cache.GetReuseCount() == 0);
+
+    // A value-only edit on the same circuit still reuses
+    load.SetValue(2e3);
+    REQUIRE(cache.Acquire(circuit, std::nullopt).has_value());
+    CHECK(cache.GetReuseCount() == 1);
+    CHECK(cache.GetRebuildCount() == 2);
+}
+
+TEST_CASE("A potentiometer wiper edit near the track end reuses the session and matches a cold run",
+          "[session_cache]") {
+    Core::VoltageSource supply;
+    supply.SetName("V1");
+    supply.SetValue(5.0);
+    Core::Potentiometer pot;
+    pot.SetName("RV1");
+    pot.SetValue(100.0);
+    pot.SetWiper(1e-6);
+    Core::Resistor load;
+    load.SetName("R1");
+    load.SetValue(1e3);
+    Core::Ground reference;
+    Core::Circuit circuit;
+    circuit.Add(supply, {1, 0});
+    circuit.Add(pot, {1, 0, 2});
+    circuit.Add(load, {2, 0});
+    circuit.Add(reference, {0});
+
+    Core::NodalysSessionCache cache;
+    const auto first = cache.Acquire(circuit, std::nullopt);
+    REQUIRE(first.has_value());
+    CHECK(cache.GetRebuildCount() == 1);
+
+    // Both track resistances clamp to 1 mOhm in the SPICE netlist, so only the metadata comment changes
+    pot.SetWiper(5e-6);
+    const auto second = cache.Acquire(circuit, std::nullopt);
+    REQUIRE(second.has_value());
+    CHECK(*second == *first);
+    CHECK(cache.GetRebuildCount() == 1);
+    CHECK(cache.GetReuseCount() == 1);
+
+    const auto reused_op = (*second)->ComputeOperatingPoint();
+    REQUIRE(reused_op.has_value());
+    Core::NodalysSessionCache cold_cache;
+    const auto cold_session = cold_cache.Acquire(circuit, std::nullopt);
+    REQUIRE(cold_session.has_value());
+    const auto cold_op = (*cold_session)->ComputeOperatingPoint();
+    REQUIRE(cold_op.has_value());
+    CHECK_THAT(reused_op->NodeVoltages[2], Catch::Matchers::WithinAbs(cold_op->NodeVoltages[2], 1e-12));
+}
+
+TEST_CASE("Potentiometer wiper and resistance edits reuse the kept session, while rewiring rebuilds",
+          "[session_cache]") {
+    Core::VoltageSource supply;
+    supply.SetName("V1");
+    supply.SetValue(10.0);
+    Core::Potentiometer pot;
+    pot.SetName("RV1");
+    pot.SetValue(10e3);
+    pot.SetWiper(0.5);
+    Core::Ground reference;
+    Core::Circuit circuit;
+    circuit.Add(supply, {1, 0});
+    circuit.Add(pot, {1, 0, 2});
+    circuit.Add(reference, {0});
+
+    Core::NodalysSessionCache cache;
+    const auto first = cache.Acquire(circuit, std::nullopt);
+    REQUIRE(first.has_value());
+    CHECK(cache.GetRebuildCount() == 1);
+
+    pot.SetWiper(0.25);
+    REQUIRE(cache.Acquire(circuit, std::nullopt).has_value());
+    CHECK(cache.GetRebuildCount() == 1);
+    CHECK(cache.GetReuseCount() == 1);
+
+    const auto wiper_op = (*first)->ComputeOperatingPoint();
+    REQUIRE(wiper_op.has_value());
+    CHECK_THAT(wiper_op->NodeVoltages[2], Catch::Matchers::WithinAbs(7.5, 1e-6));
+
+    pot.SetValue(20e3);
+    pot.SetWiper(0.8);
+    REQUIRE(cache.Acquire(circuit, std::nullopt).has_value());
+    CHECK(cache.GetRebuildCount() == 1);
+    CHECK(cache.GetReuseCount() == 2);
+
+    const auto value_op = (*first)->ComputeOperatingPoint();
+    REQUIRE(value_op.has_value());
+    CHECK_THAT(value_op->NodeVoltages[2], Catch::Matchers::WithinAbs(2.0, 1e-6));
+
+    // Rewiring the potentiometer flips terminals 1 and 2 and must rebuild the session
+    Core::Circuit rewired;
+    rewired.Add(supply, {1, 0});
+    rewired.Add(pot, {0, 1, 2});
+    rewired.Add(reference, {0});
+    REQUIRE(cache.Acquire(rewired, std::nullopt).has_value());
+    CHECK(cache.GetRebuildCount() == 2);
+    CHECK(cache.GetReuseCount() == 2);
+}
+
+TEST_CASE("A logic gate output-stage edit rebuilds the session", "[session_cache]") {
+    Core::LogicInput input;
+    input.SetName("VIN");
+    input.SetHigh(true);
+    Core::LogicPart gate(Core::ComponentType::NOT);
+    gate.SetName("U1");
+    Core::Resistor load;
+    load.SetName("R1");
+    load.SetValue(1e3);
+    Core::Ground reference;
+    Core::Circuit circuit;
+    circuit.Add(input, {1});
+    circuit.Add(gate, {1, 2});
+    circuit.Add(load, {2, 0});
+    circuit.Add(reference, {0});
+
+    Core::NodalysSessionCache cache;
+    REQUIRE(cache.Acquire(circuit, std::nullopt).has_value());
+    CHECK(cache.GetRebuildCount() == 1);
+
+    // The output stage is a figure the netlist now carries, so switching to open-drain rebuilds
+    Core::LogicParameters parameters = gate.GetParameters();
+    parameters.OutputMode = Core::LogicOutputMode::OPEN_DRAIN;
+    gate.SetParameters(parameters);
+    REQUIRE(cache.Acquire(circuit, std::nullopt).has_value());
+    CHECK(cache.GetRebuildCount() == 2);
+    CHECK(cache.GetReuseCount() == 0);
 }
 
 TEST_CASE("A native operating point carries its Newton trace, and ngspice carries none", "[session_cache]") {
@@ -383,4 +591,110 @@ TEST_CASE("A native operating point carries its Newton trace, and ngspice carrie
     const Core::OperatingPointRun spice = ngspice.RunOperatingPoint(divider.Circuit, std::nullopt, false);
     REQUIRE(spice.Result.has_value());
     CHECK(spice.Result->NewtonTrace.empty());
+}
+
+TEST_CASE("NodalysBackend::RunTransient warm-reuses its kept model and cold-reuses per-thread models",
+          "[session_cache]") {
+    Core::VoltageSource supply;
+    supply.SetName("V1");
+    supply.SetValue(10.0);
+    Core::Potentiometer pot;
+    pot.SetName("RV1");
+    pot.SetValue(10e3);
+    pot.SetWiper(0.5);
+    Core::Capacitor shunt;
+    shunt.SetName("C1");
+    shunt.SetValue(0.1e-6);
+    Core::Ground reference;
+    Core::Circuit circuit;
+    circuit.Add(supply, {1, 0});
+    circuit.Add(pot, {1, 0, 2});
+    circuit.Add(shunt, {2, 0});
+    circuit.Add(reference, {0});
+
+    const Core::TransientSettings settings{.StopTime = 10e-3, .TimeStep = 50e-6};
+    Core::NodalysBackend backend;
+
+    // Warm interactive transient seeds from kept OP without leaving LastSolution dirty
+    REQUIRE(backend.RunOperatingPoint(circuit, std::nullopt, true).Result.has_value());
+    pot.SetWiper(0.2);
+    const Core::TransientRun warm_run = backend.RunTransient(circuit, settings, std::nullopt, {}, true);
+    REQUIRE(warm_run.Result.has_value());
+    CHECK(HasMessage(warm_run.Messages, "nodalys: live session seeded the transient from the previous solution"));
+    CHECK_THAT(warm_run.Result->NodeVoltages[2].back(), Catch::Matchers::WithinAbs(8.0, 1e-2));
+
+    // Mid-run live changes during a warm transient take effect and restore the kept model for the next run
+    Core::RunControl control;
+    bool sent = false;
+    Core::RunMonitor monitor{.Control = &control,
+                             .OnChunk =
+                                 [&](const Core::Transient &chunk) {
+                                     if (!sent && chunk.Times.back() > 2e-3) {
+                                         sent = true;
+                                         pot.SetWiper(0.8);
+                                         control.SendChanges(Core::DescribeLiveChange(pot));
+                                     }
+                                 },
+                             .LivePace = settings.StopTime / 0.3};
+    pot.SetWiper(0.5);
+    const Core::TransientRun live_run = backend.RunTransient(circuit, settings, std::nullopt, monitor, true);
+    REQUIRE(live_run.Result.has_value());
+    REQUIRE(sent);
+    CHECK_THAT(live_run.Result->NodeVoltages[2].back(), Catch::Matchers::WithinAbs(2.0, 0.05));
+
+    // Reverting circuit wiper to 0.5 runs cleanly against the restored kept session
+    pot.SetWiper(0.5);
+    const Core::TransientRun restored_run = backend.RunTransient(circuit, settings, std::nullopt, {}, true);
+    REQUIRE(restored_run.Result.has_value());
+    CHECK_THAT(restored_run.Result->NodeVoltages[2].back(), Catch::Matchers::WithinAbs(5.0, 1e-2));
+
+    // Cold batch transients reuse the thread-local ColdSessionCache without warm-seeding
+    const std::size_t cold_rebuilds_before = backend.GetColdRebuildCount();
+    const std::size_t cold_reuses_before = backend.GetColdReuseCount();
+    const Core::TransientRun cold_first = backend.RunTransient(circuit, settings, std::nullopt, {}, false);
+    pot.SetWiper(0.3);
+    const Core::TransientRun cold_second = backend.RunTransient(circuit, settings, std::nullopt, {}, false);
+    REQUIRE(cold_first.Result.has_value());
+    REQUIRE(cold_second.Result.has_value());
+    CHECK_FALSE(
+        HasMessage(cold_first.Messages, "nodalys: live session seeded the transient from the previous solution"));
+    CHECK_FALSE(
+        HasMessage(cold_second.Messages, "nodalys: live session seeded the transient from the previous solution"));
+    const std::size_t cold_rebuilds = backend.GetColdRebuildCount() - cold_rebuilds_before;
+    const std::size_t cold_reuses = backend.GetColdReuseCount() - cold_reuses_before;
+    CHECK(cold_rebuilds + cold_reuses == 2);
+    CHECK(cold_reuses >= 1);
+}
+
+TEST_CASE("Switching a diode between Real and Ideal rebuilds the session cache", "[session_cache][fidelity]") {
+    Core::VoltageSource supply;
+    supply.SetName("V1");
+    supply.SetValue(5.0);
+    Core::Resistor series;
+    series.SetName("R1");
+    series.SetValue(1e3);
+    Core::Diode diode(Core::ComponentType::DIODE);
+    diode.SetName("D1");
+    diode.SetCustomParameters({.EmissionCoefficient = 0.05, .BreakdownVoltage = 1e6});
+    Core::Ground reference;
+    Core::Circuit circuit;
+    circuit.Add(supply, {1, 0});
+    circuit.Add(series, {1, 2});
+    circuit.Add(diode, {2, 0});
+    circuit.Add(reference, {0});
+
+    Core::NodalysSessionCache cache;
+    REQUIRE(cache.Acquire(circuit, std::nullopt).has_value());
+    CHECK(cache.GetRebuildCount() == 1);
+
+    // Even when custom parameters match the idealized parameters, toggling Ideal rebuilds the session
+    diode.SetFidelity(Core::ComponentFidelity::IDEAL);
+    REQUIRE(cache.Acquire(circuit, std::nullopt).has_value());
+    CHECK(cache.GetRebuildCount() == 2);
+    CHECK(cache.GetReuseCount() == 0);
+
+    diode.SetFidelity(Core::ComponentFidelity::REAL);
+    REQUIRE(cache.Acquire(circuit, std::nullopt).has_value());
+    CHECK(cache.GetRebuildCount() == 3);
+    CHECK(cache.GetReuseCount() == 0);
 }

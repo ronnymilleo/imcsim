@@ -5,7 +5,7 @@ The IGBT of `imcsim` is the MOS-gated bipolar switch of power converters. `Nodal
 optional co-packaged diode around it, built with `CircuitBuilder::AddIgbt(name, collector, gate, emitter,
 IgbtParameters)`. Every figure is one a datasheet gives. `ngspice` does not run it: the backend refuses the part, and
 the Netlist window shows it as an instance of the `imcsim_igbt` subcircuit, an N-channel MOSFET driving a PNP, which no
-run checks (see the IGBTs section of [`docs/models.md`](../models.md)).
+run checks (see the IGBTs section of [`semiconductors_and_opamps.md`](../models/semiconductors_and_opamps.md)).
 
 ---
 

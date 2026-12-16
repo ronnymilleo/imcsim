@@ -56,12 +56,12 @@ Nodalys::IntegrationMethod ToNodalysMethod(const Circuit &circuit) {
  * @brief   The kept model of the calling thread's cold runs, one per thread so concurrent batch draws share nothing.
  * @details A batch draw reuses the model its thread compiled for a previous draw, applying the new values without
  *          recompiling; every draw starts cold, so its answer never depends on which draws ran before it on that
- *          thread. Reuse is restricted to circuits whose parts are only values the netlist carries in full, so a
- *          parameter the netlist does not show can never leave a stale model behind. The cache dies with its thread,
- *          which a batch team's workers do when the batch ends.
+ *          thread. The netlist carries every compile-relevant figure of every part, so a draw that changes only
+ *          values reuses the model, while one that changes a parameter rebuilds it and never runs stale. The cache
+ *          dies with its thread, which a batch team's workers do when the batch ends.
  */
 NodalysSessionCache &ColdSessionCache() {
-    thread_local NodalysSessionCache cache(true);
+    thread_local NodalysSessionCache cache;
     return cache;
 }
 
@@ -177,12 +177,16 @@ OperatingPointRun NodalysBackend::RunOperatingPoint(const Circuit &circuit,
  * @param[in] settings             Stop time, time step and optional random seed.
  * @param[in] temperature_celsius  Simulation temperature in degrees Celsius, or none for 27 C.
  * @param[in] monitor              Stop request, progress, chunks, live changes and pace of the run.
+ * @param[in] allow_warm_restart   True reuses the backend's kept model and warm-starts, which only a single
+ *                                 interactive run asks; false reuses the calling thread's kept model cold, so batch
+ *                                 draws skip recompiling without depending on the order they run in.
  * @return  The voltages and currents at every time point or an error, plus the messages of Nodalys.
  */
 TransientRun NodalysBackend::RunTransient(const Circuit &circuit,
                                           const TransientSettings &settings,
                                           const std::optional<double> &temperature_celsius,
-                                          const RunMonitor &monitor) {
+                                          const RunMonitor &monitor,
+                                          bool allow_warm_restart) {
     const Nodalys::TransientConfig config{.StopTime = settings.StopTime,
                                           .TimeStep = settings.TimeStep,
                                           .MaxStep = settings.TimeStep,
@@ -191,21 +195,19 @@ TransientRun NodalysBackend::RunTransient(const Circuit &circuit,
     const bool has_initial_conditions = circuit.HasInitialConditions();
     LivePacer live_pacer;
     const Nodalys::RunMonitor nodalys_monitor = ToNodalysMonitor(monitor, live_pacer, circuit);
-    return RunOnNodalys<TransientRun>(
+    return RunOnCachedSession<TransientRun>(
         circuit,
-        [&, options = ToConvergenceOptions(circuit)](const Nodalys::Circuit &compiled,
-                                                     std::vector<Nodalys::DiagnosticMessage> *messages) {
-            return Nodalys::ComputeTransient(compiled,
-                                             config,
-                                             has_initial_conditions,
-                                             nodalys_monitor,
-                                             options,
-                                             messages);
+        temperature_celsius,
+        allow_warm_restart ? m_SessionCache : ColdSessionCache(),
+        [&config, has_initial_conditions, &nodalys_monitor, options = ToConvergenceOptions(circuit)](
+            Nodalys::LiveSession &kept,
+            std::vector<Nodalys::DiagnosticMessage> *messages) {
+            return kept.ComputeTransient(config, has_initial_conditions, nodalys_monitor, options, messages);
         },
         [&circuit, has_initial_conditions](Nodalys::TransientResult result) {
             return ToFinishedTransient(circuit, std::move(result), has_initial_conditions);
         },
-        temperature_celsius);
+        allow_warm_restart);
 }
 
 /**

@@ -148,8 +148,10 @@ TEST_CASE("An IGBT writes one instance of its subcircuit, however many there are
     second.SetName("Q2");
     circuit.Circuit.Add(second, {4, 5, 0});
     const std::string netlist = circuit.Circuit.ToSpiceNetlist();
-    // The 600 V model: K = 15^2 / (2 * 30) = 3.75, Cge = 1.6n - 50p, Cce = 110p - 50p
-    CHECK(netlist.contains("X-Q1 2 3 0 imcsim_igbt VTO=5 KP=3.75 CGC=50p CGE=1.55n CCE=60p\n"));
+    // The 600 V model: K = 15^2 / (2 * 30) = 3.75, Cge = 1.6n - 50p, Cce = 110p - 50p; the instance also carries the
+    // on-state line, the tail and the co-packaged diode figures the native device compiles from
+    CHECK(netlist.contains("X-Q1 2 3 0 imcsim_igbt VTO=5 KP=3.75 CGC=50p CGE=1.55n CCE=60p GFS=15 IGFS=30 V0=800m "
+                           "RCE=25m TAILF=150m TAILT=150n VF=1.6 IRATED=30\n"));
     CHECK(netlist.contains("X-Q2 4 5 0 imcsim_igbt"));
     CHECK(netlist.find(".subckt imcsim_igbt") == netlist.rfind(".subckt imcsim_igbt"));
     CHECK(Core::GetElementNames(circuit.Part) == std::vector<std::string>{"X-Q1"});

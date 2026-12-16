@@ -30,12 +30,14 @@ ComputeDCSweep(CompiledCircuit &compiled,
                const RunMonitor &monitor = {},
                const std::vector<double> *initial_solution = nullptr);
 
-[[nodiscard]] std::expected<TransientResult, std::string> ComputeTransient(CompiledCircuit &compiled,
-                                                                           const TransientConfig &settings,
-                                                                           bool has_initial_conditions,
-                                                                           const RunMonitor &monitor,
-                                                                           const ConvergenceOptions &options,
-                                                                           std::vector<DiagnosticMessage> *messages);
+[[nodiscard]] std::expected<TransientResult, std::string>
+ComputeTransient(CompiledCircuit &compiled,
+                 const TransientConfig &settings,
+                 bool has_initial_conditions,
+                 const RunMonitor &monitor,
+                 const ConvergenceOptions &options,
+                 std::vector<DiagnosticMessage> *messages,
+                 const std::vector<double> *initial_op = nullptr);
 
 [[nodiscard]] std::expected<AcSweepResult, std::string> ComputeACSweep(CompiledCircuit &compiled,
                                                                        const AcSweepConfig &settings,

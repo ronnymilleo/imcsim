@@ -47,7 +47,7 @@ void AnalysisControls::RunTransientAnalysis(const Core::Circuit &circuit, const 
              [settings](const Core::Circuit &copy,
                         const std::optional<Core::ParameterValue> &value,
                         const std::optional<Core::ParameterValue> &second) {
-                 return Core::RunTransient(copy, settings, value, {}, second);
+                 return Core::RunTransient(copy, settings, value, {}, false, second);
              },
          .Measure =
              [reference_node](const Core::Transient &transient) {
@@ -83,7 +83,8 @@ void AnalysisControls::StartSingleTransient(const Core::Circuit &circuit, const 
                          copy,
                          run_settings,
                          std::nullopt,
-                         {.Control = &control, .OnChunk = MakeChunkSink(control, circuit_version), .LivePace = pace});
+                         {.Control = &control, .OnChunk = MakeChunkSink(control, circuit_version), .LivePace = pace},
+                         true);
                  },
                  [this, is_live](Core::TransientRun run) {
                      if (is_live) {

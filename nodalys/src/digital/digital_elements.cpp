@@ -338,4 +338,38 @@ std::vector<DigitalLevel> EvaluateElementTransient(const DigitalElement &element
     }
 }
 
+/**
+ * @brief   Iterates DC evaluation over all digital elements until net levels converge or pass cap is hit.
+ * @param[in]     elements  Digital element descriptors.
+ * @param[in,out] levels    Net levels updated in place until fixed point.
+ * @param[in,out] states    Sequential element states updated during DC resolution.
+ */
+void ResolveDigitalDcFixedPoint(const std::vector<DigitalElement> &elements,
+                                std::vector<DigitalLevel> &levels,
+                                std::vector<DigitalElementState> &states) {
+    constexpr int MAX_DC_PASSES = 64;
+    for (int pass = 0; pass < MAX_DC_PASSES; ++pass) {
+        bool changed = false;
+        for (std::size_t elem_i = 0; elem_i < elements.size(); ++elem_i) {
+            const DigitalElement &elem = elements[elem_i];
+            std::vector<DigitalLevel> inputs;
+            inputs.reserve(elem.Inputs.size());
+            for (const DigitalNetId net : elem.Inputs) {
+                inputs.push_back((net < levels.size()) ? levels[net] : DigitalLevel::LOW);
+            }
+            const std::vector<DigitalLevel> outs = EvaluateElementDc(elem, inputs, states[elem_i]);
+            for (std::size_t k = 0; k < elem.Outputs.size() && k < outs.size(); ++k) {
+                const DigitalNetId out_net = elem.Outputs[k];
+                if (out_net != 0 && levels[out_net] != outs[k]) {
+                    levels[out_net] = outs[k];
+                    changed = true;
+                }
+            }
+        }
+        if (!changed) {
+            break;
+        }
+    }
+}
+
 } // namespace Nodalys

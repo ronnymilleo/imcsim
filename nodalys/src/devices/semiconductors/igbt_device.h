@@ -35,6 +35,7 @@ public:
                                            const std::vector<std::complex<double>> &x_ac,
                                            double omega) const override;
     bool Limit(std::vector<double> &x_new, const std::vector<double> &x_old) const override;
+    void ResetTransientState() override;
     void AcceptStep(const std::vector<double> &x) override;
 
     [[nodiscard]] DeviceRoles GetRoles() override { return {.Nonlinear = this, .Transient = this}; }

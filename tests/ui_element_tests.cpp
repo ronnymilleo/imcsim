@@ -3,7 +3,10 @@
  * @brief   Tests for terminal positions and picking of schematic elements.
  */
 
+#include "base/svg_writer.h"
+#include "canvas/schematic_canvas.h"
 #include "circuit/components/logic_part.h"
+#include "headless_imgui.h"
 #include "schematic/element_factory.h"
 #include "test_printers.h"
 #include "ui_elements/ui_behavioral_source.h"
@@ -402,4 +405,38 @@ TEST_CASE("A part that Monte Carlo varies shows its tolerance beside its value",
     // Inside a block the part follows a parameter and is not varied
     component.SetValueExpression("{RTOP}");
     CHECK(GUI::GetValueLabel(component) == "{RTOP}");
+}
+
+TEST_CASE("Ideal diodes, BJTs, and MOSFETs append an ideal tag to their schematic model label",
+          "[ui_element][fidelity]") {
+    TestSupport::HeadlessImGui gui;
+    ImGui::NewFrame();
+    GUI::SvgWriter svg;
+    GUI::SvgCanvas canvas(svg, false);
+    const GUI::ViewTransform view({0.0f, 0.0f}, {100.0f, 100.0f}, 20.0f);
+
+    GUI::UIDiode diode(Core::ComponentType::DIODE, {0, 0}, GUI::Rotation::R0);
+    diode.GetComponent().SetName("D1");
+    diode.Draw(canvas, view, IM_COL32(255, 255, 255, 255), GUI::SymbolStyle::IEC);
+    diode.GetComponent().SetFidelity(Core::ComponentFidelity::IDEAL);
+    diode.Draw(canvas, view, IM_COL32(255, 255, 255, 255), GUI::SymbolStyle::IEC);
+
+    GUI::UIBJT bjt(Core::ComponentType::NPN, {10, 0}, GUI::Rotation::R0);
+    bjt.GetComponent().SetName("Q1");
+    bjt.GetComponent().SetFidelity(Core::ComponentFidelity::IDEAL);
+    bjt.Draw(canvas, view, IM_COL32(255, 255, 255, 255), GUI::SymbolStyle::IEC);
+
+    GUI::UIMOSFET mosfet(Core::ComponentType::NMOS, {20, 0}, GUI::Rotation::R0);
+    mosfet.GetComponent().SetName("M1");
+    mosfet.GetComponent().SetFidelity(Core::ComponentFidelity::IDEAL);
+    mosfet.Draw(canvas, view, IM_COL32(255, 255, 255, 255), GUI::SymbolStyle::IEC);
+
+    ImGui::Render();
+    gui.FinishFrame();
+
+    const std::string output = svg.Finish({0.0, 0.0}, 600.0, 400.0);
+    CHECK(output.contains(">1N4148<"));
+    CHECK(output.contains(">1N4148 (ideal)<"));
+    CHECK(output.contains(">2N3904 (ideal)<"));
+    CHECK(output.contains(">2N7000 (ideal)<"));
 }

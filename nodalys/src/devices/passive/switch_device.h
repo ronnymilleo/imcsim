@@ -8,6 +8,7 @@
 
 #include "devices/device.h"
 #include "nodalys/types.h"
+#include <cstddef>
 
 namespace Nodalys {
 
@@ -18,7 +19,7 @@ namespace Nodalys {
  * @details The state follows the control voltage of the current iterate and keeps itself between the thresholds,
  *          so noise around the threshold does not chatter; the state persists across the points of a transient.
  */
-class SwitchDevice : public Device, public NonlinearDevice, public TransientDevice {
+class SwitchDevice : public Device, public NonlinearDevice, public TransientDevice, public EventDevice {
 public:
     SwitchDevice(int node_a, int node_b, int control_positive, int control_negative, SwitchParameters parameters);
 
@@ -31,11 +32,14 @@ public:
                                            const std::vector<double> &x_dc,
                                            const std::vector<std::complex<double>> &x_ac,
                                            double omega) const override;
+    void ResetTransientState() override;
     void AcceptStep(const std::vector<double> &x) override;
     void RejectStep() override;
     bool HasSwitched() const override;
+    [[nodiscard]] std::size_t EventCount() const override;
+    [[nodiscard]] double EvaluateEvent(std::size_t index, const std::vector<double> &x) const override;
 
-    [[nodiscard]] DeviceRoles GetRoles() override { return {.Nonlinear = this, .Transient = this}; }
+    [[nodiscard]] DeviceRoles GetRoles() override { return {.Nonlinear = this, .Transient = this, .Event = this}; }
 
     [[nodiscard]] std::unique_ptr<Device> Clone() const override;
 

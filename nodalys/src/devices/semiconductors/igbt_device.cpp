@@ -229,6 +229,12 @@ bool IgbtDevice::Limit(std::vector<double> &x_new, const std::vector<double> &x_
     return true;
 }
 
+void IgbtDevice::ResetTransientState() {
+    m_StoredCurrent = 0.0;
+    m_StepStart = 0.0;
+    m_StepDecay = 0.0;
+}
+
 /**
  * @brief   Moves the stored current to the accepted point: up with the conduction at once, down toward it with the
  *          tail decay of the step.
