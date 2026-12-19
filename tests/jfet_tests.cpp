@@ -61,6 +61,10 @@ double ValueAt(const std::vector<double> &times, const std::vector<double> &valu
     return values[upper - 1] + fraction * (values[upper] - values[upper - 1]);
 }
 
+/**
+ * @class   CountingCanvas
+ * @brief   Test canvas that counts drawing primitives and records emitted labels.
+ */
 class CountingCanvas final : public GUI::SchematicCanvas {
 public:
     int Lines = 0;
@@ -87,6 +91,10 @@ public:
     void AddText(ImVec2, ImU32, const char *text) override { Texts.emplace_back(text); }
 };
 
+/**
+ * @struct  NjfCommonSourceFixture
+ * @brief   Reusable common-source N-channel JFET test circuit.
+ */
 struct NjfCommonSourceFixture {
     Core::VCC Supply;
     Core::VoltageSource Gate;
