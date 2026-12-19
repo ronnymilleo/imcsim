@@ -47,19 +47,29 @@ void UIPotentiometer::DrawSymbol(SchematicCanvas &canvas,
 }
 
 /**
- * @brief   One line with the name, the value and the position of the wiper, such as "RV1 10k 25%", so that the parts of
- *          the label never overlap whichever way the part is turned.
+ * @brief   One line with the name, value, optional taper code (A/C) and wiper position, such as "RV1 10k 25%" or
+ *          "RV1 10k A 25%", so that the parts of the label never overlap whichever way the part is turned.
  * @param[in,out] canvas  Where it is drawn: the editor window or an exported image.
  * @param[in]     view    Transform of the current frame.
  * @param[in]     color   Text color.
  */
 void UIPotentiometer::DrawLabels(SchematicCanvas &canvas, const ViewTransform &view, const ImU32 color) const {
     const auto &pot = static_cast<const Core::Potentiometer &>(GetComponent());
+    const char *taper_code = "";
+    if (pot.GetTaper() == Core::PotentiometerTaper::LOGARITHMIC) {
+        taper_code = " A";
+    } else if (pot.GetTaper() == Core::PotentiometerTaper::REVERSE_LOG) {
+        taper_code = " C";
+    }
     DrawLabel(canvas,
               view,
               {0.0f, LABEL_OFFSET_Y},
               {0.0f, 1.0f},
-              std::format("{} {} {:.0f}%", pot.GetName(), Core::FormatValue(pot.GetValue()), pot.GetWiper() * 100.0),
+              std::format("{} {}{} {:.0f}%",
+                          pot.GetName(),
+                          Core::FormatValue(pot.GetValue()),
+                          taper_code,
+                          pot.GetWiper() * 100.0),
               color);
 }
 

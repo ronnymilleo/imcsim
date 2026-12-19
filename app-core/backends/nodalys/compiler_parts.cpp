@@ -226,7 +226,7 @@ std::expected<void, std::string> AddPassivePart(Nodalys::CircuitBuilder &builder
                                  nodes[2],
                                  nodes[1],
                                  entry.Value,
-                                 static_cast<const Potentiometer &>(part).GetWiper());
+                                 static_cast<const Potentiometer &>(part).GetEffectiveWiperFraction());
         return {};
     default:
         return std::unexpected(NoDeviceMessage(entry));

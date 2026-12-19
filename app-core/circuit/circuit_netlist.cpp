@@ -519,8 +519,8 @@ std::string FormatOpAmpPart(const OpAmp &op_amp, const std::vector<int> &nodes, 
 
 /**
  * @brief   The wiper, terminal 3, splits the track into two resistors.
- * @details A comment carries the total resistance and the wiper position too, since the track resistances clamp to a
- *          minimum and would otherwise hide a wiper edit near either end from model reuse.
+ * @details A comment carries the total resistance, wiper position, and taper too, since the track resistances clamp to
+ *          a minimum and would otherwise hide an edit near either end from model reuse.
  */
 std::string FormatPotentiometer(const Potentiometer &pot, const std::vector<int> &nodes) {
     return std::format("R-{}a {} {} {}\n",
@@ -533,7 +533,11 @@ std::string FormatPotentiometer(const Potentiometer &pot, const std::vector<int>
                        nodes[2],
                        nodes[1],
                        FormatSpiceValue(pot.GetSecondTrackResistance()))
-         + std::format("* {} potentiometer R={} WIPER={}\n", pot.GetName(), pot.GetValue(), pot.GetWiper());
+         + std::format("* {} potentiometer R={} WIPER={} TAPER={}\n",
+                       pot.GetName(),
+                       pot.GetValue(),
+                       pot.GetWiper(),
+                       GetPotentiometerTaperName(pot.GetTaper()));
 }
 
 std::string

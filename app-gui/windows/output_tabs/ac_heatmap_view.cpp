@@ -49,8 +49,9 @@ int FormatAxisIndex(const double value, char *buffer, const int size, void *user
     if (axis.IsReversed) {
         slot = count - 1 - slot;
     }
-    const std::string text =
-        std::format("{}{}", Core::FormatValue((*axis.Values)[static_cast<std::size_t>(slot)]), axis.Unit);
+    const double slot_value = (*axis.Values)[static_cast<std::size_t>(slot)];
+    const std::string text = axis.Unit[0] == '\0' ? std::format("{:.4g}", slot_value)
+                                                  : std::format("{}{}", Core::FormatValue(slot_value), axis.Unit);
     return std::snprintf(buffer, static_cast<std::size_t>(size), "%s", text.c_str());
 }
 

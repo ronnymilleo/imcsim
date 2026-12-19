@@ -66,7 +66,7 @@ const char *GetLiveEditNote(const Core::ComponentType type) {
     case Core::ComponentType::LOGIC_INPUT:
         return "High changes in the live run; changing the logic level ends it";
     case Core::ComponentType::POTENTIOMETER:
-        return "The wiper changes in the live run; changing the resistance ends it";
+        return "The wiper and taper change in the live run; changing the resistance ends it";
     default:
         return "Changing this part ends the live run";
     }

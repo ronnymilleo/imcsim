@@ -20,6 +20,7 @@
 #include "schematic/file_json.h"
 #include <array>
 #include <cmath>
+#include <format>
 #include <optional>
 #include <vector>
 
@@ -189,11 +190,13 @@ std::expected<void, std::string> ReadSwitchState(const nlohmann::json &object, C
 }
 
 /**
- * @brief   A potentiometer saved without a wiper keeps it in the middle.
+ * @brief   A potentiometer saved without a wiper keeps it in the middle, and without a taper stays linear.
  */
 void WriteWiper(const Core::Component &component, nlohmann::json &object) {
     if (component.GetType() == Core::ComponentType::POTENTIOMETER) {
-        object["wiper"] = static_cast<const Core::Potentiometer &>(component).GetWiper();
+        const auto &pot = static_cast<const Core::Potentiometer &>(component);
+        object["wiper"] = pot.GetWiper();
+        object["taper"] = Core::GetPotentiometerTaperName(pot.GetTaper());
     }
 }
 
@@ -201,6 +204,7 @@ std::expected<void, std::string> ReadWiper(const nlohmann::json &object, Core::C
     if (component.GetType() != Core::ComponentType::POTENTIOMETER) {
         return {};
     }
+    auto &pot = static_cast<Core::Potentiometer &>(component);
     double wiper = 0.0;
     const std::expected<bool, std::string> has_wiper =
         ReadOptionalNumber(object,
@@ -212,7 +216,20 @@ std::expected<void, std::string> ReadWiper(const nlohmann::json &object, Core::C
         return std::unexpected(has_wiper.error());
     }
     if (*has_wiper) {
-        static_cast<Core::Potentiometer &>(component).SetWiper(wiper);
+        pot.SetWiper(wiper);
+    }
+    std::string taper_name;
+    const std::expected<bool, std::string> has_taper =
+        ReadOptionalString(object, "taper", taper_name, "has a taper that is not text");
+    if (!has_taper) {
+        return std::unexpected(has_taper.error());
+    }
+    if (*has_taper) {
+        const std::optional<Core::PotentiometerTaper> taper = Core::ParsePotentiometerTaper(taper_name);
+        if (!taper) {
+            return std::unexpected(std::format("has an unknown taper \"{}\"", taper_name));
+        }
+        pot.SetTaper(*taper);
     }
     return {};
 }

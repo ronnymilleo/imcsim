@@ -16,9 +16,10 @@ namespace GUI {
 /**
  * @struct  ParameterStepSettings
  * @brief   The parameter a transient, AC sweep or DC sweep steps through, one run per value, and its values.
- * @details Part names a resistor, capacitor or inductor; empty, the temperature steps. The values go from Start to
- *          Stop in steps of Step, or are typed as a list such as "1k, 2.2k, 4.7k". A part that left the circuit fails
- *          the run, so the stored name is never rewritten behind the user.
+ * @details Part names a resistor, capacitor, inductor or potentiometer (stepped by wiper position in [0, 1]); empty,
+ *          the temperature steps. The values go from Start to Stop in steps of Step, or are typed as a list such as
+ *          "1k, 2.2k, 4.7k". A part that left the circuit fails the run, so the stored name is never rewritten behind
+ *          the user.
  */
 struct ParameterStepSettings {
     bool Enabled = false;

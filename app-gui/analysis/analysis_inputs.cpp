@@ -196,8 +196,8 @@ std::optional<std::vector<std::string>> ToggleTruthTableInput(const std::vector<
  * @brief   Names the unit of the values a stepped analysis gives a parameter.
  * @param[in] circuit  Circuit with the part.
  * @param[in] part     Name of the stepped part, or empty for the temperature.
- * @return  The unit of the part, or degrees Celsius for the temperature; empty for a part that left the circuit,
- *          which the run then reports.
+ * @return  The unit of the part, degrees Celsius for the temperature, or empty for a potentiometer wiper (which is
+ *          dimensionless in [0, 1]) or a part that left the circuit.
  */
 std::string GetParameterUnit(const Core::Circuit &circuit, const std::string &part) {
     if (part.empty()) {
@@ -205,7 +205,7 @@ std::string GetParameterUnit(const Core::Circuit &circuit, const std::string &pa
     }
     for (const Core::CircuitEntry &entry : circuit.GetEntries()) {
         if (entry.Part->GetName() == part) {
-            return entry.Part->GetUnit();
+            return entry.Part->GetType() == Core::ComponentType::POTENTIOMETER ? std::string() : entry.Part->GetUnit();
         }
     }
     return "";
