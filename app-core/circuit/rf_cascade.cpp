@@ -10,6 +10,7 @@
 #include "circuit/components/rf_block.h"
 #include "circuit/decibels.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <format>
@@ -183,15 +184,26 @@ void AddUndirectedSignalEdge(std::unordered_map<int, std::vector<int>> &adjacenc
     adjacency[node_b].push_back(node_a);
 }
 
+bool IsTwoTerminalSignalPart(const ComponentType type) {
+    constexpr std::array<ComponentType, 9> TWO_TERMINAL_PARTS = {
+        ComponentType::RESISTOR,
+        ComponentType::CAPACITOR,
+        ComponentType::INDUCTOR,
+        ComponentType::SWITCH,
+        ComponentType::PUSH_BUTTON,
+        ComponentType::V_SWITCH,
+        ComponentType::FUSE,
+        ComponentType::LOOP_PROBE,
+        ComponentType::TOUCHSTONE_TWO_PORT,
+    };
+    return std::ranges::find(TWO_TERMINAL_PARTS, type) != TWO_TERMINAL_PARTS.end();
+}
+
 std::unordered_map<int, std::vector<int>> BuildSignalAdjacency(const Circuit &circuit) {
     std::unordered_map<int, std::vector<int>> adjacency;
     for (const CircuitEntry &entry : circuit.GetEntries()) {
         const ComponentType type = entry.Part->GetType();
-        if ((type == ComponentType::RESISTOR || type == ComponentType::CAPACITOR || type == ComponentType::INDUCTOR
-             || type == ComponentType::SWITCH || type == ComponentType::PUSH_BUTTON || type == ComponentType::V_SWITCH
-             || type == ComponentType::FUSE || type == ComponentType::LOOP_PROBE
-             || type == ComponentType::TOUCHSTONE_TWO_PORT)
-            && entry.Nodes.size() >= 2) {
+        if (IsTwoTerminalSignalPart(type) && entry.Nodes.size() >= 2) {
             AddUndirectedSignalEdge(adjacency, entry.Nodes[0], entry.Nodes[1]);
         } else if (type == ComponentType::SPDT && entry.Nodes.size() >= 3) {
             AddUndirectedSignalEdge(adjacency, entry.Nodes[0], entry.Nodes[1]);
