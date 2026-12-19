@@ -127,7 +127,10 @@ bool HasDuplicateTimes(const std::span<const double> times) {
     return false;
 }
 
-/// Collapses consecutive identical timestamps by averaging their values so every knot interval has positive width.
+/**
+ * @brief   Collapses consecutive identical timestamps by averaging their values so every knot interval has positive
+ *          width.
+ */
 KnotSeries BuildKnotSeries(const std::span<const double> times, const std::span<const double> values) {
     KnotSeries knots;
     if (!HasDuplicateTimes(times)) {
@@ -166,7 +169,9 @@ double ComputeEndpointSlope(const double h_edge, const double h_next, const doub
     return slope;
 }
 
-/// Computes non-uniform PCHIP (monotone cubic Hermite) slopes so cubic resampling avoids overshoot.
+/**
+ * @brief   Computes non-uniform PCHIP (monotone cubic Hermite) slopes so cubic resampling avoids overshoot.
+ */
 std::vector<double> ComputePchipSlopes(const std::span<const double> times, const std::span<const double> values) {
     const std::size_t count = times.size();
     std::vector<double> slopes(count, 0.0);
