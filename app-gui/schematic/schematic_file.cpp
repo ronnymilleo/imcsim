@@ -164,4 +164,25 @@ std::expected<void, std::string> WriteTextFile(const std::filesystem::path &path
     return {};
 }
 
+/**
+ * @brief   Writes a raw byte buffer to a file, replacing it if it exists.
+ * @param[in] path   File to write.
+ * @param[in] bytes  Binary contents to write.
+ * @return  Nothing on success, or an error message naming the file.
+ */
+std::expected<void, std::string> WriteBinaryFile(const std::filesystem::path &path,
+                                                 const std::span<const std::byte> bytes) {
+    std::ofstream file(path, std::ios::binary | std::ios::trunc);
+    if (!file) {
+        return std::unexpected(std::format("Could not create {}", path.string()));
+    }
+    if (!bytes.empty()) {
+        file.write(reinterpret_cast<const char *>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    }
+    if (!file) {
+        return std::unexpected(std::format("Could not write {}", path.string()));
+    }
+    return {};
+}
+
 } // namespace GUI

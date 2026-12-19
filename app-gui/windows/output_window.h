@@ -35,6 +35,7 @@
 #include "windows/output_tabs/s_parameter_tab.h"
 #include "windows/output_tabs/spectrum_tab.h"
 #include "windows/output_tabs/transient_tab.h"
+#include "windows/output_tabs/wav_export_control.h"
 #include <cstddef>
 #include <optional>
 #include <vector>
@@ -117,6 +118,7 @@ private:
     std::vector<PlotTab> m_OtherTabs; ///< The tabs without a result, which More lists.
 
     PlotExporter m_Exporter;
+    WavExportControl m_WavExport;
 
     // Frame
     void Draw() override;
