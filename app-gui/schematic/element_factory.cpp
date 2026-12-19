@@ -9,6 +9,7 @@
 #include "ui_elements/ui_bjt.h"
 #include "ui_elements/ui_bus_tap.h"
 #include "ui_elements/ui_capacitor.h"
+#include "ui_elements/ui_changeover_switch.h"
 #include "ui_elements/ui_clock.h"
 #include "ui_elements/ui_controlled_source.h"
 #include "ui_elements/ui_controlled_switch.h"
@@ -110,6 +111,8 @@ constexpr auto PARTS = std::to_array<PartInfo>({
     {Core::ComponentType::POTENTIOMETER, "Potentiometer"},
     {Core::ComponentType::SWITCH, "Switch"},
     {Core::ComponentType::PUSH_BUTTON, "Push button"},
+    {Core::ComponentType::SPDT, "SPDT switch", "spdt toggle changeover selector single pole double throw"},
+    {Core::ComponentType::DPDT, "DPDT switch", "dpdt toggle changeover bypass selector double pole double throw"},
     {Core::ComponentType::V_SWITCH, "Voltage-controlled switch"},
     {Core::ComponentType::RELAY, "Relay"},
     {Core::ComponentType::FUSE, "Fuse"},
@@ -191,6 +194,8 @@ constexpr auto ELEMENT_FACTORIES = std::to_array<ElementFactory>({
     {.Type = Core::ComponentType::POTENTIOMETER, .Create = &MakeElement<UIPotentiometer>},
     {.Type = Core::ComponentType::SWITCH, .Create = &MakeElement<UISwitch>},
     {.Type = Core::ComponentType::PUSH_BUTTON, .Create = &MakeElement<UISwitch>},
+    {.Type = Core::ComponentType::SPDT, .Create = &MakeElement<UIChangeoverSwitch>},
+    {.Type = Core::ComponentType::DPDT, .Create = &MakeElement<UIChangeoverSwitch>},
     {.Type = Core::ComponentType::V_SWITCH, .Create = &MakeElement<UIControlledSwitch>},
     {.Type = Core::ComponentType::RELAY, .Create = &MakeElement<UIControlledSwitch>},
     {.Type = Core::ComponentType::FUSE, .Create = &MakeElement<UIFuse>},

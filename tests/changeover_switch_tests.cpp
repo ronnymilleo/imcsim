@@ -1,0 +1,545 @@
+/**
+ * @file    changeover_switch_tests.cpp
+ * @brief   Tests for SPDT and DPDT changeover switches: model, netlist, persistence, symbol drawing, OP/AC/transient
+ *          routing on Nodalys and ngspice, session cache reuse, and live toggling.
+ */
+
+#include "backends/ngspice/ngspice_backend.h"
+#include "backends/nodalys/nodalys_backend.h"
+#include "backends/nodalys/session_cache.h"
+#include "canvas/schematic_canvas.h"
+#include "circuit/circuit.h"
+#include "circuit/circuit_currents.h"
+#include "circuit/circuit_netlist.h"
+#include "circuit/components/changeover_switch.h"
+#include "circuit/components/ground.h"
+#include "circuit/components/resistor.h"
+#include "circuit/components/source.h"
+#include "circuit/components/switch.h"
+#include "circuit/components/voltage_source.h"
+#include "headless_imgui.h"
+#include "schematic/element_factory.h"
+#include "schematic/live_input.h"
+#include "schematic/part_properties.h"
+#include "schematic/schematic_file.h"
+#include "simulation/live_change.h"
+#include "simulation/run_control.h"
+#include "spice/spice_value.h"
+#include "ui_elements/ui_changeover_switch.h"
+#include <algorithm>
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
+#include <cmath>
+#include <cstddef>
+#include <memory>
+#include <optional>
+#include <set>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace {
+
+using Catch::Matchers::WithinAbs;
+using Catch::Matchers::WithinRel;
+
+/**
+ * @struct  RecordedLine
+ * @brief   Endpoints of one line segment emitted by a switch symbol.
+ */
+struct RecordedLine {
+    ImVec2 Start;
+    ImVec2 End;
+};
+
+/**
+ * @class   RecordingCanvas
+ * @brief   Test canvas that records emitted line segments, circles and labels for geometry assertions.
+ */
+class RecordingCanvas final : public GUI::SchematicCanvas {
+public:
+    std::vector<RecordedLine> Lines;
+    int Circles = 0;
+    std::vector<std::string> Texts;
+
+    void AddLine(ImVec2 from, ImVec2 to, ImU32, float) override { Lines.push_back({from, to}); }
+
+    void AddPolyline(const ImVec2 *, int, ImU32, ImDrawFlags, float) override {}
+
+    void AddTriangle(ImVec2, ImVec2, ImVec2, ImU32, float) override {}
+
+    void AddTriangleFilled(ImVec2, ImVec2, ImVec2, ImU32) override {}
+
+    void AddRectFilled(ImVec2, ImVec2, ImU32) override {}
+
+    void AddCircle(ImVec2, float, ImU32, int, float) override { ++Circles; }
+
+    void AddCircleFilled(ImVec2, float, ImU32) override {}
+
+    void AddText(ImFont *, float, ImVec2, ImU32, const char *text) override { Texts.emplace_back(text); }
+
+    void AddText(ImVec2, ImU32, const char *text) override { Texts.emplace_back(text); }
+};
+
+bool NetlistContainsLine(const std::string &netlist, const std::string &expected) {
+    return netlist.find(expected) != std::string::npos;
+}
+
+bool NetlistAgreesWithChange(const Core::Circuit &circuit, const Core::LiveChange &change) {
+    const std::string netlist = circuit.ToSpiceNetlist();
+    const std::string value = Core::FormatSpiceValue(change.Value);
+    std::size_t line_start = 0;
+    while (line_start < netlist.size()) {
+        const std::size_t line_end = netlist.find('\n', line_start);
+        const std::string line = netlist.substr(line_start, line_end - line_start);
+        if (line.starts_with(change.Element + " ")) {
+            return line.ends_with(" " + value);
+        }
+        line_start = line_end == std::string::npos ? netlist.size() : line_end + 1;
+    }
+    return false;
+}
+
+/**
+ * @struct  SpdtFixture
+ * @brief   SPDT routing circuit: 10 V DC / 1 V AC source feeds COM (1), Throw A (2) and Throw B (3) drive 1k loads.
+ */
+struct SpdtFixture {
+    Core::VoltageSource Source;
+    Core::VoltageSource AcSource;
+    Core::ChangeoverSwitch Switch{Core::ComponentType::SPDT};
+    Core::Resistor LoadA;
+    Core::Resistor LoadB;
+    Core::Ground Ground;
+
+    /**
+     * @brief   Initializes names, values and default Throw A state.
+     */
+    SpdtFixture() {
+        Source.SetName("V1");
+        Source.SetValue(10.0);
+        AcSource.SetName("V1");
+        AcSource.SetSourceType(Core::Source::SourceType::AC);
+        Core::ACParameters ac = AcSource.GetAC();
+        ac.Magnitude = 1.0;
+        AcSource.SetAC(ac);
+        Switch.SetName("SW1");
+        LoadA.SetName("RA");
+        LoadA.SetValue(1e3);
+        LoadB.SetName("RB");
+        LoadB.SetValue(1e3);
+    }
+
+    /**
+     * @brief   Builds a circuit snapshot reflecting the fixture's current throw state and source mode.
+     */
+    Core::Circuit BuildCircuit(const bool is_ac = false) const {
+        Core::Circuit circuit;
+        circuit.Add(is_ac ? AcSource : Source, {1, 0});
+        circuit.Add(Switch, {1, 2, 3});
+        circuit.Add(LoadA, {2, 0});
+        circuit.Add(LoadB, {3, 0});
+        circuit.Add(Ground, {0});
+        return circuit;
+    }
+};
+
+/**
+ * @struct  DpdtBypassFixture
+ * @brief   True-bypass DPDT circuit: Throw A routes node 1 directly to load node 4; Throw B routes 1 -> 2 -> 0.5x
+ *          divider -> 3 -> 4.
+ */
+struct DpdtBypassFixture {
+    Core::VoltageSource Source;
+    Core::VoltageSource AcSource;
+    Core::ChangeoverSwitch Switch{Core::ComponentType::DPDT};
+    Core::Resistor Series;
+    Core::Resistor Shunt;
+    Core::Resistor Load;
+    Core::Ground Ground;
+
+    /**
+     * @brief   Initializes a 10 V DC / 1 V AC source and a 1k/1k half-gain divider inside the effect loop.
+     */
+    DpdtBypassFixture() {
+        Source.SetName("V1");
+        Source.SetValue(10.0);
+        AcSource.SetName("V1");
+        AcSource.SetSourceType(Core::Source::SourceType::AC);
+        Core::ACParameters ac = AcSource.GetAC();
+        ac.Magnitude = 1.0;
+        AcSource.SetAC(ac);
+        Switch.SetName("SW1");
+        Series.SetName("R1");
+        Series.SetValue(1e3);
+        Shunt.SetName("R2");
+        Shunt.SetValue(1e3);
+        Load.SetName("RL");
+        Load.SetValue(1e6);
+    }
+
+    /**
+     * @brief   Builds a circuit snapshot reflecting the fixture's current bypass/effect state and source mode.
+     */
+    Core::Circuit BuildCircuit(const bool is_ac = false) const {
+        Core::Circuit circuit;
+        circuit.Add(is_ac ? AcSource : Source, {1, 0});
+        // Pole 1: COM1 = in (1), A1 = bypass wire (4), B1 = effect in (2)
+        // Pole 2: COM2 = out (4), A2 = bypass wire (1), B2 = effect out (3)
+        circuit.Add(Switch, {1, 4, 2, 4, 1, 3});
+        circuit.Add(Series, {2, 3});
+        circuit.Add(Shunt, {3, 0});
+        circuit.Add(Load, {4, 0});
+        circuit.Add(Ground, {0});
+        return circuit;
+    }
+};
+
+} // namespace
+
+TEST_CASE("SPDT and DPDT changeover switches keep throw invariants, clone cleanly and format exact netlist lines",
+          "[changeover_switch]") {
+    Core::ChangeoverSwitch spdt(Core::ComponentType::SPDT);
+    spdt.SetName("SW1");
+    CHECK(Core::IsChangeoverSwitch(Core::ComponentType::SPDT));
+    CHECK_FALSE(Core::IsSwitch(Core::ComponentType::SPDT));
+    CHECK(std::string(spdt.GetTypeName()) == "SPDT");
+    CHECK(std::string(spdt.GetNamePrefix()) == "SW");
+    CHECK_FALSE(spdt.HasValue());
+    CHECK_FALSE(spdt.IsThrowB());
+    CHECK(spdt.GetThrowAResistance() == Core::SWITCH_CLOSED_RESISTANCE);
+    CHECK(spdt.GetThrowBResistance() == Core::SWITCH_OPEN_RESISTANCE);
+
+    spdt.Toggle();
+    CHECK(spdt.IsThrowB());
+    CHECK(spdt.GetThrowAResistance() == Core::SWITCH_OPEN_RESISTANCE);
+    CHECK(spdt.GetThrowBResistance() == Core::SWITCH_CLOSED_RESISTANCE);
+
+    const std::unique_ptr<Core::Component> cloned = spdt.Clone();
+    REQUIRE(cloned != nullptr);
+    CHECK(static_cast<const Core::ChangeoverSwitch &>(*cloned).IsThrowB());
+    CHECK(Core::GetElementNames(spdt) == std::vector<std::string>{"R-SW1a", "R-SW1b"});
+    CHECK(Core::GetCurrentNames(spdt) == std::vector<std::string>{"SW1.COM"});
+
+    const std::string open_value = Core::FormatSpiceValue(Core::SWITCH_OPEN_RESISTANCE);
+    const std::string closed_value = Core::FormatSpiceValue(Core::SWITCH_CLOSED_RESISTANCE);
+    Core::Circuit spdt_circuit;
+    spdt_circuit.Add(spdt, {1, 2, 3});
+    const std::string spdt_netlist = spdt_circuit.ToSpiceNetlist();
+    CHECK(NetlistContainsLine(spdt_netlist, "R-SW1a 1 2 " + open_value + "\n"));
+    CHECK(NetlistContainsLine(spdt_netlist, "R-SW1b 1 3 " + closed_value + "\n"));
+
+    Core::ChangeoverSwitch dpdt(Core::ComponentType::DPDT);
+    dpdt.SetName("SW2");
+    CHECK(Core::IsChangeoverSwitch(Core::ComponentType::DPDT));
+    CHECK_FALSE(Core::IsSwitch(Core::ComponentType::DPDT));
+    CHECK(std::string(dpdt.GetTypeName()) == "DPDT");
+    CHECK(Core::GetElementNames(dpdt) == std::vector<std::string>{"R-SW21a", "R-SW21b", "R-SW22a", "R-SW22b"});
+    CHECK(Core::GetCurrentNames(dpdt) == std::vector<std::string>{"SW2.COM1", "SW2.COM2"});
+
+    Core::Circuit dpdt_circuit;
+    dpdt_circuit.Add(dpdt, {1, 2, 3, 4, 5, 6});
+    const std::string dpdt_netlist = dpdt_circuit.ToSpiceNetlist();
+    CHECK(NetlistContainsLine(dpdt_netlist, "R-SW21a 1 2 " + closed_value + "\n"));
+    CHECK(NetlistContainsLine(dpdt_netlist, "R-SW21b 1 3 " + open_value + "\n"));
+    CHECK(NetlistContainsLine(dpdt_netlist, "R-SW22a 4 5 " + closed_value + "\n"));
+    CHECK(NetlistContainsLine(dpdt_netlist, "R-SW22b 4 6 " + open_value + "\n"));
+}
+
+TEST_CASE("SPDT and DPDT persist throw state in JSON and integrate with live input and part properties",
+          "[changeover_switch]") {
+    std::vector<std::unique_ptr<GUI::UIElement>> elements;
+    elements.push_back(GUI::CreateElement(Core::ComponentType::SPDT, {0, 0}, GUI::Rotation::R0));
+    auto &spdt = static_cast<Core::ChangeoverSwitch &>(elements.back()->GetComponent());
+    spdt.SetName("SW1");
+    spdt.SetThrowB(true);
+
+    elements.push_back(GUI::CreateElement(Core::ComponentType::DPDT, {10, 0}, GUI::Rotation::R90));
+    auto &dpdt = static_cast<Core::ChangeoverSwitch &>(elements.back()->GetComponent());
+    dpdt.SetName("SW2");
+
+    CHECK(GUI::GetLiveAction(Core::ComponentType::SPDT) == GUI::LiveAction::FLIP);
+    CHECK(GUI::GetLiveAction(Core::ComponentType::DPDT) == GUI::LiveAction::FLIP);
+    CHECK(GUI::GetLiveEditNote(Core::ComponentType::SPDT) == nullptr);
+    CHECK(GUI::GetLiveEditNote(Core::ComponentType::DPDT) == nullptr);
+    CHECK(GUI::HasPropertyFields(spdt));
+    CHECK(GUI::HasPropertyFields(dpdt));
+
+    GUI::Flip(dpdt);
+    CHECK(dpdt.IsThrowB());
+    GUI::Flip(dpdt);
+    CHECK_FALSE(dpdt.IsThrowB());
+
+    const std::string saved = GUI::SaveSchematic(elements, {}, {}, {});
+    const auto loaded = GUI::LoadSchematic(saved);
+    REQUIRE(loaded.has_value());
+    CHECK(loaded->Warnings.empty());
+    REQUIRE(loaded->Elements.size() == 2);
+    CHECK(static_cast<const Core::ChangeoverSwitch &>(loaded->Elements[0]->GetComponent()).IsThrowB());
+    CHECK_FALSE(static_cast<const Core::ChangeoverSwitch &>(loaded->Elements[1]->GetComponent()).IsThrowB());
+
+    // Omitting throw_b defaults cleanly to Throw A
+    std::string without_throw = saved;
+    const std::size_t pos = without_throw.find("\"throw_b\": true");
+    REQUIRE(pos != std::string::npos);
+    without_throw.replace(pos, std::string("\"throw_b\": true,").size(), "");
+    const auto defaulted = GUI::LoadSchematic(without_throw);
+    REQUIRE(defaulted.has_value());
+    CHECK_FALSE(static_cast<const Core::ChangeoverSwitch &>(defaulted->Elements[0]->GetComponent()).IsThrowB());
+}
+
+TEST_CASE("SPDT routes OP, AC and transient signals cleanly between Throw A and Throw B on Nodalys and ngspice",
+          "[changeover_switch]") {
+    Core::NodalysBackend nodalys;
+    Core::NgspiceBackend ngspice;
+    SpdtFixture fixture;
+
+    for (const bool throw_b : {false, true}) {
+        fixture.Switch.SetThrowB(throw_b);
+        const Core::Circuit circuit = fixture.BuildCircuit();
+        const Core::Circuit ac_circuit = fixture.BuildCircuit(true);
+        const double expected_a = throw_b ? 0.0 : 10.0;
+        const double expected_b = throw_b ? 10.0 : 0.0;
+
+        for (Core::SimulationBackend *backend :
+             {static_cast<Core::SimulationBackend *>(&nodalys), static_cast<Core::SimulationBackend *>(&ngspice)}) {
+            const Core::OperatingPointRun op = backend->RunOperatingPoint(circuit, std::nullopt, false);
+            REQUIRE(op.Result.has_value());
+            CHECK_THAT(op.Result->NodeVoltages[2], WithinAbs(expected_a, 1e-3));
+            CHECK_THAT(op.Result->NodeVoltages[3], WithinAbs(expected_b, 1e-3));
+
+            const Core::ACSweepRun ac =
+                backend->RunACSweep(ac_circuit,
+                                    {.StartFrequency = 100.0, .StopFrequency = 1000.0, .PointsPerDecade = 2},
+                                    std::nullopt,
+                                    Core::RunMonitor{},
+                                    false);
+            REQUIRE(ac.Result.has_value());
+            if (throw_b) {
+                CHECK(ac.Result->NodeMagnitudesDecibels[2].front() < -100.0);
+                CHECK_THAT(ac.Result->NodeMagnitudesDecibels[3].front(), WithinAbs(0.0, 0.01));
+            } else {
+                CHECK_THAT(ac.Result->NodeMagnitudesDecibels[2].front(), WithinAbs(0.0, 0.01));
+                CHECK(ac.Result->NodeMagnitudesDecibels[3].front() < -100.0);
+            }
+
+            const Core::TransientRun tr = backend->RunTransient(circuit,
+                                                                {.StopTime = 1e-3, .TimeStep = 1e-4},
+                                                                std::nullopt,
+                                                                Core::RunMonitor{},
+                                                                false);
+            REQUIRE(tr.Result.has_value());
+            CHECK_THAT(tr.Result->NodeVoltages[2].back(), WithinAbs(expected_a, 1e-3));
+            CHECK_THAT(tr.Result->NodeVoltages[3].back(), WithinAbs(expected_b, 1e-3));
+        }
+    }
+}
+
+TEST_CASE("DPDT true-bypass routes OP, AC and transient signals identically on Nodalys and ngspice",
+          "[changeover_switch]") {
+    Core::NodalysBackend nodalys;
+    Core::NgspiceBackend ngspice;
+    DpdtBypassFixture fixture;
+
+    for (const bool effect_engaged : {false, true}) {
+        fixture.Switch.SetThrowB(effect_engaged);
+        const Core::Circuit circuit = fixture.BuildCircuit();
+        const Core::Circuit ac_circuit = fixture.BuildCircuit(true);
+        const double expected_dc_out = effect_engaged ? 5.0 : 10.0;
+        const double expected_ac_db = effect_engaged ? 20.0 * std::log10(0.5) : 0.0;
+
+        for (Core::SimulationBackend *backend :
+             {static_cast<Core::SimulationBackend *>(&nodalys), static_cast<Core::SimulationBackend *>(&ngspice)}) {
+            const Core::OperatingPointRun op = backend->RunOperatingPoint(circuit, std::nullopt, false);
+            REQUIRE(op.Result.has_value());
+            CHECK_THAT(op.Result->NodeVoltages[4], WithinAbs(expected_dc_out, 1e-2));
+
+            const Core::ACSweepRun ac =
+                backend->RunACSweep(ac_circuit,
+                                    {.StartFrequency = 100.0, .StopFrequency = 1000.0, .PointsPerDecade = 2},
+                                    std::nullopt,
+                                    Core::RunMonitor{},
+                                    false);
+            REQUIRE(ac.Result.has_value());
+            CHECK_THAT(ac.Result->NodeMagnitudesDecibels[4].front(), WithinAbs(expected_ac_db, 0.05));
+
+            const Core::TransientRun tr = backend->RunTransient(circuit,
+                                                                {.StopTime = 1e-3, .TimeStep = 1e-4},
+                                                                std::nullopt,
+                                                                Core::RunMonitor{},
+                                                                false);
+            REQUIRE(tr.Result.has_value());
+            CHECK_THAT(tr.Result->NodeVoltages[4].back(), WithinAbs(expected_dc_out, 1e-2));
+        }
+    }
+}
+
+TEST_CASE("DescribeLiveChange emits all changeover branches atomically matching the netlist",
+          "[changeover_switch][live_change]") {
+    CHECK(Core::IsLiveChangeable(Core::ComponentType::SPDT));
+    CHECK(Core::IsLiveChangeable(Core::ComponentType::DPDT));
+
+    SpdtFixture spdt_fixture;
+    for (const bool throw_b : {false, true}) {
+        spdt_fixture.Switch.SetThrowB(throw_b);
+        const Core::Circuit circuit = spdt_fixture.BuildCircuit();
+        const std::vector<Core::LiveChange> changes = Core::DescribeLiveChange(spdt_fixture.Switch);
+        REQUIRE(changes.size() == 2);
+        CHECK(changes[0].Element == "R-SW1a");
+        CHECK(changes[1].Element == "R-SW1b");
+        for (const Core::LiveChange &change : changes) {
+            CHECK(change.Quantity == Core::LiveQuantity::RESISTANCE);
+            CHECK(NetlistAgreesWithChange(circuit, change));
+        }
+    }
+
+    DpdtBypassFixture dpdt_fixture;
+    for (const bool throw_b : {false, true}) {
+        dpdt_fixture.Switch.SetThrowB(throw_b);
+        const Core::Circuit circuit = dpdt_fixture.BuildCircuit();
+        const std::vector<Core::LiveChange> changes = Core::DescribeLiveChange(dpdt_fixture.Switch);
+        REQUIRE(changes.size() == 4);
+        CHECK(changes[0].Element == "R-SW11a");
+        CHECK(changes[1].Element == "R-SW11b");
+        CHECK(changes[2].Element == "R-SW12a");
+        CHECK(changes[3].Element == "R-SW12b");
+        for (const Core::LiveChange &change : changes) {
+            CHECK(change.Quantity == Core::LiveQuantity::RESISTANCE);
+            CHECK(NetlistAgreesWithChange(circuit, change));
+        }
+    }
+}
+
+TEST_CASE("Nodalys session cache reuses the compiled model when SPDT or DPDT flips",
+          "[changeover_switch][session_cache]") {
+    SECTION("SPDT flip reuses with zero rebuilds and matches cold compile") {
+        SpdtFixture fixture;
+        Core::Circuit circuit = fixture.BuildCircuit();
+        Core::NodalysSessionCache cache;
+        const auto first = cache.Acquire(circuit, std::nullopt);
+        REQUIRE(first.has_value());
+
+        fixture.Switch.SetThrowB(true);
+        circuit = fixture.BuildCircuit();
+        const auto second = cache.Acquire(circuit, std::nullopt);
+        REQUIRE(second.has_value());
+        CHECK(*second == *first);
+        CHECK(cache.GetRebuildCount() == 1);
+        CHECK(cache.GetReuseCount() == 1);
+
+        const auto reused_op = (*second)->ComputeOperatingPoint();
+        REQUIRE(reused_op.has_value());
+        CHECK_THAT(reused_op->NodeVoltages[2], WithinAbs(0.0, 1e-3));
+        CHECK_THAT(reused_op->NodeVoltages[3], WithinAbs(10.0, 1e-3));
+    }
+
+    SECTION("DPDT flip reuses with zero rebuilds and matches cold compile") {
+        DpdtBypassFixture fixture;
+        Core::Circuit circuit = fixture.BuildCircuit();
+        Core::NodalysSessionCache cache;
+        const auto first = cache.Acquire(circuit, std::nullopt);
+        REQUIRE(first.has_value());
+
+        fixture.Switch.SetThrowB(true);
+        circuit = fixture.BuildCircuit();
+        const auto second = cache.Acquire(circuit, std::nullopt);
+        REQUIRE(second.has_value());
+        CHECK(*second == *first);
+        CHECK(cache.GetRebuildCount() == 1);
+        CHECK(cache.GetReuseCount() == 1);
+
+        const auto reused_op = (*second)->ComputeOperatingPoint();
+        REQUIRE(reused_op.has_value());
+        CHECK_THAT(reused_op->NodeVoltages[4], WithinAbs(5.0, 1e-2));
+    }
+}
+
+TEST_CASE("Live transient toggling on Nodalys switches SPDT and DPDT paths mid-run", "[changeover_switch][live]") {
+    Core::NodalysBackend backend;
+
+    SECTION("SPDT switches load from Throw A to Throw B mid-run") {
+        SpdtFixture fixture;
+        const Core::Circuit circuit = fixture.BuildCircuit();
+        Core::ChangeoverSwitch flipped = fixture.Switch;
+        flipped.SetThrowB(true);
+
+        Core::RunControl control;
+        control.SendChanges(Core::DescribeLiveChange(flipped));
+
+        const Core::RunMonitor monitor{.Control = &control, .OnChunk = {}, .LivePace = 1e-2};
+        const Core::TransientRun run =
+            backend.RunTransient(circuit, {.StopTime = 1e-3, .TimeStep = 1e-5}, std::nullopt, monitor);
+        REQUIRE(run.Result.has_value());
+        CHECK_THAT(run.Result->NodeVoltages[2].front(), WithinRel(10.0, 1e-3));
+        CHECK_THAT(run.Result->NodeVoltages[3].front(), WithinAbs(0.0, 1e-3));
+        CHECK_THAT(run.Result->NodeVoltages[2].back(), WithinAbs(0.0, 1e-3));
+        CHECK_THAT(run.Result->NodeVoltages[3].back(), WithinRel(10.0, 1e-3));
+    }
+
+    SECTION("DPDT switches from true bypass to half-gain divider mid-run") {
+        DpdtBypassFixture fixture;
+        const Core::Circuit circuit = fixture.BuildCircuit();
+        Core::ChangeoverSwitch flipped = fixture.Switch;
+        flipped.SetThrowB(true);
+
+        Core::RunControl control;
+        control.SendChanges(Core::DescribeLiveChange(flipped));
+
+        const Core::RunMonitor monitor{.Control = &control, .OnChunk = {}, .LivePace = 1e-2};
+        const Core::TransientRun run =
+            backend.RunTransient(circuit, {.StopTime = 1e-3, .TimeStep = 1e-5}, std::nullopt, monitor);
+        REQUIRE(run.Result.has_value());
+        CHECK_THAT(run.Result->NodeVoltages[4].front(), WithinRel(10.0, 1e-2));
+        CHECK_THAT(run.Result->NodeVoltages[4].back(), WithinRel(5.0, 1e-2));
+    }
+}
+
+TEST_CASE("UIChangeoverSwitch renders distinct Throw A and Throw B arms in both ANSI and IEC styles",
+          "[changeover_switch]") {
+    TestSupport::HeadlessImGui gui;
+    const GUI::ViewTransform view({0.0f, 0.0f}, {100.0f, 100.0f}, 20.0f);
+    ImGui::NewFrame();
+
+    for (const Core::ComponentType type : {Core::ComponentType::SPDT, Core::ComponentType::DPDT}) {
+        GUI::UIChangeoverSwitch ui_switch(type, {0, 0}, GUI::Rotation::R0);
+        auto &model = static_cast<Core::ChangeoverSwitch &>(ui_switch.GetComponent());
+        model.SetName("SW1");
+
+        const std::vector<GUI::GridPoint> terminals = ui_switch.GetTerminals();
+        const std::size_t expected_terminals = type == Core::ComponentType::DPDT ? 6 : 3;
+        REQUIRE(terminals.size() == expected_terminals);
+        std::set<std::pair<int, int>> unique_points;
+        for (const GUI::GridPoint &point : terminals) {
+            unique_points.emplace(point.X, point.Y);
+        }
+        CHECK(unique_points.size() == expected_terminals);
+
+        for (const GUI::SymbolStyle style : {GUI::SymbolStyle::ANSI, GUI::SymbolStyle::IEC}) {
+            RecordingCanvas throw_a;
+            RecordingCanvas throw_b;
+            model.SetThrowB(false);
+            ui_switch.Draw(throw_a, view, 0xFFFFFFFF, style);
+            model.SetThrowB(true);
+            ui_switch.Draw(throw_b, view, 0xFFFFFFFF, style);
+
+            CHECK(std::ranges::contains(throw_a.Texts, "throw A"));
+            CHECK(std::ranges::contains(throw_b.Texts, "throw B"));
+            REQUIRE(throw_a.Lines.size() >= expected_terminals + 1);
+            REQUIRE(throw_b.Lines.size() >= expected_terminals + 1);
+            const bool arm_moved = std::ranges::any_of(throw_a.Lines, [&](const RecordedLine &line) {
+                return std::ranges::none_of(throw_b.Lines, [&](const RecordedLine &other) {
+                    return line.Start.x == other.Start.x && line.Start.y == other.Start.y && line.End.x == other.End.x
+                        && line.End.y == other.End.y;
+                });
+            });
+            CHECK(arm_moved);
+            if (style == GUI::SymbolStyle::ANSI) {
+                CHECK(throw_a.Circles == static_cast<int>(expected_terminals));
+            } else {
+                // IEC uses one pivot dot per pole and perpendicular fixed contact blades
+                CHECK(throw_a.Circles == (type == Core::ComponentType::DPDT ? 2 : 1));
+            }
+        }
+    }
+    gui.FinishFrame();
+}

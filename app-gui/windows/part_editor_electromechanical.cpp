@@ -132,6 +132,28 @@ void DrawSwitch(Core::Switch &contact, Schematic &schematic) {
 }
 
 /**
+ * @brief   Selects Throw A or Throw B for all poles of an SPDT or DPDT switch.
+ * @param[in,out] changeover  Changeover switch being edited.
+ * @param[in,out] schematic   Notified of live or static state changes.
+ */
+void DrawChangeoverSwitch(Core::ChangeoverSwitch &changeover, Schematic &schematic) {
+    const bool is_throw_b = changeover.IsThrowB();
+    DrawFieldLabel("Position");
+    if (ImGui::RadioButton("Throw A", !is_throw_b) && is_throw_b) {
+        changeover.SetThrowB(false);
+        schematic.MarkLiveChanged(changeover);
+    }
+    ImGui::SameLine();
+    if (ImGui::RadioButton("Throw B", is_throw_b) && !is_throw_b) {
+        changeover.SetThrowB(true);
+        schematic.MarkLiveChanged(changeover);
+    }
+    ImGui::TextDisabled(changeover.GetType() == Core::ComponentType::DPDT ? "Both poles switch together to %s"
+                                                                          : "Common connects to throw %s",
+                        changeover.IsThrowB() ? "B" : "A");
+}
+
+/**
  * @brief   The switch closes above the threshold plus the hysteresis, and opens below the threshold minus it.
  * @param[in,out] controlled  Voltage-controlled switch being edited.
  * @param[in,out] fields      Parameter value fields for the switch.

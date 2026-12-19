@@ -193,6 +193,14 @@ std::unordered_map<int, std::vector<int>> BuildSignalAdjacency(const Circuit &ci
              || type == ComponentType::TOUCHSTONE_TWO_PORT)
             && entry.Nodes.size() >= 2) {
             AddUndirectedSignalEdge(adjacency, entry.Nodes[0], entry.Nodes[1]);
+        } else if (type == ComponentType::SPDT && entry.Nodes.size() >= 3) {
+            AddUndirectedSignalEdge(adjacency, entry.Nodes[0], entry.Nodes[1]);
+            AddUndirectedSignalEdge(adjacency, entry.Nodes[0], entry.Nodes[2]);
+        } else if (type == ComponentType::DPDT && entry.Nodes.size() >= 6) {
+            AddUndirectedSignalEdge(adjacency, entry.Nodes[0], entry.Nodes[1]);
+            AddUndirectedSignalEdge(adjacency, entry.Nodes[0], entry.Nodes[2]);
+            AddUndirectedSignalEdge(adjacency, entry.Nodes[3], entry.Nodes[4]);
+            AddUndirectedSignalEdge(adjacency, entry.Nodes[3], entry.Nodes[5]);
         } else if (type == ComponentType::TRANSMISSION_LINE && entry.Nodes.size() >= 3) {
             AddUndirectedSignalEdge(adjacency, entry.Nodes[0], entry.Nodes[2]);
         }

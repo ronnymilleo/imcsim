@@ -7,6 +7,7 @@
 #define IMCSIM_PART_EDITOR_ELECTROMECHANICAL_H
 
 #include "base/value_field.h"
+#include "circuit/components/changeover_switch.h"
 #include "circuit/components/component.h"
 #include "circuit/components/diac.h"
 #include "circuit/components/fuse.h"
@@ -45,6 +46,7 @@ void LoadElectromechanicalFields(ElectromechanicalFields &fields, const Core::Co
 
 // Drawing
 void DrawSwitch(Core::Switch &contact, Schematic &schematic);
+void DrawChangeoverSwitch(Core::ChangeoverSwitch &changeover, Schematic &schematic);
 void DrawControlledSwitch(Core::VoltageControlledSwitch &controlled,
                           ElectromechanicalFields &fields,
                           Schematic &schematic);

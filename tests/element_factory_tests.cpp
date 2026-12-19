@@ -19,6 +19,8 @@ TEST_CASE("GetPartName names parts as the user reads them", "[element_factory]")
     CHECK(std::string(GUI::GetPartName(Core::ComponentType::PJF)) == "P-channel JFET");
     CHECK(std::string(GUI::GetPartName(Core::ComponentType::OP_AMP)) == "Op-amp");
     CHECK(std::string(GUI::GetPartName(Core::ComponentType::PUSH_BUTTON)) == "Push button");
+    CHECK(std::string(GUI::GetPartName(Core::ComponentType::SPDT)) == "SPDT switch");
+    CHECK(std::string(GUI::GetPartName(Core::ComponentType::DPDT)) == "DPDT switch");
     CHECK(std::string(GUI::GetPartName(Core::ComponentType::V_SWITCH)) == "Voltage-controlled switch");
     CHECK(std::string(GUI::GetPartName(Core::ComponentType::RELAY)) == "Relay");
     CHECK(std::string(GUI::GetPartName(Core::ComponentType::FUSE)) == "Fuse");
@@ -54,6 +56,10 @@ TEST_CASE("FindParts ignores case, spaces and punctuation", "[element_factory]")
     CHECK(GUI::FindParts("s2p") == std::vector{ComponentType::TOUCHSTONE_TWO_PORT});
     CHECK(GUI::FindParts("rf ic") == std::vector{ComponentType::RF_BLOCK});
     CHECK(GUI::FindParts("controlled switch") == std::vector{ComponentType::V_SWITCH});
+    CHECK(GUI::FindParts("spdt") == std::vector{ComponentType::SPDT});
+    CHECK(GUI::FindParts("dpdt") == std::vector{ComponentType::DPDT});
+    CHECK(GUI::FindParts("changeover") == std::vector{ComponentType::SPDT, ComponentType::DPDT});
+    CHECK(GUI::FindParts("bypass") == std::vector{ComponentType::DPDT});
     CHECK(GUI::FindParts("and") == std::vector{ComponentType::AND, ComponentType::NAND});
     CHECK(GUI::FindParts("inverter") == std::vector{ComponentType::NOT});
     CHECK(GUI::FindParts("clock") == std::vector{ComponentType::CLOCK});
@@ -77,7 +83,9 @@ TEST_CASE("FindParts ignores case, spaces and punctuation", "[element_factory]")
     }
     SECTION("an empty query lists every part") {
         const std::vector<ComponentType> all = GUI::FindParts("");
-        CHECK(all.size() == 64);
+        CHECK(all.size() == 66);
+        CHECK(std::ranges::contains(all, ComponentType::SPDT));
+        CHECK(std::ranges::contains(all, ComponentType::DPDT));
         CHECK(std::ranges::contains(all, ComponentType::NJF));
         CHECK(std::ranges::contains(all, ComponentType::PJF));
         CHECK(std::ranges::contains(all, ComponentType::LAPLACE_BLOCK));

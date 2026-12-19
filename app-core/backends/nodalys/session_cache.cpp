@@ -8,6 +8,7 @@
 #include "backends/nodalys/compiler.h"
 #include "backends/nodalys/nodalys_configs.h"
 #include "circuit/circuit.h"
+#include "circuit/components/changeover_switch.h"
 #include "circuit/components/component.h"
 #include "circuit/components/logic_input.h"
 #include "circuit/components/potentiometer.h"
@@ -58,6 +59,10 @@ ReusableElements CollectReusableElements(const Circuit &circuit) {
             reusable.ValueTokens.emplace(name, 3);
         } else if (IsSwitch(type)) {
             reusable.ValueTokens.emplace(std::format("R-{}", name), 3);
+        } else if (IsChangeoverSwitch(type)) {
+            for (const ChangeoverBranch &branch : GetChangeoverBranches(type)) {
+                reusable.ValueTokens.emplace(std::format("R-{}{}", name, branch.Suffix), 3);
+            }
         } else if (type == ComponentType::POTENTIOMETER) {
             reusable.ValueTokens.emplace(std::format("R-{}a", name), 3);
             reusable.ValueTokens.emplace(std::format("R-{}b", name), 3);
@@ -183,6 +188,20 @@ void AppendPotentiometerChanges(const Potentiometer &pot,
                        .Value = pot.GetValue() * (1.0 - frac)});
 }
 
+void AppendChangeoverSwitchChanges(const ChangeoverSwitch &changeover,
+                                   const std::set<std::string> &changed,
+                                   std::vector<Nodalys::LiveChange> &changes) {
+    const std::string &name = changeover.GetName();
+    for (const ChangeoverBranch &branch : GetChangeoverBranches(changeover.GetType())) {
+        std::string element = std::format("R-{}{}", name, branch.Suffix);
+        if (changed.contains(element)) {
+            const double value = branch.IsThrowB ? changeover.GetThrowBResistance() : changeover.GetThrowAResistance();
+            changes.push_back(
+                {.Element = std::move(element), .Quantity = Nodalys::LiveQuantity::RESISTANCE, .Value = value});
+        }
+    }
+}
+
 void AppendPartValueChanges(const Component &part,
                             const std::set<std::string> &changed,
                             std::vector<Nodalys::LiveChange> &changes) {
@@ -194,33 +213,21 @@ void AppendPartValueChanges(const Component &part,
         }
         return;
     }
-    switch (type) {
-    case ComponentType::VOLTAGE_SOURCE:
-        if (changed.contains(name) && static_cast<const Source &>(part).GetSourceType() == Source::SourceType::DC) {
-            changes.push_back(
-                {.Element = name, .Quantity = Nodalys::LiveQuantity::DC_VOLTAGE, .Value = part.GetValue()});
-        }
-        break;
-    case ComponentType::SWITCH:
-    case ComponentType::PUSH_BUTTON:
-        if (changed.contains(std::format("R-{}", name))) {
-            changes.push_back({.Element = name,
-                               .Quantity = Nodalys::LiveQuantity::RESISTANCE,
-                               .Value = static_cast<const Switch &>(part).GetResistance()});
-        }
-        break;
-    case ComponentType::LOGIC_INPUT:
-        if (changed.contains(name)) {
-            changes.push_back({.Element = name,
-                               .Quantity = Nodalys::LiveQuantity::DC_VOLTAGE,
-                               .Value = static_cast<const LogicInput &>(part).GetVoltage()});
-        }
-        break;
-    case ComponentType::POTENTIOMETER:
+    if (type == ComponentType::VOLTAGE_SOURCE && changed.contains(name)
+        && static_cast<const Source &>(part).GetSourceType() == Source::SourceType::DC) {
+        changes.push_back({.Element = name, .Quantity = Nodalys::LiveQuantity::DC_VOLTAGE, .Value = part.GetValue()});
+    } else if (IsSwitch(type) && changed.contains(std::format("R-{}", name))) {
+        changes.push_back({.Element = name,
+                           .Quantity = Nodalys::LiveQuantity::RESISTANCE,
+                           .Value = static_cast<const Switch &>(part).GetResistance()});
+    } else if (IsChangeoverSwitch(type)) {
+        AppendChangeoverSwitchChanges(static_cast<const ChangeoverSwitch &>(part), changed, changes);
+    } else if (type == ComponentType::LOGIC_INPUT && changed.contains(name)) {
+        changes.push_back({.Element = name,
+                           .Quantity = Nodalys::LiveQuantity::DC_VOLTAGE,
+                           .Value = static_cast<const LogicInput &>(part).GetVoltage()});
+    } else if (type == ComponentType::POTENTIOMETER) {
         AppendPotentiometerChanges(static_cast<const Potentiometer &>(part), changed, changes);
-        break;
-    default:
-        break;
     }
 }
 

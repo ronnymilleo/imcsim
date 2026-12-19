@@ -52,6 +52,8 @@ constexpr auto RF_BLOCK = std::to_array({ComponentType::RF_BLOCK});
 constexpr auto ADJUSTABLE = std::to_array({ComponentType::POTENTIOMETER, ComponentType::TRANSFORMER});
 constexpr auto SWITCHES = std::to_array({ComponentType::SWITCH,
                                          ComponentType::PUSH_BUTTON,
+                                         ComponentType::SPDT,
+                                         ComponentType::DPDT,
                                          ComponentType::V_SWITCH,
                                          ComponentType::RELAY,
                                          ComponentType::FUSE,
