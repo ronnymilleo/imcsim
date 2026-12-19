@@ -94,10 +94,11 @@ std::vector<std::string> SplitTokens(const std::string &line) {
 bool IsPotentiometerCommentChange(const std::vector<std::string> &old_tokens,
                                   const std::vector<std::string> &new_tokens,
                                   const std::set<std::string> &potentiometers) {
-    return old_tokens.size() == 5 && new_tokens.size() == 5 && old_tokens[0] == "*" && new_tokens[0] == "*"
+    return old_tokens.size() == 6 && new_tokens.size() == 6 && old_tokens[0] == "*" && new_tokens[0] == "*"
         && old_tokens[1] == new_tokens[1] && old_tokens[2] == "potentiometer" && new_tokens[2] == "potentiometer"
         && old_tokens[3].starts_with("R=") && new_tokens[3].starts_with("R=") && old_tokens[4].starts_with("WIPER=")
-        && new_tokens[4].starts_with("WIPER=") && potentiometers.contains(new_tokens[1]);
+        && new_tokens[4].starts_with("WIPER=") && old_tokens[5].starts_with("TAPER=")
+        && new_tokens[5].starts_with("TAPER=") && potentiometers.contains(new_tokens[1]);
 }
 
 bool IsSingleTokenValueChange(const std::vector<std::string> &old_tokens,
@@ -118,9 +119,10 @@ bool IsSingleTokenValueChange(const std::vector<std::string> &old_tokens,
 
 /**
  * @brief   The reusable elements whose value token differs, or nothing when any other part of a line differs.
- * @details Only the value token of a reusable element (or the `R=` / `WIPER=` metadata of a potentiometer) may differ:
- *          its name, nodes and every other token must stay, so a rewired part or a source that gained a waveform
- *          rebuilds the session instead of reusing a model whose topology or kind no longer matches the circuit.
+ * @details Only the value token of a reusable element (or the `R=` / `WIPER=` / `TAPER=` metadata of a potentiometer)
+ *          may differ: its name, nodes and every other token must stay, so a rewired part or a source that gained a
+ *          waveform rebuilds the session instead of reusing a model whose topology or kind no longer matches the
+ *          circuit.
  */
 std::optional<std::set<std::string>> ChangedReusableElements(const std::vector<std::string> &old_lines,
                                                              const std::vector<std::string> &new_lines,
@@ -171,7 +173,8 @@ void AppendPotentiometerChanges(const Potentiometer &pot,
         && !changed.contains(std::format("R-{}b", name))) {
         return;
     }
-    const double frac = std::clamp(pot.GetWiper(), MIN_POTENTIOMETER_WIPER, 1.0 - MIN_POTENTIOMETER_WIPER);
+    const double frac =
+        std::clamp(pot.GetEffectiveWiperFraction(), MIN_POTENTIOMETER_WIPER, 1.0 - MIN_POTENTIOMETER_WIPER);
     changes.push_back({.Element = std::format("R-{}a", name),
                        .Quantity = Nodalys::LiveQuantity::RESISTANCE,
                        .Value = pot.GetValue() * frac});

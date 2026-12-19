@@ -7,6 +7,7 @@
 
 #include "circuit/components/capacitor.h"
 #include "circuit/components/inductor.h"
+#include "circuit/components/potentiometer.h"
 #include "circuit/components/resistor.h"
 #include "circuit/subcircuit.h"
 #include <algorithm>
@@ -20,27 +21,54 @@ namespace {
 constexpr double ABSOLUTE_ZERO = -273.15;
 
 /**
- * @brief   Parts a stepped analysis can change: those written as one element whose value is all there is to them.
+ * @brief   Parts a stepped analysis can change: passives stepped by value and potentiometers stepped by wiper.
  */
 bool IsSteppable(const ComponentType type) {
-    return type == ComponentType::RESISTOR || type == ComponentType::CAPACITOR || type == ComponentType::INDUCTOR;
+    return type == ComponentType::RESISTOR || type == ComponentType::CAPACITOR || type == ComponentType::INDUCTOR
+        || type == ComponentType::POTENTIOMETER;
+}
+
+/**
+ * @brief   Validates a stepped value for the target component (wiper in [0, 1], or positive passive value).
+ */
+std::optional<std::string> ValidateParameterValue(const Component &part, const double value) {
+    if (part.GetType() == ComponentType::POTENTIOMETER) {
+        if (!Potentiometer::IsValidWiper(value)) {
+            return std::format("{} wiper must be between 0 and 1", part.GetName());
+        }
+        return std::nullopt;
+    }
+    if (value <= 0.0) {
+        return std::format("{} must stay positive in every step", part.GetName());
+    }
+    return std::nullopt;
 }
 
 std::unique_ptr<Component> CopyWithValue(const Component &part, const double value) {
-    std::unique_ptr<Component> copy;
     switch (part.GetType()) {
-    case ComponentType::RESISTOR:
-        copy = std::make_unique<Resistor>(static_cast<const Resistor &>(part));
-        break;
-    case ComponentType::CAPACITOR:
-        copy = std::make_unique<Capacitor>(static_cast<const Capacitor &>(part));
-        break;
-    default:
-        copy = std::make_unique<Inductor>(static_cast<const Inductor &>(part));
-        break;
+    case ComponentType::RESISTOR: {
+        auto copy = std::make_unique<Resistor>(static_cast<const Resistor &>(part));
+        copy->SetValue(value);
+        return copy;
     }
-    copy->SetValue(value);
-    return copy;
+    case ComponentType::CAPACITOR: {
+        auto copy = std::make_unique<Capacitor>(static_cast<const Capacitor &>(part));
+        copy->SetValue(value);
+        return copy;
+    }
+    case ComponentType::INDUCTOR: {
+        auto copy = std::make_unique<Inductor>(static_cast<const Inductor &>(part));
+        copy->SetValue(value);
+        return copy;
+    }
+    case ComponentType::POTENTIOMETER: {
+        auto copy = std::make_unique<Potentiometer>(static_cast<const Potentiometer &>(part));
+        copy->SetWiper(value);
+        return copy;
+    }
+    default:
+        return nullptr;
+    }
 }
 
 } // namespace
@@ -48,8 +76,8 @@ std::unique_ptr<Component> CopyWithValue(const Component &part, const double val
 /**
  * @brief   Builds the circuit for one run of a stepped analysis.
  * @param[in] circuit    Circuit to step.
- * @param[in] parameter  The value for this run: a resistor, capacitor or inductor that takes it, or the temperature;
- *                       no value runs the circuit as it is.
+ * @param[in] parameter  The value for this run: a resistor, capacitor, inductor, or potentiometer wiper, or the
+ *                       temperature; no value runs the circuit as it is.
  * @return  The circuit to simulate, with a copy of the stepped part at its value in place of the original, so every
  *          reading that uses the value of a part, such as the AC current of a resistor, sees the value the run had;
  *          or the reason the value cannot be used.
@@ -65,8 +93,8 @@ std::expected<ParameterCircuit, std::string> ApplyParameter(const Circuit &circu
 /**
  * @brief   Builds the circuit for one run of a stepped analysis that steps one or two parameters at once.
  * @param[in] circuit     Circuit to step.
- * @param[in] parameters  The values for this run, each a resistor, capacitor or inductor that takes it, or the
- *                        temperature; the parts must be distinct and at most one may be the temperature.
+ * @param[in] parameters  The values for this run, each a resistor, capacitor, inductor, or potentiometer wiper, or
+ *                        the temperature; the parts must be distinct and at most one may be the temperature.
  * @return  The circuit to simulate, with a copy of each stepped part at its value in place of the original, or the
  *          reason a value cannot be used.
  */
@@ -89,12 +117,12 @@ std::expected<ParameterCircuit, std::string> ApplyParameters(const Circuit &circ
             return candidate.Part->GetName() == parameter.Part && IsSteppable(candidate.Part->GetType());
         });
         if (entry == circuit.GetEntries().end()) {
-            return std::unexpected(
-                std::format("The stepped part {} is not a resistor, capacitor or inductor in the circuit",
-                            parameter.Part));
+            return std::unexpected(std::format(
+                "The stepped part {} is not a resistor, capacitor, inductor or potentiometer in the circuit",
+                parameter.Part));
         }
-        if (parameter.Value <= 0.0) {
-            return std::unexpected(std::format("{} must stay positive in every step", parameter.Part));
+        if (const std::optional<std::string> problem = ValidateParameterValue(*entry->Part, parameter.Value)) {
+            return std::unexpected(*problem);
         }
         if (std::ranges::any_of(replacements,
                                 [&entry](const auto &replacement) { return replacement.first == entry->Part; })) {
@@ -118,9 +146,9 @@ std::expected<ParameterCircuit, std::string> ApplyParameters(const Circuit &circ
 }
 
 /**
- * @brief   Lists the parts whose value a stepped analysis can change.
+ * @brief   Lists the parts whose value or wiper a stepped analysis can change.
  * @param[in] circuit  Circuit to look in.
- * @return  Names of its resistors, capacitors and inductors, in circuit order.
+ * @return  Names of its resistors, capacitors, inductors and potentiometers, in circuit order.
  */
 std::vector<std::string> GetSteppableParts(const Circuit &circuit) {
     std::vector<std::string> names;

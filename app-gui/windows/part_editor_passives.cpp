@@ -174,9 +174,9 @@ void DrawTolerance(Core::Component &component,
 }
 
 /**
- * @brief   The wiper as a share of the track, counted from terminal 1.
- * @param[in,out] pot        Potentiometer whose wiper position is edited.
- * @param[in,out] schematic  Notified of live or static wiper changes.
+ * @brief   The wiper as a share of the track, counted from terminal 1, and its taper curve.
+ * @param[in,out] pot        Potentiometer whose wiper position and taper are edited.
+ * @param[in,out] schematic  Notified of live or static wiper and taper changes.
  */
 void DrawWiper(Core::Potentiometer &pot, Schematic &schematic) {
     DrawFieldLabel("Wiper");
@@ -186,6 +186,21 @@ void DrawWiper(Core::Potentiometer &pot, Schematic &schematic) {
         schematic.MarkLiveChanged(pot);
     }
     ImGui::TextDisabled("0%% is terminal 1 and 100%% is terminal 2");
+
+    const Core::PotentiometerTaper current_taper = pot.GetTaper();
+    DrawFieldLabel("Taper");
+    if (ImGui::BeginCombo("##taper", Core::GetPotentiometerTaperLabel(current_taper))) {
+        for (const Core::PotentiometerTaper candidate : {Core::PotentiometerTaper::LINEAR,
+                                                         Core::PotentiometerTaper::LOGARITHMIC,
+                                                         Core::PotentiometerTaper::REVERSE_LOG}) {
+            if (ImGui::Selectable(Core::GetPotentiometerTaperLabel(candidate), candidate == current_taper)
+                && candidate != current_taper) {
+                pot.SetTaper(candidate);
+                schematic.MarkLiveChanged(pot);
+            }
+        }
+        ImGui::EndCombo();
+    }
 }
 
 } // namespace GUI
