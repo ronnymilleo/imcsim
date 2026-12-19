@@ -9,6 +9,7 @@
 #include "circuit/components/bjt.h"
 #include "circuit/components/diode.h"
 #include "circuit/components/igbt.h"
+#include "circuit/components/jfet.h"
 #include "circuit/components/mosfet.h"
 #include "circuit/components/thyristor.h"
 #include "simulation/fuse_state.h"
@@ -29,7 +30,7 @@ constexpr double I2T_WINDOW_SECONDS = 10e-3;
  * @brief   True for the parts other than diodes that carry datasheet ratings: transistors, IGBTs and thyristors.
  */
 bool IsRatedSwitch(const ComponentType type) {
-    return IsBJT(type) || IsMOSFET(type) || IsIGBT(type) || IsThyristor(type);
+    return IsBJT(type) || IsMOSFET(type) || IsJFET(type) || IsIGBT(type) || IsThyristor(type);
 }
 
 /**
@@ -304,6 +305,38 @@ MOSFETRatingWarnings(const MOSFET &mosfet, const std::vector<double> &times, con
 }
 
 /**
+ * @brief   Checks a JFET on its peak VDS, VGS, VGD and ID and its average power.
+ */
+std::vector<std::string>
+JFETRatingWarnings(const JFET &jfet, const std::vector<double> &times, const TerminalWaveforms &terminals) {
+    std::vector<std::string> warnings;
+    const JFETParameters &ratings = jfet.GetParameters();
+    const std::string label = DescribeRatedPart(jfet, jfet.GetModelName());
+    const std::vector<std::vector<double>> &voltages = terminals.Voltages;
+    AddRatingWarning(label,
+                     "VDS",
+                     PeakVoltageBetween(voltages[0], voltages[2]),
+                     ratings.MaxDrainSourceVoltage,
+                     "V",
+                     warnings);
+    AddRatingWarning(label,
+                     "VGS",
+                     PeakVoltageBetween(voltages[1], voltages[2]),
+                     ratings.MaxGateSourceVoltage,
+                     "V",
+                     warnings);
+    AddRatingWarning(label,
+                     "VGD",
+                     PeakVoltageBetween(voltages[1], voltages[0]),
+                     ratings.MaxGateSourceVoltage,
+                     "V",
+                     warnings);
+    AddRatingWarning(label, "ID", PeakMagnitude(terminals.Currents[0]), ratings.MaxDrainCurrent, "A", warnings);
+    AddRatingWarning(label, "power", AveragePower(times, terminals), ratings.MaxPower, "W", warnings);
+    return warnings;
+}
+
+/**
  * @brief   Checks a thyristor (SCR), TRIAC or GTO on the ratings it sets: the peak off-state voltage, the on-state
  *          current (the average forward current of an SCR or a GTO, the RMS current of a TRIAC), the peak surge current
  *          and the I2t over a mains half-cycle, all read from the main current, the one into the anode or MT2.
@@ -361,6 +394,9 @@ RatingWarnings(const Component &part, const std::vector<double> &times, const Te
     }
     if (IsMOSFET(type)) {
         return MOSFETRatingWarnings(static_cast<const MOSFET &>(part), times, terminals);
+    }
+    if (IsJFET(type)) {
+        return JFETRatingWarnings(static_cast<const JFET &>(part), times, terminals);
     }
     if (IsIGBT(type)) {
         return IGBTRatingWarnings(static_cast<const IGBT &>(part), times, terminals);

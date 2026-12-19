@@ -7,6 +7,7 @@
 
 #include "circuit/components/bjt.h"
 #include "circuit/components/diode.h"
+#include "circuit/components/jfet.h"
 #include "circuit/components/mosfet.h"
 #include "spice/spice_text.h"
 #include <algorithm>
@@ -29,7 +30,9 @@ constexpr auto KINDS = std::to_array<KindName>({{"d", ComponentType::DIODE},
                                                 {"npn", ComponentType::NPN},
                                                 {"pnp", ComponentType::PNP},
                                                 {"nmos", ComponentType::NMOS},
-                                                {"pmos", ComponentType::PMOS}});
+                                                {"pmos", ComponentType::PMOS},
+                                                {"njf", ComponentType::NJF},
+                                                {"pjf", ComponentType::PJF}});
 
 struct ModelHeader {
     std::size_t NameStart = 0;
@@ -163,13 +166,13 @@ bool CanUseLibraryModel(const ComponentType part, const ComponentType kind) {
     if (kind == ComponentType::DIODE) {
         return IsDiode(part);
     }
-    return (IsBJT(part) || IsMOSFET(part)) && part == kind;
+    return (IsBJT(part) || IsMOSFET(part) || IsJFET(part)) && part == kind;
 }
 
 /**
  * @brief   Returns a readable name for the family of a model.
  * @param[in] kind  Family of the model, its LibraryModel::Kind.
- * @return  "diode", "NPN", "PNP", "NMOS" or "PMOS".
+ * @return  "diode", "NPN", "PNP", "NMOS", "PMOS", "NJF" or "PJF".
  */
 const char *GetModelKindName(const ComponentType kind) {
     switch (kind) {
@@ -181,6 +184,10 @@ const char *GetModelKindName(const ComponentType kind) {
         return "NMOS";
     case ComponentType::PMOS:
         return "PMOS";
+    case ComponentType::NJF:
+        return "NJF";
+    case ComponentType::PJF:
+        return "PJF";
     case ComponentType::DIODE:
     default:
         return "diode";

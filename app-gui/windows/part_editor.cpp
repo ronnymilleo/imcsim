@@ -256,6 +256,8 @@ bool PartEditor::DrawModeledPart(Core::Component &component) {
         DrawBJT(static_cast<Core::BJT &>(component), m_Models, *m_Schematic);
     } else if (Core::IsMOSFET(type)) {
         DrawMOSFET(static_cast<Core::MOSFET &>(component), m_Models, *m_Schematic);
+    } else if (Core::IsJFET(type)) {
+        DrawJFET(static_cast<Core::JFET &>(component), m_Models, *m_Schematic);
     } else if (Core::IsIGBT(type)) {
         DrawIGBT(static_cast<Core::IGBT &>(component), m_Models, *m_Schematic);
     } else if (type == Core::ComponentType::OP_AMP) {

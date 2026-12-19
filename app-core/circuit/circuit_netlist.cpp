@@ -17,6 +17,7 @@
 #include "circuit/components/diode.h"
 #include "circuit/components/fuse.h"
 #include "circuit/components/igbt.h"
+#include "circuit/components/jfet.h"
 #include "circuit/components/logic_input.h"
 #include "circuit/components/logic_part.h"
 #include "circuit/components/mosfet.h"
@@ -282,6 +283,34 @@ std::string FormatMOSFETPart(const Circuit &circuit,
                        parameters.Length);
 }
 
+std::string FormatJFETPart(const Circuit &circuit,
+                           const JFET &jfet,
+                           const std::vector<int> &nodes,
+                           std::vector<std::string> &model_names,
+                           std::string &models) {
+    if (jfet.GetFidelity() == ComponentFidelity::IDEAL) {
+        if (const auto resolved = ResolveJFETParameters(circuit, jfet)) {
+            const std::string model_name = std::format("JIDEAL_{}", jfet.GetName());
+            AddModelLine(model_name,
+                         FormatJFETModel(jfet.GetType(), model_name, MakeIdealJFETParameters(*resolved)),
+                         model_names,
+                         models);
+            return std::format("{} {} {} {} {}\n", jfet.GetName(), nodes[0], nodes[1], nodes[2], model_name)
+                 + FormatFidelityComment(jfet);
+        }
+        return std::format("{} {} {} {} {}\n", jfet.GetName(), nodes[0], nodes[1], nodes[2], jfet.GetSpiceModelName())
+             + FormatFidelityComment(jfet);
+    }
+    const std::string model_name = jfet.GetSpiceModelName();
+    if (!jfet.HasLibraryModel()) {
+        AddModelLine(model_name,
+                     FormatJFETModel(jfet.GetType(), model_name, jfet.GetParameters()),
+                     model_names,
+                     models);
+    }
+    return std::format("{} {} {} {} {}\n", jfet.GetName(), nodes[0], nodes[1], nodes[2], model_name);
+}
+
 /**
  * @brief   The line of a diode, a transistor or an IGBT, with the line of its model added to models the first time it
  * comes up.
@@ -303,6 +332,9 @@ std::string FormatModeledPart(const Circuit &circuit,
     }
     if (IsIGBT(type)) {
         return FormatIGBT(static_cast<const IGBT &>(component), nodes, model_names, models);
+    }
+    if (IsJFET(type)) {
+        return FormatJFETPart(circuit, static_cast<const JFET &>(component), nodes, model_names, models);
     }
     return FormatMOSFETPart(circuit, static_cast<const MOSFET &>(component), nodes, model_names, models);
 }

@@ -8,6 +8,7 @@
 #include "circuit/components/bjt.h"
 #include "circuit/components/diode.h"
 #include "circuit/components/igbt.h"
+#include "circuit/components/jfet.h"
 #include "circuit/components/logic_part.h"
 #include "circuit/components/mosfet.h"
 #include "circuit/components/op_amp.h"
@@ -82,7 +83,7 @@ bool HasPropertyFields(const Core::Component &component) {
  * @return  True when the part offers ready, library or custom device models.
  */
 bool HasModelChoice(const Core::ComponentType type) {
-    return Core::IsDiode(type) || Core::IsBJT(type) || Core::IsMOSFET(type) || Core::IsIGBT(type)
+    return Core::IsDiode(type) || Core::IsBJT(type) || Core::IsMOSFET(type) || Core::IsJFET(type) || Core::IsIGBT(type)
         || type == Core::ComponentType::OP_AMP;
 }
 
@@ -101,6 +102,9 @@ bool ShowsValueFields(const Core::Component &component) {
     }
     if (Core::IsMOSFET(type)) {
         return static_cast<const Core::MOSFET &>(component).IsCustom();
+    }
+    if (Core::IsJFET(type)) {
+        return static_cast<const Core::JFET &>(component).IsCustom();
     }
     if (Core::IsIGBT(type)) {
         return static_cast<const Core::IGBT &>(component).IsCustom();

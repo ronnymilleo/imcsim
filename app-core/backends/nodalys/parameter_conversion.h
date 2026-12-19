@@ -14,6 +14,7 @@
 #include "circuit/components/diode.h"
 #include "circuit/components/fuse.h"
 #include "circuit/components/igbt.h"
+#include "circuit/components/jfet.h"
 #include "circuit/components/mosfet.h"
 #include "circuit/components/op_amp.h"
 #include "circuit/components/rf_block.h"
@@ -30,6 +31,7 @@ namespace Core {
 Nodalys::DiodeParameters ToNodalys(const DiodeParameters &parameters);
 Nodalys::BjtParameters ToNodalys(const BJTParameters &parameters);
 Nodalys::IgbtParameters ToNodalys(const IGBTParameters &parameters);
+Nodalys::JfetParameters ToNodalys(const JFETParameters &parameters);
 Nodalys::MosfetParameters ToNodalys(const MOSFETParameters &parameters);
 Nodalys::VdmosParameters ToNodalysVdmos(const MOSFETParameters &parameters);
 

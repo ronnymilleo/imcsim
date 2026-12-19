@@ -45,6 +45,22 @@ Discrete N- and P-channel MOSFETs tie body to source (no body effect) and pair a
 - **Ideal Mode:** Keeps `VTO`, `KP`, `W`, `L`, and body `IS`, `VJ`, `M`; zeroes `LAMBDA`, `RD`, `RS`, `CGSO`, `CGDO`, sets `IsVdmos = false` (`RG`/`CGS`/`CGD* = 0`), sets body `N = 1`, and zeroes `RB`, `CJO`, `TT`.
 - **Omitted:** Subthreshold conduction, velocity saturation, short-channel effects, body-diode breakdown (`BV`), and self-heating. Ratings (`VDS`, `VGS`, `ID` peak, `P max` average) apply to `Real` non-library parts.
 
+## JFETs (NJF / PJF)
+
+Discrete N-channel (`NJF`) and P-channel (`PJF`) junction FETs use the SPICE Shichman-Hodges `J` model on both **Nodalys** (`JfetDevice`) and **ngspice**:
+
+| Parameter | Meaning | Ideal Mode (`MakeIdealJFETParameters`) |
+| :--- | :--- | :--- |
+| `VTO`, `BETA` | Pinch-off threshold (negative for both `NJF` and `PJF`) and transconductance $\beta$ | Kept |
+| `IS`, `PB` | Gate PN junction saturation current and built-in potential | Kept |
+| `LAMBDA` | Channel-length modulation $\lambda$ (`1/V`) | Set to `0` |
+| `RD`, `RS` | Ohmic drain and source series resistances | Set to `0` |
+| `CGS`, `CGD` | Zero-bias gate-source and gate-drain depletion capacitances | Set to `0` |
+| `VDS max`, `VGS max`, `ID max`, `P max` | Datasheet ratings (peak $|V_{DS}|$, $|V_{GS}|$, $|V_{GD}|$, $|I_D|$, average power) | Suppressed in Ideal mode |
+
+- **Sign Convention & Saturation:** For `NJF`, $v_{gs,\text{eff}} = V_{GS}$ and $v_{ds,\text{eff}} = V_{DS}$; for `PJF`, $v_{gs,\text{eff}} = V_{SG}$ and $v_{ds,\text{eff}} = V_{SD}$. Saturation current is $I_D = \beta (v_{gs,\text{eff}} - V_{TO})^2 (1 + \lambda v_{ds,\text{eff}})$. Both engines probe `J1.D`, `J1.G`, and `J1.S`.
+- **Omitted:** Gate-junction forward/reverse breakdown, subthreshold leakage, temperature coefficients (`BETATCE`, `VTOTC`), flicker noise coefficients (`KF`, `AF`), and self-heating. Compatible with OP, DC, AC, Transient, Noise, and Nodalys Harmonic Balance.
+
 ## IGBTs
 
 **Nodalys-only** datasheet macromodel (`ngspice` refuses the part; netlist exports an `imcsim_igbt` subcircuit for inspection) ([`igbt_device.md`](../nodalys/igbt_device.md)):
@@ -96,6 +112,7 @@ Five-terminal amplifiers (`OUT`, `+`, `-`, `V+`, `V-`):
 | **BJTs** | `2N3904`, `2N2222A`, `BC547B` (NPN); `2N3906`, `2N2907A`, `BC557B` (PNP) | onsemi `2N3904/D`, `P2N2222A/D`, `BC546/D`, `2N3906/D`, `P2N2907A/D`, `BC556B/D` |
 | **MOSFETs (Level 1)** | `2N7000`, `BS170`, `IRF540N` (NMOS); `BS250`, `IRF9540N` (PMOS) | onsemi `2N7000TA/D`, `BS170/D`; Fairchild `IRF540N`; Philips `BS250`; IR `PD-91437B` |
 | **Power VDMOS (Nodalys)** | `2N7002`, `BSS138`, `AO3400`, `IRLZ44N` (NMOS); `BSS84`, `AO3401`, `IRF9Z34N` (PMOS) | Representative logic-level & power VDMOS parameters (`RG`, `CGS`, `CGDMIN`/`CGDMAX`, `A`) |
+| **JFETs (NJF / PJF)** | `J201`, `2N5457`, `2N5458`, `BF245B` (NJF); `J175`, `2N5460` (PJF) | Representative SPICE Shichman-Hodges models with $I_{DSS} = \beta V_{TO}^2$ |
 | **IGBTs (Nodalys)** | `600V 30A`, `1200V 40A` | Typical trench IGBT classes with co-packaged freewheeling diode |
 | **Op-Amps (Boyle)** | `uA741`, `LM358`, `TL072`, `NE5532`, `OP07`, `Custom` | Classic 741 + TI `SLOS094H` (`Vos`), `SLOS068AB`, `SLOS080W`, `SLOS075K`, `SLOS099H` |
 | **Fuses** | `100 mA`, `500 mA`, `1 A`, `5 A` Fast; `1 A` Slow-Blow | Littelfuse `217` Series (fast) and `218` Series (slow-blow) |

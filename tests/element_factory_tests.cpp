@@ -15,6 +15,8 @@
 TEST_CASE("GetPartName names parts as the user reads them", "[element_factory]") {
     CHECK(std::string(GUI::GetPartName(Core::ComponentType::VOLTAGE_SOURCE)) == "Voltage source");
     CHECK(std::string(GUI::GetPartName(Core::ComponentType::NMOS)) == "N-channel MOSFET");
+    CHECK(std::string(GUI::GetPartName(Core::ComponentType::NJF)) == "N-channel JFET");
+    CHECK(std::string(GUI::GetPartName(Core::ComponentType::PJF)) == "P-channel JFET");
     CHECK(std::string(GUI::GetPartName(Core::ComponentType::OP_AMP)) == "Op-amp");
     CHECK(std::string(GUI::GetPartName(Core::ComponentType::PUSH_BUTTON)) == "Push button");
     CHECK(std::string(GUI::GetPartName(Core::ComponentType::V_SWITCH)) == "Voltage-controlled switch");
@@ -32,6 +34,10 @@ TEST_CASE("GetPartName names parts as the user reads them", "[element_factory]")
 TEST_CASE("FindParts ignores case, spaces and punctuation", "[element_factory]") {
     using Core::ComponentType;
     CHECK(GUI::FindParts("mos") == std::vector{ComponentType::NMOS, ComponentType::PMOS});
+    CHECK(GUI::FindParts("jfet") == std::vector{ComponentType::NJF, ComponentType::PJF});
+    CHECK(GUI::FindParts("j201") == std::vector{ComponentType::NJF});
+    CHECK(GUI::FindParts("2n5457") == std::vector{ComponentType::NJF});
+    CHECK(GUI::FindParts("j175") == std::vector{ComponentType::PJF});
     CHECK(GUI::FindParts("OPAMP") == std::vector{ComponentType::OP_AMP});
     CHECK(GUI::FindParts("zener diode") == std::vector{ComponentType::ZENER_DIODE});
     CHECK(GUI::FindParts("relay") == std::vector{ComponentType::RELAY});
@@ -66,10 +72,14 @@ TEST_CASE("FindParts ignores case, spaces and punctuation", "[element_factory]")
 
     SECTION("type names count too") {
         CHECK(GUI::FindParts("nmos") == std::vector{ComponentType::NMOS});
+        CHECK(GUI::FindParts("njf") == std::vector{ComponentType::NJF});
+        CHECK(GUI::FindParts("pjf") == std::vector{ComponentType::PJF});
     }
     SECTION("an empty query lists every part") {
         const std::vector<ComponentType> all = GUI::FindParts("");
-        CHECK(all.size() == 62);
+        CHECK(all.size() == 64);
+        CHECK(std::ranges::contains(all, ComponentType::NJF));
+        CHECK(std::ranges::contains(all, ComponentType::PJF));
         CHECK(std::ranges::contains(all, ComponentType::LAPLACE_BLOCK));
         CHECK(std::ranges::contains(all, ComponentType::Z_DOMAIN_BLOCK));
         CHECK(std::ranges::contains(all, ComponentType::RF_BLOCK));

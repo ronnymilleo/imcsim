@@ -22,6 +22,7 @@
 #include "ui_elements/ui_igbt.h"
 #include "ui_elements/ui_inductor.h"
 #include "ui_elements/ui_initial_voltage.h"
+#include "ui_elements/ui_jfet.h"
 #include "ui_elements/ui_logic_input.h"
 #include "ui_elements/ui_logic_output.h"
 #include "ui_elements/ui_loop_probe.h"
@@ -72,6 +73,7 @@ struct ElementFactory {
 struct PartInfo {
     Core::ComponentType Type;
     const char *Name;
+    std::string_view Keywords = {};
 };
 
 constexpr auto PARTS = std::to_array<PartInfo>({
@@ -89,6 +91,8 @@ constexpr auto PARTS = std::to_array<PartInfo>({
     {Core::ComponentType::PNP, "PNP transistor"},
     {Core::ComponentType::NMOS, "N-channel MOSFET"},
     {Core::ComponentType::PMOS, "P-channel MOSFET"},
+    {Core::ComponentType::NJF, "N-channel JFET", "j201 2n5457 2n5458 bf245b"},
+    {Core::ComponentType::PJF, "P-channel JFET", "j175 2n5460"},
     {Core::ComponentType::IGBT, "IGBT"},
     {Core::ComponentType::VCVS, "VCVS (E)"},
     {Core::ComponentType::VCCS, "VCCS (G)"},
@@ -167,6 +171,8 @@ constexpr auto ELEMENT_FACTORIES = std::to_array<ElementFactory>({
     {.Type = Core::ComponentType::PNP, .Create = &MakeElement<UIBJT>},
     {.Type = Core::ComponentType::NMOS, .Create = &MakeElement<UIMOSFET>},
     {.Type = Core::ComponentType::PMOS, .Create = &MakeElement<UIMOSFET>},
+    {.Type = Core::ComponentType::NJF, .Create = &MakeElement<UIJFET>},
+    {.Type = Core::ComponentType::PJF, .Create = &MakeElement<UIJFET>},
     {.Type = Core::ComponentType::IGBT, .Create = &MakeElement<UIIGBT>},
     {.Type = Core::ComponentType::VCVS, .Create = &MakeElement<UIControlledSource>},
     {.Type = Core::ComponentType::VCCS, .Create = &MakeElement<UIControlledSource>},
@@ -254,7 +260,8 @@ std::vector<Core::ComponentType> FindParts(const std::string_view query) {
     std::vector<Core::ComponentType> found;
     for (const PartInfo &part : PARTS) {
         if (NormalizeSearchText(part.Name).contains(normalized_query)
-            || NormalizeSearchText(Core::GetTypeName(part.Type)).contains(normalized_query)) {
+            || NormalizeSearchText(Core::GetTypeName(part.Type)).contains(normalized_query)
+            || NormalizeSearchText(part.Keywords).contains(normalized_query)) {
             found.push_back(part.Type);
         }
     }
