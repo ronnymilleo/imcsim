@@ -16,6 +16,7 @@
 #include "windows/output_tabs/result_tables.h"
 #include <algorithm>
 #include <format>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -610,18 +611,35 @@ void OutputWindow::DrawExportButton(const ImVec2 tab_row,
     if (ImGui::Button(EXPORT_LABEL)) {
         m_Exporter.OpenPopup();
     }
-    ImGui::SetItemTooltip("Save the plot of this tab as an SVG image or a CSV table");
+    ImGui::SetItemTooltip("Save the plot of this tab as an SVG image, a CSV table, or WAV audio");
     ImGui::SetNextWindowPos({ImGui::GetItemRectMax().x, ImGui::GetItemRectMax().y},
                             ImGuiCond_Appearing,
                             ImVec2(1.0f, 0.0f));
+    const bool offers_wav = m_ShownTab == PlotTab::TRANSIENT;
     if (const std::optional<ExportChoice> choice =
-            m_Exporter.DrawPopup(GetTabTitle(m_ShownTab), CanExport(frame), HasLongerRun())) {
-        const std::string suffix =
-            std::format("{}{}", GetTabFileSuffix(m_ShownTab), choice->IsWholeRun ? "-whole-run" : "");
-        m_Exporter.Start(BuildShownFigure(frame, choice->IsWholeRun, choice->Format == ExportFormat::CSV),
-                         choice->Format,
-                         m_Schematic.GetFilePath(),
-                         suffix);
+            m_Exporter.DrawPopup(GetTabTitle(m_ShownTab), CanExport(frame), HasLongerRun(), offers_wav)) {
+        if (choice->Format == ExportFormat::WAV) {
+            m_WavExport.OpenPopup();
+        } else {
+            const std::string suffix =
+                std::format("{}{}", GetTabFileSuffix(m_ShownTab), choice->IsWholeRun ? "-whole-run" : "");
+            m_Exporter.Start(BuildShownFigure(frame, choice->IsWholeRun, choice->Format == ExportFormat::CSV),
+                             choice->Format,
+                             m_Schematic.GetFilePath(),
+                             suffix);
+        }
+    }
+    if (const auto &transient = m_Results.GetTransient(); offers_wav && transient) {
+        static const std::vector<MathTrace> no_math;
+        const std::span<const MathTrace> math_traces =
+            frame.WholeRunMath != nullptr ? std::span<const MathTrace>(frame.WholeRunMath->Traces) : no_math;
+        m_WavExport.DrawPopup(*transient,
+                              m_Results.GetTransientDataVersion(),
+                              math_traces,
+                              m_TransientTab.GetClippedMeasuredSpan(),
+                              m_Schematic,
+                              m_Exporter,
+                              m_Schematic.GetFilePath());
     }
 }
 

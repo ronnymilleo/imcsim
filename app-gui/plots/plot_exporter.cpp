@@ -26,12 +26,22 @@ constexpr float EXPORT_SIZE_WIDTH = 7.0f;
 // Must stay valid until the dialog callback runs, so they live for the whole program
 constexpr std::array<SDL_DialogFileFilter, 1> SVG_FILTERS = {{{"SVG image", "svg"}}};
 constexpr std::array<SDL_DialogFileFilter, 1> CSV_FILTERS = {{{"CSV table", "csv"}}};
+constexpr std::array<SDL_DialogFileFilter, 1> WAV_FILTERS = {{{"WAV audio", "wav"}}};
 /// Touchstone files take the number of ports in their extension, so the filter lists the usual ones.
 constexpr std::array<SDL_DialogFileFilter, 1> TOUCHSTONE_FILTERS = {
     {{"Touchstone file", "s1p;s2p;s3p;s4p;s5p;s6p;s7p;s8p;s9p"}}};
 
 std::string GetExtension(const ExportFormat format) {
-    return format == ExportFormat::SVG ? ".svg" : ".csv";
+    switch (format) {
+    case ExportFormat::SVG:
+        return ".svg";
+    case ExportFormat::CSV:
+        return ".csv";
+    case ExportFormat::WAV:
+        return ".wav";
+    default:
+        return ".csv";
+    }
 }
 
 } // namespace
@@ -47,14 +57,17 @@ void PlotExporter::OpenPopup() {
 /**
  * @brief   Draws the export popup while it is open: like the export dialog of a scope, the image follows the plot as
  *          shown, at the size and theme chosen here.
- * @param[in] plot_name   Name of the plot, such as "AC sweep", for the title of the popup.
+ * @param[in] plot_name       Name of the plot, such as "AC sweep", for the title of the popup.
  * @param[in] can_export      Whether the plot has something to export; the save buttons are disabled otherwise.
  * @param[in] has_longer_run  Whether the plot shows only a window of a longer run, whose every point a CSV table can
  *                            hold; the image always shows the window.
+ * @param[in] offers_wav      Whether to include the "Save WAV..." button for transient audio export.
  * @return  What to save once the user picks it.
  */
-std::optional<ExportChoice>
-PlotExporter::DrawPopup(const std::string &plot_name, const bool can_export, const bool has_longer_run) {
+std::optional<ExportChoice> PlotExporter::DrawPopup(const std::string &plot_name,
+                                                    const bool can_export,
+                                                    const bool has_longer_run,
+                                                    const bool offers_wav) {
     if (!ImGui::BeginPopup(EXPORT_POPUP)) {
         return std::nullopt;
     }
@@ -98,6 +111,12 @@ PlotExporter::DrawPopup(const std::string &plot_name, const bool can_export, con
             choice = ExportChoice{.Format = ExportFormat::CSV, .IsWholeRun = true};
         }
     }
+    if (offers_wav) {
+        ImGui::SameLine();
+        if (ImGui::Button("Save WAV...")) {
+            choice = ExportChoice{.Format = ExportFormat::WAV, .IsWholeRun = false};
+        }
+    }
     ImGui::EndDisabled();
     if (choice) {
         ImGui::CloseCurrentPopup();
@@ -123,6 +142,7 @@ void PlotExporter::Start(ExportFigure figure,
     }
     m_PendingFigure = std::move(figure);
     m_PendingText.reset();
+    m_PendingBinary.reset();
     m_PendingFormat = format;
     m_PendingExtension = GetExtension(format);
     const std::string stem = schematic_path ? schematic_path->stem().string() : "circuit";
@@ -150,6 +170,8 @@ void PlotExporter::StartText(std::string csv,
         return;
     }
     m_PendingText = std::move(csv);
+    m_PendingFigure.reset();
+    m_PendingBinary.reset();
     m_PendingFormat = ExportFormat::CSV;
     m_PendingExtension = GetExtension(ExportFormat::CSV);
     const std::string stem = schematic_path ? schematic_path->stem().string() : "circuit";
@@ -176,12 +198,38 @@ void PlotExporter::StartTouchstone(std::string text,
     }
     m_PendingText = std::move(text);
     m_PendingFigure.reset();
+    m_PendingBinary.reset();
     m_PendingExtension = Core::GetTouchstoneExtension(port_count);
     const std::string stem = schematic_path ? schematic_path->stem().string() : "circuit";
     const std::string file_name = std::format("{}-{}{}", stem, file_suffix, m_PendingExtension);
     const std::filesystem::path location =
         schematic_path ? schematic_path->parent_path() / file_name : std::filesystem::path(file_name);
     m_Dialog.ShowSave(TOUCHSTONE_FILTERS, location.string());
+}
+
+/**
+ * @brief   Asks where to save a mono RIFF/WAVE file encoded from a transient trace.
+ * @param[in] bytes           Encoded WAV bytes.
+ * @param[in] schematic_path  File the schematic was saved to, which names the file and sets the folder; none for an
+ *                            untitled one.
+ * @param[in] file_suffix     Added to the schematic's name.
+ */
+void PlotExporter::StartWav(std::vector<std::byte> bytes,
+                            const std::optional<std::filesystem::path> &schematic_path,
+                            const std::string &file_suffix) {
+    if (m_Dialog.IsPending()) {
+        return;
+    }
+    m_PendingBinary = std::move(bytes);
+    m_PendingFigure.reset();
+    m_PendingText.reset();
+    m_PendingFormat = ExportFormat::WAV;
+    m_PendingExtension = GetExtension(ExportFormat::WAV);
+    const std::string stem = schematic_path ? schematic_path->stem().string() : "circuit";
+    const std::string file_name = std::format("{}-{}{}", stem, file_suffix, m_PendingExtension);
+    const std::filesystem::path location =
+        schematic_path ? schematic_path->parent_path() / file_name : std::filesystem::path(file_name);
+    m_Dialog.ShowSave(WAV_FILTERS, location.string());
 }
 
 /**
@@ -196,21 +244,26 @@ void PlotExporter::Update() {
     }
     const std::optional<ExportFigure> figure = std::exchange(m_PendingFigure, std::nullopt);
     std::optional<std::string> pending_text = std::exchange(m_PendingText, std::nullopt);
-    if (!*result || (!figure && !pending_text)) {
+    const std::optional<std::vector<std::byte>> pending_binary = std::exchange(m_PendingBinary, std::nullopt);
+    if (!*result || (!figure && !pending_text && !pending_binary)) {
         return;
     }
     std::filesystem::path path = **result;
     if (path.extension() != m_PendingExtension) {
         path += m_PendingExtension;
     }
-    std::expected<std::string, std::string> text = std::string();
-    if (pending_text) {
-        text = std::move(*pending_text);
+    std::expected<void, std::string> written;
+    if (pending_binary) {
+        written = WriteBinaryFile(path, *pending_binary);
     } else {
-        text = m_PendingFormat == ExportFormat::SVG ? RenderSvg(*figure, m_Style) : RenderCsv(*figure);
+        std::expected<std::string, std::string> text = std::string();
+        if (pending_text) {
+            text = std::move(*pending_text);
+        } else {
+            text = m_PendingFormat == ExportFormat::SVG ? RenderSvg(*figure, m_Style) : RenderCsv(*figure);
+        }
+        written = text ? WriteTextFile(path, *text) : std::expected<void, std::string>(std::unexpected(text.error()));
     }
-    std::expected<void, std::string> written =
-        text ? WriteTextFile(path, *text) : std::expected<void, std::string>(std::unexpected(text.error()));
     if (!written) {
         m_Error = written.error();
         ImGui::OpenPopup(EXPORT_ERROR_POPUP);
