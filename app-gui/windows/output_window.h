@@ -80,6 +80,8 @@ public:
 
     PlotTab GetShownTab() const;
     void ShowTab(PlotTab tab, bool may_come_to_front = true);
+    void UpdateAudio();
+    void StopAudio();
 
 private:
     Schematic &m_Schematic;

@@ -19,12 +19,14 @@ concurrency:
 # lack CMake 4.3. The image is pinned to the dated base tag of its month, so a rebuild of "latest" cannot break the
 # CI overnight; bump it on purpose (the tag to pick is on hub.docker.com, "base-YYYYMMDD.N.NNNNNN") and keep in mind
 # that pacman -Syu below still updates the packages at run time, so the pin fixes the base image only. SDL3 comes from
-# its vendor submodule; its build dependencies are those of the Arch sdl3 package (makedepends, without the audio ones),
-# since SDL fails to configure when an X11 extension it enables is missing. The tests never open a GPU
+# its vendor submodule; its build dependencies are those of the Arch sdl3 package (including the audio headers so
+# SDL3 can build its dlopen-loaded PipeWire, PulseAudio and ALSA backends), since SDL fails to configure when an X11
+# extension it enables is missing. The tests never open a GPU
 env:
   PACKAGES: >-
     git cmake ninja gcc clang python pkgconf ngspice ccache
     libxcursor libxi libxfixes libxinerama libxrandr libxss libxtst libxkbcommon wayland wayland-protocols libdecor mesa
+    alsa-lib libpulse pipewire
   # Test-only and coverage-merge jobs download prebuilt binaries and do not need compilers, X11 headers, or clang
   RUNTIME_PACKAGES: git python ngspice gcc curl tar
   # Compiled objects are kept between runs, so a push only recompiles what changed; 2G avoids thrashing a Debug build

@@ -118,16 +118,36 @@ void TransientTab::Draw(const FrameResults &frame, PlotExporter *exporter) {
                 ImGui::TextDisabled("%s", NOTHING_MEASURED);
             }
             DrawMathErrors(frame.TransientErrors);
-            // The playback sits under the plot it moves the playhead of, sharing its width
+            // The playback bar and audio audition strip sit under the plot, sharing its width
             const Core::Transient &shown = *frame.TransientWindow;
             const bool has_playback = !shown.Times.empty();
-            const float playback_height = has_playback ? ImGui::GetFrameHeightWithSpacing() : 0.0f;
-            if (ImGui::BeginChild("transient_plots", ImVec2(0.0f, -playback_height))) {
+            const float controls_height = has_playback ? ImGui::GetFrameHeightWithSpacing() * 2.0f : 0.0f;
+            if (ImGui::BeginChild("transient_plots", ImVec2(0.0f, -controls_height))) {
                 DrawPlots(shown, frame.TransientMath, frame.StepWindows, layout);
             }
             ImGui::EndChild();
-            if (has_playback && DrawPlaybackBar(m_Playback, shown.Times.front(), shown.Times.back())) {
-                m_Controls.SetSpeedMultiplier(m_Playback.Speed);
+            if (has_playback) {
+                if (DrawPlaybackBar(m_Playback, shown.Times.front(), shown.Times.back())) {
+                    m_Controls.SetSpeedMultiplier(m_Playback.Speed);
+                }
+                if (m_Playback.Playing) {
+                    m_Audio.Stop();
+                }
+                if (const auto &full_transient = m_Results.GetTransient();
+                    full_transient && !full_transient->Times.empty()) {
+                    static const std::vector<MathTrace> no_math;
+                    const std::span<const MathTrace> math_traces =
+                        frame.WholeRunMath != nullptr ? std::span<const MathTrace>(frame.WholeRunMath->Traces)
+                                                      : no_math;
+                    m_Audio.Draw(*full_transient,
+                                 m_Results.GetTransientVersion(),
+                                 m_Results.GetTransientDataVersion(),
+                                 math_traces,
+                                 GetClippedMeasuredSpan(),
+                                 m_Controls.IsRunning(),
+                                 m_Schematic,
+                                 m_Playback);
+                }
             }
         },
         [&] { DrawStatistics(*frame.TransientWindow, frame.TransientMath, layout, exporter); });
@@ -145,6 +165,23 @@ PlotSpan TransientTab::GetClippedMeasuredSpan() const {
     }
     return ClipSpanToRun(MeasuredSpan(m_Cursors, m_View),
                          {.From = transient->Times.front(), .To = transient->Times.back()});
+}
+
+/**
+ * @brief   Advances active transient audio playback and synchronizes the shared playhead.
+ */
+void TransientTab::UpdateAudio() {
+    m_Audio.Update(m_Controls.IsRunning(),
+                   m_Results.GetTransientVersion(),
+                   m_Results.GetTransientDataVersion(),
+                   m_Playback);
+}
+
+/**
+ * @brief   Stops active transient audio playback and releases its SDL audio stream.
+ */
+void TransientTab::StopAudio() {
+    m_Audio.Stop();
 }
 
 /**

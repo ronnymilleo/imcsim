@@ -37,8 +37,9 @@ target_link_libraries(imcsim-tests
 
 imcsim_target_coverage(imcsim-tests)
 
-# Under LeakSanitizer, the suppression file hides the leaks of libngspice itself; other builds ignore the variable
+# Under LeakSanitizer, the suppression file hides the leaks of libngspice itself; other builds ignore the variable.
+# Force SDL's headless dummy audio driver so audio tests never depend on host sound hardware in CI
 catch_discover_tests(imcsim-tests
         PROPERTIES
-            ENVIRONMENT "LSAN_OPTIONS=suppressions=${CMAKE_CURRENT_SOURCE_DIR}/lsan_suppressions.txt"
+            ENVIRONMENT "LSAN_OPTIONS=suppressions=${CMAKE_CURRENT_SOURCE_DIR}/lsan_suppressions.txt;SDL_AUDIO_DRIVER=dummy"
 )

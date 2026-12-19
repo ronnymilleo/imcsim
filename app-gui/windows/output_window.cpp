@@ -114,6 +114,20 @@ void OutputWindow::ShowTab(const PlotTab tab, const bool may_come_to_front) {
     }
 }
 
+/**
+ * @brief   Advances active transient audio playback even when the Transient tab or Output window is hidden.
+ */
+void OutputWindow::UpdateAudio() {
+    m_TransientTab.UpdateAudio();
+}
+
+/**
+ * @brief   Stops active transient audio playback before SDL shuts down.
+ */
+void OutputWindow::StopAudio() {
+    m_TransientTab.StopAudio();
+}
+
 void OutputWindow::Draw() {
     // Drawn means shown, so the new result is seen; a window that just appeared behind another tab may be drawn
     // once before it is hidden
