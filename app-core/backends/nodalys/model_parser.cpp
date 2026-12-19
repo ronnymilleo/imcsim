@@ -40,4 +40,15 @@ std::expected<MOSFETParameters, std::string> ResolveParameters(const Circuit &ci
     return ResolveMOSFETParameters(circuit, mosfet);
 }
 
+/**
+ * @brief   Resolves the parameters a JFET part simulates with: its own, or its Shichman-Hodges library `.model`
+ *          parsed for Nodalys.
+ * @param[in] circuit  Circuit that carries the library model the part names, when it names one.
+ * @param[in] jfet     NJF or PJF transistor part to resolve the parameters of.
+ * @return  The resolved parameters, or an error when the model is missing or malformed.
+ */
+std::expected<JFETParameters, std::string> ResolveParameters(const Circuit &circuit, const JFET &jfet) {
+    return ResolveJFETParameters(circuit, jfet);
+}
+
 } // namespace Core

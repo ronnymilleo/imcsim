@@ -324,4 +324,37 @@ std::expected<MOSFETParameters, std::string> ResolveMOSFETParameters(const Circu
     return p;
 }
 
+/**
+ * @brief   Resolves the parameters a JFET part simulates with: its own, or its Shichman-Hodges library `.model`
+ *          parsed as parameters.
+ * @param[in] circuit  Circuit that carries the library model the part names, when it names one.
+ * @param[in] jfet     NJF or PJF transistor part to resolve the parameters of.
+ * @return  The resolved parameters, or an error when the model is missing or malformed.
+ */
+std::expected<JFETParameters, std::string> ResolveJFETParameters(const Circuit &circuit, const JFET &jfet) {
+    if (!jfet.HasLibraryModel()) {
+        return jfet.GetParameters();
+    }
+    const auto model = FindModel(circuit, jfet);
+    if (!model) {
+        return std::unexpected(model.error());
+    }
+    JFETParameters parameters;
+    const auto read = ReadParameters(**model,
+                                     ParameterList((*model)->Text),
+                                     {{"VTO", &parameters.ThresholdVoltage},
+                                      {"BETA", &parameters.Beta},
+                                      {"LAMBDA", &parameters.ChannelModulation},
+                                      {"RD", &parameters.DrainResistance},
+                                      {"RS", &parameters.SourceResistance},
+                                      {"IS", &parameters.GateSaturationCurrent},
+                                      {"CGS", &parameters.GateSourceCapacitance},
+                                      {"CGD", &parameters.GateDrainCapacitance},
+                                      {"PB", &parameters.GateJunctionPotential}});
+    if (!read) {
+        return std::unexpected(read.error());
+    }
+    return parameters;
+}
+
 } // namespace Core

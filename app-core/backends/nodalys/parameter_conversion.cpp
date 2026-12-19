@@ -99,6 +99,23 @@ Nodalys::IgbtParameters ToNodalys(const IGBTParameters &parameters) {
 }
 
 /**
+ * @brief   The Shichman-Hodges model of a JFET part, without its ratings, which only imcsim checks.
+ * @param[in] parameters  Parameters of the part.
+ * @return  The same figures for the Nodalys JFET.
+ */
+Nodalys::JfetParameters ToNodalys(const JFETParameters &parameters) {
+    return {.ThresholdVoltage = parameters.ThresholdVoltage,
+            .Beta = parameters.Beta,
+            .ChannelModulation = parameters.ChannelModulation,
+            .DrainResistance = parameters.DrainResistance,
+            .SourceResistance = parameters.SourceResistance,
+            .GateSaturationCurrent = parameters.GateSaturationCurrent,
+            .GateJunctionPotential = parameters.GateJunctionPotential,
+            .GateSourceCapacitance = parameters.GateSourceCapacitance,
+            .GateDrainCapacitance = parameters.GateDrainCapacitance};
+}
+
+/**
  * @brief   The level 1 model, channel size and body diode of a MOSFET part, without its ratings.
  * @param[in] parameters  Parameters of the part.
  * @return  The same figures for the Nodalys MOSFET.

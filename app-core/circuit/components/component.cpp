@@ -564,6 +564,24 @@ constexpr auto COMPONENT_TRAITS = std::to_array<ComponentTraits>({
         .AcceptedValues = ValueRule::NONE,
         .Family = ComponentFamily::SOURCE,
     },
+    {
+        .Type = ComponentType::NJF,
+        .TypeName = "NJF",
+        .NamePrefix = "J",
+        .Unit = "",
+        .AcceptedValues = ValueRule::NONE,
+        .Family = ComponentFamily::SEMICONDUCTOR,
+        .SupportsFidelity = true,
+    },
+    {
+        .Type = ComponentType::PJF,
+        .TypeName = "PJF",
+        .NamePrefix = "J",
+        .Unit = "",
+        .AcceptedValues = ValueRule::NONE,
+        .Family = ComponentFamily::SEMICONDUCTOR,
+        .SupportsFidelity = true,
+    },
 });
 
 /**
@@ -746,7 +764,9 @@ bool Component::TakesLibraryModel() const {
                                                          ComponentType::NPN,
                                                          ComponentType::PNP,
                                                          ComponentType::NMOS,
-                                                         ComponentType::PMOS});
+                                                         ComponentType::PMOS,
+                                                         ComponentType::NJF,
+                                                         ComponentType::PJF});
     return std::ranges::contains(MODELED_TYPES, m_Type);
 }
 

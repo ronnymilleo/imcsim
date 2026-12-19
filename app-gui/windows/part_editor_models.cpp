@@ -85,6 +85,22 @@ constexpr auto MOSFET_FIELDS = std::to_array<ParameterField<Core::MOSFETParamete
     {"A", &Core::MOSFETParameters::MillerShapeA, "1/V"},
 });
 
+constexpr auto JFET_FIELDS = std::to_array<ParameterField<Core::JFETParameters>>({
+    {"VTO", &Core::JFETParameters::ThresholdVoltage, "V"},
+    {"BETA", &Core::JFETParameters::Beta, "A/V2"},
+    {"LAMBDA", &Core::JFETParameters::ChannelModulation, "1/V"},
+    {"RD", &Core::JFETParameters::DrainResistance, "Ohm"},
+    {"RS", &Core::JFETParameters::SourceResistance, "Ohm"},
+    {"IS", &Core::JFETParameters::GateSaturationCurrent, "A"},
+    {"CGS", &Core::JFETParameters::GateSourceCapacitance, "F"},
+    {"CGD", &Core::JFETParameters::GateDrainCapacitance, "F"},
+    {"PB", &Core::JFETParameters::GateJunctionPotential, "V"},
+    {"VDS max", &Core::JFETParameters::MaxDrainSourceVoltage, "V"},
+    {"VGS max", &Core::JFETParameters::MaxGateSourceVoltage, "V"},
+    {"ID max", &Core::JFETParameters::MaxDrainCurrent, "A"},
+    {"P max", &Core::JFETParameters::MaxPower, "W"},
+});
+
 constexpr auto IGBT_FIELDS = std::to_array<ParameterField<Core::IGBTParameters>>({
     {"VGE(th)", &Core::IGBTParameters::GateThresholdVoltage, "V"},
     {"gfs", &Core::IGBTParameters::Transconductance, "S"},
@@ -284,6 +300,8 @@ void LoadModelFields(ModelFields &fields, const Core::Component &component, Valu
         LoadParameterFields(BJT_FIELDS, fields.BJT, static_cast<const Core::BJT &>(component).GetParameters());
     } else if (Core::IsMOSFET(type)) {
         LoadParameterFields(MOSFET_FIELDS, fields.MOSFET, static_cast<const Core::MOSFET &>(component).GetParameters());
+    } else if (Core::IsJFET(type)) {
+        LoadParameterFields(JFET_FIELDS, fields.JFET, static_cast<const Core::JFET &>(component).GetParameters());
     } else if (Core::IsIGBT(type)) {
         LoadParameterFields(IGBT_FIELDS, fields.IGBT, static_cast<const Core::IGBT &>(component).GetParameters());
     } else if (type == Core::ComponentType::OP_AMP) {
@@ -389,6 +407,35 @@ void DrawMOSFET(Core::MOSFET &mosfet, ModelFields &fields, Schematic &schematic)
         ImGui::TextDisabled("The max ratings are checked after each simulation");
     } else if (mosfet.GetParameters().IsVdmos && mosfet.GetFidelity() != Core::ComponentFidelity::IDEAL) {
         ImGui::TextDisabled("Power VDMOS runs natively on Nodalys; ngspice runs a level 1 approximation");
+    }
+}
+
+/**
+ * @brief   Draws the model selector and custom Shichman-Hodges parameter fields for a JFET.
+ * @param[in,out] jfet       JFET component being edited.
+ * @param[in,out] fields     Custom parameter fields for the JFET.
+ * @param[in,out] schematic  Schematic providing library models and marked modified on edits.
+ */
+void DrawJFET(Core::JFET &jfet, ModelFields &fields, Schematic &schematic) {
+    if (DrawFidelityChoice(jfet)) {
+        schematic.MarkModified();
+    }
+    if (jfet.GetFidelity() == Core::ComponentFidelity::IDEAL) {
+        DrawWrappedNote("Ideal: strips LAMBDA, RD/RS, and gate capacitances (CGS/CGD) "
+                        "while keeping VTO, BETA, IS, PB, and the selected model");
+    }
+    if (DrawModelChoice(jfet,
+                        Core::GetJFETModels(jfet.GetType()),
+                        Core::CUSTOM_JFET_MODEL_NAME,
+                        JFET_FIELDS,
+                        fields.JFET,
+                        std::span(schematic.GetLibraryModels()))) {
+        schematic.MarkModified();
+    }
+    if (jfet.IsCustom()) {
+        ImGui::TextDisabled("Shichman-Hodges: ID = BETA * (vgs_eff - VTO)^2 * (1 + LAMBDA * vds_eff)");
+        ImGui::TextDisabled("VTO is negative for both NJF and PJF (PJF pinches off at VSG = VTO)");
+        ImGui::TextDisabled("VDS max, VGS max, ID max and P max are checked after each simulation");
     }
 }
 

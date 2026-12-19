@@ -8,6 +8,7 @@
 #include "circuit/components/bjt.h"
 #include "circuit/components/diode.h"
 #include "circuit/components/igbt.h"
+#include "circuit/components/jfet.h"
 #include "circuit/components/mosfet.h"
 #include "circuit/components/op_amp.h"
 #include "nlohmann/json.hpp"
@@ -84,6 +85,22 @@ constexpr auto MOSFET_KEYS = std::to_array<ParameterKey<Core::MOSFETParameters>>
     {"a", &Core::MOSFETParameters::MillerShapeA},
 });
 
+constexpr auto JFET_KEYS = std::to_array<ParameterKey<Core::JFETParameters>>({
+    {"vto", &Core::JFETParameters::ThresholdVoltage},
+    {"beta", &Core::JFETParameters::Beta},
+    {"lambda", &Core::JFETParameters::ChannelModulation},
+    {"rd", &Core::JFETParameters::DrainResistance},
+    {"rs", &Core::JFETParameters::SourceResistance},
+    {"is", &Core::JFETParameters::GateSaturationCurrent},
+    {"cgs", &Core::JFETParameters::GateSourceCapacitance},
+    {"cgd", &Core::JFETParameters::GateDrainCapacitance},
+    {"pb", &Core::JFETParameters::GateJunctionPotential},
+    {"vdsmax", &Core::JFETParameters::MaxDrainSourceVoltage},
+    {"vgsmax", &Core::JFETParameters::MaxGateSourceVoltage},
+    {"idmax", &Core::JFETParameters::MaxDrainCurrent},
+    {"pmax", &Core::JFETParameters::MaxPower},
+});
+
 constexpr auto IGBT_KEYS = std::to_array<ParameterKey<Core::IGBTParameters>>({
     {"vge_th", &Core::IGBTParameters::GateThresholdVoltage},
     {"gfs", &Core::IGBTParameters::Transconductance},
@@ -147,6 +164,7 @@ constexpr auto DIODE_MODELS =
 constexpr auto BJT_MODELS = MakeModelCodec<Core::BJT>(BJT_KEYS, Core::CUSTOM_BJT_MODEL_NAME, &Core::FindBJTModel);
 constexpr auto MOSFET_MODELS =
     MakeModelCodec<Core::MOSFET>(MOSFET_KEYS, Core::CUSTOM_MOSFET_MODEL_NAME, &Core::FindMOSFETModel);
+constexpr auto JFET_MODELS = MakeModelCodec<Core::JFET>(JFET_KEYS, Core::CUSTOM_JFET_MODEL_NAME, &Core::FindJFETModel);
 constexpr auto IGBT_MODELS = MakeModelCodec<Core::IGBT>(IGBT_KEYS, Core::CUSTOM_IGBT_MODEL_NAME, &Core::FindIGBTModel);
 constexpr auto OP_AMP_MODELS =
     MakeModelCodec<Core::OpAmp>(OP_AMP_KEYS, Core::CUSTOM_OP_AMP_MODEL_NAME, &Core::FindOpAmpModel);
@@ -349,6 +367,7 @@ constexpr auto MODEL_CODECS = std::to_array<ModelFieldCodec>({
     {&Core::IsDiode, &WriteModel<DIODE_MODELS>, &ReadModel<DIODE_MODELS>},
     {&Core::IsBJT, &WriteModel<BJT_MODELS>, &ReadModel<BJT_MODELS>},
     {&Core::IsMOSFET, &WriteMOSFETModel, &ReadMOSFETModel},
+    {&Core::IsJFET, &WriteModel<JFET_MODELS>, &ReadModel<JFET_MODELS>},
     {&Core::IsIGBT, &WriteModel<IGBT_MODELS>, &ReadModel<IGBT_MODELS>},
     {&IsOpAmp, &WriteOpAmpModel, &ReadOpAmpModel},
 });

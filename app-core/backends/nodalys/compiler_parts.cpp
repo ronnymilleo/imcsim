@@ -18,6 +18,7 @@
 #include "circuit/components/diode.h"
 #include "circuit/components/fuse.h"
 #include "circuit/components/igbt.h"
+#include "circuit/components/jfet.h"
 #include "circuit/components/logic_input.h"
 #include "circuit/components/mosfet.h"
 #include "circuit/components/op_amp.h"
@@ -111,34 +112,31 @@ void AddRelayPart(Nodalys::CircuitBuilder &builder, const EntryContext &entry) {
 }
 
 /**
- * @brief   Adds a diode, LED or Zener with the parameters of its model, a library one included.
+ * @brief   Resolves a modeled semiconductor's parameters, applies Ideal fidelity when selected, and lowers it.
  */
+template <typename Part, typename IdealFn, typename AddFn>
 std::expected<void, std::string>
-AddDiodePart(Nodalys::CircuitBuilder &builder, const Circuit &top_circuit, const EntryContext &entry) {
-    const auto diode = ResolveParameters(top_circuit, static_cast<const Diode &>(entry.Part));
-    if (!diode) {
-        return std::unexpected(diode.error());
+AddModeledPart(const Circuit &top_circuit, const EntryContext &entry, IdealFn make_ideal, AddFn add_device) {
+    const auto resolved = ResolveParameters(top_circuit, static_cast<const Part &>(entry.Part));
+    if (!resolved) {
+        return std::unexpected(resolved.error());
     }
-    const DiodeParameters params =
-        entry.Part.GetFidelity() == ComponentFidelity::IDEAL ? MakeIdealDiodeParameters(entry.Type, *diode) : *diode;
-    builder.AddDiode(entry.Name, entry.Nodes[0], entry.Nodes[1], ToNodalys(params));
+    add_device(entry.Part.GetFidelity() == ComponentFidelity::IDEAL ? make_ideal(*resolved) : *resolved);
     return {};
 }
 
 /**
- * @brief   Adds an NPN or PNP transistor with the parameters of its model, a library one included.
+ * @brief   Adds a diode, LED or Zener with the parameters of its model, a library one included.
  */
 std::expected<void, std::string>
-AddBJTPart(Nodalys::CircuitBuilder &builder, const Circuit &top_circuit, const EntryContext &entry) {
-    const auto bjt = ResolveParameters(top_circuit, static_cast<const BJT &>(entry.Part));
-    if (!bjt) {
-        return std::unexpected(bjt.error());
-    }
-    const BJTParameters params =
-        entry.Part.GetFidelity() == ComponentFidelity::IDEAL ? MakeIdealBJTParameters(*bjt) : *bjt;
-    const std::vector<int> &nodes = entry.Nodes;
-    builder.AddBjt(entry.Name, nodes[0], nodes[1], nodes[2], entry.Type != ComponentType::PNP, ToNodalys(params));
-    return {};
+AddDiodePart(Nodalys::CircuitBuilder &builder, const Circuit &top_circuit, const EntryContext &entry) {
+    return AddModeledPart<Diode>(
+        top_circuit,
+        entry,
+        [&entry](const DiodeParameters &p) { return MakeIdealDiodeParameters(entry.Type, p); },
+        [&builder, &entry](const DiodeParameters &p) {
+            builder.AddDiode(entry.Name, entry.Nodes[0], entry.Nodes[1], ToNodalys(p));
+        });
 }
 
 /**
@@ -146,20 +144,14 @@ AddBJTPart(Nodalys::CircuitBuilder &builder, const Circuit &top_circuit, const E
  */
 std::expected<void, std::string>
 AddMOSFETPart(Nodalys::CircuitBuilder &builder, const Circuit &top_circuit, const EntryContext &entry) {
-    const auto mosfet = ResolveParameters(top_circuit, static_cast<const MOSFET &>(entry.Part));
-    if (!mosfet) {
-        return std::unexpected(mosfet.error());
-    }
-    const MOSFETParameters params =
-        entry.Part.GetFidelity() == ComponentFidelity::IDEAL ? MakeIdealMOSFETParameters(*mosfet) : *mosfet;
-    const std::vector<int> &nodes = entry.Nodes;
     const bool is_pmos = entry.Type == ComponentType::PMOS;
-    if (params.IsVdmos) {
-        builder.AddVdmos(entry.Name, nodes[0], nodes[1], nodes[2], is_pmos, ToNodalysVdmos(params));
-    } else {
-        builder.AddMosfet(entry.Name, nodes[0], nodes[1], nodes[2], !is_pmos, ToNodalys(params));
-    }
-    return {};
+    return AddModeledPart<MOSFET>(top_circuit, entry, &MakeIdealMOSFETParameters, [&](const MOSFETParameters &p) {
+        if (p.IsVdmos) {
+            builder.AddVdmos(entry.Name, entry.Nodes[0], entry.Nodes[1], entry.Nodes[2], is_pmos, ToNodalysVdmos(p));
+        } else {
+            builder.AddMosfet(entry.Name, entry.Nodes[0], entry.Nodes[1], entry.Nodes[2], !is_pmos, ToNodalys(p));
+        }
+    });
 }
 
 } // namespace
@@ -363,10 +355,17 @@ AddSemiconductor(Nodalys::CircuitBuilder &builder, const Circuit &top_circuit, c
         return AddDiodePart(builder, top_circuit, entry);
     case ComponentType::NPN:
     case ComponentType::PNP:
-        return AddBJTPart(builder, top_circuit, entry);
+        return AddModeledPart<BJT>(top_circuit, entry, &MakeIdealBJTParameters, [&](const BJTParameters &p) {
+            builder.AddBjt(entry.Name, nodes[0], nodes[1], nodes[2], entry.Type != ComponentType::PNP, ToNodalys(p));
+        });
     case ComponentType::NMOS:
     case ComponentType::PMOS:
         return AddMOSFETPart(builder, top_circuit, entry);
+    case ComponentType::NJF:
+    case ComponentType::PJF:
+        return AddModeledPart<JFET>(top_circuit, entry, &MakeIdealJFETParameters, [&](const JFETParameters &p) {
+            builder.AddJfet(entry.Name, nodes[0], nodes[1], nodes[2], entry.Type == ComponentType::PJF, ToNodalys(p));
+        });
     case ComponentType::IGBT:
         builder.AddIgbt(entry.Name,
                         nodes[0],

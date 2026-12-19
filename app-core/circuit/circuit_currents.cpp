@@ -51,6 +51,8 @@ constexpr auto FIXED_PROBES = std::to_array<FixedProbes>({
     {.Type = ComponentType::PNP, .Probes = {{{0, "C"}, {1, "B"}, {2, "E"}}}, .Count = 3},
     {.Type = ComponentType::NMOS, .Probes = {{{0, "D"}, {1, "G"}, {2, "S"}}}, .Count = 3},
     {.Type = ComponentType::PMOS, .Probes = {{{0, "D"}, {1, "G"}, {2, "S"}}}, .Count = 3},
+    {.Type = ComponentType::NJF, .Probes = {{{0, "D"}, {1, "G"}, {2, "S"}}}, .Count = 3},
+    {.Type = ComponentType::PJF, .Probes = {{{0, "D"}, {1, "G"}, {2, "S"}}}, .Count = 3},
     {.Type = ComponentType::IGBT, .Probes = {{{0, "C"}, {1, "G"}, {2, "E"}}}, .Count = 3},
     {.Type = ComponentType::THYRISTOR, .Probes = {{{0, "A"}, {1, "K"}, {2, "G"}}}, .Count = 3},
     {.Type = ComponentType::GTO, .Probes = {{{0, "A"}, {1, "K"}, {2, "G"}}}, .Count = 3},

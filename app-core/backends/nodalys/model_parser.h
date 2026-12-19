@@ -12,6 +12,7 @@
 
 #include "circuit/components/bjt.h"
 #include "circuit/components/diode.h"
+#include "circuit/components/jfet.h"
 #include "circuit/components/mosfet.h"
 #include <expected>
 #include <string>
@@ -25,6 +26,7 @@ class Circuit;
 [[nodiscard]] std::expected<BJTParameters, std::string> ResolveParameters(const Circuit &circuit, const BJT &bjt);
 [[nodiscard]] std::expected<MOSFETParameters, std::string> ResolveParameters(const Circuit &circuit,
                                                                              const MOSFET &mosfet);
+[[nodiscard]] std::expected<JFETParameters, std::string> ResolveParameters(const Circuit &circuit, const JFET &jfet);
 
 } // namespace Core
 
