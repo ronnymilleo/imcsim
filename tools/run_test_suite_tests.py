@@ -109,5 +109,9 @@ class RunTestSuiteTests(unittest.TestCase):
                 gcov_prefix=Path(tmp) / "worker_0",
             )
             self.assertEqual(env["LSAN_OPTIONS"], f"detect_leaks=1:suppressions={supp}")
+            self.assertEqual(env["SDL_AUDIO_DRIVER"], "dummy")
             self.assertEqual(env["GCOV_PREFIX"], str(Path(tmp) / "worker_0"))
             self.assertEqual(env["GCOV_PREFIX_STRIP"], "0")
+
+            custom_audio_env = rts.build_worker_env({"SDL_AUDIO_DRIVER": "pipewire"})
+            self.assertEqual(custom_audio_env["SDL_AUDIO_DRIVER"], "pipewire")
