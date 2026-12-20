@@ -31,6 +31,7 @@
 #include "circuit/components/touchstone_block.h"
 #include "circuit/components/transformer.h"
 #include "circuit/components/transmission_line.h"
+#include "circuit/components/triode.h"
 #include "circuit/components/voltage_controlled_switch.h"
 #include <format>
 #include <optional>
@@ -372,6 +373,13 @@ AddSemiconductor(Nodalys::CircuitBuilder &builder, const Circuit &top_circuit, c
                         nodes[1],
                         nodes[2],
                         ToNodalys(static_cast<const IGBT &>(part).GetParameters()));
+        return {};
+    case ComponentType::TRIODE:
+        builder.AddTriode(entry.Name,
+                          nodes[0],
+                          nodes[1],
+                          nodes[2],
+                          ToNodalys(static_cast<const Triode &>(part).GetParameters()));
         return {};
     default:
         return std::unexpected(NoDeviceMessage(entry));

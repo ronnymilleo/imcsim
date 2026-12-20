@@ -34,6 +34,7 @@
 #include "circuit/components/transfer_function_block.h"
 #include "circuit/components/transformer.h"
 #include "circuit/components/transmission_line.h"
+#include "circuit/components/triode.h"
 #include "circuit/components/voltage_controlled_switch.h"
 #include "circuit/library_model.h"
 #include "circuit/library_model_parser.h"
@@ -180,6 +181,29 @@ std::string FormatIGBT(const IGBT &igbt,
                        FormatSpiceValue(figures.TailTimeConstant),
                        FormatSpiceValue(figures.DiodeForwardVoltage),
                        FormatSpiceValue(figures.MaxCollectorCurrent));
+}
+
+std::string FormatTriode(const Triode &triode,
+                         const std::vector<int> &nodes,
+                         std::vector<std::string> &model_names,
+                         std::string &models) {
+    const TriodeParameters &figures = triode.GetParameters();
+    AddModelLine(GetTriodeSubcircuitName(), FormatTriodeSubcircuit(), model_names, models);
+    return std::format("X-{} {} {} {} {} MU={} EX={} KG1={} KP={} KVB={} RGI={} CGP={} CGK={} CPK={}\n",
+                       triode.GetName(),
+                       nodes[0],
+                       nodes[1],
+                       nodes[2],
+                       GetTriodeSubcircuitName(),
+                       FormatSpiceValue(figures.Mu),
+                       FormatSpiceValue(figures.Exponent),
+                       FormatSpiceValue(figures.Kg1),
+                       FormatSpiceValue(figures.Kp),
+                       FormatSpiceValue(figures.Kvb),
+                       FormatSpiceValue(figures.GridResistance),
+                       FormatSpiceValue(figures.GridPlateCapacitance),
+                       FormatSpiceValue(figures.GridCathodeCapacitance),
+                       FormatSpiceValue(figures.PlateCathodeCapacitance));
 }
 
 std::string FormatFidelityComment(const Component &component) {
@@ -333,6 +357,9 @@ std::string FormatModeledPart(const Circuit &circuit,
     }
     if (IsIGBT(type)) {
         return FormatIGBT(static_cast<const IGBT &>(component), nodes, model_names, models);
+    }
+    if (IsTriode(type)) {
+        return FormatTriode(static_cast<const Triode &>(component), nodes, model_names, models);
     }
     if (IsJFET(type)) {
         return FormatJFETPart(circuit, static_cast<const JFET &>(component), nodes, model_names, models);
@@ -971,7 +998,7 @@ bool WritesNoElement(const ComponentType type) {
  */
 bool IsWrittenAsSubcircuit(const ComponentType type) {
     return type == ComponentType::OP_AMP || type == ComponentType::FUSE || IsThyristor(type)
-        || type == ComponentType::DIAC || IsIGBT(type);
+        || type == ComponentType::DIAC || IsIGBT(type) || IsTriode(type);
 }
 
 /**

@@ -12,6 +12,7 @@
 #include "circuit/components/jfet.h"
 #include "circuit/components/mosfet.h"
 #include "circuit/components/thyristor.h"
+#include "circuit/components/triode.h"
 #include "simulation/fuse_state.h"
 #include "spice/spice_value.h"
 #include <algorithm>
@@ -30,7 +31,7 @@ constexpr double I2T_WINDOW_SECONDS = 10e-3;
  * @brief   True for the parts other than diodes that carry datasheet ratings: transistors, IGBTs and thyristors.
  */
 bool IsRatedSwitch(const ComponentType type) {
-    return IsBJT(type) || IsMOSFET(type) || IsJFET(type) || IsIGBT(type) || IsThyristor(type);
+    return IsBJT(type) || IsMOSFET(type) || IsJFET(type) || IsIGBT(type) || IsTriode(type) || IsThyristor(type);
 }
 
 /**
@@ -279,6 +280,21 @@ IGBTRatingWarnings(const IGBT &igbt, const std::vector<double> &times, const Ter
 }
 
 /**
+ * @brief   Checks a vacuum tube triode on its peak plate voltage, plate current and average plate power.
+ */
+std::vector<std::string>
+TriodeRatingWarnings(const Triode &triode, const std::vector<double> &times, const TerminalWaveforms &terminals) {
+    std::vector<std::string> warnings;
+    const TriodeParameters &ratings = triode.GetParameters();
+    const std::string label = DescribeRatedPart(triode, triode.GetModelName());
+    const std::vector<std::vector<double>> &voltages = terminals.Voltages;
+    AddRatingWarning(label, "Va", PeakVoltageBetween(voltages[0], voltages[2]), ratings.MaxPlateVoltage, "V", warnings);
+    AddRatingWarning(label, "Ia", PeakMagnitude(terminals.Currents[0]), ratings.MaxPlateCurrent, "A", warnings);
+    AddRatingWarning(label, "power", AveragePower(times, terminals), ratings.MaxPlatePower, "W", warnings);
+    return warnings;
+}
+
+/**
  * @brief   Checks a MOSFET on its peak VDS, VGS and ID and its average power.
  */
 std::vector<std::string>
@@ -400,6 +416,9 @@ RatingWarnings(const Component &part, const std::vector<double> &times, const Te
     }
     if (IsIGBT(type)) {
         return IGBTRatingWarnings(static_cast<const IGBT &>(part), times, terminals);
+    }
+    if (IsTriode(type)) {
+        return TriodeRatingWarnings(static_cast<const Triode &>(part), times, terminals);
     }
     if (IsThyristor(type)) {
         return ThyristorRatingWarnings(static_cast<const Thyristor &>(part), times, terminals);

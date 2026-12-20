@@ -598,6 +598,14 @@ constexpr auto COMPONENT_TRAITS = std::to_array<ComponentTraits>({
         .AcceptedValues = ValueRule::NONE,
         .Family = ComponentFamily::PASSIVE,
     },
+    {
+        .Type = ComponentType::TRIODE,
+        .TypeName = "Triode",
+        .NamePrefix = "VT",
+        .Unit = "",
+        .AcceptedValues = ValueRule::NONE,
+        .Family = ComponentFamily::SEMICONDUCTOR,
+    },
 });
 
 /**
