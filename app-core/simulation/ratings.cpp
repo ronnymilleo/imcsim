@@ -11,6 +11,7 @@
 #include "circuit/components/igbt.h"
 #include "circuit/components/jfet.h"
 #include "circuit/components/mosfet.h"
+#include "circuit/components/pentode.h"
 #include "circuit/components/thyristor.h"
 #include "circuit/components/triode.h"
 #include "simulation/fuse_state.h"
@@ -31,7 +32,8 @@ constexpr double I2T_WINDOW_SECONDS = 10e-3;
  * @brief   True for the parts other than diodes that carry datasheet ratings: transistors, IGBTs and thyristors.
  */
 bool IsRatedSwitch(const ComponentType type) {
-    return IsBJT(type) || IsMOSFET(type) || IsJFET(type) || IsIGBT(type) || IsTriode(type) || IsThyristor(type);
+    return IsBJT(type) || IsMOSFET(type) || IsJFET(type) || IsIGBT(type) || IsTriode(type) || IsPentode(type)
+        || IsThyristor(type);
 }
 
 /**
@@ -294,6 +296,49 @@ TriodeRatingWarnings(const Triode &triode, const std::vector<double> &times, con
     return warnings;
 }
 
+double AverageBranchPower(const std::vector<double> &times,
+                          const std::vector<double> &positive,
+                          const std::vector<double> &negative,
+                          const std::vector<double> &current) {
+    std::vector<double> voltage_drop(positive.size(), 0.0);
+    for (std::size_t index = 0; index < positive.size(); ++index) {
+        voltage_drop[index] = positive[index] - negative[index];
+    }
+    return AveragePower(times, {.Voltages = {std::move(voltage_drop)}, .Currents = {current}});
+}
+
+/**
+ * @brief   Checks a vacuum tube pentode on peak Va, Vg2, Ia and average plate and screen dissipation.
+ */
+std::vector<std::string>
+PentodeRatingWarnings(const Pentode &pentode, const std::vector<double> &times, const TerminalWaveforms &terminals) {
+    std::vector<std::string> warnings;
+    const PentodeParameters &ratings = pentode.GetParameters();
+    const std::string label = DescribeRatedPart(pentode, pentode.GetModelName());
+    const std::vector<std::vector<double>> &voltages = terminals.Voltages;
+    AddRatingWarning(label, "Va", PeakVoltageBetween(voltages[0], voltages[3]), ratings.MaxPlateVoltage, "V", warnings);
+    AddRatingWarning(label,
+                     "Vg2",
+                     PeakVoltageBetween(voltages[2], voltages[3]),
+                     ratings.MaxScreenVoltage,
+                     "V",
+                     warnings);
+    AddRatingWarning(label, "Ia", PeakMagnitude(terminals.Currents[0]), ratings.MaxPlateCurrent, "A", warnings);
+    AddRatingWarning(label,
+                     "Pa",
+                     AverageBranchPower(times, voltages[0], voltages[3], terminals.Currents[0]),
+                     ratings.MaxPlatePower,
+                     "W",
+                     warnings);
+    AddRatingWarning(label,
+                     "Pg2",
+                     AverageBranchPower(times, voltages[2], voltages[3], terminals.Currents[2]),
+                     ratings.MaxScreenPower,
+                     "W",
+                     warnings);
+    return warnings;
+}
+
 /**
  * @brief   Checks a MOSFET on its peak VDS, VGS and ID and its average power.
  */
@@ -419,6 +464,9 @@ RatingWarnings(const Component &part, const std::vector<double> &times, const Te
     }
     if (IsTriode(type)) {
         return TriodeRatingWarnings(static_cast<const Triode &>(part), times, terminals);
+    }
+    if (IsPentode(type)) {
+        return PentodeRatingWarnings(static_cast<const Pentode &>(part), times, terminals);
     }
     if (IsThyristor(type)) {
         return ThyristorRatingWarnings(static_cast<const Thyristor &>(part), times, terminals);
