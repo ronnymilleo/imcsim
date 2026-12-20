@@ -111,6 +111,8 @@ private:
     AudioListenControl m_Audio;
 
     // Notes and window
+    void DrawStepSelectors();
+    void DrawPlaybackAndAudioControls(const Core::Transient &shown, const FrameResults &frame);
     void DrawRunControls(const Core::Transient &transient);
     void DrawLiveRunControls(const Core::Transient &transient);
     void DrawWindowControls(const Core::Transient &shown);

@@ -96,24 +96,7 @@ void TransientTab::Draw(const FrameResults &frame, PlotExporter *exporter) {
     const LaneLayout layout = FindLaneLayout(m_Schematic, frame.TransientWindow->NodeVoltages.size(), m_ShowLogicLanes);
     DrawWithStatistics(
         [&] {
-            const auto &grid = m_Results.GetTransientGrid();
-            if (grid) {
-                ImGui::PushID("outer_step");
-                if (const std::optional<std::size_t> picked =
-                        DrawStepSelector(grid->Parameter, grid->Unit, grid->Values, grid->Selected, "Outer step")) {
-                    m_Results.SelectTransientOuterStep(*picked);
-                }
-                ImGui::PopID();
-            }
-            if (const auto &steps = m_Results.GetTransientSteps()) {
-                if (const std::optional<std::size_t> picked = DrawStepSelector(steps->Parameter,
-                                                                               steps->Unit,
-                                                                               steps->Values,
-                                                                               steps->Selected,
-                                                                               grid ? "Inner step" : "Shown step")) {
-                    m_Results.SelectTransientStep(*picked);
-                }
-            }
+            DrawStepSelectors();
             if (!frame.AnythingMeasured && frame.TransientMath.empty()) {
                 ImGui::TextDisabled("%s", NOTHING_MEASURED);
             }
@@ -127,27 +110,7 @@ void TransientTab::Draw(const FrameResults &frame, PlotExporter *exporter) {
             }
             ImGui::EndChild();
             if (has_playback) {
-                if (DrawPlaybackBar(m_Playback, shown.Times.front(), shown.Times.back())) {
-                    m_Controls.SetSpeedMultiplier(m_Playback.Speed);
-                }
-                if (m_Playback.Playing) {
-                    m_Audio.Stop();
-                }
-                if (const auto &full_transient = m_Results.GetTransient();
-                    full_transient && !full_transient->Times.empty()) {
-                    static const std::vector<MathTrace> no_math;
-                    const std::span<const MathTrace> math_traces =
-                        frame.WholeRunMath != nullptr ? std::span<const MathTrace>(frame.WholeRunMath->Traces)
-                                                      : no_math;
-                    m_Audio.Draw(*full_transient,
-                                 m_Results.GetTransientVersion(),
-                                 m_Results.GetTransientDataVersion(),
-                                 math_traces,
-                                 GetClippedMeasuredSpan(),
-                                 m_Controls.IsRunning(),
-                                 m_Schematic,
-                                 m_Playback);
-                }
+                DrawPlaybackAndAudioControls(shown, frame);
             }
         },
         [&] { DrawStatistics(*frame.TransientWindow, frame.TransientMath, layout, exporter); });
@@ -231,6 +194,51 @@ ExportFigure TransientTab::BuildFigure(const FrameResults &frame, const bool is_
  *          the Output window takes the front as its first chunk arrives, or was stopped and keeps the points it made.
  * @details A live run has no stop time to reach: stopped, it is paused, and goes on or is dropped from here.
  */
+void TransientTab::DrawStepSelectors() {
+    const auto &grid = m_Results.GetTransientGrid();
+    if (grid) {
+        ImGui::PushID("outer_step");
+        if (const std::optional<std::size_t> picked =
+                DrawStepSelector(grid->Parameter, grid->Unit, grid->Values, grid->Selected, "Outer step")) {
+            m_Results.SelectTransientOuterStep(*picked);
+        }
+        ImGui::PopID();
+    }
+    if (const auto &steps = m_Results.GetTransientSteps()) {
+        if (const std::optional<std::size_t> picked = DrawStepSelector(steps->Parameter,
+                                                                       steps->Unit,
+                                                                       steps->Values,
+                                                                       steps->Selected,
+                                                                       grid ? "Inner step" : "Shown step")) {
+            m_Results.SelectTransientStep(*picked);
+        }
+    }
+}
+
+void TransientTab::DrawPlaybackAndAudioControls(const Core::Transient &shown, const FrameResults &frame) {
+    if (DrawPlaybackBar(m_Playback, shown.Times.front(), shown.Times.back())) {
+        m_Controls.SetSpeedMultiplier(m_Playback.Speed);
+    }
+    if (m_Playback.Playing) {
+        m_Audio.Stop();
+    }
+    const auto &full_transient = m_Results.GetTransient();
+    if (!full_transient || full_transient->Times.empty()) {
+        return;
+    }
+    static const std::vector<MathTrace> no_math;
+    const std::span<const MathTrace> math_traces =
+        frame.WholeRunMath != nullptr ? std::span<const MathTrace>(frame.WholeRunMath->Traces) : no_math;
+    m_Audio.Draw(*full_transient,
+                 m_Results.GetTransientVersion(),
+                 m_Results.GetTransientDataVersion(),
+                 math_traces,
+                 GetClippedMeasuredSpan(),
+                 m_Controls.IsRunning(),
+                 m_Schematic,
+                 m_Playback);
+}
+
 void TransientTab::DrawRunControls(const Core::Transient &transient) {
     if (m_Controls.IsLive()) {
         DrawLiveRunControls(transient);
