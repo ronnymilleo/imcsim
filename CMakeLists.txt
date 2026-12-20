@@ -195,6 +195,7 @@ if(NOT APPLE)
     install(FILES vendor/CLI11/LICENSE RENAME CLI11-LICENSE.txt DESTINATION ${IMCSIM_DOC_DIR}/licenses)
 endif()
 install(FILES assets/fonts/Inter-LICENSE.txt assets/fonts/JetBrainsMono-LICENSE.txt
+        assets/ir/4x12_british-LICENSE.txt
         DESTINATION ${IMCSIM_DOC_DIR}/licenses)
 # Last, since the signature seals every file of the bundle
 if(APPLE)
