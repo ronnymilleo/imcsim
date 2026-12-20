@@ -22,6 +22,7 @@ except ImportError:
 EXAMPLES_STEMS = frozenset(
     {
         "examples_tests",
+        "guitar_pedal_example_tests",
         "led_cube_example_tests",
         "ready_blocks_tests",
         "transient_chunks_tests",

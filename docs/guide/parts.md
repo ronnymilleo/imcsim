@@ -28,11 +28,15 @@ datasheets.
 ## Potentiometers & Switches
 
 - **Potentiometer**: Value sets total end-to-end resistance; **Wiper** slider sets tap position from `0%` (terminal
-  1) to `100%` (terminal 2). During a live run, scroll the mouse wheel over the part or its **Wiper** field to step
-  by 5% without stopping the simulation.
+  1) to `100%` (terminal 2), and **Taper** selects **Linear (B)**, **Logarithmic (A)**, or **Reverse-log (C)** (shown
+  as `A` / `C` in the canvas label). During a live run, scroll the mouse wheel over the part or its **Wiper** field to
+  step by 5% without stopping the simulation.
 - **Mechanical Switch & Push Button**: Both start open and expose a **Closed** / **Pressed** checkbox in
   properties. Outside a live run the state holds for the whole simulation; during a live run, click a switch to
   toggle it or hold a push button down.
+- **Changeover Switches (`SPDT` / `DPDT`)**: Start on **Throw A** and select **Throw A** or **Throw B** in properties
+  (both poles switch together on `DPDT`). During a live run, click the switch on the canvas or change its throw in
+  properties to flip routing immediately (Nodalys updates contacts in place).
 - **Voltage-Controlled Switch & Relay**: Both draw open since they actuate dynamically. Configure threshold,
   hysteresis, and on/off resistances on a V-switch, or coil and contact ratings on a relay. See [Passive Parts &
   Sources](../models/passive_and_sources.md).
@@ -57,6 +61,9 @@ datasheets.
   $I^2t$, cold/blown resistance, and cooling time constant. Fuses start closed in OP, AC, and DC sweeps; during a
   transient, exceeding the thermal limit opens the fuse permanently, draws a break gap on the symbol, and logs the
   blow time (fuses inside blocks still simulate, without canvas breaks/warnings).
+- **JFET (`NJF` / `PJF`)**: Drain (`1`), Gate (`2`), Source (`3`). Ships with `J201`, `2N5457`, `2N5458`, and
+  `BF245B` (`NJF`) plus `J175` and `2N5460` (`PJF`), supports custom Shichman-Hodges parameters and **Ideal** / **Real**
+  fidelity on both Nodalys and ngspice, and probes `J1.D`, `J1.G`, and `J1.S`.
 - **IGBT**: Collector (`1`), Gate (`2`), Emitter (`3`). Includes `600V 30A` and `1200V 40A` presets (with
   co-packaged diode) or custom datasheet values ($V_{GE(\text{th})}$, $g_{fs}$, $V_0 + R_{CE} I_C$, capacitances,
   tail share/$\tau$, diode $V_F$).
@@ -67,6 +74,7 @@ datasheets.
 | Part | Terminals (`1` / `2` / `3`) | Nodalys | ngspice | Model Reference |
 |---|---|---|---|---|
 | **Fuse** | Contact / Contact | Supported | Supported | [Passive & Sources](../models/passive_and_sources.md) |
+| **JFET (`NJF` / `PJF`)** | Drain / Gate / Source | Supported | Supported | [Semiconductors & Op-Amps](../models/semiconductors_and_opamps.md) |
 | **IGBT** | Collector / Gate / Emitter | Supported | Refused | [Semiconductors & Op-Amps](../models/semiconductors_and_opamps.md) |
 | **SCR** | Anode / Cathode / Gate | Supported | Supported | [Semiconductors & Op-Amps](../models/semiconductors_and_opamps.md) |
 | **TRIAC** | MT2 / MT1 / Gate | Supported | Refused | [Semiconductors & Op-Amps](../models/semiconductors_and_opamps.md) |

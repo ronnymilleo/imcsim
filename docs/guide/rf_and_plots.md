@@ -56,6 +56,20 @@ window):
   ($\text{V}/\sqrt{\text{Hz}}$ or $\text{A}/\sqrt{\text{Hz}}$) and integrated **Noise** RMS; check **Noise
   density** to plot logarithmic spectral density. Resolution equals $1 / \text{span}$.
 
+## Audio Export & Audition
+
+On the **Transient** tab, any measured voltage, current, or math trace can be exported as a WAV file or auditioned
+directly through SDL3:
+
+- **WAV export (`Export...` → `Save WAV...`)**: Opens the **Export WAV audio** modal to pick a **Trace**, **Whole run**
+  or **Visible / cursor span**, **Sample rate**, **Bit depth**, **Interpolation**, and **Remove DC offset**. Choose
+  **Peak normalize** (with **Headroom (dBFS)**) or **Fixed full scale**, preview the sample count and clipping warning,
+  and save a mono `.wav` file.
+- **Real-time audition (`Listen` / `Stop`)**: Plays the selected trace at `44.1 kHz` (DC offset removed,
+  peak-normalized to `-1.0 dBFS`) through SDL3 audio. Switch the trace or span dropdowns while playing for immediate
+  A/B comparison, toggle **Loop** or **Mute**, adjust **Volume** (`0%–100%`), check the peak/headroom readout, and
+  watch the transient playhead track playback at `1.0x` real time.
+
 ## S-Parameters
 
 Configure **Block pin** markers as **S-parameter ports** (numbered `1..N`, custom `Z0` default `50 Ω`) on the
