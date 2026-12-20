@@ -82,6 +82,7 @@ public:
     // Audio
     void UpdateAudio();
     void StopAudio();
+    const CabinetIrState &GetCabinetIr() const;
 
     // Export
     bool CanExport(const FrameResults &frame) const;

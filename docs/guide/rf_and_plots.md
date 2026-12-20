@@ -62,13 +62,22 @@ On the **Transient** tab, any measured voltage, current, or math trace can be ex
 directly through SDL3:
 
 - **WAV export (`Export...` → `Save WAV...`)**: Opens the **Export WAV audio** modal to pick a **Trace**, **Whole run**
-  or **Visible / cursor span**, **Sample rate**, **Bit depth**, **Interpolation**, and **Remove DC offset**. Choose
+  or **Visible / cursor span**, **Sample rate**, **Bit depth**, **Interpolation**, **Remove DC offset**, and
+  **Apply cabinet IR** (initialized from the audition strip's **Cab IR** state when an IR is loaded). Choose
   **Peak normalize** (with **Headroom (dBFS)**) or **Fixed full scale**, preview the sample count and clipping warning,
   and save a mono `.wav` file.
 - **Real-time audition (`Listen` / `Stop`)**: Plays the selected trace at `44.1 kHz` (DC offset removed,
   peak-normalized to `-1.0 dBFS`) through SDL3 audio. Switch the trace or span dropdowns while playing for immediate
   A/B comparison, toggle **Loop** or **Mute**, adjust **Volume** (`0%–100%`), check the peak/headroom readout, and
   watch the transient playhead track playback at `1.0x` real time.
+- **Cabinet/amp IR convolution**: The second row of the audition strip controls an optional impulse response applied
+  after DC removal and before peak normalization (keeping the exact trace duration and playhead alignment):
+  - Toggle **Cab IR** for instant dry/wet A/B switching (bundled **4x12 British (Greenback SM57)** CC0 1.0 cabinet IR
+    starts loaded and bypassed so circuits stay uncolored until enabled).
+  - Click **Load IR...** to load any uncompressed mono or stereo `.wav` IR (PCM 8/16/24/32-bit or IEEE float
+    32/64-bit, up to `2.0 s`); non-matching sample rates are automatically resampled via Blackman-windowed sinc
+    interpolation preserving passband gain.
+  - Click **Default** to restore the bundled cabinet IR, or **Clear** to unload the IR completely.
 
 ## S-Parameters
 
