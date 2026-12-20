@@ -28,15 +28,16 @@ See also [Analyses](analyses.md) and [RF, Plots & Measurements](rf_and_plots.md)
 
 Toggle **Live** beside the analysis picker to pace a transient against wall-clock time (**Live run**, `2`–`60 s`,
 default `10 s`, per **Stop time**): fast circuits slow down for observation, slow ones speed up. On **Nodalys**,
-live transients run on the kept `LiveSession` and apply switch, logic input, and potentiometer wiper edits in place
-without recompiling.
+live transients run on the kept `LiveSession` and apply switch, changeover switch (`SPDT`/`DPDT`), logic input, and
+potentiometer wiper/taper edits in place without recompiling.
 
 | Live-Editable Part | How to Interact While Running | Notes |
 |---|---|---|
 | **Switch** | Click on canvas or toggle **Closed** | Outlined while live |
+| **SPDT / DPDT Switch** | Click on canvas or pick **Throw A** / **Throw B** | Outlined; all poles switch together |
 | **Push Button** | Hold mouse down on symbol or toggle **Pressed** | Outlined while live |
 | **Logic Input** | Click on canvas or toggle **High** | Outlined while live |
-| **Potentiometer** | Mouse wheel over part or **Wiper** field (5% steps) | Outlined; Nodalys reuses model in place |
+| **Potentiometer** | Mouse wheel over part, **Wiper** field (5% steps), or **Taper** | Outlined; Nodalys reuses model in place |
 
 - **Controls**: While live, Output marks its tab with a dot instead of taking focus. **Stop** pauses and keeps all
   points for scrolling, playback, or export; **Continue (`F5`)** resumes from the pause; **Discard** ends and
@@ -64,11 +65,12 @@ On the schematic, a current probe arrow points in the positive-current direction
 | Part | Terminal 1 | Terminal 2 | Terminal 3+ | Current Names |
 |---|---|---|---|---|
 | **R, C, L, Fuse, Switch** | Left | Right | — | `I(name)` (1 → 2) |
+| **SPDT / DPDT Switch** | `COM` (`P1 COM` on DPDT) | `Throw A`, `Throw B` | DPDT `4–6`: `P2 COM`, `A`, `B` | `I(name.a)`, `.b` (`.1a`–`.2b`) |
 | **Diode, Zener, LED** | Anode | Cathode | — | `I(name)` (A → K) |
 | **Voltage / Current source** | `+` / Arrow tail | `-` / Arrow head | — | `I(name)` (1 → 2) |
 | **Potentiometer** | End 1 (left) | End 2 (right) | `3`: Wiper (top) | `I(name.A)`, `.B`, `.W` |
 | **BJT / IGBT** | Collector | Base / Gate | `3`: Emitter | `.C`, `.B`/`.G`, `.E` |
-| **MOSFET** | Drain | Gate | `3`: Source | `.D`, `.G`, `.S` |
+| **MOSFET / JFET** | Drain | Gate | `3`: Source | `.D`, `.G`, `.S` |
 | **SCR / GTO** | Anode | Cathode | `3`: Gate | `.A`, `.K`, `.G` |
 | **TRIAC / DIAC** | MT2 | MT1 | `3`: Gate (TRIAC only) | `.MT2`, `.MT1`, `.G` (`I(DIAC1)`) |
 | **Op-Amp** | Output | `+` input | `3`: `-` input, `4`: `V+`, `5`: `V-` | `I(name)` (into output) |

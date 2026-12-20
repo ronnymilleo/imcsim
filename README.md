@@ -25,28 +25,30 @@ New to imcsim? The [tutorial](docs/tutorial.md) builds, simulates and exports a 
   physical buses, multi-selection, undo/redo and JSON schematics saved with all analysis settings.
 - **Hierarchy & reuse**: reusable schematic blocks with edge pins and instance parameters, nested block editing, and
   vendor SPICE subcircuits imported from libraries (`.include`/`.lib` kept self-contained in the schematic).
-- **Themes & examples**: 9 color themes (7 dark, 2 light) and 66 built-in example circuits across analog, power, RF,
-  digital and hierarchical designs.
+- **Themes & examples**: 9 color themes (7 dark, 2 light) and 67 built-in example circuits across analog, audio, power, RF,
+  digital and hierarchical designs (including a guitar distortion pedal).
 
 ### Components & Models
 
-- **Passives & sources**: resistors, capacitors, inductors, potentiometers, transformers, DC/AC/Pulse/EXP/PWL sources
-  (with CSV and WAV import), SFFM, AM, seedable Noise/Random transient sources, controlled sources and behavioral
-  `V=`/`I=` expressions.
-- **Semiconductors & fidelity**: diodes, Zeners, LEDs, BJTs, MOSFETs and VDMOS with ready models, custom SPICE
-  parameters or imported `.model` cards, plus per-component **Ideal vs Real fidelity** and voltage/current/power rating
-  warnings.
+- **Passives & sources**: resistors, capacitors, inductors, potentiometers (Linear B, Logarithmic A and Reverse-log C
+  tapers), transformers, DC/AC/Pulse/EXP/PWL sources (with CSV and WAV import), SFFM, AM, seedable Noise/Random
+  transient sources, controlled sources and behavioral `V=`/`I=` expressions.
+- **Semiconductors & fidelity**: diodes, Zeners, LEDs, BJTs, JFETs (`NJF`/`PJF`), MOSFETs and VDMOS with ready models,
+  custom SPICE parameters or imported `.model` cards, plus per-component **Ideal vs Real fidelity** and
+  voltage/current/power rating warnings.
 - **Power, switches & op-amps**: IGBTs with turn-off tail current, SCR/TRIAC/GTO/DIAC thyristors, $I^2t$ fuses, switches,
-  push buttons, relays, ideal GBW op-amps and Boyle macromodels (`uA741`, `LM358`, `TL072`, `NE5532`, `OP07`, custom).
+  `SPDT`/`DPDT` changeover switches, push buttons, relays, ideal GBW op-amps and Boyle macromodels (`uA741`, `LM358`,
+  `TL072`, `NE5532`, `OP07`, custom).
 - **RF & digital**: lossless and lossy transmission lines with a geometry calculator, Touchstone `.s1p`/`.s2p` blocks,
   RF IC blocks, logic inputs/outputs, gates, flip-flops, 7-segment displays and 8 ready digital blocks.
 
 ### Analyses
 
 - **Core analyses**: Operating Point, Transient (exact threshold events, cubic dense output and clock-paced **Live**
-  interactive mode for switches, push buttons, logic inputs and potentiometers), AC sweep and DC sweep.
-- **Sweeps & statistics**: 1-D/2-D/3-D parameter stepping (plus AC heat map) and Monte Carlo (Gaussian/uniform, Latin
-  Hypercube Sampling, match groups, measurement histograms and yield).
+  interactive mode for switches, `SPDT`/`DPDT` changeover switches, push buttons, logic inputs and potentiometers), AC
+  sweep and DC sweep.
+- **Sweeps & statistics**: 1-D/2-D/3-D parameter stepping (including potentiometer wipers and AC heat map) and Monte
+  Carlo (Gaussian/uniform, Latin Hypercube Sampling, match groups, measurement histograms and yield).
 - **RF & small-signal**: Harmonic Balance (single/two-tone, spur table, power sweep, load-pull), S-parameters (Smith
   chart, stability circles, noise figure/circles), Noise, Transfer Function, DC/AC Sensitivity, Poles & Zeros, Loop
   Stability (`.stb`) and digital Truth Table.
@@ -57,7 +59,8 @@ New to imcsim? The [tutorial](docs/tutorial.md) builds, simulates and exports a 
   bandwidth, phase margin), math channels (including complex AC expressions and named nets) and FFT/THD spectrum.
 - **Diagnostics & overlays**: Convergence View, Explain Mode (MNA stamps), schematic node/voltage/current heat maps,
   part power coloring, logic analyzer lanes, bus decoding and Logic Lights.
-- **Exports**: light/dark SVG plots, SVG schematics with colored probes, CSV tables and Touchstone `.sNp` files.
+- **Exports & audio**: light/dark SVG plots, SVG schematics with colored probes, CSV tables, Touchstone `.sNp` files,
+  mono **WAV audio export** and real-time SDL3 **Listen** auditioning of transient traces.
 
 ### Dual Simulation Engines
 

@@ -1,0 +1,647 @@
+{
+  "format": "imcsim-schematic",
+  "version": 1,
+  "elements": [
+    {
+      "name": "V1",
+      "rotation": 0,
+      "type": "VCC",
+      "value": 9.0,
+      "x": 4,
+      "y": 4
+    },
+    {
+      "name": "R1",
+      "rotation": 90,
+      "type": "Resistor",
+      "value": 10000.0,
+      "x": 4,
+      "y": 7
+    },
+    {
+      "name": "R2",
+      "rotation": 90,
+      "type": "Resistor",
+      "value": 10000.0,
+      "x": 4,
+      "y": 11
+    },
+    {
+      "rotation": 0,
+      "type": "Ground",
+      "x": 4,
+      "y": 13
+    },
+    {
+      "name": "C1",
+      "rotation": 90,
+      "type": "Capacitor",
+      "value": 1e-05,
+      "x": 10,
+      "y": 11
+    },
+    {
+      "rotation": 0,
+      "type": "Ground",
+      "x": 10,
+      "y": 13
+    },
+    {
+      "net": "VREF",
+      "rotation": 0,
+      "type": "NetLabel",
+      "x": 7,
+      "y": 9
+    },
+    {
+      "ac_magnitude": 1.0,
+      "amplitude": 0.35,
+      "frequency": 440.0,
+      "name": "Vin1",
+      "offset": 0.0,
+      "rotation": 90,
+      "source": "AC",
+      "type": "VoltageSource",
+      "value": 0.0,
+      "x": 4,
+      "y": 21
+    },
+    {
+      "rotation": 0,
+      "type": "Ground",
+      "x": 4,
+      "y": 23
+    },
+    {
+      "net": "IN",
+      "rotation": 0,
+      "type": "NetLabel",
+      "x": 6,
+      "y": 19
+    },
+    {
+      "name": "SW1",
+      "rotation": 0,
+      "throw_b": false,
+      "type": "DPDT",
+      "x": 10,
+      "y": 21
+    },
+    {
+      "net": "FX_IN",
+      "rotation": 90,
+      "type": "NetLabel",
+      "x": 14,
+      "y": 18
+    },
+    {
+      "net": "BYP",
+      "rotation": 90,
+      "type": "NetLabel",
+      "x": 14,
+      "y": 20
+    },
+    {
+      "net": "FX_OUT",
+      "rotation": 90,
+      "type": "NetLabel",
+      "x": 14,
+      "y": 22
+    },
+    {
+      "net": "BYP",
+      "rotation": 90,
+      "type": "NetLabel",
+      "x": 14,
+      "y": 24
+    },
+    {
+      "net": "OUT",
+      "rotation": 270,
+      "type": "NetLabel",
+      "x": 8,
+      "y": 25
+    },
+    {
+      "name": "R8",
+      "rotation": 90,
+      "type": "Resistor",
+      "value": 100000.0,
+      "x": 8,
+      "y": 27
+    },
+    {
+      "rotation": 0,
+      "type": "Ground",
+      "x": 8,
+      "y": 29
+    },
+    {
+      "net": "FX_IN",
+      "rotation": 270,
+      "type": "NetLabel",
+      "x": 22,
+      "y": 10
+    },
+    {
+      "name": "R9",
+      "rotation": 90,
+      "type": "Resistor",
+      "value": 1000000.0,
+      "x": 22,
+      "y": 12
+    },
+    {
+      "rotation": 0,
+      "type": "Ground",
+      "x": 22,
+      "y": 14
+    },
+    {
+      "name": "C2",
+      "rotation": 0,
+      "type": "Capacitor",
+      "value": 1e-07,
+      "x": 24,
+      "y": 10
+    },
+    {
+      "net": "VREF",
+      "rotation": 0,
+      "type": "NetLabel",
+      "x": 26,
+      "y": 5
+    },
+    {
+      "name": "R3",
+      "rotation": 90,
+      "type": "Resistor",
+      "value": 1000000.0,
+      "x": 26,
+      "y": 7
+    },
+    {
+      "name": "V2",
+      "rotation": 0,
+      "type": "VCC",
+      "value": 9.0,
+      "x": 32,
+      "y": 6
+    },
+    {
+      "model": "2N5458",
+      "name": "J1",
+      "rotation": 0,
+      "type": "NJF",
+      "x": 31,
+      "y": 10
+    },
+    {
+      "name": "R4",
+      "rotation": 90,
+      "type": "Resistor",
+      "value": 4700.0,
+      "x": 32,
+      "y": 15
+    },
+    {
+      "rotation": 0,
+      "type": "Ground",
+      "x": 32,
+      "y": 17
+    },
+    {
+      "name": "C3",
+      "rotation": 0,
+      "type": "Capacitor",
+      "value": 1e-06,
+      "x": 38,
+      "y": 13
+    },
+    {
+      "name": "R5",
+      "rotation": 0,
+      "type": "Resistor",
+      "value": 2200.0,
+      "x": 42,
+      "y": 13
+    },
+    {
+      "net": "SUM",
+      "rotation": 0,
+      "type": "NetLabel",
+      "x": 45,
+      "y": 13
+    },
+    {
+      "name": "R6",
+      "rotation": 0,
+      "type": "Resistor",
+      "value": 2200.0,
+      "x": 47,
+      "y": 8
+    },
+    {
+      "name": "RV1",
+      "rotation": 0,
+      "taper": "log",
+      "type": "Potentiometer",
+      "value": 100000.0,
+      "wiper": 0.7,
+      "x": 51,
+      "y": 8
+    },
+    {
+      "name": "V3",
+      "rotation": 0,
+      "type": "VCC",
+      "value": 9.0,
+      "x": 49,
+      "y": 12
+    },
+    {
+      "gbw": 12000000.0,
+      "model": "Ideal",
+      "name": "U1",
+      "rotation": 0,
+      "type": "OpAmp",
+      "x": 49,
+      "y": 14
+    },
+    {
+      "rotation": 0,
+      "type": "Ground",
+      "x": 49,
+      "y": 16
+    },
+    {
+      "net": "VREF",
+      "rotation": 270,
+      "type": "NetLabel",
+      "x": 46,
+      "y": 15
+    },
+    {
+      "net": "CLIP",
+      "rotation": 0,
+      "type": "NetLabel",
+      "x": 54,
+      "y": 14
+    },
+    {
+      "net": "SUM",
+      "rotation": 270,
+      "type": "NetLabel",
+      "x": 32,
+      "y": 24
+    },
+    {
+      "model": "1N4148",
+      "name": "D1",
+      "rotation": 0,
+      "type": "Diode",
+      "x": 36,
+      "y": 21
+    },
+    {
+      "model": "1N4148",
+      "name": "D2",
+      "rotation": 180,
+      "type": "Diode",
+      "x": 36,
+      "y": 23
+    },
+    {
+      "model": "Red",
+      "name": "D3",
+      "rotation": 0,
+      "type": "LED",
+      "x": 36,
+      "y": 27
+    },
+    {
+      "model": "Red",
+      "name": "D4",
+      "rotation": 180,
+      "type": "LED",
+      "x": 36,
+      "y": 29
+    },
+    {
+      "mirrored": true,
+      "name": "SW2",
+      "rotation": 0,
+      "throw_b": false,
+      "type": "SPDT",
+      "x": 44,
+      "y": 24
+    },
+    {
+      "net": "CLIP",
+      "rotation": 90,
+      "type": "NetLabel",
+      "x": 46,
+      "y": 24
+    },
+    {
+      "name": "R7",
+      "rotation": 0,
+      "type": "Resistor",
+      "value": 1000.0,
+      "x": 58,
+      "y": 14
+    },
+    {
+      "name": "RV2",
+      "rotation": 0,
+      "taper": "log",
+      "type": "Potentiometer",
+      "value": 20000.0,
+      "wiper": 0.5,
+      "x": 62,
+      "y": 14
+    },
+    {
+      "name": "C4",
+      "rotation": 90,
+      "type": "Capacitor",
+      "value": 2.2e-08,
+      "x": 66,
+      "y": 16
+    },
+    {
+      "rotation": 0,
+      "type": "Ground",
+      "x": 66,
+      "y": 18
+    },
+    {
+      "name": "C5",
+      "rotation": 0,
+      "type": "Capacitor",
+      "value": 1e-06,
+      "x": 68,
+      "y": 14
+    },
+    {
+      "mirrored": true,
+      "name": "RV3",
+      "rotation": 90,
+      "taper": "log",
+      "type": "Potentiometer",
+      "value": 100000.0,
+      "wiper": 0.85,
+      "x": 70,
+      "y": 16
+    },
+    {
+      "rotation": 0,
+      "type": "Ground",
+      "x": 70,
+      "y": 18
+    },
+    {
+      "net": "FX_OUT",
+      "rotation": 90,
+      "type": "NetLabel",
+      "x": 72,
+      "y": 16
+    },
+    {
+      "net": "BYP",
+      "rotation": 0,
+      "type": "NetLabel",
+      "x": 18,
+      "y": 20
+    },
+    {
+      "name": "R10",
+      "rotation": 90,
+      "type": "Resistor",
+      "value": 10000000.0,
+      "x": 18,
+      "y": 22
+    },
+    {
+      "rotation": 0,
+      "type": "Ground",
+      "x": 18,
+      "y": 24
+    },
+    {
+      "name": "R11",
+      "rotation": 0,
+      "type": "Resistor",
+      "value": 10000000.0,
+      "x": 36,
+      "y": 32
+    }
+  ],
+  "wires": [
+    {
+      "start": [4, 4],
+      "end": [4, 5]
+    },
+    {
+      "start": [4, 9],
+      "end": [10, 9]
+    },
+    {
+      "start": [4, 19],
+      "end": [8, 19]
+    },
+    {
+      "start": [12, 18],
+      "end": [14, 18]
+    },
+    {
+      "start": [12, 20],
+      "end": [14, 20]
+    },
+    {
+      "start": [12, 22],
+      "end": [14, 22]
+    },
+    {
+      "start": [12, 24],
+      "end": [14, 24]
+    },
+    {
+      "start": [8, 23],
+      "end": [8, 25]
+    },
+    {
+      "start": [26, 9],
+      "end": [26, 10]
+    },
+    {
+      "start": [26, 10],
+      "end": [29, 10]
+    },
+    {
+      "start": [32, 6],
+      "end": [32, 8]
+    },
+    {
+      "start": [32, 12],
+      "end": [32, 13]
+    },
+    {
+      "start": [32, 13],
+      "end": [36, 13]
+    },
+    {
+      "start": [44, 13],
+      "end": [46, 13]
+    },
+    {
+      "start": [45, 8],
+      "end": [45, 13]
+    },
+    {
+      "start": [51, 6],
+      "end": [53, 6]
+    },
+    {
+      "start": [53, 6],
+      "end": [53, 8]
+    },
+    {
+      "start": [53, 8],
+      "end": [55, 8]
+    },
+    {
+      "start": [55, 8],
+      "end": [55, 14]
+    },
+    {
+      "start": [52, 14],
+      "end": [56, 14]
+    },
+    {
+      "start": [32, 21],
+      "end": [32, 29]
+    },
+    {
+      "start": [32, 21],
+      "end": [34, 21]
+    },
+    {
+      "start": [32, 23],
+      "end": [34, 23]
+    },
+    {
+      "start": [38, 21],
+      "end": [40, 21]
+    },
+    {
+      "start": [38, 23],
+      "end": [40, 23]
+    },
+    {
+      "start": [40, 21],
+      "end": [40, 23]
+    },
+    {
+      "start": [40, 23],
+      "end": [42, 23]
+    },
+    {
+      "start": [32, 27],
+      "end": [34, 27]
+    },
+    {
+      "start": [32, 29],
+      "end": [34, 29]
+    },
+    {
+      "start": [38, 27],
+      "end": [40, 27]
+    },
+    {
+      "start": [38, 29],
+      "end": [40, 29]
+    },
+    {
+      "start": [40, 25],
+      "end": [40, 29]
+    },
+    {
+      "start": [40, 25],
+      "end": [42, 25]
+    },
+    {
+      "start": [62, 12],
+      "end": [64, 12]
+    },
+    {
+      "start": [64, 12],
+      "end": [64, 14]
+    },
+    {
+      "start": [64, 14],
+      "end": [66, 14]
+    },
+    {
+      "start": [32, 29],
+      "end": [32, 32]
+    },
+    {
+      "start": [32, 32],
+      "end": [34, 32]
+    },
+    {
+      "start": [38, 32],
+      "end": [40, 32]
+    },
+    {
+      "start": [40, 29],
+      "end": [40, 32]
+    }
+  ],
+  "simulation": {
+    "ac_sweep": {
+      "points_per_decade": 20,
+      "start": 20.0,
+      "stop": 20000.0
+    },
+    "analysis": "transient",
+    "dc_sweep": {
+      "step_source": false,
+      "stepped": {
+        "source": "",
+        "start": 0.0,
+        "step": 1.0,
+        "stop": 5.0
+      },
+      "swept": {
+        "source": "",
+        "start": 0.0,
+        "step": 0.1,
+        "stop": 5.0
+      }
+    },
+    "noise": {
+      "output": [8, 25],
+      "points_per_decade": 20,
+      "source": "Vin1",
+      "start": 20.0,
+      "stop": 20000.0
+    },
+    "transient": {
+      "step": 1e-05,
+      "stop": 0.02
+    }
+  },
+  "measurements": {
+    "currents": [
+      "D3"
+    ],
+    "voltages": [
+      [4, 19],
+      [4, 9],
+      [46, 24],
+      [8, 23]
+    ]
+  }
+}

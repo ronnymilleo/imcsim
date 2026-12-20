@@ -9,7 +9,7 @@
 | **Resistor** | `R` | Ideal linear resistance ($V = I R$, positive) | Parasitic `L`/`C`, tempco, voltage/power rating |
 | **Capacitor** | `C` | Ideal $I = C\,dV/dt$; optional `IC=` initial voltage | ESR, leakage, dielectric effects, voltage rating |
 | **Inductor** | `L` | Ideal $V = L\,dI/dt$; optional `IC=` initial current | Winding resistance, core loss, saturation, mutual coupling |
-| **Potentiometer** | Two `R` | `10 kOhm` total, linear taper, wiper `0`–`1` (`0.5` default). Track halves clamp at `1 mOhm` (`ngspice`) or `1e-6` fraction (`Nodalys`) | Log taper, wiper contact resistance, runtime wiper adjustment, power rating |
+| **Potentiometer** | Two `R` | `10 kOhm` total, wiper `0`–`1` (`0.5` default), taper **Linear (B)**, **Logarithmic (A)** $(81^x - 1)/80$ (`0.10` / `-20 dB` at midpoint), or **Reverse-log (C)** $1 - (81^{1-x} - 1)/80$. Track halves clamp at `1 mOhm` | Wiper contact resistance, mechanical detents, power rating |
 
 - **Initial Conditions (`IC=`):** If any `C` or `L` specifies `IC=`, transient runs with `uic` (skipping the operating point; every `C`/`L` without `IC=` starts at zero). Otherwise, transient starts from the DC operating point.
 
@@ -29,7 +29,8 @@
 
 | Part | Model & Defaults | Switching Behavior | What Is Omitted |
 | :--- | :--- | :--- | :--- |
-| **Switch / Push Button** | `R-SW` (`1 mOhm` closed, `1 TOhm` open) | Static resistance set before run (push button closes while pressed) | Contact bounce, capacitance, arc/voltage rating, runtime toggle |
+| **Switch / Push Button** | `R-SW` (`1 mOhm` closed, `1 TOhm` open) | Static resistance set before run (push button closes while pressed); live-editable on Nodalys | Contact bounce, capacitance, arc/voltage rating |
+| **SPDT / DPDT Switch** | 2 (`a`, `b`) or 4 (`1a`, `1b`, `2a`, `2b`) `R` (`1 mOhm` active, `1 TOhm` inactive) | All poles toggle together between **Throw A** and **Throw B**; live-editable on Nodalys | Contact bounce, break-before-make delay, capacitance, arc/voltage rating |
 | **Voltage-Controlled Switch** | SPICE `S` (`VT = 2.5 V`, `VH = 0.1 V`, `RON = 10 mOhm`, `ROFF = 1 GOhm`) | Hysteretic threshold (`VH >= 0`): closes at $V_c \ge V_T + V_H$, opens at $V_c \le V_T - V_H$; `Nodalys` lands exact threshold crossings | Smooth `tanh` transition, finite switching speed, control-pin current (frozen at OP in `.ac`; refused in `.hb`) |
 | **Relay** | Coil `70 Ohm` + `50 mH`; Contact `3.5 V` pull-in, `1 V` drop-out, `50 mOhm` / `1 GOhm` | `S` contact driven by $I_{\text{coil}} R_{\text{coil}}$; a flyback diode across the coil delays release | Contact bounce, armature travel time, coil heating |
 | **Fuse** | `Ih = 1 A`, `I2t = 1.045 A^2 s`, `R_cold = 96.4 mOhm`, `R_blown = 1 GOhm` | Thermal ODE $\frac{dT}{dt} = \frac{i^2/I_h^2 - T}{\tau}$, $\tau = I^2 t / I_h^2$; latches open permanently at $T = 1.015$ | Arc voltage, breaking capacity, voltage rating, `R_cold` tempco, noise |
