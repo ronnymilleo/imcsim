@@ -7,6 +7,7 @@
 
 #include "circuit/components/behavioral_source.h"
 #include "circuit/components/bus_tap.h"
+#include "circuit/components/changeover_switch.h"
 #include "circuit/components/controlled_source.h"
 #include "circuit/components/logic_input.h"
 #include "circuit/components/net_label.h"
@@ -185,6 +186,31 @@ std::expected<void, std::string> ReadSwitchState(const nlohmann::json &object, C
     }
     if (*has_state) {
         static_cast<Core::Switch &>(component).SetClosed(is_closed);
+    }
+    return {};
+}
+
+/**
+ * @brief   A changeover switch saved without a throw state stays on Throw A.
+ */
+void WriteChangeoverSwitchState(const Core::Component &component, nlohmann::json &object) {
+    if (Core::IsChangeoverSwitch(component.GetType())) {
+        object["throw_b"] = static_cast<const Core::ChangeoverSwitch &>(component).IsThrowB();
+    }
+}
+
+std::expected<void, std::string> ReadChangeoverSwitchState(const nlohmann::json &object, Core::Component &component) {
+    if (!Core::IsChangeoverSwitch(component.GetType())) {
+        return {};
+    }
+    bool is_throw_b = false;
+    const std::expected<bool, std::string> has_state =
+        ReadOptionalBool(object, "throw_b", is_throw_b, "has a throw_b flag that is not true or false");
+    if (!has_state) {
+        return std::unexpected(has_state.error());
+    }
+    if (*has_state) {
+        static_cast<Core::ChangeoverSwitch &>(component).SetThrowB(is_throw_b);
     }
     return {};
 }
@@ -462,6 +488,7 @@ constexpr auto STATE_CODECS = std::to_array<StateCodec>({
     {&WriteBusTapMember, &ReadBusTapMember},
     {&WritePortSettings, &ReadPortSettings},
     {&WriteSwitchState, &ReadSwitchState},
+    {&WriteChangeoverSwitchState, &ReadChangeoverSwitchState},
     {&WriteWiper, &ReadWiper},
     {&WriteLogicInputState, &ReadLogicInputState},
     {&WriteTransferFunctionFields, &ReadTransferFunctionFields},

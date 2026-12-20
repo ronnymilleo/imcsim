@@ -11,6 +11,11 @@
 
 namespace Core {
 
+/// Resistance of a closed manual switch contact, nearly a wire.
+inline constexpr double SWITCH_CLOSED_RESISTANCE = 1e-3;
+/// Resistance of an open manual switch contact, nearly an open circuit.
+inline constexpr double SWITCH_OPEN_RESISTANCE = 1e12;
+
 /**
  * @class   Switch
  * @brief   A two-terminal contact that is either closed or open, set by hand.

@@ -6,6 +6,7 @@
 #include "schematic/part_properties.h"
 
 #include "circuit/components/bjt.h"
+#include "circuit/components/changeover_switch.h"
 #include "circuit/components/diode.h"
 #include "circuit/components/igbt.h"
 #include "circuit/components/jfet.h"
@@ -51,7 +52,8 @@ bool HasParametersOnly(const Core::ComponentType type) {
  */
 bool HasPropertyFields(const Core::Component &component) {
     const Core::ComponentType type = component.GetType();
-    if (component.HasValue() || Core::IsSwitch(type) || Core::IsLogicPart(type) || Core::IsSubcircuitPin(type)) {
+    if (component.HasValue() || Core::IsSwitch(type) || Core::IsChangeoverSwitch(type) || Core::IsLogicPart(type)
+        || Core::IsSubcircuitPin(type)) {
         return true;
     }
     static constexpr auto OTHER_TYPES = std::to_array({Core::ComponentType::NET_LABEL,

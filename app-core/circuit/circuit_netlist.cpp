@@ -10,6 +10,7 @@
 #include "circuit/circuit_currents.h"
 #include "circuit/components/behavioral_source.h"
 #include "circuit/components/bjt.h"
+#include "circuit/components/changeover_switch.h"
 #include "circuit/components/clock.h"
 #include "circuit/components/component.h"
 #include "circuit/components/controlled_source.h"
@@ -798,6 +799,23 @@ std::string FormatRfBlock(const RfBlock &block, const std::vector<int> &nodes) {
 }
 
 /**
+ * @brief   Formats the contact resistors of an SPDT or DPDT changeover switch.
+ */
+std::string FormatChangeoverSwitch(const ChangeoverSwitch &changeover, const std::vector<int> &nodes) {
+    std::string lines;
+    for (const ChangeoverBranch &branch : GetChangeoverBranches(changeover.GetType())) {
+        const double resistance = branch.IsThrowB ? changeover.GetThrowBResistance() : changeover.GetThrowAResistance();
+        lines += std::format("R-{}{} {} {} {}\n",
+                             changeover.GetName(),
+                             branch.Suffix,
+                             nodes[branch.FirstNode],
+                             nodes[branch.SecondNode],
+                             FormatSpiceValue(resistance));
+    }
+    return lines;
+}
+
+/**
  * @brief   Resistors, reactive parts, potentiometers and switches, which write a plain value or a fixed resistance.
  */
 std::string FormatPassivePart(const Component &component, const std::vector<int> &nodes) {
@@ -814,6 +832,9 @@ std::string FormatPassivePart(const Component &component, const std::vector<int>
                            nodes[0],
                            nodes[1],
                            FormatSpiceValue(static_cast<const Switch &>(component).GetResistance()));
+    case ComponentType::SPDT:
+    case ComponentType::DPDT:
+        return FormatChangeoverSwitch(static_cast<const ChangeoverSwitch &>(component), nodes);
     case ComponentType::RESISTOR:
     default:
         return std::format("{} {} {} {}\n", component.GetName(), nodes[0], nodes[1], FormatComponentValue(component));
@@ -1072,6 +1093,13 @@ std::vector<std::string> GetElementNames(const Component &component) {
     }
     if (IsSwitch(type)) {
         return {std::format("R-{}", name)};
+    }
+    if (IsChangeoverSwitch(type)) {
+        std::vector<std::string> names;
+        for (const ChangeoverBranch &branch : GetChangeoverBranches(type)) {
+            names.push_back(std::format("R-{}{}", name, branch.Suffix));
+        }
+        return names;
     }
     if (type == ComponentType::LOOP_PROBE) {
         return {std::format("V-{}", name)};

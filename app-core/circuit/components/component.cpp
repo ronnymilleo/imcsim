@@ -582,6 +582,22 @@ constexpr auto COMPONENT_TRAITS = std::to_array<ComponentTraits>({
         .Family = ComponentFamily::SEMICONDUCTOR,
         .SupportsFidelity = true,
     },
+    {
+        .Type = ComponentType::SPDT,
+        .TypeName = "SPDT",
+        .NamePrefix = "SW",
+        .Unit = "",
+        .AcceptedValues = ValueRule::NONE,
+        .Family = ComponentFamily::PASSIVE,
+    },
+    {
+        .Type = ComponentType::DPDT,
+        .TypeName = "DPDT",
+        .NamePrefix = "SW",
+        .Unit = "",
+        .AcceptedValues = ValueRule::NONE,
+        .Family = ComponentFamily::PASSIVE,
+    },
 });
 
 /**

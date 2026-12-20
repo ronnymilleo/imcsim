@@ -301,6 +301,8 @@ bool PartEditor::DrawSwitchingPart(Core::Component &component) {
     const Core::ComponentType type = component.GetType();
     if (Core::IsSwitch(type)) {
         DrawSwitch(static_cast<Core::Switch &>(component), *m_Schematic);
+    } else if (Core::IsChangeoverSwitch(type)) {
+        DrawChangeoverSwitch(static_cast<Core::ChangeoverSwitch &>(component), *m_Schematic);
     } else if (type == Core::ComponentType::V_SWITCH) {
         DrawControlledSwitch(static_cast<Core::VoltageControlledSwitch &>(component),
                              m_Electromechanical,

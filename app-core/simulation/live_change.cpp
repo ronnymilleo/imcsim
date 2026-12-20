@@ -6,6 +6,7 @@
 
 #include "simulation/live_change.h"
 
+#include "circuit/components/changeover_switch.h"
 #include "circuit/components/logic_input.h"
 #include "circuit/components/potentiometer.h"
 #include "circuit/components/switch.h"
@@ -19,14 +20,16 @@ namespace Core {
  * @return  True for switches, push buttons, logic inputs and potentiometers, which the user sets by hand.
  */
 bool IsLiveChangeable(const ComponentType type) {
-    return IsSwitch(type) || type == ComponentType::LOGIC_INPUT || type == ComponentType::POTENTIOMETER;
+    return IsSwitch(type) || IsChangeoverSwitch(type) || type == ComponentType::LOGIC_INPUT
+        || type == ComponentType::POTENTIOMETER;
 }
 
 /**
  * @brief   Describes the state of a part as the changes that bring a run in progress to it.
  * @param[in] component  Part whose state the run should take, as it is now.
- * @return  The resistance of a switch or push button, the voltage of a logic input or the two halves of the track of a
- *          potentiometer, with the values the netlist writes for that state; nothing for any other part.
+ * @return  The resistance of a switch or push button, all contact branch resistances of an SPDT or DPDT switch, the
+ *          voltage of a logic input or the two halves of the track of a potentiometer, with the values the netlist
+ *          writes for that state; nothing for any other part.
  */
 std::vector<LiveChange> DescribeLiveChange(const Component &component) {
     const std::string &name = component.GetName();
@@ -36,6 +39,17 @@ std::vector<LiveChange> DescribeLiveChange(const Component &component) {
         return {{.Element = std::format("R-{}", name),
                  .Quantity = LiveQuantity::RESISTANCE,
                  .Value = contact.GetResistance()}};
+    }
+    if (IsChangeoverSwitch(type)) {
+        const auto &changeover = static_cast<const ChangeoverSwitch &>(component);
+        std::vector<LiveChange> changes;
+        for (const ChangeoverBranch &branch : GetChangeoverBranches(type)) {
+            const double value = branch.IsThrowB ? changeover.GetThrowBResistance() : changeover.GetThrowAResistance();
+            changes.push_back({.Element = std::format("R-{}{}", name, branch.Suffix),
+                               .Quantity = LiveQuantity::RESISTANCE,
+                               .Value = value});
+        }
+        return changes;
     }
     if (type == ComponentType::LOGIC_INPUT) {
         const auto &input = static_cast<const LogicInput &>(component);

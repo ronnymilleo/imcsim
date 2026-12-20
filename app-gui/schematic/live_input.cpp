@@ -6,6 +6,7 @@
 
 #include "schematic/live_input.h"
 
+#include "circuit/components/changeover_switch.h"
 #include "circuit/components/logic_input.h"
 #include "circuit/components/potentiometer.h"
 #include "circuit/components/switch.h"
@@ -22,6 +23,8 @@ namespace GUI {
 LiveAction GetLiveAction(const Core::ComponentType type) {
     switch (type) {
     case Core::ComponentType::SWITCH:
+    case Core::ComponentType::SPDT:
+    case Core::ComponentType::DPDT:
     case Core::ComponentType::LOGIC_INPUT:
         return LiveAction::FLIP;
     case Core::ComponentType::PUSH_BUTTON:
@@ -62,6 +65,8 @@ const char *GetLiveEditNote(const Core::ComponentType type) {
     switch (type) {
     case Core::ComponentType::SWITCH:
     case Core::ComponentType::PUSH_BUTTON:
+    case Core::ComponentType::SPDT:
+    case Core::ComponentType::DPDT:
         return nullptr;
     case Core::ComponentType::LOGIC_INPUT:
         return "High changes in the live run; changing the logic level ends it";
@@ -80,6 +85,8 @@ void Flip(Core::Component &component) {
     if (component.GetType() == Core::ComponentType::SWITCH) {
         auto &contact = static_cast<Core::Switch &>(component);
         contact.SetClosed(!contact.IsClosed());
+    } else if (Core::IsChangeoverSwitch(component.GetType())) {
+        static_cast<Core::ChangeoverSwitch &>(component).Toggle();
     } else if (component.GetType() == Core::ComponentType::LOGIC_INPUT) {
         auto &input = static_cast<Core::LogicInput &>(component);
         input.SetHigh(!input.IsHigh());
