@@ -9,8 +9,10 @@
 #include "imgui.h"
 #include "spice/spice_value.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <format>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -25,6 +27,7 @@ constexpr float TRACE_COMBO_WIDTH = 8.5f;
 constexpr float SPAN_COMBO_WIDTH = 8.0f;
 constexpr float VOLUME_SLIDER_WIDTH = 5.0f;
 constexpr float PERCENT_SCALE = 100.0f;
+constexpr std::array<SDL_DialogFileFilter, 1> IR_WAV_FILTERS = {{{"WAV audio", "wav"}}};
 
 const char *GetSpanLabel(const bool is_whole_run) {
     return is_whole_run ? "Whole run" : "Visible / cursor";
@@ -138,6 +141,8 @@ void AudioListenControl::Draw(const Core::Transient &transient,
     ImGui::SameLine();
     DrawStatusText();
 
+    const bool ir_changed = DrawIrControls(schematic);
+
     if (should_toggle) {
         if (m_Player.IsPlaying()) {
             Stop();
@@ -148,7 +153,7 @@ void AudioListenControl::Draw(const Core::Transient &transient,
         return;
     }
 
-    if (m_Player.IsPlaying() && (trace_changed || span_changed) && !is_disabled) {
+    if (m_Player.IsPlaying() && (trace_changed || span_changed || ir_changed) && !is_disabled) {
         const PlotSpan span = ResolveWavSpan(transient, measured_span, m_IsWholeRun);
         StartTrace(transient, traces[m_SelectedTrace], span, transient_version, transient_data_version, playback);
     }
@@ -169,6 +174,22 @@ void AudioListenControl::Stop() {
  */
 bool AudioListenControl::IsPlaying() const {
     return m_Player.IsPlaying();
+}
+
+/**
+ * @brief   Returns the session cabinet IR state shared with WAV export (read-only).
+ * @return  Const reference to the owned CabinetIrState.
+ */
+const CabinetIrState &AudioListenControl::GetCabinetIr() const {
+    return m_CabinetIr;
+}
+
+/**
+ * @brief   Returns the session cabinet IR state for direct manipulation.
+ * @return  Mutable reference to the owned CabinetIrState.
+ */
+CabinetIrState &AudioListenControl::GetCabinetIr() {
+    return m_CabinetIr;
 }
 
 void AudioListenControl::DrawListenButton(const bool is_disabled,
@@ -267,6 +288,71 @@ void AudioListenControl::DrawStatusText() const {
     }
 }
 
+bool AudioListenControl::DrawIrControls(const Schematic &schematic) {
+    bool changed = false;
+    if (const auto result = m_IrDialog.TakeResult(); result && *result) {
+        if (const auto loaded = m_CabinetIr.LoadFromFile(**result); !loaded) {
+            m_IrError = loaded.error();
+        } else {
+            m_IrError.clear();
+            changed = true;
+        }
+    }
+
+    const bool has_ir = m_CabinetIr.HasIr();
+    bool is_enabled = m_CabinetIr.IsEnabled();
+    ImGui::BeginDisabled(!has_ir);
+    if (ImGui::Checkbox("Cab IR##audio_ir_enable", &is_enabled)) {
+        m_CabinetIr.SetEnabled(is_enabled);
+        changed = true;
+    }
+    ImGui::EndDisabled();
+    ImGui::SetItemTooltip("Convolve the auditioned trace with the loaded cabinet/amp impulse response");
+    ImGui::SameLine();
+
+    ImGui::BeginDisabled(m_IrDialog.IsPending());
+    if (ImGui::Button("Load IR...##audio_ir_load")) {
+        const auto &schematic_path = schematic.GetFilePath();
+        const std::string location = schematic_path ? schematic_path->parent_path().string() : std::string{};
+        m_IrDialog.ShowOpen(IR_WAV_FILTERS, location);
+    }
+    ImGui::EndDisabled();
+    ImGui::SetItemTooltip("Load a mono or stereo uncompressed WAV impulse response (up to 2 s)");
+    ImGui::SameLine();
+
+    ImGui::BeginDisabled(m_CabinetIr.IsBuiltIn());
+    if (ImGui::Button("Default##audio_ir_default")) {
+        if (const auto loaded = m_CabinetIr.LoadDefault(); !loaded) {
+            m_IrError = loaded.error();
+        } else {
+            m_IrError.clear();
+            changed = true;
+        }
+    }
+    ImGui::EndDisabled();
+    ImGui::SetItemTooltip("Restore the bundled CC0 4x12 British guitar cabinet impulse response");
+    ImGui::SameLine();
+
+    ImGui::BeginDisabled(!has_ir);
+    if (ImGui::Button("Clear##audio_ir_clear")) {
+        m_CabinetIr.Clear();
+        m_IrError.clear();
+        changed = true;
+    }
+    ImGui::EndDisabled();
+    ImGui::SetItemTooltip("Unload the cabinet impulse response and play dry");
+    ImGui::SameLine();
+
+    if (!m_IrError.empty()) {
+        ImGui::TextColored(GetErrorTextColor(), "%s", m_IrError.c_str());
+    } else if (const Core::ImpulseResponse *ir = m_CabinetIr.GetIr(); ir != nullptr) {
+        ImGui::TextDisabled("%s", FormatCabinetIrSummary(*ir).c_str());
+    } else {
+        ImGui::TextDisabled("No IR loaded");
+    }
+    return changed;
+}
+
 void AudioListenControl::StartTrace(const Core::Transient &transient,
                                     const WavTraceRef &trace,
                                     const PlotSpan span,
@@ -281,7 +367,12 @@ void AudioListenControl::StartTrace(const Core::Transient &transient,
         .ScalingMode = Core::WavScalingMode::PEAK_NORMALIZE,
         .TargetHeadroomDb = AUDIO_TARGET_HEADROOM_DB,
     };
-    auto buffer = Core::ResampleTraceToAudio(transient.Times, *trace.Values, span.From, span.To, options);
+    auto buffer = Core::ResampleTraceToAudio(transient.Times,
+                                             *trace.Values,
+                                             span.From,
+                                             span.To,
+                                             options,
+                                             m_CabinetIr.GetActiveIr());
     if (!buffer) {
         m_Error = buffer.error();
         Stop();

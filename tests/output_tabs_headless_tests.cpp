@@ -4,6 +4,7 @@
  *          PowerSweepTab, LoadPullTab, LoopStabilityTab and SParameterStability.
  */
 
+#include "windows/output_tabs/audio_listen_control.h"
 #include "windows/output_tabs/complex_plane_plot.h"
 #include "windows/output_tabs/dc_sweep_tab.h"
 #include "windows/output_tabs/harmonic_balance_tab.h"
@@ -13,6 +14,7 @@
 #include "windows/output_tabs/s_parameter_stability.h"
 #include "windows/output_tabs/spectrum_tab.h"
 #include "windows/output_tabs/two_tone_measures_panel.h"
+#include "windows/output_tabs/wav_export_control.h"
 
 #include "circuit/components/source.h"
 #include "headless_imgui.h"
@@ -417,4 +419,66 @@ TEST_CASE("The DC tab draws a stopped sweep whose last curve is partial", "[outp
     CHECK(tab.CanExport(frame));
     const GUI::ExportFigure figure = tab.BuildFigure(frame);
     CHECK_FALSE(figure.Panels.empty());
+}
+
+TEST_CASE("AudioListenControl and WavExportControl render cabinet IR controls across all IR states",
+          "[output_tabs][ir][audio][headless]") {
+    TestSupport::HeadlessImGui gui;
+    GUI::Schematic schematic;
+    BuildMeasuredDividerSchematic(schematic);
+    const Core::Transient tone = MakeToneTransient(512);
+    const GUI::PlotSpan span{.From = 0.0, .To = tone.Times.back()};
+    const std::vector<GUI::MathTrace> no_math;
+
+    GUI::AudioListenControl audio;
+    GUI::TransientPlayback playback;
+    REQUIRE(audio.GetCabinetIr().HasIr());
+    CHECK(audio.GetCabinetIr().IsBuiltIn());
+    CHECK_FALSE(audio.GetCabinetIr().IsEnabled());
+
+    // Default IR bypassed
+    RunFrame(gui, [&] { audio.Draw(tone, 1, 1, no_math, span, false, schematic, playback); });
+
+    // Default IR enabled, also verify resampled buffer plays cleanly on the SDL dummy driver
+    audio.GetCabinetIr().SetEnabled(true);
+    RunFrame(gui, [&] { audio.Draw(tone, 1, 1, no_math, span, false, schematic, playback); });
+    const Core::WavExportOptions audio_options{
+        .SampleRateHz = 44'100,
+        .BitDepth = Core::WavBitDepth::FLOAT_32,
+        .Interpolation = Core::WavInterpolation::LINEAR,
+        .RemoveDcOffset = true,
+        .ScalingMode = Core::WavScalingMode::PEAK_NORMALIZE,
+        .TargetHeadroomDb = -1.0,
+    };
+    auto wet_buffer = Core::ResampleTraceToAudio(tone.Times,
+                                                 tone.NodeVoltages[1],
+                                                 span.From,
+                                                 span.To,
+                                                 audio_options,
+                                                 audio.GetCabinetIr().GetActiveIr());
+    REQUIRE(wet_buffer.has_value());
+    GUI::AudioPlayer player;
+    REQUIRE(player.Start(std::move(*wet_buffer), span.From, span.To, false, 0.8f).has_value());
+    CHECK(player.IsPlaying());
+    player.Update();
+    player.Stop();
+
+    // Export modal with IR loaded and enabled
+    GUI::PlotExporter exporter;
+    GUI::WavExportControl wav_export;
+    wav_export.OpenPopup(audio.GetCabinetIr().IsEnabled());
+    RunFrame(gui, [&] {
+        wav_export.DrawPopup(tone, 1, no_math, span, schematic, exporter, std::nullopt, audio.GetCabinetIr());
+    });
+    RunFrame(gui, [&] {
+        wav_export.DrawPopup(tone, 1, no_math, span, schematic, exporter, std::nullopt, audio.GetCabinetIr());
+    });
+
+    // Cleared IR state in both controls
+    audio.GetCabinetIr().Clear();
+    RunFrame(gui, [&] {
+        audio.Draw(tone, 1, 1, no_math, span, false, schematic, playback);
+        wav_export.DrawPopup(tone, 1, no_math, span, schematic, exporter, std::nullopt, audio.GetCabinetIr());
+    });
+    audio.Stop();
 }

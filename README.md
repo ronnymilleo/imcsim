@@ -60,7 +60,8 @@ New to imcsim? The [tutorial](docs/tutorial.md) builds, simulates and exports a 
 - **Diagnostics & overlays**: Convergence View, Explain Mode (MNA stamps), schematic node/voltage/current heat maps,
   part power coloring, logic analyzer lanes, bus decoding and Logic Lights.
 - **Exports & audio**: light/dark SVG plots, SVG schematics with colored probes, CSV tables, Touchstone `.sNp` files,
-  mono **WAV audio export** and real-time SDL3 **Listen** auditioning of transient traces.
+  mono **WAV audio export**, real-time SDL3 **Listen** auditioning, and **cabinet/amp IR convolution** (with a bundled
+  CC0 4x12 British cabinet IR).
 
 ### Dual Simulation Engines
 

@@ -63,9 +63,11 @@ const char *GetInterpolationLabel(const Core::WavInterpolation interpolation) {
 
 /**
  * @brief   Schedules the WAV export modal popup to open on the next DrawPopup() call in the caller's ID stack.
+ * @param[in] apply_ir_default  Initial state of the "Apply cabinet IR" checkbox when the modal opens.
  */
-void WavExportControl::OpenPopup() {
+void WavExportControl::OpenPopup(const bool apply_ir_default) {
     m_ShouldOpen = true;
+    m_ApplyIr = apply_ir_default;
     m_Error.clear();
     m_PreviewKey.reset();
 }
@@ -79,6 +81,7 @@ void WavExportControl::OpenPopup() {
  * @param[in,out] schematic               Schematic supplying measurement flags and net labels.
  * @param[in,out] exporter                Plot exporter owning the native save dialog and binary file write.
  * @param[in]     schematic_path          Current schematic file path for default naming, or empty when unsaved.
+ * @param[in]     cabinet_ir              Shared session cabinet IR state available for optional convolution on export.
  */
 void WavExportControl::DrawPopup(const Core::Transient &transient,
                                  const std::size_t transient_data_version,
@@ -86,7 +89,8 @@ void WavExportControl::DrawPopup(const Core::Transient &transient,
                                  const PlotSpan measured_span,
                                  Schematic &schematic,
                                  PlotExporter &exporter,
-                                 const std::optional<std::filesystem::path> &schematic_path) {
+                                 const std::optional<std::filesystem::path> &schematic_path,
+                                 const CabinetIrState &cabinet_ir) {
     if (m_ShouldOpen) {
         ImGui::OpenPopup(WAV_POPUP);
         m_ShouldOpen = false;
@@ -111,12 +115,12 @@ void WavExportControl::DrawPopup(const Core::Transient &transient,
 
     DrawTraceAndSpan(traces);
     ImGui::Separator();
-    DrawAudioOptions();
+    DrawAudioOptions(cabinet_ir);
     ImGui::Separator();
     DrawScalingOptions(selected.Unit);
     ImGui::Separator();
 
-    UpdatePreview(transient, selected, span, transient_data_version);
+    UpdatePreview(transient, selected, span, transient_data_version, cabinet_ir);
     const std::string &shown_error = !m_Error.empty() ? m_Error : m_Preview.Error;
     if (!shown_error.empty()) {
         ImGui::TextColored(GetErrorTextColor(), "%s", shown_error.c_str());
@@ -131,7 +135,7 @@ void WavExportControl::DrawPopup(const Core::Transient &transient,
 
     ImGui::BeginDisabled(!m_Preview.Error.empty());
     if (PrimaryButton("Save WAV...")) {
-        Save(transient, selected, span, exporter, schematic_path);
+        Save(transient, selected, span, exporter, schematic_path, cabinet_ir);
     }
     ImGui::EndDisabled();
     ImGui::SameLine();
@@ -169,7 +173,7 @@ void WavExportControl::DrawTraceAndSpan(const std::span<const WavTraceRef> trace
     }
 }
 
-void WavExportControl::DrawAudioOptions() {
+void WavExportControl::DrawAudioOptions(const CabinetIrState &cabinet_ir) {
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * FIELD_WIDTH);
     if (ImGui::BeginCombo("Sample rate", GetSampleRateLabel(m_Options.SampleRateHz))) {
         for (const int rate : Core::WAV_SAMPLE_RATES) {
@@ -206,6 +210,23 @@ void WavExportControl::DrawAudioOptions() {
     if (ImGui::Checkbox("Remove DC offset", &m_Options.RemoveDcOffset)) {
         m_Error.clear();
     }
+
+    const bool has_ir = cabinet_ir.HasIr();
+    bool apply_ir = has_ir && m_ApplyIr;
+    ImGui::BeginDisabled(!has_ir);
+    if (ImGui::Checkbox("Apply cabinet IR", &apply_ir)) {
+        m_ApplyIr = apply_ir;
+        m_Error.clear();
+    }
+    ImGui::EndDisabled();
+    if (has_ir) {
+        ImGui::SameLine();
+        ImGui::TextDisabled("%s", cabinet_ir.GetDisplayName().c_str());
+    } else {
+        ImGui::SetItemTooltip("Load a cabinet IR in the Transient tab audio strip to enable convolution on export");
+        ImGui::SameLine();
+        ImGui::TextDisabled("No IR loaded");
+    }
 }
 
 void WavExportControl::DrawScalingOptions(const std::string &unit) {
@@ -236,7 +257,9 @@ void WavExportControl::DrawScalingOptions(const std::string &unit) {
 void WavExportControl::UpdatePreview(const Core::Transient &transient,
                                      const WavTraceRef &trace,
                                      const PlotSpan span,
-                                     const std::size_t transient_data_version) {
+                                     const std::size_t transient_data_version,
+                                     const CabinetIrState &cabinet_ir) {
+    const bool apply_ir = m_ApplyIr && cabinet_ir.HasIr();
     const PreviewKey key{
         .TraceIndex = m_SelectedTrace,
         .DataVersion = transient_data_version,
@@ -244,6 +267,8 @@ void WavExportControl::UpdatePreview(const Core::Transient &transient,
         .FromTime = span.From,
         .ToTime = span.To,
         .Options = m_Options,
+        .ApplyIr = apply_ir,
+        .IrRevision = cabinet_ir.GetRevision(),
     };
     if (m_PreviewKey && *m_PreviewKey == key) {
         return;
@@ -251,7 +276,9 @@ void WavExportControl::UpdatePreview(const Core::Transient &transient,
     m_PreviewKey = key;
     m_Preview = {};
 
-    const auto buffer = Core::ResampleTraceToAudio(transient.Times, *trace.Values, span.From, span.To, m_Options);
+    const Core::ImpulseResponse *active_ir = apply_ir ? cabinet_ir.GetIr() : nullptr;
+    const auto buffer =
+        Core::ResampleTraceToAudio(transient.Times, *trace.Values, span.From, span.To, m_Options, active_ir);
     if (!buffer) {
         m_Preview.Error = buffer.error();
         return;
@@ -264,8 +291,10 @@ void WavExportControl::Save(const Core::Transient &transient,
                             const WavTraceRef &trace,
                             const PlotSpan span,
                             PlotExporter &exporter,
-                            const std::optional<std::filesystem::path> &schematic_path) {
-    auto exported = Core::ExportTraceToWav(transient.Times, *trace.Values, span.From, span.To, m_Options);
+                            const std::optional<std::filesystem::path> &schematic_path,
+                            const CabinetIrState &cabinet_ir) {
+    const Core::ImpulseResponse *active_ir = (m_ApplyIr && cabinet_ir.HasIr()) ? cabinet_ir.GetIr() : nullptr;
+    auto exported = Core::ExportTraceToWav(transient.Times, *trace.Values, span.From, span.To, m_Options, active_ir);
     if (!exported) {
         m_Error = exported.error();
         return;
