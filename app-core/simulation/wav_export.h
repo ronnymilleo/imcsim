@@ -9,6 +9,7 @@
 #define IMCSIM_WAV_EXPORT_H
 
 #include "circuit/pwl_import.h"
+#include "simulation/impulse_response.h"
 #include <array>
 #include <cstddef>
 #include <expected>
@@ -95,18 +96,22 @@ struct WavExportResult {
 };
 
 // Resampling and encoding
-[[nodiscard]] std::expected<AudioBuffer, std::string> ResampleTraceToAudio(std::span<const double> times,
-                                                                           std::span<const double> values,
-                                                                           double from_time,
-                                                                           double to_time,
-                                                                           const WavExportOptions &options);
+[[nodiscard]] std::expected<AudioBuffer, std::string>
+ResampleTraceToAudio(std::span<const double> times,
+                     std::span<const double> values,
+                     double from_time,
+                     double to_time,
+                     const WavExportOptions &options,
+                     const ImpulseResponse *impulse_response = nullptr);
 [[nodiscard]] std::expected<std::vector<std::byte>, std::string> EncodeWav(const AudioBuffer &buffer,
                                                                            WavBitDepth bit_depth);
-[[nodiscard]] std::expected<WavExportResult, std::string> ExportTraceToWav(std::span<const double> times,
-                                                                           std::span<const double> values,
-                                                                           double from_time,
-                                                                           double to_time,
-                                                                           const WavExportOptions &options);
+[[nodiscard]] std::expected<WavExportResult, std::string>
+ExportTraceToWav(std::span<const double> times,
+                 std::span<const double> values,
+                 double from_time,
+                 double to_time,
+                 const WavExportOptions &options,
+                 const ImpulseResponse *impulse_response = nullptr);
 
 } // namespace Core
 
