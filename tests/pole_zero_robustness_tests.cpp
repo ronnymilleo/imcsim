@@ -61,7 +61,9 @@ bool IsInputName(const std::string_view name) {
  * @brief   Loads an example, makes its Vin source the only AC one and picks the output the editor would.
  * @details The oracle sweeps with every source that has an AC magnitude, so the input is the only one that keeps it.
  */
-LoadedExample LoadExample(const std::string_view file_name, const std::optional<double> ideal_bandwidth) {
+LoadedExample LoadExample(const std::string_view file_name,
+                          const std::optional<double> ideal_bandwidth,
+                          const std::optional<std::string_view> op_amp_model = std::nullopt) {
     const auto examples = GUI::GetExamples();
     const auto found = std::ranges::find(examples, file_name, &GUI::Example::FileName);
     REQUIRE(found != examples.end());
@@ -71,8 +73,16 @@ LoadedExample LoadExample(const std::string_view file_name, const std::optional<
     for (auto &element : loaded->Elements) {
         Core::Component &part = element->GetComponent();
         result.HasLogic = result.HasLogic || Core::IsLogicPart(part.GetType());
-        if (ideal_bandwidth && part.GetType() == Core::ComponentType::OP_AMP) {
-            static_cast<Core::OpAmp &>(part).SetIdealBandwidth(*ideal_bandwidth);
+        if (part.GetType() == Core::ComponentType::OP_AMP) {
+            auto &op_amp = static_cast<Core::OpAmp &>(part);
+            if (op_amp_model) {
+                const Core::OpAmpModel *model = Core::FindOpAmpModel(Core::ComponentType::OP_AMP, *op_amp_model);
+                REQUIRE(model != nullptr);
+                op_amp.SetModel(*model);
+            }
+            if (ideal_bandwidth) {
+                op_amp.SetIdealBandwidth(*ideal_bandwidth);
+            }
         }
         if (auto *source = dynamic_cast<Core::Source *>(&part)) {
             Core::ACParameters ac = source->GetAC();
@@ -302,5 +312,19 @@ TEST_CASE("The Nodalys backend says in plain words why a circuit has no poles or
         REQUIRE_FALSE(run.Result.has_value());
         CHECK(run.Result.error().contains("constant gain"));
         CHECK_FALSE(run.Result.error().contains("ngspice"));
+    }
+}
+
+TEST_CASE("The guitar distortion pedal keeps accurate poles and zeros with every real Boyle op-amp model",
+          "[pz][robust]") {
+    // Switching U1 from Ideal to NE5532 or OP07 mixes microfarad coupling caps with picofarad diode junctions and
+    // triggers early single-shift starts in QZ, which previously produced up to 24.5 dB reconstruction error.
+    for (const std::string_view model : {"Ideal", "uA741", "LM358", "TL072", "NE5532", "OP07"}) {
+        INFO("op-amp model " << model);
+        const LoadedExample example = LoadExample("guitar_distortion_pedal.imcsim", std::nullopt, model);
+        const Testing::PoleZeroReport report =
+            CheckExample(example, {.StartFrequencyHertz = 0.1, .StopFrequencyHertz = 1e9, .PointsPerDecade = 20});
+        INFO(Testing::Describe(report));
+        CHECK(Testing::IsMatch(report));
     }
 }

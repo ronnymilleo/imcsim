@@ -195,19 +195,21 @@ std::size_t FindSingleShiftStart(const DenseMatrix &a,
         if (std::abs(b.At(l, l)) > epsb) {
             t_val -= sh * b.At(l, l);
         }
-        if (std::abs(a.At(l, l - 1)) <= std::abs(t_val / a.At(l + 1, l)) * epsa) {
+        // Test the actual bulge entry |a(l+1, l-1)| = |a(l, l-1)| * |a(l+1, l)| / hypot(t_val, a(l+1, l)) without
+        // dividing by a possibly zero subdiagonal entry
+        const double subdiagonal = std::abs(a.At(l + 1, l));
+        const double scale = std::hypot(t_val, subdiagonal);
+        if (scale > 0.0 && std::abs(a.At(l, l - 1)) * (subdiagonal / scale) <= epsa) {
             return l;
         }
     }
     return ld;
 }
 
-QzShift MakeSingleShift(DenseMatrix &a,
+QzShift MakeSingleShift(const DenseMatrix &a,
                         const DenseMatrix &b,
                         const std::size_t ld,
                         const std::size_t na,
-                        const double a11,
-                        const double a21,
                         const double a44,
                         const double t,
                         const double r,
@@ -218,13 +220,18 @@ QzShift MakeSingleShift(DenseMatrix &a,
     const double sh2 = -t - sqrt_r;
     const double sh = (std::abs(sh2 - a44) < std::abs(sh1 - a44)) ? sh2 : sh1;
     const std::size_t start = FindSingleShiftStart(a, b, ld, na - 1, sh, epsa, epsb);
-    if (start != ld) {
-        a.At(start, start - 1) = -a.At(start, start - 1);
-    }
-    return {.Order = 1, .Start = start, .A1 = a11 - sh, .A2 = a21, .A3 = 0.0};
+    // Build the first reflector from the actual start row, not ld, so an early start remains orthogonal
+    const double b_start = (std::abs(b.At(start, start)) > epsb) ? b.At(start, start) : 0.0;
+    return {
+        .Order = 1,
+        .Start = start,
+        .A1 = a.At(start, start) - sh * b_start,
+        .A2 = a.At(start + 1, start),
+        .A3 = 0.0,
+    };
 }
 
-QzShift ComputeQzShift(DenseMatrix &a,
+QzShift ComputeQzShift(const DenseMatrix &a,
                        const DenseMatrix &b,
                        const std::size_t ld,
                        const std::size_t en,
@@ -249,7 +256,7 @@ QzShift ComputeQzShift(DenseMatrix &a,
     const double t = 0.5 * (a43 * b34 - a33 - a44);
     const double r = t * t + a34 * a43 - a33 * a44;
     if (r >= 0.0) {
-        return MakeSingleShift(a, b, ld, na, a11, a21, a44, t, r, epsa, epsb);
+        return MakeSingleShift(a, b, ld, na, a44, t, r, epsa, epsb);
     }
     const double a12 = a.At(ld, l1) / b22;
     const double a22 = a.At(l1, l1) / b22;
@@ -274,6 +281,10 @@ void ChaseSingleShiftStep(DenseMatrix &a,
                           const double init_a2) {
     const std::size_t k1 = k + 1;
     const std::size_t km1 = std::max(k > 0 ? k - 1 : 0, l);
+    // An early single-shift start transforms column start-1 as well; FindSingleShiftStart ensures the bulge there is
+    // negligible so it can be cleared to keep upper Hessenberg form without disturbing the pencil
+    const bool is_early_start = (k == l && l > ld);
+    const std::size_t col_start = is_early_start ? (l - 1) : km1;
     const double a1 = (k == l) ? init_a1 : a.At(k, km1);
     const double a2 = (k == l) ? init_a2 : a.At(k1, km1);
 
@@ -281,10 +292,10 @@ void ChaseSingleShiftStep(DenseMatrix &a,
     if (!left.Active) {
         return;
     }
-    ApplyLeftHouseholder2(a, k, k1, km1, en + 1, left);
-    ApplyLeftHouseholder2(b, k, k1, km1, en + 1, left);
-    if (k != l) {
-        a.At(k1, km1) = 0.0;
+    ApplyLeftHouseholder2(a, k, k1, col_start, en + 1, left);
+    ApplyLeftHouseholder2(b, k, k1, col_start, en + 1, left);
+    if (k != l || is_early_start) {
+        a.At(k1, col_start) = 0.0;
     }
 
     if (const Householder2 right = MakeHouseholder2(b.At(k1, k1), b.At(k1, k)); right.Active) {
