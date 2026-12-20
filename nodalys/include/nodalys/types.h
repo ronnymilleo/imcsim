@@ -24,6 +24,16 @@ using NodeId = int;
 inline constexpr NodeId GROUND_NODE = 0;
 
 /**
+ * @enum    BoyleInputStage
+ * @brief   Input differential pair transistor topology of a Boyle op-amp macromodel.
+ */
+enum class BoyleInputStage {
+    NPN,  ///< NPN bipolar pair hanging from V+, with tail current to V-.
+    PNP,  ///< PNP bipolar pair hanging from V-, allowing inputs down to V-.
+    JFET, ///< P-channel JFET pair hanging from V-, with picoampere gate bias current.
+};
+
+/**
  * @enum    DigitalLevel
  * @brief   Discrete logic states for co-simulation and digital-analog boundary.
  */
@@ -163,7 +173,7 @@ struct LiveChange {
  * @brief   Datasheet specifications for the Boyle op-amp macromodel (IEEE JSSC 1974).
  */
 struct BoyleOpAmpParameters {
-    bool IsPnpInput = false;
+    BoyleInputStage InputStage = BoyleInputStage::NPN;
     double OpenLoopGainDecibels = 106.0;
     double GainBandwidth = 1e6;
     double SlewRateVoltsPerMicrosecond = 0.5; ///< Volts per microsecond, as datasheets specify.

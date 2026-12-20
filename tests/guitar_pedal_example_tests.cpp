@@ -3,10 +3,13 @@
  * @brief   Verifies the guitar distortion pedal example across Nodalys and ngspice.
  */
 
+#include "backends/ngspice/ngspice_backend.h"
+#include "backends/nodalys/nodalys_backend.h"
 #include "circuit/circuit.h"
 #include "circuit/components/changeover_switch.h"
 #include "circuit/components/component.h"
 #include "circuit/components/net_label.h"
+#include "circuit/components/op_amp.h"
 #include "nodalys_in_use.h"
 #include "schematic/examples.h"
 #include "schematic/schematic.h"
@@ -250,4 +253,29 @@ TEST_CASE("Guitar distortion pedal example matches pedal behavior on both Nodaly
         VerifyPedalBehaviorOnActiveBackend("Nodalys");
     }
     VerifyPedalBehaviorOnActiveBackend("ngspice");
+}
+
+TEST_CASE("Both backends agree on the operating point of the guitar distortion pedal with a TL072", "[examples]") {
+    GUI::Schematic schematic;
+    OpenPedalExample(schematic);
+    const Core::OpAmpModel *tl072 = Core::FindOpAmpModel(Core::ComponentType::OP_AMP, "TL072");
+    REQUIRE(tl072 != nullptr);
+    for (const auto &element : schematic.GetElements()) {
+        if (element->GetComponent().GetType() == Core::ComponentType::OP_AMP) {
+            static_cast<Core::OpAmp &>(element->GetComponent()).SetModel(*tl072);
+        }
+    }
+    const Core::Circuit &circuit = schematic.GetCircuit();
+    Core::NgspiceBackend ngspice;
+    Core::NodalysBackend nodalys;
+    const Core::OperatingPointRun expected = ngspice.RunOperatingPoint(circuit, std::nullopt, false);
+    const Core::OperatingPointRun actual = nodalys.RunOperatingPoint(circuit, std::nullopt, false);
+    REQUIRE(expected.Result.has_value());
+    REQUIRE(actual.Result.has_value());
+    REQUIRE(actual.Result->NodeVoltages.size() == expected.Result->NodeVoltages.size());
+    for (std::size_t node = 1; node < expected.Result->NodeVoltages.size(); ++node) {
+        CAPTURE(node);
+        CHECK_THAT(actual.Result->NodeVoltages[node],
+                   Catch::Matchers::WithinAbs(expected.Result->NodeVoltages[node], 1e-3));
+    }
 }

@@ -36,6 +36,18 @@ Nodalys::DiodeParameters ToCoPackagedDiode(const IGBTParameters &parameters) {
             .BreakdownVoltage = CO_PACKAGED_DIODE_BREAKDOWN};
 }
 
+Nodalys::BoyleInputStage ToNodalysInputStage(const OpAmpInputStage stage) {
+    switch (stage) {
+    case OpAmpInputStage::PNP:
+        return Nodalys::BoyleInputStage::PNP;
+    case OpAmpInputStage::JFET:
+        return Nodalys::BoyleInputStage::JFET;
+    case OpAmpInputStage::NPN:
+    default:
+        return Nodalys::BoyleInputStage::NPN;
+    }
+}
+
 } // namespace
 
 /**
@@ -425,7 +437,7 @@ Nodalys::RfBlockParameters ToNodalys(const RfBlockParameters &parameters) {
  */
 Nodalys::BoyleOpAmpParameters ToNodalys(const OpAmpParameters &parameters) {
     return {
-        .IsPnpInput = parameters.InputStage == OpAmpInputStage::PNP,
+        .InputStage = ToNodalysInputStage(parameters.InputStage),
         .OpenLoopGainDecibels = parameters.OpenLoopGainDecibels,
         .GainBandwidth = parameters.GainBandwidth,
         .SlewRateVoltsPerMicrosecond = parameters.SlewRate,

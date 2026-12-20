@@ -84,11 +84,11 @@ Nodalys::RunMonitor ToNodalysMonitor(const RunMonitor &monitor, LivePacer &live_
  * @brief   Bridges an imcsim RunMonitor to a Nodalys::RunMonitor for an AC or DC sweep.
  * @details The sweep hands over the result made so far, which replaces the previous partial one, so the bridge only
  *          converts it; there is no live pacing or change taking, which belong to a live transient.
- * @param[in] monitor     Caller monitor callbacks and control handle.
- * @param[in] node_count  Top-level node count of the simulated circuit, for the result conversion.
+ * @param[in] monitor  Caller monitor callbacks and control handle.
+ * @param[in] circuit  Simulated circuit, for top-level node count and changeover switch current synthesis.
  * @return  Configured Nodalys::RunMonitor.
  */
-Nodalys::RunMonitor ToSweepMonitor(const RunMonitor &monitor, const int node_count) {
+Nodalys::RunMonitor ToSweepMonitor(const RunMonitor &monitor, const Circuit &circuit) {
     Nodalys::RunMonitor sweep_monitor;
     // A sweep started from a batch item stays serial: the outer team already occupies the cores
     sweep_monitor.MaxThreads = IsInsideConcurrentBatch() ? 1 : 0;
@@ -97,13 +97,13 @@ Nodalys::RunMonitor ToSweepMonitor(const RunMonitor &monitor, const int node_cou
         sweep_monitor.OnProgress = [&monitor](const double progress) { monitor.Control->SetProgress(progress); };
     }
     if (monitor.OnAcChunk) {
-        sweep_monitor.PostAcChunk = [&monitor, node_count](const Nodalys::AcSweepResult &partial) {
-            monitor.OnAcChunk(ToACSweep(partial, node_count));
+        sweep_monitor.PostAcChunk = [&monitor, &circuit](const Nodalys::AcSweepResult &partial) {
+            monitor.OnAcChunk(ToACSweep(circuit, partial));
         };
     }
     if (monitor.OnDcChunk) {
-        sweep_monitor.PostDcChunk = [&monitor, node_count](const Nodalys::DcSweepResult &partial) {
-            monitor.OnDcChunk(ToDCSweep(partial, node_count));
+        sweep_monitor.PostDcChunk = [&monitor, &circuit](const Nodalys::DcSweepResult &partial) {
+            monitor.OnDcChunk(ToDCSweep(circuit, partial));
         };
     }
     return sweep_monitor;
