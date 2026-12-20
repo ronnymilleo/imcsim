@@ -15,6 +15,7 @@
 #include "devices/sources/waveforms.h"
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <numbers>
 #include <utility>
@@ -115,7 +116,9 @@ IdealOpAmpValues ComputeIdealOpAmpValues(const double bandwidth) {
     return {.Transconductance = IDEAL_TRANSCONDUCTANCE,
             .Resistance = IDEAL_RESISTANCE,
             .Capacitance = IDEAL_GAIN / (2.0 * std::numbers::pi * IDEAL_RESISTANCE * bandwidth),
-            .Clamp = {.SaturationCurrent = 1e-15, .EmissionCoefficient = 0.01}};
+            .Clamp = {.SaturationCurrent = 1e-15,
+                      .EmissionCoefficient = 0.01,
+                      .BreakdownVoltage = std::numeric_limits<double>::infinity()}};
 }
 
 BoyleOpAmpValues ComputeBoyleOpAmpValues(const BoyleOpAmpParameters &parameters) {
@@ -273,7 +276,8 @@ void AddBoyleCurrentLimiter(CircuitCompiler &compiler,
                             const BoyleOpAmpValues &v,
                             const BoyleNodes &n,
                             const OpAmpTerminals &t) {
-    const DiodeParameters clamp{.SaturationCurrent = CLAMP_DIODE_SATURATION_CURRENT};
+    const DiodeParameters clamp{.SaturationCurrent = CLAMP_DIODE_SATURATION_CURRENT,
+                                .BreakdownVoltage = std::numeric_limits<double>::infinity()};
     compiler.AddDevice(std::make_unique<VcvsDevice>(n.ClampSense,
                                                     GROUND_UNKNOWN,
                                                     n.OutInternal,
@@ -293,7 +297,8 @@ Device *AddBoyleRailLimiter(CircuitCompiler &compiler,
                             const int output,
                             const double swing,
                             const bool is_upper) {
-    const DiodeParameters rail_diode{.SaturationCurrent = RAIL_DIODE_SATURATION_CURRENT};
+    const DiodeParameters rail_diode{.SaturationCurrent = RAIL_DIODE_SATURATION_CURRENT,
+                                     .BreakdownVoltage = std::numeric_limits<double>::infinity()};
     const auto oriented = [is_upper](const int first, const int second) {
         return is_upper ? std::pair{first, second} : std::pair{second, first};
     };

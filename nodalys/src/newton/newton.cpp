@@ -228,7 +228,8 @@ bool TryGminStepping(CompiledCircuit &compiled,
                      const TimeContext &time,
                      const bool is_nodeset_pass,
                      const ConvergenceOptions &options,
-                     NewtonOutcome &outcome) {
+                     NewtonOutcome &outcome,
+                     const LimitMode limiting = LimitMode::PER_DEVICE) {
     constexpr double GMIN_STEP_START = 1e-3;
     constexpr double GMIN_STEP_FACTOR = 0.1;
     constexpr int GMIN_STEPS = 10;
@@ -236,12 +237,19 @@ bool TryGminStepping(CompiledCircuit &compiled,
     SeedOperatingPoint(compiled, x, time);
     for (int step = 0; step <= GMIN_STEPS; ++step) {
         const double gmin = GMIN_STEP_START * std::pow(GMIN_STEP_FACTOR, static_cast<double>(step));
-        if (!RunNewton(compiled, x, options, std::max(gmin, options.Gmin), time, is_nodeset_pass, outcome.Fault)) {
+        if (!RunNewton(compiled,
+                       x,
+                       options,
+                       std::max(gmin, options.Gmin),
+                       time,
+                       is_nodeset_pass,
+                       outcome.Fault,
+                       limiting)) {
             return false;
         }
     }
     outcome.Converged = true;
-    outcome.Strategy = "gmin stepping";
+    outcome.Strategy = limiting == LimitMode::PROPORTIONAL ? "damped gmin stepping" : "gmin stepping";
     return true;
 }
 
@@ -254,7 +262,8 @@ bool TrySourceStepping(CompiledCircuit &compiled,
                        const TimeContext &time,
                        const bool is_nodeset_pass,
                        const ConvergenceOptions &options,
-                       NewtonOutcome &outcome) {
+                       NewtonOutcome &outcome,
+                       const LimitMode limiting = LimitMode::PER_DEVICE) {
     constexpr int SOURCE_STEPS = 20;
     x.assign(static_cast<std::size_t>(compiled.System->GetSize()), 0.0);
     SeedOperatingPoint(compiled, x, time);
@@ -266,7 +275,8 @@ bool TrySourceStepping(CompiledCircuit &compiled,
                 source->SetSourceScale(scale);
             }
         }
-        has_converged = RunNewton(compiled, x, options, options.Gmin, time, is_nodeset_pass, outcome.Fault) != 0;
+        has_converged =
+            RunNewton(compiled, x, options, options.Gmin, time, is_nodeset_pass, outcome.Fault, limiting) != 0;
     }
     for (const std::unique_ptr<Device> &device : compiled.Devices) {
         if (IndependentSourceDevice *source = device->AsIndependentSource()) {
@@ -275,7 +285,7 @@ bool TrySourceStepping(CompiledCircuit &compiled,
     }
     if (has_converged) {
         outcome.Converged = true;
-        outcome.Strategy = "source stepping";
+        outcome.Strategy = limiting == LimitMode::PROPORTIONAL ? "damped source stepping" : "source stepping";
     }
     return has_converged;
 }
@@ -330,7 +340,11 @@ NewtonOutcome SolveWithStrategies(CompiledCircuit &compiled,
     }
     // Mid-transient steps let RetryAfterNonConvergence shrink the time step rather than settling onto a ringing branch
     if (IsOperatingPointSolve(time)) {
-        TryDampedNewton(compiled, x, start, time, is_nodeset_pass, options, outcome);
+        if (TryDampedNewton(compiled, x, start, time, is_nodeset_pass, options, outcome)
+            || TryGminStepping(compiled, x, time, is_nodeset_pass, options, outcome, LimitMode::PROPORTIONAL)
+            || TrySourceStepping(compiled, x, time, is_nodeset_pass, options, outcome, LimitMode::PROPORTIONAL)) {
+            return outcome;
+        }
     }
     return outcome;
 }
