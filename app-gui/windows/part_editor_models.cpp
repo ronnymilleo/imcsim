@@ -119,6 +119,21 @@ constexpr auto IGBT_FIELDS = std::to_array<ParameterField<Core::IGBTParameters>>
     {"P max", &Core::IGBTParameters::MaxPower, "W"},
 });
 
+constexpr auto TRIODE_FIELDS = std::to_array<ParameterField<Core::TriodeParameters>>({
+    {"Mu", &Core::TriodeParameters::Mu, ""},
+    {"Ex", &Core::TriodeParameters::Exponent, ""},
+    {"Kg1", &Core::TriodeParameters::Kg1, ""},
+    {"Kp", &Core::TriodeParameters::Kp, ""},
+    {"Kvb", &Core::TriodeParameters::Kvb, ""},
+    {"Rgi", &Core::TriodeParameters::GridResistance, "Ohm"},
+    {"Cgp", &Core::TriodeParameters::GridPlateCapacitance, "F"},
+    {"Cgk", &Core::TriodeParameters::GridCathodeCapacitance, "F"},
+    {"Cpk", &Core::TriodeParameters::PlateCathodeCapacitance, "F"},
+    {"Va max", &Core::TriodeParameters::MaxPlateVoltage, "V"},
+    {"Ia max", &Core::TriodeParameters::MaxPlateCurrent, "A"},
+    {"Pa max", &Core::TriodeParameters::MaxPlatePower, "W"},
+});
+
 /// Datasheet specifications, from which the macromodel is built.
 constexpr auto OP_AMP_FIELDS = std::to_array<ParameterField<Core::OpAmpParameters>>({
     {"Avol", &Core::OpAmpParameters::OpenLoopGainDecibels, "dB"},
@@ -304,6 +319,8 @@ void LoadModelFields(ModelFields &fields, const Core::Component &component, Valu
         LoadParameterFields(JFET_FIELDS, fields.JFET, static_cast<const Core::JFET &>(component).GetParameters());
     } else if (Core::IsIGBT(type)) {
         LoadParameterFields(IGBT_FIELDS, fields.IGBT, static_cast<const Core::IGBT &>(component).GetParameters());
+    } else if (Core::IsTriode(type)) {
+        LoadParameterFields(TRIODE_FIELDS, fields.Triode, static_cast<const Core::Triode &>(component).GetParameters());
     } else if (type == Core::ComponentType::OP_AMP) {
         const auto &op_amp = static_cast<const Core::OpAmp &>(component);
         LoadParameterFields(OP_AMP_FIELDS, fields.OpAmp, op_amp.GetParameters());
@@ -456,6 +473,27 @@ void DrawIGBT(Core::IGBT &igbt, ModelFields &fields, Schematic &schematic) {
         ImGui::TextDisabled("VCES, VGES, IC max and P max are checked after each simulation");
     }
     ImGui::TextDisabled("Nodalys simulates the IGBT; ngspice refuses it");
+}
+
+/**
+ * @brief   A triode runs on Nodalys only; when custom, the fields are its Norman Koren parameters and ratings.
+ * @param[in,out] triode     Triode component being edited.
+ * @param[in,out] fields     Custom parameter fields for the triode.
+ * @param[in,out] schematic  Marked modified when model or parameters change.
+ */
+void DrawTriode(Core::Triode &triode, ModelFields &fields, Schematic &schematic) {
+    if (DrawModelChoice(triode,
+                        Core::GetTriodeModels(),
+                        Core::CUSTOM_TRIODE_MODEL_NAME,
+                        TRIODE_FIELDS,
+                        fields.Triode)) {
+        schematic.MarkModified();
+    }
+    if (triode.IsCustom()) {
+        ImGui::TextDisabled("Norman Koren model with smooth grid conduction above Vgk = 0 V");
+        ImGui::TextDisabled("Va max, Ia max and Pa max are checked after each simulation");
+    }
+    ImGui::TextDisabled("Nodalys simulates the triode; ngspice refuses it");
 }
 
 /**

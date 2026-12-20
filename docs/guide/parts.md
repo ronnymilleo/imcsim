@@ -67,6 +67,10 @@ datasheets.
 - **IGBT**: Collector (`1`), Gate (`2`), Emitter (`3`). Includes `600V 30A` and `1200V 40A` presets (with
   co-packaged diode) or custom datasheet values ($V_{GE(\text{th})}$, $g_{fs}$, $V_0 + R_{CE} I_C$, capacitances,
   tail share/$\tau$, diode $V_F$).
+- **Vacuum tube triode (`VT`)**: Plate (`1`), Grid (`2`), Cathode (`3`). Uses the Norman Koren model natively on
+  Nodalys with `12AX7`, `12AU7`, `12AT7`, and `6SN7` presets or custom parameters ($\mu$, $E_x$, $K_{g1}$, $K_p$,
+  $K_{vb}$, $R_{gi}$, $C_{gp}$, $C_{gk}$, $C_{pk}$), smooth positive-grid conduction, warm filament glow overlay, and
+  probes `VT1.P`, `VT1.G`, and `VT1.K`.
 - **SCR, TRIAC, GTO & DIAC**: Reference gate drives to **cathode / MT1** so gate current returns properly. TRIACs
   fire in all four quadrants; GTOs also turn off on negative gate current $\ge I_{GQ}$; DIACs break over
   symmetrically at $V_{BO}$. Optional `IH tempco` (Nodalys only) scales holding current with temperature.
@@ -76,6 +80,7 @@ datasheets.
 | **Fuse** | Contact / Contact | Supported | Supported | [Passive & Sources](../models/passive_and_sources.md) |
 | **JFET (`NJF` / `PJF`)** | Drain / Gate / Source | Supported | Supported | [Semiconductors & Op-Amps](../models/semiconductors_and_opamps.md) |
 | **IGBT** | Collector / Gate / Emitter | Supported | Refused | [Semiconductors & Op-Amps](../models/semiconductors_and_opamps.md) |
+| **Triode (`VT`)** | Plate / Grid / Cathode | Supported | Refused | [Vacuum Tubes](../models/vacuum_tubes.md) |
 | **SCR** | Anode / Cathode / Gate | Supported | Supported | [Semiconductors & Op-Amps](../models/semiconductors_and_opamps.md) |
 | **TRIAC** | MT2 / MT1 / Gate | Supported | Refused | [Semiconductors & Op-Amps](../models/semiconductors_and_opamps.md) |
 | **GTO** | Anode / Cathode / Gate | Supported | Refused | [Semiconductors & Op-Amps](../models/semiconductors_and_opamps.md) |

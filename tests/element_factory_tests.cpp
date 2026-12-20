@@ -17,6 +17,7 @@ TEST_CASE("GetPartName names parts as the user reads them", "[element_factory]")
     CHECK(std::string(GUI::GetPartName(Core::ComponentType::NMOS)) == "N-channel MOSFET");
     CHECK(std::string(GUI::GetPartName(Core::ComponentType::NJF)) == "N-channel JFET");
     CHECK(std::string(GUI::GetPartName(Core::ComponentType::PJF)) == "P-channel JFET");
+    CHECK(std::string(GUI::GetPartName(Core::ComponentType::TRIODE)) == "Vacuum tube triode");
     CHECK(std::string(GUI::GetPartName(Core::ComponentType::OP_AMP)) == "Op-amp");
     CHECK(std::string(GUI::GetPartName(Core::ComponentType::PUSH_BUTTON)) == "Push button");
     CHECK(std::string(GUI::GetPartName(Core::ComponentType::SPDT)) == "SPDT switch");
@@ -49,6 +50,8 @@ TEST_CASE("FindParts ignores case, spaces and punctuation", "[element_factory]")
     CHECK(GUI::FindParts("triac") == std::vector{ComponentType::TRIAC});
     CHECK(GUI::FindParts("gto") == std::vector{ComponentType::GTO});
     CHECK(GUI::FindParts("igbt") == std::vector{ComponentType::IGBT});
+    CHECK(GUI::FindParts("triode") == std::vector{ComponentType::TRIODE});
+    CHECK(GUI::FindParts("12ax7") == std::vector{ComponentType::TRIODE});
     CHECK(GUI::FindParts("diac") == std::vector{ComponentType::DIAC});
     CHECK(GUI::FindParts("transmission line") == std::vector{ComponentType::TRANSMISSION_LINE});
     CHECK(GUI::FindParts("touchstone")
@@ -83,7 +86,8 @@ TEST_CASE("FindParts ignores case, spaces and punctuation", "[element_factory]")
     }
     SECTION("an empty query lists every part") {
         const std::vector<ComponentType> all = GUI::FindParts("");
-        CHECK(all.size() == 66);
+        CHECK(all.size() == 67);
+        CHECK(std::ranges::contains(all, ComponentType::TRIODE));
         CHECK(std::ranges::contains(all, ComponentType::SPDT));
         CHECK(std::ranges::contains(all, ComponentType::DPDT));
         CHECK(std::ranges::contains(all, ComponentType::NJF));
