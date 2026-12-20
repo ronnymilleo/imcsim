@@ -1,0 +1,18 @@
+File:    4x12_british.wav
+          "Emerald Pack" 1.0, IR 1 (48 kHz, 24-bit mono PCM, 9,542 samples)
+          1998 British 4x12 guitar cabinet with Greenback-type speakers and an
+          SM57-type dynamic microphone.
+
+Author:   Bastian Karschewski, Jester Dyne Productions
+          https://jester-dyne-productions.com
+
+License:  CC0 1.0 Universal (Public Domain Dedication)
+          https://creativecommons.org/publicdomain/zero/1.0/
+
+To the extent possible under law, the author has waived all copyright and
+related or neighboring rights to this impulse response and dedicated it to
+the public domain worldwide. You can copy, modify, distribute, and perform
+the work, even for commercial purposes, all without asking permission.
+
+This file is an unmodified copy of the original CC0 impulse response. Credit
+to Bastian Karschewski / Jester Dyne Productions is provided as a courtesy.

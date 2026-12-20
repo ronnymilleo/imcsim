@@ -101,10 +101,10 @@ void TransientTab::Draw(const FrameResults &frame, PlotExporter *exporter) {
                 ImGui::TextDisabled("%s", NOTHING_MEASURED);
             }
             DrawMathErrors(frame.TransientErrors);
-            // The playback bar and audio audition strip sit under the plot, sharing its width
+            // The playback bar and two-row audio audition strip sit under the plot, sharing its width
             const Core::Transient &shown = *frame.TransientWindow;
             const bool has_playback = !shown.Times.empty();
-            const float controls_height = has_playback ? ImGui::GetFrameHeightWithSpacing() * 2.0f : 0.0f;
+            const float controls_height = has_playback ? ImGui::GetFrameHeightWithSpacing() * 3.0f : 0.0f;
             if (ImGui::BeginChild("transient_plots", ImVec2(0.0f, -controls_height))) {
                 DrawPlots(shown, frame.TransientMath, frame.StepWindows, layout);
             }
@@ -145,6 +145,14 @@ void TransientTab::UpdateAudio() {
  */
 void TransientTab::StopAudio() {
     m_Audio.Stop();
+}
+
+/**
+ * @brief   Returns the cabinet IR state owned by the Transient tab's audio audition strip.
+ * @return  Const reference to the active CabinetIrState.
+ */
+const CabinetIrState &TransientTab::GetCabinetIr() const {
+    return m_Audio.GetCabinetIr();
 }
 
 /**

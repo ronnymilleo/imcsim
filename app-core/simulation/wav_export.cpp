@@ -357,19 +357,23 @@ std::expected<void, std::string> ValidateBufferForEncoding(const AudioBuffer &bu
 /**
  * @brief   Resamples a transient trace onto a uniform mono audio buffer in `[-1, 1]`.
  * @details Duplicate timestamps are collapsed by averaging their values before interpolation. Cubic mode uses
- *          monotone PCHIP slopes over the actual non-uniform intervals to avoid overshoot.
- * @param[in] times      Non-decreasing timestamps of the transient trace, in seconds.
- * @param[in] values     Trace samples matching `times`.
- * @param[in] from_time  Start of the uniform audio grid, in seconds.
- * @param[in] to_time    End of the uniform audio grid, in seconds.
- * @param[in] options    Sample rate, interpolation, DC-offset removal, and scaling settings.
- * @return  The normalized audio buffer, or an error message if the trace, span, or options are invalid.
+ *          monotone PCHIP slopes over the actual non-uniform intervals to avoid overshoot. When an impulse response is
+ *          supplied, it is resampled to `options.SampleRateHz`, convolved after optional DC removal, and truncated to
+ *          the original trace length before scaling so playback timing stays intact.
+ * @param[in] times             Non-decreasing timestamps of the transient trace, in seconds.
+ * @param[in] values            Trace samples matching `times`.
+ * @param[in] from_time         Start of the uniform audio grid, in seconds.
+ * @param[in] to_time           End of the uniform audio grid, in seconds.
+ * @param[in] options           Sample rate, interpolation, DC-offset removal, and scaling settings.
+ * @param[in] impulse_response  Optional cabinet/amp IR to convolve with the trace, or null to leave the trace dry.
+ * @return  The normalized audio buffer, or an error message if the trace, span, options, or IR are invalid.
  */
 std::expected<AudioBuffer, std::string> ResampleTraceToAudio(const std::span<const double> times,
                                                              const std::span<const double> values,
                                                              const double from_time,
                                                              const double to_time,
-                                                             const WavExportOptions &options) {
+                                                             const WavExportOptions &options,
+                                                             const ImpulseResponse *impulse_response) {
     if (const auto valid = ValidateTrace(times, values); !valid) {
         return std::unexpected(valid.error());
     }
@@ -384,6 +388,19 @@ std::expected<AudioBuffer, std::string> ResampleTraceToAudio(const std::span<con
     const KnotSeries knots = BuildKnotSeries(times, values);
     std::vector<double> resampled = ResampleUniform(knots, from_time, *sample_count, options);
     const double dc_removed = options.RemoveDcOffset ? RemoveMean(resampled) : 0.0;
+
+    if (impulse_response != nullptr) {
+        const auto resampled_ir = ResampleImpulseResponse(*impulse_response, options.SampleRateHz);
+        if (!resampled_ir) {
+            return std::unexpected(resampled_ir.error());
+        }
+        auto convolved = ConvolveLinear(resampled, resampled_ir->Samples);
+        if (!convolved) {
+            return std::unexpected(convolved.error());
+        }
+        convolved->resize(resampled.size());
+        resampled = std::move(*convolved);
+    }
 
     AudioBuffer buffer;
     buffer.SampleRateHz = options.SampleRateHz;
@@ -454,19 +471,21 @@ std::expected<std::vector<std::byte>, std::string> EncodeWav(const AudioBuffer &
 
 /**
  * @brief   Resamples a transient trace and encodes it directly as a mono RIFF/WAVE file.
- * @param[in] times      Non-decreasing timestamps of the transient trace, in seconds.
- * @param[in] values     Trace samples matching `times`.
- * @param[in] from_time  Start of the uniform audio grid, in seconds.
- * @param[in] to_time    End of the uniform audio grid, in seconds.
- * @param[in] options    Resampling, scaling, and encoding options.
+ * @param[in] times             Non-decreasing timestamps of the transient trace, in seconds.
+ * @param[in] values            Trace samples matching `times`.
+ * @param[in] from_time         Start of the uniform audio grid, in seconds.
+ * @param[in] to_time           End of the uniform audio grid, in seconds.
+ * @param[in] options           Resampling, scaling, and encoding options.
+ * @param[in] impulse_response  Optional cabinet/amp IR to convolve before scaling, or null to export dry.
  * @return  Encoded WAV bytes with export statistics, or an error message on invalid input.
  */
 std::expected<WavExportResult, std::string> ExportTraceToWav(const std::span<const double> times,
                                                              const std::span<const double> values,
                                                              const double from_time,
                                                              const double to_time,
-                                                             const WavExportOptions &options) {
-    const auto buffer = ResampleTraceToAudio(times, values, from_time, to_time, options);
+                                                             const WavExportOptions &options,
+                                                             const ImpulseResponse *impulse_response) {
+    const auto buffer = ResampleTraceToAudio(times, values, from_time, to_time, options, impulse_response);
     if (!buffer) {
         return std::unexpected(buffer.error());
     }

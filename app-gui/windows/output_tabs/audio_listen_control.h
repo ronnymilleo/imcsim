@@ -6,9 +6,11 @@
 #ifndef IMCSIM_AUDIO_LISTEN_CONTROL_H
 #define IMCSIM_AUDIO_LISTEN_CONTROL_H
 
+#include "base/file_dialog.h"
 #include "plots/math_channels.h"
 #include "plots/plot_types.h"
 #include "results/audio_player.h"
+#include "results/cabinet_ir_state.h"
 #include "results/playback.h"
 #include "schematic/schematic.h"
 #include "simulation/simulation_results.h"
@@ -60,8 +62,15 @@ public:
     void Stop();
     bool IsPlaying() const;
 
+    // Cabinet IR
+    const CabinetIrState &GetCabinetIr() const;
+    CabinetIrState &GetCabinetIr();
+
 private:
     AudioPlayer m_Player;
+    CabinetIrState m_CabinetIr;
+    FileDialog m_IrDialog;
+    std::string m_IrError;
     std::size_t m_SelectedTrace = 0;
     bool m_IsWholeRun = true;
     bool m_Loop = false;
@@ -77,6 +86,7 @@ private:
     bool DrawSpanCombo();
     void DrawPlaybackOptions();
     void DrawStatusText() const;
+    bool DrawIrControls(const Schematic &schematic);
     void StartTrace(const Core::Transient &transient,
                     const WavTraceRef &trace,
                     PlotSpan span,

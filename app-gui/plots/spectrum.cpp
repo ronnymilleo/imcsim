@@ -6,6 +6,7 @@
 #include "plots/spectrum.h"
 
 #include "results/trace_statistics.h"
+#include "simulation/fft.h"
 #include <algorithm>
 #include <bit>
 #include <cmath>
@@ -75,37 +76,6 @@ double WindowWeight(const SpectrumWindow window, const std::size_t index, const 
         return 1.0;
     }
     return 0.5 * (1.0 - std::cos(2.0 * std::numbers::pi * static_cast<double>(index) / static_cast<double>(count)));
-}
-
-/**
- * @brief   Iterative radix-2 Cooley-Tukey transform, in place; the size must be a power of two.
- */
-void Transform(std::vector<std::complex<double>> &values) {
-    const std::size_t count = values.size();
-    for (std::size_t index = 1, reversed = 0; index < count; ++index) {
-        std::size_t bit = count >> 1;
-        for (; (reversed & bit) != 0; bit >>= 1) {
-            reversed ^= bit;
-        }
-        reversed ^= bit;
-        if (index < reversed) {
-            std::swap(values[index], values[reversed]);
-        }
-    }
-    for (std::size_t length = 2; length <= count; length <<= 1) {
-        const double angle = -2.0 * std::numbers::pi / static_cast<double>(length);
-        const std::complex<double> step(std::cos(angle), std::sin(angle));
-        for (std::size_t start = 0; start < count; start += length) {
-            std::complex<double> twiddle(1.0, 0.0);
-            for (std::size_t offset = 0; offset < length / 2; ++offset) {
-                const std::complex<double> even = values[start + offset];
-                const std::complex<double> odd = values[start + offset + length / 2] * twiddle;
-                values[start + offset] = even + odd;
-                values[start + offset + length / 2] = even - odd;
-                twiddle *= step;
-            }
-        }
-    }
 }
 
 /**
@@ -236,7 +206,9 @@ std::optional<Spectrum> ComputeSpectrum(const std::span<const double> xs,
         values[index] = weight * value;
         weight_sum += weight;
     }
-    Transform(values);
+    if (!Core::ForwardFft(values)) {
+        return std::nullopt;
+    }
 
     Spectrum spectrum;
     spectrum.Window = window;

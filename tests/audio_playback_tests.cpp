@@ -4,11 +4,16 @@
  */
 
 #include "results/audio_player.h"
+#include "results/cabinet_ir_state.h"
 #include "windows/output_tabs/audio_listen_control.h"
+#include <bit>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
 #include <limits>
 #include <numbers>
 #include <vector>
@@ -212,4 +217,102 @@ TEST_CASE("AudioPlayer plays, updates, restarts, and refuses invalid buffers und
     CHECK_FALSE(player.IsPlaying());
     player.Stop();
     CHECK_FALSE(player.IsPlaying());
+}
+
+TEST_CASE("CabinetIrState manages default IR, bypass, loading, error preservation, and summary formatting",
+          "[audio][ir][gui]") {
+    GUI::CabinetIrState state;
+    REQUIRE(state.HasIr());
+    CHECK(state.IsBuiltIn());
+    CHECK_FALSE(state.IsEnabled());
+    CHECK(state.GetIr() != nullptr);
+    CHECK(state.GetActiveIr() == nullptr);
+    CHECK(state.GetDisplayName() == Core::DEFAULT_CABINET_IR_NAME);
+    const std::size_t initial_revision = state.GetRevision();
+
+    // Enabling makes the active IR visible; disabling bypasses it
+    state.SetEnabled(true);
+    CHECK(state.IsEnabled());
+    CHECK(state.GetActiveIr() == state.GetIr());
+    CHECK(GUI::FormatCabinetIrSummary(*state.GetIr()) == "4x12 British (Greenback SM57) (48 kHz, 199 ms)");
+
+    const Core::ImpulseResponse rate_44k{
+        .Name = "cab.wav",
+        .SampleRateHz = 44'100,
+        .Samples = std::vector<double>(4410, 0.5),
+    };
+    CHECK(GUI::FormatCabinetIrSummary(rate_44k) == "cab.wav (44.1 kHz, 100 ms)");
+
+    // Loading a non-existent or invalid file preserves the previous IR and enabled state
+    const auto missing = state.LoadFromFile(std::filesystem::temp_directory_path() / "does_not_exist_ir_xyz.wav");
+    CHECK_FALSE(missing.has_value());
+    CHECK(state.IsBuiltIn());
+    CHECK(state.IsEnabled());
+    CHECK(state.GetRevision() == initial_revision);
+
+    // Loading a valid temporary WAV replaces the IR, enables it, and increments the revision
+    const std::filesystem::path temp_path = std::filesystem::temp_directory_path() / "imcsim_cabinet_state_test.wav";
+    {
+        auto push_u16 = [](std::vector<std::byte> &out, const std::uint16_t v) {
+            out.push_back(static_cast<std::byte>(v & 0xFFU));
+            out.push_back(static_cast<std::byte>((v >> 8U) & 0xFFU));
+        };
+        auto push_u32 = [](std::vector<std::byte> &out, const std::uint32_t v) {
+            out.push_back(static_cast<std::byte>(v & 0xFFU));
+            out.push_back(static_cast<std::byte>((v >> 8U) & 0xFFU));
+            out.push_back(static_cast<std::byte>((v >> 16U) & 0xFFU));
+            out.push_back(static_cast<std::byte>((v >> 24U) & 0xFFU));
+        };
+        auto push_cc = [](std::vector<std::byte> &out, const char (&id)[5]) {
+            for (int i = 0; i < 4; ++i) {
+                out.push_back(static_cast<std::byte>(id[i]));
+            }
+        };
+        std::vector<std::byte> wav;
+        push_cc(wav, "RIFF");
+        push_u32(wav, 40);
+        push_cc(wav, "WAVE");
+        push_cc(wav, "fmt ");
+        push_u32(wav, 16);
+        push_u16(wav, 3);
+        push_u16(wav, 1);
+        push_u32(wav, 48'000);
+        push_u32(wav, 192'000);
+        push_u16(wav, 4);
+        push_u16(wav, 32);
+        push_cc(wav, "data");
+        push_u32(wav, 4);
+        push_u32(wav, std::bit_cast<std::uint32_t>(1.0f));
+        std::ofstream out(temp_path, std::ios::binary);
+        out.write(reinterpret_cast<const char *>(wav.data()), static_cast<std::streamsize>(wav.size()));
+    }
+    const auto loaded = state.LoadFromFile(temp_path);
+    std::error_code ec;
+    std::filesystem::remove(temp_path, ec);
+    REQUIRE(loaded.has_value());
+    CHECK(state.HasIr());
+    CHECK_FALSE(state.IsBuiltIn());
+    CHECK(state.IsEnabled());
+    CHECK(state.GetDisplayName() == "imcsim_cabinet_state_test.wav");
+    CHECK(state.GetRevision() == initial_revision + 1);
+
+    // Clear unloads and disables; SetEnabled(true) stays false while empty
+    state.Clear();
+    CHECK_FALSE(state.HasIr());
+    CHECK_FALSE(state.IsBuiltIn());
+    CHECK_FALSE(state.IsEnabled());
+    CHECK(state.GetActiveIr() == nullptr);
+    CHECK(state.GetDisplayName().empty());
+    const std::size_t cleared_revision = state.GetRevision();
+    CHECK(cleared_revision == initial_revision + 2);
+    state.SetEnabled(true);
+    CHECK_FALSE(state.IsEnabled());
+
+    // LoadDefault restores the bundled cabinet IR and enables it
+    const auto restored = state.LoadDefault();
+    REQUIRE(restored.has_value());
+    CHECK(state.HasIr());
+    CHECK(state.IsBuiltIn());
+    CHECK(state.IsEnabled());
+    CHECK(state.GetRevision() == cleared_revision + 1);
 }
