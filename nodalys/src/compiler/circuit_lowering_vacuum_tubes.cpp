@@ -8,6 +8,8 @@
 #include "devices/passive/passive_devices.h"
 #include "devices/vacuum_tubes/pentode_device.h"
 #include "devices/vacuum_tubes/triode_device.h"
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <format>
 #include <memory>
@@ -30,15 +32,18 @@ bool IsNonNegative(const double value) {
 
 std::optional<std::string> CheckPentode(const PentodeSpec &spec) {
     const PentodeParameters &p = spec.Params;
-    if (!IsPositive(p.Mu) || !IsPositive(p.Kg1) || !IsPositive(p.Kg2) || !IsPositive(p.Kp) || !std::isfinite(p.Exponent)
-        || p.Exponent <= 1.0) {
+    const std::array positive = {p.Mu, p.Kg1, p.Kg2, p.Kp};
+    if (!std::ranges::all_of(positive, IsPositive) || !std::isfinite(p.Exponent) || p.Exponent <= 1.0) {
         return std::format("{}: pentode requires Mu, Kg1, Kg2, Kp > 0 and Ex > 1", spec.Name);
     }
     if (!IsNonNegative(p.Kvb) || !IsPositive(p.GridResistance)) {
         return std::format("{}: pentode requires Kvb >= 0 and Rgi > 0", spec.Name);
     }
-    if (!IsNonNegative(p.ControlGridPlateCapacitance) || !IsNonNegative(p.ControlGridCathodeCapacitance)
-        || !IsNonNegative(p.PlateCathodeCapacitance) || !IsNonNegative(p.ScreenGridCathodeCapacitance)) {
+    const std::array caps = {p.ControlGridPlateCapacitance,
+                             p.ControlGridCathodeCapacitance,
+                             p.PlateCathodeCapacitance,
+                             p.ScreenGridCathodeCapacitance};
+    if (!std::ranges::all_of(caps, IsNonNegative)) {
         return std::format("{}: pentode inter-electrode capacitances cannot be negative", spec.Name);
     }
     return std::nullopt;
@@ -46,15 +51,15 @@ std::optional<std::string> CheckPentode(const PentodeSpec &spec) {
 
 std::optional<std::string> CheckTriode(const TriodeSpec &spec) {
     const TriodeParameters &p = spec.Params;
-    if (!IsPositive(p.Mu) || !IsPositive(p.Kg1) || !IsPositive(p.Kp) || !std::isfinite(p.Exponent)
-        || p.Exponent <= 1.0) {
+    const std::array positive = {p.Mu, p.Kg1, p.Kp};
+    if (!std::ranges::all_of(positive, IsPositive) || !std::isfinite(p.Exponent) || p.Exponent <= 1.0) {
         return std::format("{}: triode requires Mu, Kg1, Kp > 0 and Ex > 1", spec.Name);
     }
     if (!IsNonNegative(p.Kvb) || !IsPositive(p.GridResistance)) {
         return std::format("{}: triode requires Kvb >= 0 and Rgi > 0", spec.Name);
     }
-    if (!IsNonNegative(p.GridPlateCapacitance) || !IsNonNegative(p.GridCathodeCapacitance)
-        || !IsNonNegative(p.PlateCathodeCapacitance)) {
+    const std::array caps = {p.GridPlateCapacitance, p.GridCathodeCapacitance, p.PlateCathodeCapacitance};
+    if (!std::ranges::all_of(caps, IsNonNegative)) {
         return std::format("{}: triode inter-electrode capacitances cannot be negative", spec.Name);
     }
     return std::nullopt;

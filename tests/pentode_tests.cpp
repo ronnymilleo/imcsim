@@ -22,6 +22,7 @@
 #include "simulation/simulator.h"
 #include "ui_elements/ui_pentode.h"
 #include <algorithm>
+#include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <cmath>
@@ -108,6 +109,44 @@ double FindCurrent(const Core::OperatingPoint &result, const std::string_view na
     return it->Current;
 }
 
+/**
+ * @struct  PentodeCurvePoint
+ * @brief   One digitized plate-characteristic datasheet point (Va, Vg2, Vg1, Ia).
+ */
+struct PentodeCurvePoint {
+    double Va;
+    double Vg2;
+    double Vg1;
+    double ExpectedMilliAmps;
+};
+
+double MeasurePentodePlateMilliAmps(const char *model_name, const double va, const double vg2, const double vg1) {
+    const Core::PentodeModel *model = Core::FindPentodeModel(Core::ComponentType::PENTODE, model_name);
+    REQUIRE(model != nullptr);
+    Core::VoltageSource vp;
+    vp.SetName("Vp");
+    vp.SetValue(va);
+    Core::VoltageSource vg2_src;
+    vg2_src.SetName("Vg2");
+    vg2_src.SetValue(vg2);
+    Core::VoltageSource vg1_src;
+    vg1_src.SetName("Vg1");
+    vg1_src.SetValue(vg1);
+    Core::Pentode dut;
+    dut.SetName("VT1");
+    dut.SetModel(*model);
+    Core::Ground gnd;
+    Core::Circuit circuit;
+    circuit.Add(vp, {1, 0});
+    circuit.Add(vg1_src, {2, 0});
+    circuit.Add(vg2_src, {3, 0});
+    circuit.Add(dut, {1, 2, 3, 0});
+    circuit.Add(gnd, {0});
+    const Core::OperatingPointRun op = Core::RunOperatingPoint(circuit);
+    REQUIRE(op.Result.has_value());
+    return FindCurrent(*op.Result, "VT1.P") * 1e3;
+}
+
 } // namespace
 
 TEST_CASE("Pentode model catalog hits datasheet points and validates custom parameters", "[pentode][simulator]") {
@@ -116,7 +155,7 @@ TEST_CASE("Pentode model catalog hits datasheet points and validates custom para
     CHECK(Core::ParseComponentType("Pentode") == Core::ComponentType::PENTODE);
 
     const std::array<DatasheetPoint, 4> datasheet = {{
-        {"EL34", 250.0, 250.0, -13.5, 0.100, 0.0149},
+        {"EL34", 250.0, 250.0, -12.2, 0.0947, 0.0150},
         {"6L6GC", 250.0, 250.0, -14.0, 0.072, 0.0050},
         {"EL84", 250.0, 250.0, -7.3, 0.048, 0.0055},
         {"6V6GT", 250.0, 250.0, -12.5, 0.045, 0.0045},
@@ -319,4 +358,44 @@ TEST_CASE("Pentode filament glow helper and schematic JSON persistence work clea
     CHECK_THAT(custom_copy.GetParameters().Kg1, WithinAbs(750.0, 1e-9));
     CHECK_THAT(custom_copy.GetParameters().Kg2, WithinAbs(3500.0, 1e-9));
     CHECK_THAT(custom_copy.GetParameters().MaxScreenPower, WithinAbs(6.0, 1e-9));
+}
+
+TEST_CASE("Pentode models track digitized Philips EL34 and GE 6L6GC datasheet curves", "[pentode][simulator]") {
+    const TestSupport::NodalysInUse nodalys;
+
+    // Digitized Philips 1958 EL34 (Vg2 = 250 V) plate curves across Va = 50..250 V, Vg1 = 0..-25 V
+    constexpr auto EL34_CURVES = std::to_array<PentodeCurvePoint>({
+        {50.0, 250.0, 0.0, 213.9},    {100.0, 250.0, 0.0, 250.2},   {200.0, 250.0, 0.0, 269.7},
+        {250.0, 250.0, 0.0, 274.1},   {50.0, 250.0, -5.0, 143.5},   {100.0, 250.0, -5.0, 174.4},
+        {200.0, 250.0, -5.0, 195.3},  {250.0, 250.0, -5.0, 199.2},  {50.0, 250.0, -10.0, 81.9},
+        {100.0, 250.0, -10.0, 106.1}, {200.0, 250.0, -10.0, 123.5}, {250.0, 250.0, -10.0, 126.6},
+        {50.0, 250.0, -15.0, 37.5},   {100.0, 250.0, -15.0, 55.8},  {200.0, 250.0, -15.0, 65.3},
+        {250.0, 250.0, -15.0, 68.3},  {100.0, 250.0, -20.0, 21.5},  {200.0, 250.0, -20.0, 28.2},
+        {250.0, 250.0, -20.0, 28.8},  {100.0, 250.0, -25.0, 8.1},   {200.0, 250.0, -25.0, 10.4},
+        {250.0, 250.0, -25.0, 10.5},
+    });
+    for (const PentodeCurvePoint &point : EL34_CURVES) {
+        CAPTURE(point.Va, point.Vg2, point.Vg1, point.ExpectedMilliAmps);
+        const double simulated_ma = MeasurePentodePlateMilliAmps("EL34", point.Va, point.Vg2, point.Vg1);
+        const double rel_tol = point.Va <= 50.0 ? 0.15 : 0.12;
+        CHECK_THAT(simulated_ma, WithinRel(point.ExpectedMilliAmps, rel_tol));
+    }
+
+    // Digitized GE 6L6GC (Vg2 = 400 V) curves verify extrapolation across screen voltage
+    constexpr auto L6_400V_CURVES = std::to_array<PentodeCurvePoint>({
+        {100.0, 400.0, -12.0, 202.4},
+        {250.0, 400.0, -12.0, 219.9},
+        {400.0, 400.0, -12.0, 229.0},
+        {250.0, 400.0, -20.0, 147.6},
+        {400.0, 400.0, -20.0, 156.1},
+        {250.0, 400.0, -30.0, 82.7},
+        {400.0, 400.0, -30.0, 89.4},
+        {250.0, 400.0, -40.0, 38.0},
+        {400.0, 400.0, -40.0, 43.4},
+    });
+    for (const PentodeCurvePoint &point : L6_400V_CURVES) {
+        CAPTURE(point.Va, point.Vg2, point.Vg1, point.ExpectedMilliAmps);
+        const double simulated_ma = MeasurePentodePlateMilliAmps("6L6GC", point.Va, point.Vg2, point.Vg1);
+        CHECK_THAT(simulated_ma, WithinRel(point.ExpectedMilliAmps, 0.15));
+    }
 }

@@ -83,10 +83,12 @@ Calibrated at $V_a = 250\text{ V}$, $V_{g2} = 250\text{ V}$:
 
 | Model | Equivalent | $\mu$ | $E_x$ | $K_{g1}$ | $K_{g2}$ | $K_p$ | $K_{vb}$ (V) | $C_{g1p}$ (pF) | $C_{g1k}$ (pF) | $C_{pk}$ (pF) | $C_{g2k}$ (pF) | $V_a$ max (V) | $V_{g2}$ max (V) | $I_a$ max (mA) | $P_a$ max (W) | $P_{g2}$ max (W) |
 | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `EL34` | 6CA7 | 11.0 | 1.35 | 630.3 | 2867.5 | 60 | 24 | 1.1 | 15.0 | 8.0 | 1.0 | 800 | 425 | 150 | 25 | 8 |
+| `EL34` | 6CA7 | 12.09 | 1.454 | 793.3 | 3522.0 | 46.3 | 37.3 | 1.1 | 15.0 | 8.0 | 1.0 | 800 | 425 | 150 | 25 | 8 |
 | `6L6GC` | Beam tetrode | 8.7 | 1.35 | 1642.2 | 15528.5 | 48 | 12 | 0.6 | 10.0 | 6.5 | 1.0 | 500 | 450 | 150 | 30 | 5 |
 | `EL84` | 6BQ5 | 19.0 | 1.35 | 711.0 | 4107.2 | 110 | 15 | 0.5 | 10.8 | 5.5 | 1.0 | 300 | 300 | 65 | 12 | 2 |
 | `6V6GT` | Beam tetrode | 9.8 | 1.35 | 2184.8 | 14653.6 | 52 | 20 | 0.7 | 9.5 | 7.5 | 1.0 | 315 | 285 | 70 | 12 | 2 |
+
+`EL34` is fitted to digitized Philips 1958 ($V_{g2} = 250\text{ V}$) plate-characteristic curves; `6L6GC` is calibrated at $V_a = V_{g2} = 250\text{ V}$ and verified against GE $V_{g2} = 400\text{ V}$ curves; `EL84` and `6V6GT` are calibrated at $V_a = V_{g2} = 250\text{ V}$ datasheet operating points.
 
 ### Ratings
 

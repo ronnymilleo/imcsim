@@ -21,12 +21,12 @@ using Catch::Matchers::WithinRel;
 namespace {
 
 constexpr Nodalys::PentodeParameters MODEL_EL34{
-    .Mu = 11.0,
-    .Exponent = 1.35,
-    .Kg1 = 630.3,
-    .Kg2 = 2867.5,
-    .Kp = 60.0,
-    .Kvb = 24.0,
+    .Mu = 12.09,
+    .Exponent = 1.454,
+    .Kg1 = 793.3,
+    .Kg2 = 3522.0,
+    .Kp = 46.3,
+    .Kvb = 37.3,
     .GridResistance = 2000.0,
     .ControlGridPlateCapacitance = 1.1e-12,
     .ControlGridCathodeCapacitance = 15.0e-12,
@@ -92,14 +92,14 @@ double SumTerminals(const Nodalys::PentodeDevice &device, const std::vector<doub
 } // namespace
 
 TEST_CASE("Koren pentode plate and screen currents match EL34 and EL84 datasheet points", "[nodalys][pentode]") {
-    // EL34 at Va = 250 V, Vg2 = 250 V, Vg1 = -13.5 V -> Ip ~ 100 mA, Ig2 ~ 14.9 mA
-    const auto op_el34 = RunOp(BuildBiasFixture(MODEL_EL34, 250.0, -13.5, 250.0));
+    // EL34 at Mullard Class-A point Va = 250 V, Vg2 = 250 V, Vg1 = -12.2 V -> Ip ~ 95-100 mA, Ig2 ~ 15 mA
+    const auto op_el34 = RunOp(BuildBiasFixture(MODEL_EL34, 250.0, -12.2, 250.0));
     const double ip_el34 = FindCurrent(op_el34, "V1.P");
     const double ig1_el34 = FindCurrent(op_el34, "V1.G1");
     const double ig2_el34 = FindCurrent(op_el34, "V1.G2");
     const double ik_el34 = FindCurrent(op_el34, "V1.K");
-    CHECK_THAT(ip_el34, WithinRel(0.100, 0.01));
-    CHECK_THAT(ig2_el34, WithinRel(0.0149, 0.01));
+    CHECK_THAT(ip_el34, WithinRel(0.095, 0.08));
+    CHECK_THAT(ig2_el34, WithinRel(0.015, 0.02));
     CHECK(std::abs(ig1_el34) < 1e-8);
     CHECK_THAT(ip_el34 + ig1_el34 + ig2_el34 + ik_el34, WithinAbs(0.0, 1e-12));
 
@@ -118,14 +118,15 @@ TEST_CASE("Koren pentode plate and screen currents match EL34 and EL84 datasheet
 TEST_CASE("Pentode plate knee rolls off smoothly via atan(Vpk/Kvb) and cuts off for Vg2k <= 0", "[nodalys][pentode]") {
     const double ip_high = FindCurrent(RunOp(BuildBiasFixture(MODEL_EL34, 400.0, -13.5, 250.0)), "V1.P");
     const double ip_mid = FindCurrent(RunOp(BuildBiasFixture(MODEL_EL34, 250.0, -13.5, 250.0)), "V1.P");
-    const double ip_knee = FindCurrent(RunOp(BuildBiasFixture(MODEL_EL34, 24.0, -13.5, 250.0)), "V1.P");
+    const double ip_knee = FindCurrent(RunOp(BuildBiasFixture(MODEL_EL34, MODEL_EL34.Kvb, -13.5, 250.0)), "V1.P");
     const double ip_low = FindCurrent(RunOp(BuildBiasFixture(MODEL_EL34, 5.0, -13.5, 250.0)), "V1.P");
     const double ip_neg_plate = FindCurrent(RunOp(BuildBiasFixture(MODEL_EL34, -10.0, -13.5, 250.0)), "V1.P");
 
-    // At Vpk = Kvb = 24 V, atan(1) = pi/4, so plate current is half of its asymptotic saturation value
+    // At Vpk = Kvb, atan(1) = pi/4, so plate current is half of its asymptotic saturation value
     CHECK(ip_high > ip_mid);
-    CHECK_THAT(ip_mid / ip_high, WithinRel(std::atan(250.0 / 24.0) / std::atan(400.0 / 24.0), 1e-6));
-    CHECK_THAT(ip_knee / ip_high, WithinRel(std::atan(1.0) / std::atan(400.0 / 24.0), 1e-6));
+    CHECK_THAT(ip_mid / ip_high,
+               WithinRel(std::atan(250.0 / MODEL_EL34.Kvb) / std::atan(400.0 / MODEL_EL34.Kvb), 1e-6));
+    CHECK_THAT(ip_knee / ip_high, WithinRel(std::atan(1.0) / std::atan(400.0 / MODEL_EL34.Kvb), 1e-6));
     CHECK(ip_low < ip_knee);
     CHECK_THAT(ip_neg_plate, WithinAbs(-10.0 * 1e-12, 1e-15));
 

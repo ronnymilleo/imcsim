@@ -42,12 +42,12 @@ struct TriodeParameters {
  *          Control-grid conduction turns on smoothly above \f$V_{g1k} = 0\f$ with series resistance `GridResistance`.
  */
 struct PentodeParameters {
-    double Mu = 11.0;                             ///< Screen-to-control-grid amplification factor \f$\mu\f$.
-    double Exponent = 1.35;                       ///< Space-charge exponent \f$E_x\f$.
-    double Kg1 = 650.0;                           ///< Plate current scaling constant \f$K_{g1}\f$.
-    double Kg2 = 2800.0;                          ///< Screen current scaling constant \f$K_{g2}\f$.
-    double Kp = 60.0;                             ///< Low-current cutoff sharpness constant \f$K_p\f$.
-    double Kvb = 24.0;                            ///< Plate knee voltage parameter \f$K_{vb}\f$, in Volts.
+    double Mu = 12.09;                            ///< Screen-to-control-grid amplification factor \f$\mu\f$.
+    double Exponent = 1.454;                      ///< Space-charge exponent \f$E_x\f$.
+    double Kg1 = 793.3;                           ///< Plate current scaling constant \f$K_{g1}\f$.
+    double Kg2 = 3522.0;                          ///< Screen current scaling constant \f$K_{g2}\f$.
+    double Kp = 46.3;                             ///< Low-current cutoff sharpness constant \f$K_p\f$.
+    double Kvb = 37.3;                            ///< Plate knee voltage parameter \f$K_{vb}\f$, in Volts.
     double GridResistance = 2000.0;               ///< Forward control-grid conduction resistance \f$R_{gi}\f$, in Ohms.
     double ControlGridPlateCapacitance = 1.0e-12; ///< Control-grid-to-plate capacitance \f$C_{g1p}\f$, in Farads.
     double ControlGridCathodeCapacitance = 15.0e-12; ///< Control-grid-to-cathode capacitance \f$C_{g1k}\f$, in Farads.

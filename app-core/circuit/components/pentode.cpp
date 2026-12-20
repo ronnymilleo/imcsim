@@ -7,6 +7,7 @@
 #include "circuit/components/pentode.h"
 
 #include "circuit/components/model_catalog.h"
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <memory>
@@ -15,18 +16,27 @@ namespace Core {
 
 namespace {
 
-/// Default model first. Norman Koren pentode parameters calibrated to standard datasheet operating points at
-/// Va = 250 V, Vg2 = 250 V, together with typical inter-electrode capacitances and absolute maximum ratings.
+bool IsPositive(const double value) {
+    return std::isfinite(value) && value > 0.0;
+}
+
+bool IsNonNegative(const double value) {
+    return std::isfinite(value) && value >= 0.0;
+}
+
+/// Default model first. EL34 is fitted to Philips 1958 (Vg2 = 250 V) plate-characteristic curves; 6L6GC, EL84 and
+/// 6V6GT are calibrated to standard datasheet operating points at Va = 250 V, Vg2 = 250 V (6L6GC also checked against
+/// GE Vg2 = 400 V curves).
 constexpr auto PENTODE_MODELS = std::to_array<PentodeModel>({
     {"EL34",
      "6CA7 power pentode, 25 W plate, 800 V, 150 mA",
      "PENTODE_EL34",
-     {.Mu = 11.0,
-      .Exponent = 1.35,
-      .Kg1 = 630.3,
-      .Kg2 = 2867.5,
-      .Kp = 60.0,
-      .Kvb = 24.0,
+     {.Mu = 12.09,
+      .Exponent = 1.454,
+      .Kg1 = 793.3,
+      .Kg2 = 3522.0,
+      .Kp = 46.3,
+      .Kvb = 37.3,
       .GridResistance = 2000.0,
       .ControlGridPlateCapacitance = 1.1e-12,
       .ControlGridCathodeCapacitance = 15.0e-12,
@@ -123,23 +133,23 @@ std::unique_ptr<Component> Pentode::Clone() const {
  *          inter-electrode capacitances are non-negative and finite.
  */
 bool Pentode::IsValidParameters(const PentodeParameters &parameters) {
-    const bool is_koren_valid = std::isfinite(parameters.Mu) && parameters.Mu > 0.0
-                             && std::isfinite(parameters.Exponent) && parameters.Exponent > 1.0
-                             && std::isfinite(parameters.Kg1) && parameters.Kg1 > 0.0 && std::isfinite(parameters.Kg2)
-                             && parameters.Kg2 > 0.0 && std::isfinite(parameters.Kp) && parameters.Kp > 0.0
-                             && std::isfinite(parameters.Kvb) && parameters.Kvb >= 0.0
-                             && std::isfinite(parameters.GridResistance) && parameters.GridResistance > 0.0;
-    const bool are_capacitances_valid =
-        std::isfinite(parameters.ControlGridPlateCapacitance) && parameters.ControlGridPlateCapacitance >= 0.0
-        && std::isfinite(parameters.ControlGridCathodeCapacitance) && parameters.ControlGridCathodeCapacitance >= 0.0
-        && std::isfinite(parameters.PlateCathodeCapacitance) && parameters.PlateCathodeCapacitance >= 0.0
-        && std::isfinite(parameters.ScreenGridCathodeCapacitance) && parameters.ScreenGridCathodeCapacitance >= 0.0;
-    const bool are_ratings_valid = std::isfinite(parameters.MaxPlateVoltage) && parameters.MaxPlateVoltage > 0.0
-                                && std::isfinite(parameters.MaxScreenVoltage) && parameters.MaxScreenVoltage > 0.0
-                                && std::isfinite(parameters.MaxPlateCurrent) && parameters.MaxPlateCurrent > 0.0
-                                && std::isfinite(parameters.MaxScreenPower) && parameters.MaxScreenPower > 0.0
-                                && std::isfinite(parameters.MaxPlatePower) && parameters.MaxPlatePower > 0.0;
-    return is_koren_valid && are_capacitances_valid && are_ratings_valid;
+    const std::array positive_fields = {parameters.Mu,
+                                        parameters.Kg1,
+                                        parameters.Kg2,
+                                        parameters.Kp,
+                                        parameters.GridResistance,
+                                        parameters.MaxPlateVoltage,
+                                        parameters.MaxScreenVoltage,
+                                        parameters.MaxPlateCurrent,
+                                        parameters.MaxScreenPower,
+                                        parameters.MaxPlatePower};
+    const std::array non_negative_fields = {parameters.Kvb,
+                                            parameters.ControlGridPlateCapacitance,
+                                            parameters.ControlGridCathodeCapacitance,
+                                            parameters.PlateCathodeCapacitance,
+                                            parameters.ScreenGridCathodeCapacitance};
+    return std::isfinite(parameters.Exponent) && parameters.Exponent > 1.0
+        && std::ranges::all_of(positive_fields, IsPositive) && std::ranges::all_of(non_negative_fields, IsNonNegative);
 }
 
 /**
@@ -183,7 +193,7 @@ const char *GetPentodeSubcircuitName() {
  * @note    Nodalys simulates the pentode natively without parsing this subcircuit, and ngspice refuses it.
  */
 std::string FormatPentodeSubcircuit() {
-    return ".subckt imcsim_pentode p g1 g2 k params: MU=11 EX=1.35 KG1=630.3 KG2=2867.5 KP=60 KVB=24 RGI=2000 "
+    return ".subckt imcsim_pentode p g1 g2 k params: MU=12.09 EX=1.454 KG1=793.3 KG2=3522.0 KP=46.3 KVB=37.3 RGI=2000 "
            "CG1P=1.1p CG1K=15p CPK=8p CG2K=1p\n"
            "E1 1 0 VALUE={V(g2,k)/KP*LOG(1+EXP(KP*(1/MU+V(g1,k)/V(g2,k))))}\n"
            "G1 p k VALUE={(PWR(V(1),EX)+PWRS(V(1),EX))/KG1*ATAN(V(p,k)/KVB)}\n"
