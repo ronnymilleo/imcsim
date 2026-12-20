@@ -703,6 +703,32 @@ TEST_CASE("Both backends agree on the operating point and transient of a uA741 f
     CheckTransientParity(circuit, {.StopTime = 2e-3, .TimeStep = 5e-6});
 }
 
+TEST_CASE("Both backends agree on the operating point, AC sweep and transient of a TL072 follower") {
+    Core::VoltageSource input;
+    input.SetName("Vin1");
+    input.SetSourceType(Core::VoltageSource::SourceType::AC);
+    input.SetAC({.Amplitude = 1.0, .Frequency = 1e3, .Offset = 0.0, .Magnitude = 1.0});
+    Core::OpAmp follower;
+    follower.SetName("U1");
+    follower.SetModel(*Core::FindOpAmpModel(Core::ComponentType::OP_AMP, "TL072"));
+    Core::VCC positive;
+    positive.SetName("V1");
+    positive.SetValue(15.0);
+    Core::VCC negative;
+    negative.SetName("V2");
+    negative.SetValue(-15.0);
+    Core::Ground ground;
+    Core::Circuit circuit;
+    circuit.Add(input, {1, 0});
+    circuit.Add(follower, {2, 1, 2, 3, 4});
+    circuit.Add(positive, {3});
+    circuit.Add(negative, {4});
+    circuit.Add(ground, {0});
+    CheckOperatingPointParity(circuit);
+    CheckACSweepParity(circuit, {.StartFrequency = 100.0, .StopFrequency = 10e6, .PointsPerDecade = 5});
+    CheckTransientParity(circuit, {.StopTime = 2e-3, .TimeStep = 5e-6});
+}
+
 TEST_CASE("Both backends agree on the operating point and transient of a transformer") {
     Core::VoltageSource source;
     source.SetName("V1");
