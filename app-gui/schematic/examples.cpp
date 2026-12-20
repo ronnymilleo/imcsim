@@ -786,6 +786,16 @@ constexpr auto EXAMPLES = std::to_array<Example>({
             "Nodalys: run the transient to compare layer rails, gate switching, and peak vs. average LED currents.",
         .FileName = "led_cube_driver_slice.imcsim",
     },
+    {
+        .Title = "Single-ended Class-A tube guitar amplifier",
+        .Group = "Audio",
+        .Description =
+            "A 12AX7 triode preamp stage drives an EL84 power pentode through a coupling capacitor and passive RC "
+            "tone network into a 25:1 output transformer (5 kOhm to 8 Ohm speaker load). Runs natively on Nodalys: "
+            "switch the backend to Nodalys and run the transient to inspect the preamp gain, power-tube swing, "
+            "warm filament glow and audio output across the 8 Ohm speaker.",
+        .FileName = "tube_guitar_amplifier.imcsim",
+    },
 });
 
 } // namespace
