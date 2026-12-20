@@ -729,6 +729,43 @@ TEST_CASE("Both backends agree on the operating point, AC sweep and transient of
     CheckTransientParity(circuit, {.StopTime = 2e-3, .TimeStep = 5e-6});
 }
 
+TEST_CASE("Both backends agree on the operating point of a TL072 follower in forward-biased input regimes") {
+    /**
+     * @struct  SupplyCase
+     * @brief   Supply rails and DC input voltage for one TL072 follower operating-point parity check.
+     */
+    struct SupplyCase {
+        double Vcc;
+        double Vee;
+        double Vin;
+    };
+
+    const auto supply_case = GENERATE(SupplyCase{.Vcc = 5.0, .Vee = 0.0, .Vin = 0.2},
+                                      SupplyCase{.Vcc = 5.0, .Vee = -15.0, .Vin = 0.2},
+                                      SupplyCase{.Vcc = 15.0, .Vee = -15.0, .Vin = -14.0});
+    CAPTURE(supply_case.Vcc, supply_case.Vee, supply_case.Vin);
+    Core::VoltageSource input;
+    input.SetName("Vin1");
+    input.SetValue(supply_case.Vin);
+    Core::OpAmp follower;
+    follower.SetName("U1");
+    follower.SetModel(*Core::FindOpAmpModel(Core::ComponentType::OP_AMP, "TL072"));
+    Core::VCC positive;
+    positive.SetName("V1");
+    positive.SetValue(supply_case.Vcc);
+    Core::VCC negative;
+    negative.SetName("V2");
+    negative.SetValue(supply_case.Vee);
+    Core::Ground ground;
+    Core::Circuit circuit;
+    circuit.Add(input, {1, 0});
+    circuit.Add(follower, {2, 1, 2, 3, 4});
+    circuit.Add(positive, {3});
+    circuit.Add(negative, {4});
+    circuit.Add(ground, {0});
+    CheckOperatingPointParity(circuit);
+}
+
 TEST_CASE("Both backends agree on the operating point and transient of a transformer") {
     Core::VoltageSource source;
     source.SetName("V1");

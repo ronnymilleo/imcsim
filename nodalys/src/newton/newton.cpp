@@ -1,7 +1,7 @@
 /**
  * @file    newton.cpp
- * @brief   Newton-Raphson driver of Nodalys: the iteration loop, its convergence test, and the homotopy
- *          fallback strategies (`gmin stepping` and `source stepping`).
+ * @brief   Newton-Raphson driver of Nodalys: the iteration loop, its convergence test, and the fallback strategies
+ *          (`damped Newton`, `gmin stepping` and `source stepping`).
  * @details
  * ### How the Newton-Raphson Loop Works (`RunNewton`)
  * Each iteration \f$k = 1 \dots \text{MaxIterations}\f$ performs 5 steps:
@@ -10,7 +10,10 @@
  *    `.ic` / `.nodeset` clamps, and add \f$G_{\min}\f$ to all node diagonals.
  * 2. **Solve**: Factorize \f$A\f$ with partial-pivoting LU and solve \f$A \cdot x_{\text{cand}} = \text{rhs}\f$.
  * 3. **Damp / Limit (`PNJLIM`)**: Call `device->Limit(x_cand, x_prev)` so forward-biased PN junctions cannot jump by
- *    more than a few thermal voltages \f$V_T\f$ in a single step.
+ *    more than a few thermal voltages \f$V_T\f$ in a single step. If the per-device pass, `gmin stepping`, and
+ *    `source stepping` all fail (for example, when shared-node mutations fight each other across a differential pair
+ *    or series clamp diodes), the fallback `damped Newton` pass scales the Newton step uniformly along
+ *    \f$x_{\text{cand}} - x_{\text{prev}}\f$ instead.
  * 4. **Step-Delta Convergence Check**: Require that no junction was limited on this step and that every unknown \f$i\f$
  *    changed by less than its tolerance. (For node voltages, \f$0.1 \times \text{RelTol}\f$ is used on the step delta
  * so that exponential junction currents \f$I \propto e^{V/V_T}\f$ also settle within \f$\text{RelTol}\f$.)
@@ -22,6 +25,7 @@
 
 #include "devices/sources/independent_sources.h"
 #include "devices/stamp_helpers.h"
+#include "newton/newton_limit.h"
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -111,19 +115,6 @@ bool VerifyConverged(const StampContext &context,
              : context.Compiled.System->CheckResidual(x, options.VoltageAbsTol, options.CurrentAbsTol, options.RelTol);
 }
 
-bool LimitDevices(const std::vector<std::unique_ptr<Device>> &devices,
-                  std::vector<double> &candidate,
-                  const std::vector<double> &x) {
-    bool any_limited = false;
-    for (const std::unique_ptr<Device> &device : devices) {
-        if (const NonlinearDevice *nonlinear = device->AsNonlinear();
-            nonlinear != nullptr && nonlinear->Limit(candidate, x)) {
-            any_limited = true;
-        }
-    }
-    return any_limited;
-}
-
 /**
  * @brief   The largest change from the previous iterate, over the tolerance each unknown allows.
  * @return  The worst normalized step; 1 or less means every unknown moved within its tolerance.
@@ -150,32 +141,47 @@ bool IsStepDeltaWithinTolerance(const MnaSystem &sys,
     return StepDeltaNorm(sys, candidate, x, options) <= 1.0;
 }
 
+/**
+ * @brief   Allocates the reusable vectors for one Newton loop.
+ */
+StepWorkspace MakeStepWorkspace(const MnaSystem &sys) {
+    const auto size = static_cast<std::size_t>(sys.GetSize());
+    return {.Candidate = std::vector<double>(size, 0.0),
+            .Trial = std::vector<double>(size, 0.0),
+            .Scratch = std::vector<double>(size, 0.0)};
+}
+
 int RunNewton(CompiledCircuit &compiled,
               std::vector<double> &x,
               const ConvergenceOptions &options,
               const double gmin,
               const TimeContext &time,
               const bool is_nodeset_pass,
-              std::string &fault) {
+              std::string &fault,
+              const LimitMode limiting = LimitMode::PER_DEVICE) {
     MnaSystem &sys = *compiled.System;
     const StampContext context{compiled, time, gmin, is_nodeset_pass};
-    std::vector<double> candidate(static_cast<std::size_t>(sys.GetSize()), 0.0);
-
+    StepWorkspace work = MakeStepWorkspace(sys);
     for (int iteration = 1; iteration <= options.MaxIterations; ++iteration) {
         StampCircuit(context, x);
         const std::string_view stamp_fault = FindFault(compiled.Devices);
         if (!stamp_fault.empty()) {
             fault = stamp_fault;
         }
-        if (!sys.Solve(candidate)) {
+        if (!sys.Solve(work.Candidate)) {
             return 0;
         }
-        const bool any_limited = LimitDevices(compiled.Devices, candidate, x);
+        const LimitOutcome outcome = ApplyStepLimits(compiled.Devices, work, x, limiting);
+        if (outcome == LimitOutcome::FAILED) {
+            return 0;
+        }
+        const bool any_limited = outcome == LimitOutcome::DAMPED;
         const bool is_traced = options.Trace != nullptr;
-        const double step_delta = is_traced ? StepDeltaNorm(sys, candidate, x, options) : 0.0;
-        const bool converged = iteration >= 2 && !any_limited && stamp_fault.empty()
-                            && (is_traced ? step_delta <= 1.0 : IsStepDeltaWithinTolerance(sys, candidate, x, options));
-        x = candidate;
+        const double step_delta = is_traced ? StepDeltaNorm(sys, work.Candidate, x, options) : 0.0;
+        const bool converged =
+            iteration >= 2 && !any_limited && stamp_fault.empty()
+            && (is_traced ? step_delta <= 1.0 : IsStepDeltaWithinTolerance(sys, work.Candidate, x, options));
+        x = work.Candidate;
         if (is_traced) {
             options.Trace->push_back(MeasureIteration(context, x, options, step_delta, any_limited));
         }
@@ -275,7 +281,30 @@ bool TrySourceStepping(CompiledCircuit &compiled,
 }
 
 /**
- * @brief   The three strategies that find a solution: plain Newton, gmin stepping and source stepping.
+ * @brief   Damped Newton: scales each Newton step uniformly along `candidate - x` so sibling devices sharing a node
+ *          never corrupt one another's junction voltage during limiting.
+ */
+bool TryDampedNewton(CompiledCircuit &compiled,
+                     std::vector<double> &x,
+                     const std::vector<double> &start,
+                     const TimeContext &time,
+                     const bool is_nodeset_pass,
+                     const ConvergenceOptions &options,
+                     NewtonOutcome &outcome) {
+    x = start;
+    const int iterations =
+        RunNewton(compiled, x, options, options.Gmin, time, is_nodeset_pass, outcome.Fault, LimitMode::PROPORTIONAL);
+    if (!iterations) {
+        return false;
+    }
+    outcome.Converged = true;
+    outcome.Iterations = iterations;
+    outcome.Strategy = "damped Newton";
+    return true;
+}
+
+/**
+ * @brief   The strategies that find a solution: plain Newton, gmin stepping, source stepping and damped Newton.
  * @param[in] is_warm_start  Starts the plain attempt from the iterate it is given and not from the seeds of the
  *                           devices, for the pass that continues from a point already found.
  */
@@ -288,16 +317,21 @@ NewtonOutcome SolveWithStrategies(CompiledCircuit &compiled,
     if (!is_warm_start) {
         SeedOperatingPoint(compiled, x, time);
     }
+    const std::vector<double> start = x;
     NewtonOutcome outcome;
     if (const int iterations = RunNewton(compiled, x, options, options.Gmin, time, is_nodeset_pass, outcome.Fault)) {
         outcome.Converged = true;
         outcome.Iterations = iterations;
         return outcome;
     }
-    if (TryGminStepping(compiled, x, time, is_nodeset_pass, options, outcome)) {
+    if (TryGminStepping(compiled, x, time, is_nodeset_pass, options, outcome)
+        || TrySourceStepping(compiled, x, time, is_nodeset_pass, options, outcome)) {
         return outcome;
     }
-    TrySourceStepping(compiled, x, time, is_nodeset_pass, options, outcome);
+    // Mid-transient steps let RetryAfterNonConvergence shrink the time step rather than settling onto a ringing branch
+    if (IsOperatingPointSolve(time)) {
+        TryDampedNewton(compiled, x, start, time, is_nodeset_pass, options, outcome);
+    }
     return outcome;
 }
 

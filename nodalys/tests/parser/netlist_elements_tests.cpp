@@ -450,4 +450,32 @@ TEST_CASE("A Boyle op-amp with a P-JFET input stage matches bias current, DC gai
         REQUIRE(op.has_value());
         CHECK_THAT(op->NodeVoltages[4], WithinAbs(-12.0, 2e-3));
     }
+
+    SECTION("Converges when the P-JFET input stage enters forward bias across supply regimes") {
+        /**
+         * @struct  Regime
+         * @brief   Supply rails, DC input voltage, and expected follower output voltage for one bias regime.
+         */
+        struct Regime {
+            double Vcc;
+            double Vee;
+            double Vin;
+            double ExpectedOut;
+        };
+
+        const auto regime = GENERATE(Regime{.Vcc = 5.0, .Vee = 0.0, .Vin = 0.2, .ExpectedOut = 1.425},
+                                     Regime{.Vcc = 5.0, .Vee = -15.0, .Vin = 0.2, .ExpectedOut = 0.200},
+                                     Regime{.Vcc = 15.0, .Vee = -15.0, .Vin = -14.0, .ExpectedOut = -13.565});
+        CAPTURE(regime.Vcc, regime.Vee, regime.Vin);
+        Nodalys::CircuitBuilder builder;
+        builder.AddVdc("VCC", 1, 0, regime.Vcc);
+        builder.AddVdc("VEE", 2, 0, regime.Vee);
+        builder.AddVdc("VIN", 3, 0, regime.Vin);
+        builder.AddBoyleOpAmp("U1", 4, 3, 4, 1, 2, make_tl072_params());
+        const auto circuit = builder.Build();
+        REQUIRE(circuit.has_value());
+        const auto op = Nodalys::ComputeOperatingPoint(*circuit);
+        REQUIRE(op.has_value());
+        CHECK_THAT(op->NodeVoltages[4], WithinAbs(regime.ExpectedOut, 5e-3));
+    }
 }
