@@ -453,4 +453,23 @@ Nodalys::BoyleOpAmpParameters ToNodalys(const OpAmpParameters &parameters) {
     };
 }
 
+/**
+ * @brief   Turns a triode's Koren model parameters into those Nodalys's native TriodeDevice takes.
+ * @param[in] parameters  Triode parameters and ratings (ratings are checked by imcsim only).
+ * @return  Equivalent Nodalys triode parameters.
+ */
+Nodalys::TriodeParameters ToNodalys(const TriodeParameters &parameters) {
+    return {
+        .Mu = parameters.Mu,
+        .Exponent = parameters.Exponent,
+        .Kg1 = parameters.Kg1,
+        .Kp = parameters.Kp,
+        .Kvb = parameters.Kvb,
+        .GridResistance = parameters.GridResistance,
+        .GridPlateCapacitance = parameters.GridPlateCapacitance,
+        .GridCathodeCapacitance = parameters.GridCathodeCapacitance,
+        .PlateCathodeCapacitance = parameters.PlateCathodeCapacitance,
+    };
+}
+
 } // namespace Core

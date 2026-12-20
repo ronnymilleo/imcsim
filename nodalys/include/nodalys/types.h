@@ -7,6 +7,7 @@
 #define NODALYS_TYPES_H
 
 #include "nodalys/semiconductor_types.h"
+#include "nodalys/vacuum_tube_types.h"
 #include "nodalys/waveform_types.h"
 #include <array>
 #include <complex>

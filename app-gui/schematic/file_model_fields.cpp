@@ -11,6 +11,7 @@
 #include "circuit/components/jfet.h"
 #include "circuit/components/mosfet.h"
 #include "circuit/components/op_amp.h"
+#include "circuit/components/triode.h"
 #include "nlohmann/json.hpp"
 #include "schematic/file_json.h"
 #include <algorithm>
@@ -119,6 +120,21 @@ constexpr auto IGBT_KEYS = std::to_array<ParameterKey<Core::IGBTParameters>>({
     {"pmax", &Core::IGBTParameters::MaxPower},
 });
 
+constexpr auto TRIODE_KEYS = std::to_array<ParameterKey<Core::TriodeParameters>>({
+    {"mu", &Core::TriodeParameters::Mu},
+    {"ex", &Core::TriodeParameters::Exponent},
+    {"kg1", &Core::TriodeParameters::Kg1},
+    {"kp", &Core::TriodeParameters::Kp},
+    {"kvb", &Core::TriodeParameters::Kvb},
+    {"rgi", &Core::TriodeParameters::GridResistance},
+    {"cgp", &Core::TriodeParameters::GridPlateCapacitance},
+    {"cgk", &Core::TriodeParameters::GridCathodeCapacitance},
+    {"cpk", &Core::TriodeParameters::PlateCathodeCapacitance},
+    {"vamax", &Core::TriodeParameters::MaxPlateVoltage},
+    {"iamax", &Core::TriodeParameters::MaxPlateCurrent},
+    {"pamax", &Core::TriodeParameters::MaxPlatePower},
+});
+
 constexpr auto OP_AMP_KEYS = std::to_array<ParameterKey<Core::OpAmpParameters>>({
     {"avol_db", &Core::OpAmpParameters::OpenLoopGainDecibels},
     {"gbw", &Core::OpAmpParameters::GainBandwidth},
@@ -166,6 +182,8 @@ constexpr auto MOSFET_MODELS =
     MakeModelCodec<Core::MOSFET>(MOSFET_KEYS, Core::CUSTOM_MOSFET_MODEL_NAME, &Core::FindMOSFETModel);
 constexpr auto JFET_MODELS = MakeModelCodec<Core::JFET>(JFET_KEYS, Core::CUSTOM_JFET_MODEL_NAME, &Core::FindJFETModel);
 constexpr auto IGBT_MODELS = MakeModelCodec<Core::IGBT>(IGBT_KEYS, Core::CUSTOM_IGBT_MODEL_NAME, &Core::FindIGBTModel);
+constexpr auto TRIODE_MODELS =
+    MakeModelCodec<Core::Triode>(TRIODE_KEYS, Core::CUSTOM_TRIODE_MODEL_NAME, &Core::FindTriodeModel);
 constexpr auto OP_AMP_MODELS =
     MakeModelCodec<Core::OpAmp>(OP_AMP_KEYS, Core::CUSTOM_OP_AMP_MODEL_NAME, &Core::FindOpAmpModel);
 
@@ -369,6 +387,7 @@ constexpr auto MODEL_CODECS = std::to_array<ModelFieldCodec>({
     {&Core::IsMOSFET, &WriteMOSFETModel, &ReadMOSFETModel},
     {&Core::IsJFET, &WriteModel<JFET_MODELS>, &ReadModel<JFET_MODELS>},
     {&Core::IsIGBT, &WriteModel<IGBT_MODELS>, &ReadModel<IGBT_MODELS>},
+    {&Core::IsTriode, &WriteModel<TRIODE_MODELS>, &ReadModel<TRIODE_MODELS>},
     {&IsOpAmp, &WriteOpAmpModel, &ReadOpAmpModel},
 });
 

@@ -22,6 +22,7 @@
 #include "circuit/components/thyristor.h"
 #include "circuit/components/touchstone_block.h"
 #include "circuit/components/transmission_line.h"
+#include "circuit/components/triode.h"
 #include "circuit/components/voltage_controlled_switch.h"
 #include <nodalys/types.h>
 
@@ -67,6 +68,9 @@ Nodalys::RfBlockParameters ToNodalys(const RfBlockParameters &parameters);
 
 // Op-amps
 Nodalys::BoyleOpAmpParameters ToNodalys(const OpAmpParameters &parameters);
+
+// Vacuum tubes
+Nodalys::TriodeParameters ToNodalys(const TriodeParameters &parameters);
 
 } // namespace Core
 

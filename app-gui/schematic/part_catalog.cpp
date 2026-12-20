@@ -39,6 +39,7 @@ constexpr auto TRANSISTORS = std::to_array({ComponentType::NPN,
                                             ComponentType::NJF,
                                             ComponentType::PJF,
                                             ComponentType::IGBT});
+constexpr auto VACUUM_TUBES = std::to_array({ComponentType::TRIODE});
 constexpr auto CONTROLLED = std::to_array({ComponentType::VCVS,
                                            ComponentType::VCCS,
                                            ComponentType::CCCS,
@@ -90,6 +91,7 @@ const auto SOURCE_SECTION = std::to_array<RailEntry>({
 const auto ACTIVE_SECTION = std::to_array<RailEntry>({
     {.Name = "Diodes", .Parts = DIODES},
     {.Name = "Transistors", .Parts = TRANSISTORS},
+    {.Name = "Vacuum tubes", .Parts = VACUUM_TUBES},
     {.Name = "Op-amp", .Parts = OP_AMP},
     {.Name = "Controlled sources", .Parts = CONTROLLED},
 });

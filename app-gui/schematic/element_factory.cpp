@@ -43,6 +43,7 @@
 #include "ui_elements/ui_transfer_function_block.h"
 #include "ui_elements/ui_transformer.h"
 #include "ui_elements/ui_transmission_line.h"
+#include "ui_elements/ui_triode.h"
 #include "ui_elements/ui_vcc.h"
 #include "ui_elements/ui_voltage_source.h"
 #include <algorithm>
@@ -95,6 +96,7 @@ constexpr auto PARTS = std::to_array<PartInfo>({
     {Core::ComponentType::NJF, "N-channel JFET", "j201 2n5457 2n5458 bf245b"},
     {Core::ComponentType::PJF, "P-channel JFET", "j175 2n5460"},
     {Core::ComponentType::IGBT, "IGBT"},
+    {Core::ComponentType::TRIODE, "Vacuum tube triode", "triode tube valve 12ax7 ecc83 12au7 ecc82 12at7 ecc81 6sn7"},
     {Core::ComponentType::VCVS, "VCVS (E)"},
     {Core::ComponentType::VCCS, "VCCS (G)"},
     {Core::ComponentType::CCCS, "CCCS (F)"},
@@ -177,6 +179,7 @@ constexpr auto ELEMENT_FACTORIES = std::to_array<ElementFactory>({
     {.Type = Core::ComponentType::NJF, .Create = &MakeElement<UIJFET>},
     {.Type = Core::ComponentType::PJF, .Create = &MakeElement<UIJFET>},
     {.Type = Core::ComponentType::IGBT, .Create = &MakeElement<UIIGBT>},
+    {.Type = Core::ComponentType::TRIODE, .Create = &MakeElement<UITriode>},
     {.Type = Core::ComponentType::VCVS, .Create = &MakeElement<UIControlledSource>},
     {.Type = Core::ComponentType::VCCS, .Create = &MakeElement<UIControlledSource>},
     {.Type = Core::ComponentType::CCCS, .Create = &MakeElement<UIControlledSource>},

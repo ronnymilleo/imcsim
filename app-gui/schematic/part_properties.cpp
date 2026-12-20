@@ -15,6 +15,7 @@
 #include "circuit/components/op_amp.h"
 #include "circuit/components/source.h"
 #include "circuit/components/switch.h"
+#include "circuit/components/triode.h"
 #include <algorithm>
 #include <array>
 
@@ -86,7 +87,7 @@ bool HasPropertyFields(const Core::Component &component) {
  */
 bool HasModelChoice(const Core::ComponentType type) {
     return Core::IsDiode(type) || Core::IsBJT(type) || Core::IsMOSFET(type) || Core::IsJFET(type) || Core::IsIGBT(type)
-        || type == Core::ComponentType::OP_AMP;
+        || Core::IsTriode(type) || type == Core::ComponentType::OP_AMP;
 }
 
 /**
@@ -110,6 +111,9 @@ bool ShowsValueFields(const Core::Component &component) {
     }
     if (Core::IsIGBT(type)) {
         return static_cast<const Core::IGBT &>(component).IsCustom();
+    }
+    if (Core::IsTriode(type)) {
+        return static_cast<const Core::Triode &>(component).IsCustom();
     }
     // The ideal op-amp has its gain-bandwidth product to edit
     if (type == Core::ComponentType::OP_AMP) {

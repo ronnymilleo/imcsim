@@ -16,6 +16,7 @@
 #include "overlays/node_readouts.h"
 #include "overlays/part_heat.h"
 #include "overlays/readout_placement.h"
+#include "overlays/tube_glow.h"
 #include "results/ac_sensitivity_view.h"
 #include "results/current_flow.h"
 #include "results/sensitivity_view.h"
@@ -65,6 +66,10 @@ constexpr float HEAT_GLOW_MIN_RADIUS = 1.5f;
 constexpr float HEAT_GLOW_MAX_RADIUS = 2.5f;
 /// The warm orange of a hot resistor.
 constexpr ImVec4 HEAT_LIGHT = {1.0f, 0.45f, 0.1f, 1.0f};
+/// Warm amber glow of a vacuum tube filament.
+constexpr ImVec4 TUBE_LIGHT = {1.0f, 0.55f, 0.15f, 1.0f};
+constexpr float TUBE_GLOW_MIN_RADIUS = 1.6f;
+constexpr float TUBE_GLOW_MAX_RADIUS = 2.6f;
 constexpr float ADDITIVE_GLOW_INTENSITY = 0.9f;
 constexpr float BLENDED_GLOW_INTENSITY = 0.5f;
 /// A selected wire keeps its heat color and gets a halo behind it this much wider, in pixels.
@@ -343,6 +348,11 @@ void SchematicOverlays::DrawGlows(ImDrawList *draw_list,
         for (const HeatGlow &resistor :
              ComputeHeatGlows(schematic.GetElements(), displayed->Powers, displayed->Scale)) {
             add_glow(resistor.Center, HEAT_LIGHT, resistor.Brightness, HEAT_GLOW_MIN_RADIUS, HEAT_GLOW_MAX_RADIUS);
+        }
+    }
+    if (leds || resistors) {
+        for (const TubeGlow &tube : ComputeTubeGlows(schematic.GetElements(), displayed->Point.Currents)) {
+            add_glow(tube.Center, TUBE_LIGHT, tube.Brightness, TUBE_GLOW_MIN_RADIUS, TUBE_GLOW_MAX_RADIUS);
         }
     }
     m_GlowRenderer.AddGlows(draw_list, glows, additive);
