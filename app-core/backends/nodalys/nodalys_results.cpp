@@ -5,7 +5,7 @@
 
 #include "backends/nodalys/nodalys_results.h"
 
-#include "circuit/components/changeover_switch.h"
+#include "backends/nodalys/changeover_currents.h"
 #include "simulation/ac_sensitivity.h"
 #include "simulation/pole_zero.h"
 #include "simulation/ratings.h"
@@ -40,67 +40,6 @@ std::vector<ComponentTrace> ToTraces(std::vector<Nodalys::ComponentTrace> traces
         converted.push_back({std::move(trace.Name), std::move(trace.Values)});
     }
     return converted;
-}
-
-/**
- * @brief   Appends one changeover switch pole's COM current to an operating-point result by summing its two throws.
- */
-void AppendChangeoverOpCurrent(std::vector<ComponentCurrent> &currents,
-                               const std::string_view part_name,
-                               const std::string_view label,
-                               const std::string_view suffix_a,
-                               const std::string_view suffix_b) {
-    const std::string name_a = std::format("R-{}{}", part_name, suffix_a);
-    const std::string name_b = std::format("R-{}{}", part_name, suffix_b);
-    const auto branch_a = std::ranges::find(currents, name_a, &ComponentCurrent::Name);
-    const auto branch_b = std::ranges::find(currents, name_b, &ComponentCurrent::Name);
-    if (branch_a == currents.end() || branch_b == currents.end()) {
-        return;
-    }
-    currents.push_back({std::format("{}.{}", part_name, label), branch_a->Current + branch_b->Current});
-}
-
-/**
- * @brief   Appends one changeover switch pole's COM current trace to a transient result by summing its two throws.
- */
-void AppendChangeoverTransientCurrent(std::vector<ComponentTrace> &currents,
-                                      const std::string_view part_name,
-                                      const std::string_view label,
-                                      const std::string_view suffix_a,
-                                      const std::string_view suffix_b) {
-    const std::string name_a = std::format("R-{}{}", part_name, suffix_a);
-    const std::string name_b = std::format("R-{}{}", part_name, suffix_b);
-    const auto branch_a = std::ranges::find(currents, name_a, &ComponentTrace::Name);
-    const auto branch_b = std::ranges::find(currents, name_b, &ComponentTrace::Name);
-    if (branch_a == currents.end() || branch_b == currents.end()
-        || branch_a->Values.size() != branch_b->Values.size()) {
-        return;
-    }
-    std::vector<double> summed(branch_a->Values.size(), 0.0);
-    for (std::size_t index = 0; index < summed.size(); ++index) {
-        summed[index] = branch_a->Values[index] + branch_b->Values[index];
-    }
-    currents.push_back({std::format("{}.{}", part_name, label), std::move(summed)});
-}
-
-/**
- * @brief   Synthesizes SPDT/DPDT `COM` currents matching the ngspice probe names from lowered `R-` throw branches.
- */
-template <typename CurrentRow, typename AppendFn>
-void AddChangeoverCurrents(const Circuit &circuit, std::vector<CurrentRow> &currents, const AppendFn &append) {
-    for (const CircuitEntry &entry : circuit.GetEntries()) {
-        const ComponentType type = entry.Part->GetType();
-        if (!IsChangeoverSwitch(type)) {
-            continue;
-        }
-        const std::string &name = entry.Part->GetName();
-        if (type == ComponentType::SPDT) {
-            append(currents, name, "COM", "a", "b");
-        } else {
-            append(currents, name, "COM1", "1a", "1b");
-            append(currents, name, "COM2", "2a", "2b");
-        }
-    }
 }
 
 /**
@@ -162,7 +101,7 @@ OperatingPoint ToOperatingPoint(const Circuit &circuit, Nodalys::OperatingPointR
                                      .StepDelta = iteration.StepDelta,
                                      .IsLimited = iteration.IsLimited});
     }
-    AddChangeoverCurrents(circuit, point.Currents, AppendChangeoverOpCurrent);
+    AddChangeoverCurrents(circuit, point.Currents);
     AddRatingWarnings(circuit, point);
     return point;
 }
@@ -198,7 +137,7 @@ ToFinishedTransient(const Circuit &circuit, Nodalys::TransientResult result, con
             "and the other capacitors and inductors from zero, since the operating point is not computed "
             "first");
     }
-    AddChangeoverCurrents(circuit, transient.Currents, AppendChangeoverTransientCurrent);
+    AddChangeoverCurrents(circuit, transient.Currents);
     AddRatingWarnings(circuit, transient);
     return transient;
 }
@@ -227,6 +166,20 @@ DCSweep ToDCSweep(Nodalys::DcSweepResult result, const int node_count) {
 }
 
 /**
+ * @brief   Converts a Nodalys DC sweep result and synthesizes SPDT/DPDT `COM` current traces.
+ * @param[in] circuit  Circuit that was simulated.
+ * @param[in] result   Raw Nodalys DC sweep output.
+ * @return  Converted DCSweep result with synthesized changeover switch currents.
+ */
+DCSweep ToDCSweep(const Circuit &circuit, Nodalys::DcSweepResult result) {
+    DCSweep sweep = ToDCSweep(std::move(result), circuit.GetNodeCount());
+    for (DCSweepCurve &curve : sweep.Curves) {
+        AddChangeoverCurrents(circuit, curve.Currents);
+    }
+    return sweep;
+}
+
+/**
  * @brief   Converts a Nodalys AC sweep result to an imcsim ACSweep trimmed to top-level circuit nodes.
  * @param[in] result      Raw Nodalys AC sweep output.
  * @param[in] node_count  Number of top-level circuit nodes.
@@ -241,6 +194,18 @@ ACSweep ToACSweep(Nodalys::AcSweepResult result, const int node_count) {
                    .CurrentMagnitudesDecibels = ToTraces(std::move(result.CurrentMagnitudesDecibels)),
                    .CurrentPhasesDegrees = ToTraces(std::move(result.CurrentPhasesDegrees)),
                    .IsComplete = result.IsComplete};
+}
+
+/**
+ * @brief   Converts a Nodalys AC sweep result and synthesizes SPDT/DPDT `COM` current magnitude and phase traces.
+ * @param[in] circuit  Circuit that was simulated.
+ * @param[in] result   Raw Nodalys AC sweep output.
+ * @return  Converted ACSweep result with synthesized changeover switch currents.
+ */
+ACSweep ToACSweep(const Circuit &circuit, Nodalys::AcSweepResult result) {
+    ACSweep sweep = ToACSweep(std::move(result), circuit.GetNodeCount());
+    AddChangeoverAcCurrents(circuit, sweep.CurrentMagnitudesDecibels, sweep.CurrentPhasesDegrees);
+    return sweep;
 }
 
 /**

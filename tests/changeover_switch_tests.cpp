@@ -6,6 +6,7 @@
 
 #include "backends/ngspice/ngspice_backend.h"
 #include "backends/nodalys/nodalys_backend.h"
+#include "backends/nodalys/nodalys_monitors.h"
 #include "backends/nodalys/session_cache.h"
 #include "canvas/schematic_canvas.h"
 #include "circuit/circuit.h"
@@ -98,6 +99,78 @@ bool NetlistAgreesWithChange(const Core::Circuit &circuit, const Core::LiveChang
         line_start = line_end == std::string::npos ? netlist.size() : line_end + 1;
     }
     return false;
+}
+
+const Core::ComponentTrace *FindTrace(const std::vector<Core::ComponentTrace> &traces, const std::string &name) {
+    const auto found = std::ranges::find(traces, name, &Core::ComponentTrace::Name);
+    return found != traces.end() ? &(*found) : nullptr;
+}
+
+double WrappedPhaseDeltaDegrees(const double actual, const double expected) {
+    double diff = std::fmod(actual - expected, 360.0);
+    if (diff > 180.0) {
+        diff -= 360.0;
+    } else if (diff < -180.0) {
+        diff += 360.0;
+    }
+    return diff;
+}
+
+void CheckComCurrentsParity(const Core::Circuit &dc_circuit,
+                            const Core::Circuit &ac_circuit,
+                            const std::vector<std::string> &expected_names) {
+    Core::NodalysBackend nodalys;
+    Core::NgspiceBackend ngspice;
+    const Core::DCSweepSettings dc_settings{
+        .Swept = {.Source = "V1", .Start = 2.0, .Stop = 10.0, .Step = 2.0},
+    };
+    const Core::ACSweepSettings ac_settings{
+        .StartFrequency = 100.0,
+        .StopFrequency = 10e3,
+        .PointsPerDecade = 3,
+    };
+
+    const Core::DCSweepRun nod_dc =
+        nodalys.RunDCSweep(dc_circuit, dc_settings, std::nullopt, Core::RunMonitor{}, false);
+    const Core::DCSweepRun ngs_dc =
+        ngspice.RunDCSweep(dc_circuit, dc_settings, std::nullopt, Core::RunMonitor{}, false);
+    REQUIRE(nod_dc.Result.has_value());
+    REQUIRE(ngs_dc.Result.has_value());
+    REQUIRE(nod_dc.Result->Curves.size() == 1);
+    REQUIRE(ngs_dc.Result->Curves.size() == 1);
+    for (const std::string &name : expected_names) {
+        const Core::ComponentTrace *nod_trace = FindTrace(nod_dc.Result->Curves.front().Currents, name);
+        const Core::ComponentTrace *ngs_trace = FindTrace(ngs_dc.Result->Curves.front().Currents, name);
+        REQUIRE(nod_trace != nullptr);
+        REQUIRE(ngs_trace != nullptr);
+        REQUIRE(nod_trace->Values.size() == ngs_trace->Values.size());
+        for (std::size_t i = 0; i < nod_trace->Values.size(); ++i) {
+            CHECK_THAT(nod_trace->Values[i], WithinRel(ngs_trace->Values[i], 1e-3));
+        }
+    }
+
+    const Core::ACSweepRun nod_ac =
+        nodalys.RunACSweep(ac_circuit, ac_settings, std::nullopt, Core::RunMonitor{}, false);
+    const Core::ACSweepRun ngs_ac =
+        ngspice.RunACSweep(ac_circuit, ac_settings, std::nullopt, Core::RunMonitor{}, false);
+    REQUIRE(nod_ac.Result.has_value());
+    REQUIRE(ngs_ac.Result.has_value());
+    for (const std::string &name : expected_names) {
+        const Core::ComponentTrace *nod_mag = FindTrace(nod_ac.Result->CurrentMagnitudesDecibels, name);
+        const Core::ComponentTrace *ngs_mag = FindTrace(ngs_ac.Result->CurrentMagnitudesDecibels, name);
+        const Core::ComponentTrace *nod_phase = FindTrace(nod_ac.Result->CurrentPhasesDegrees, name);
+        const Core::ComponentTrace *ngs_phase = FindTrace(ngs_ac.Result->CurrentPhasesDegrees, name);
+        REQUIRE(nod_mag != nullptr);
+        REQUIRE(ngs_mag != nullptr);
+        REQUIRE(nod_phase != nullptr);
+        REQUIRE(ngs_phase != nullptr);
+        REQUIRE(nod_mag->Values.size() == ngs_mag->Values.size());
+        REQUIRE(nod_phase->Values.size() == ngs_phase->Values.size());
+        for (std::size_t i = 0; i < nod_mag->Values.size(); ++i) {
+            CHECK_THAT(nod_mag->Values[i], WithinAbs(ngs_mag->Values[i], 0.05));
+            CHECK_THAT(WrappedPhaseDeltaDegrees(nod_phase->Values[i], ngs_phase->Values[i]), WithinAbs(0.0, 0.5));
+        }
+    }
 }
 
 /**
@@ -542,4 +615,71 @@ TEST_CASE("UIChangeoverSwitch renders distinct Throw A and Throw B arms in both 
         }
     }
     gui.FinishFrame();
+}
+
+TEST_CASE("Nodalys synthesizes SPDT COM and DPDT COM1/COM2 currents matching ngspice in DC and AC sweeps",
+          "[changeover_switch]") {
+    SECTION("SPDT SW1.COM matches ngspice in both Throw A and Throw B") {
+        SpdtFixture fixture;
+        for (const bool throw_b : {false, true}) {
+            CAPTURE(throw_b);
+            fixture.Switch.SetThrowB(throw_b);
+            CheckComCurrentsParity(fixture.BuildCircuit(false), fixture.BuildCircuit(true), {"SW1.COM"});
+        }
+    }
+
+    SECTION("DPDT SW1.COM1 and SW1.COM2 match ngspice in both Throw A and Throw B") {
+        DpdtBypassFixture fixture;
+        for (const bool throw_b : {false, true}) {
+            CAPTURE(throw_b);
+            fixture.Switch.SetThrowB(throw_b);
+            CheckComCurrentsParity(fixture.BuildCircuit(false), fixture.BuildCircuit(true), {"SW1.COM1", "SW1.COM2"});
+        }
+    }
+
+    SECTION("Streamed partial DC and AC sweep chunks include synthesized COM currents") {
+        SpdtFixture fixture;
+        const Core::Circuit circuit = fixture.BuildCircuit(false);
+        bool saw_dc_com = false;
+        bool saw_ac_com = false;
+        Core::RunMonitor monitor;
+        monitor.OnDcChunk = [&](const Core::DCSweep &partial) {
+            REQUIRE(partial.Curves.size() == 1);
+            const Core::ComponentTrace *com = FindTrace(partial.Curves.front().Currents, "SW1.COM");
+            REQUIRE(com != nullptr);
+            REQUIRE(com->Values.size() == 2);
+            CHECK_THAT(com->Values[0], WithinAbs(0.003, 1e-9));
+            CHECK_THAT(com->Values[1], WithinAbs(0.005, 1e-9));
+            saw_dc_com = true;
+        };
+        monitor.OnAcChunk = [&](const Core::ACSweep &partial) {
+            const Core::ComponentTrace *mag = FindTrace(partial.CurrentMagnitudesDecibels, "SW1.COM");
+            const Core::ComponentTrace *phase = FindTrace(partial.CurrentPhasesDegrees, "SW1.COM");
+            REQUIRE(mag != nullptr);
+            REQUIRE(phase != nullptr);
+            REQUIRE(mag->Values.size() == 1);
+            REQUIRE(phase->Values.size() == 1);
+            // 1 mA at 0 deg + 1 mA at 90 deg = sqrt(2) mA at 45 deg
+            CHECK_THAT(mag->Values[0], WithinAbs(20.0 * std::log10(std::sqrt(2.0) * 1e-3), 1e-6));
+            CHECK_THAT(phase->Values[0], WithinAbs(45.0, 1e-6));
+            saw_ac_com = true;
+        };
+        const Nodalys::RunMonitor bridged = Core::ToSweepMonitor(monitor, circuit);
+        Nodalys::DcSweepResult dc_partial;
+        dc_partial.SweptValues = {1.0, 2.0};
+        dc_partial.Curves.push_back(
+            {.StepValue = 0.0,
+             .NodeVoltages = {},
+             .Currents = {{.Name = "R-SW1a", .Values = {0.001, 0.002}}, {.Name = "R-SW1b", .Values = {0.002, 0.003}}}});
+        bridged.PostDcChunk(dc_partial);
+        CHECK(saw_dc_com);
+
+        Nodalys::AcSweepResult ac_partial;
+        ac_partial.Frequencies = {1e3};
+        ac_partial.CurrentMagnitudesDecibels = {{.Name = "R-SW1a", .Values = {-60.0}},
+                                                {.Name = "R-SW1b", .Values = {-60.0}}};
+        ac_partial.CurrentPhasesDegrees = {{.Name = "R-SW1a", .Values = {0.0}}, {.Name = "R-SW1b", .Values = {90.0}}};
+        bridged.PostAcChunk(ac_partial);
+        CHECK(saw_ac_com);
+    }
 }

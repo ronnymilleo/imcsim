@@ -228,7 +228,7 @@ DCSweepRun NodalysBackend::RunDCSweep(const Circuit &circuit,
                                       const RunMonitor &monitor,
                                       bool allow_warm_restart) {
     const Nodalys::DcSweepConfig config = ToDcSweepConfig(settings);
-    const Nodalys::RunMonitor sweep_monitor = ToSweepMonitor(monitor, circuit.GetNodeCount());
+    const Nodalys::RunMonitor sweep_monitor = ToSweepMonitor(monitor, circuit);
     return RunOnCachedSession<DCSweepRun>(
         circuit,
         temperature_celsius,
@@ -238,9 +238,7 @@ DCSweepRun NodalysBackend::RunDCSweep(const Circuit &circuit,
             std::vector<Nodalys::DiagnosticMessage> *messages) {
             return kept.ComputeDCSweep(config, options, messages, sweep_monitor);
         },
-        [node_count = circuit.GetNodeCount()](Nodalys::DcSweepResult result) {
-            return ToDCSweep(std::move(result), node_count);
-        },
+        [&circuit](Nodalys::DcSweepResult result) { return ToDCSweep(circuit, std::move(result)); },
         allow_warm_restart);
 }
 
@@ -264,7 +262,7 @@ ACSweepRun NodalysBackend::RunACSweep(const Circuit &circuit,
     const Nodalys::AcSweepConfig config{.StartFrequency = settings.StartFrequency,
                                         .StopFrequency = settings.StopFrequency,
                                         .PointsPerDecade = settings.PointsPerDecade};
-    const Nodalys::RunMonitor sweep_monitor = ToSweepMonitor(monitor, circuit.GetNodeCount());
+    const Nodalys::RunMonitor sweep_monitor = ToSweepMonitor(monitor, circuit);
     return RunOnCachedSession<ACSweepRun>(
         circuit,
         temperature_celsius,
@@ -274,9 +272,7 @@ ACSweepRun NodalysBackend::RunACSweep(const Circuit &circuit,
             std::vector<Nodalys::DiagnosticMessage> *messages) {
             return kept.ComputeACSweep(config, options, messages, sweep_monitor);
         },
-        [node_count = circuit.GetNodeCount()](Nodalys::AcSweepResult result) {
-            return ToACSweep(std::move(result), node_count);
-        },
+        [&circuit](Nodalys::AcSweepResult result) { return ToACSweep(circuit, std::move(result)); },
         allow_warm_restart);
 }
 
