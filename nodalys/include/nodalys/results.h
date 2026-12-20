@@ -200,7 +200,8 @@ struct HarmonicBalanceResult {
     std::vector<ComponentTrace> CurrentWaveforms; ///< Reconstructed periodic component current waveforms.
     std::vector<std::string> Warnings;            ///< Diagnostic warnings emitted during analysis.
     int Iterations = 0;
-    /// Recovery strategy used when plain Newton did not converge ("", "source stepping", or "gmin stepping").
+    /// Recovery strategy used when plain Newton did not converge ("", "damped Newton", "source stepping", or
+    /// "gmin stepping").
     std::string Strategy;
     /// The mixing product of each frequency of a two-tone balance, `[frequency]`, or empty for one tone.
     std::vector<MixingProduct> Products;
