@@ -218,6 +218,16 @@ struct NodesetSpec {
     double Voltage = 0.0;
 };
 
+/// Specification for a four-terminal Norman Koren vacuum tube pentode / beam tetrode.
+struct PentodeSpec {
+    std::string Name;
+    NodeId Plate = 0;
+    NodeId ControlGrid = 0;
+    NodeId ScreenGrid = 0;
+    NodeId Cathode = 0;
+    PentodeParameters Params;
+};
+
 /// Specification for a three-terminal potentiometer macromodel.
 struct PotentiometerSpec {
     std::string Name;
@@ -400,6 +410,7 @@ struct CircuitDescription {
                                      MosfetSpec,
                                      MutualInductanceSpec,
                                      NodesetSpec,
+                                     PentodeSpec,
                                      PotentiometerSpec,
                                      RelaySpec,
                                      ResistorSpec,

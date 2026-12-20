@@ -12,6 +12,36 @@
 namespace Nodalys {
 
 /**
+ * @brief   Adds a four-terminal Norman Koren vacuum tube pentode / beam tetrode with inter-electrode capacitances.
+ * @details Terminal currents are reported as `name.P`, `name.G1`, `name.G2` and `name.K`, summing the core device and
+ *          its capacitors on each terminal.
+ * @param[in] name          Element designator.
+ * @param[in] plate         Plate (anode) node.
+ * @param[in] control_grid  Control grid (G1) node.
+ * @param[in] screen_grid   Screen grid (G2) node.
+ * @param[in] cathode       Cathode (K) node.
+ * @param[in] params        Norman Koren pentode model parameters.
+ * @return  Reference to this builder for chaining.
+ */
+CircuitBuilder &CircuitBuilder::AddPentode(std::string name,
+                                           const NodeId plate,
+                                           const NodeId control_grid,
+                                           const NodeId screen_grid,
+                                           const NodeId cathode,
+                                           const PentodeParameters &params) {
+    m_Impl->Description.TrackNodes({plate, control_grid, screen_grid, cathode});
+    m_Impl->Description.Elements.push_back(PentodeSpec{
+        .Name = std::move(name),
+        .Plate = plate,
+        .ControlGrid = control_grid,
+        .ScreenGrid = screen_grid,
+        .Cathode = cathode,
+        .Params = params,
+    });
+    return *this;
+}
+
+/**
  * @brief   Adds a three-terminal Norman Koren vacuum tube triode with inter-electrode capacitances.
  * @details Terminal currents are reported as `name.P`, `name.G` and `name.K`, summing the core device and its
  *          capacitors on each terminal.
