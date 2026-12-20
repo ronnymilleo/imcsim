@@ -83,6 +83,46 @@ double Sinc(const double x) {
     return std::sin(pi_x) / pi_x;
 }
 
+std::expected<void, std::string> ValidateConvolutionInputs(const std::span<const double> signal,
+                                                           const std::span<const double> kernel) {
+    if (signal.empty() || kernel.empty()) {
+        return std::unexpected("Convolution signal and kernel must both be non-empty");
+    }
+    if (!AreAllFinite(signal) || !AreAllFinite(kernel)) {
+        return std::unexpected("Convolution inputs must contain only finite values");
+    }
+    if (kernel.size() > MAX_POWER_OF_TWO / 2) {
+        return std::unexpected("The impulse response is too long for FFT convolution");
+    }
+    if (signal.size() > std::numeric_limits<std::size_t>::max() - kernel.size()) {
+        return std::unexpected("Convolution output size overflows");
+    }
+    return {};
+}
+
+std::expected<void, std::string> ConvolveBlock(const std::span<const double> chunk,
+                                               const std::vector<std::complex<double>> &kernel_fft,
+                                               std::vector<std::complex<double>> &block_fft,
+                                               const std::span<double> output_slice) {
+    std::ranges::fill(block_fft, std::complex<double>{0.0, 0.0});
+    for (std::size_t index = 0; index < chunk.size(); ++index) {
+        block_fft[index] = chunk[index];
+    }
+    if (const auto status = ForwardFft(block_fft); !status) {
+        return std::unexpected(status.error());
+    }
+    for (std::size_t index = 0; index < block_fft.size(); ++index) {
+        block_fft[index] *= kernel_fft[index];
+    }
+    if (const auto status = InverseFft(block_fft); !status) {
+        return std::unexpected(status.error());
+    }
+    for (std::size_t index = 0; index < output_slice.size(); ++index) {
+        output_slice[index] += block_fft[index].real();
+    }
+    return {};
+}
+
 } // namespace
 
 /**
@@ -196,17 +236,8 @@ std::expected<ImpulseResponse, std::string> ResampleImpulseResponse(const Impuls
  */
 std::expected<std::vector<double>, std::string> ConvolveLinear(const std::span<const double> signal,
                                                                const std::span<const double> kernel) {
-    if (signal.empty() || kernel.empty()) {
-        return std::unexpected("Convolution signal and kernel must both be non-empty");
-    }
-    if (!AreAllFinite(signal) || !AreAllFinite(kernel)) {
-        return std::unexpected("Convolution inputs must contain only finite values");
-    }
-    if (kernel.size() > MAX_POWER_OF_TWO / 2) {
-        return std::unexpected("The impulse response is too long for FFT convolution");
-    }
-    if (signal.size() > std::numeric_limits<std::size_t>::max() - kernel.size()) {
-        return std::unexpected("Convolution output size overflows");
+    if (const auto valid = ValidateConvolutionInputs(signal, kernel); !valid) {
+        return std::unexpected(valid.error());
     }
 
     const std::size_t full_length = signal.size() + kernel.size() - 1;
@@ -226,22 +257,13 @@ std::expected<std::vector<double>, std::string> ConvolveLinear(const std::span<c
     std::vector<std::complex<double>> block_fft(fft_size, {0.0, 0.0});
     for (std::size_t offset = 0; offset < signal.size(); offset += block_size) {
         const std::size_t chunk_length = std::min(block_size, signal.size() - offset);
-        std::ranges::fill(block_fft, std::complex<double>{0.0, 0.0});
-        for (std::size_t index = 0; index < chunk_length; ++index) {
-            block_fft[index] = signal[offset + index];
-        }
-        if (const auto status = ForwardFft(block_fft); !status) {
-            return std::unexpected(status.error());
-        }
-        for (std::size_t index = 0; index < fft_size; ++index) {
-            block_fft[index] *= kernel_fft[index];
-        }
-        if (const auto status = InverseFft(block_fft); !status) {
-            return std::unexpected(status.error());
-        }
         const std::size_t write_length = std::min(fft_size, full_length - offset);
-        for (std::size_t index = 0; index < write_length; ++index) {
-            output[offset + index] += block_fft[index].real();
+        const auto status = ConvolveBlock(signal.subspan(offset, chunk_length),
+                                          kernel_fft,
+                                          block_fft,
+                                          std::span<double>(output).subspan(offset, write_length));
+        if (!status) {
+            return std::unexpected(status.error());
         }
     }
     return output;
