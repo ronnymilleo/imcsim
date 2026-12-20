@@ -134,6 +134,25 @@ constexpr auto TRIODE_FIELDS = std::to_array<ParameterField<Core::TriodeParamete
     {"Pa max", &Core::TriodeParameters::MaxPlatePower, "W"},
 });
 
+constexpr auto PENTODE_FIELDS = std::to_array<ParameterField<Core::PentodeParameters>>({
+    {"Mu", &Core::PentodeParameters::Mu, ""},
+    {"Ex", &Core::PentodeParameters::Exponent, ""},
+    {"Kg1", &Core::PentodeParameters::Kg1, ""},
+    {"Kg2", &Core::PentodeParameters::Kg2, ""},
+    {"Kp", &Core::PentodeParameters::Kp, ""},
+    {"Kvb", &Core::PentodeParameters::Kvb, ""},
+    {"Rgi", &Core::PentodeParameters::GridResistance, "Ohm"},
+    {"Cg1p", &Core::PentodeParameters::ControlGridPlateCapacitance, "F"},
+    {"Cg1k", &Core::PentodeParameters::ControlGridCathodeCapacitance, "F"},
+    {"Cpk", &Core::PentodeParameters::PlateCathodeCapacitance, "F"},
+    {"Cg2k", &Core::PentodeParameters::ScreenGridCathodeCapacitance, "F"},
+    {"Va max", &Core::PentodeParameters::MaxPlateVoltage, "V"},
+    {"Vg2 max", &Core::PentodeParameters::MaxScreenVoltage, "V"},
+    {"Ia max", &Core::PentodeParameters::MaxPlateCurrent, "A"},
+    {"Pg2 max", &Core::PentodeParameters::MaxScreenPower, "W"},
+    {"Pa max", &Core::PentodeParameters::MaxPlatePower, "W"},
+});
+
 /// Datasheet specifications, from which the macromodel is built.
 constexpr auto OP_AMP_FIELDS = std::to_array<ParameterField<Core::OpAmpParameters>>({
     {"Avol", &Core::OpAmpParameters::OpenLoopGainDecibels, "dB"},
@@ -321,6 +340,10 @@ void LoadModelFields(ModelFields &fields, const Core::Component &component, Valu
         LoadParameterFields(IGBT_FIELDS, fields.IGBT, static_cast<const Core::IGBT &>(component).GetParameters());
     } else if (Core::IsTriode(type)) {
         LoadParameterFields(TRIODE_FIELDS, fields.Triode, static_cast<const Core::Triode &>(component).GetParameters());
+    } else if (Core::IsPentode(type)) {
+        LoadParameterFields(PENTODE_FIELDS,
+                            fields.Pentode,
+                            static_cast<const Core::Pentode &>(component).GetParameters());
     } else if (type == Core::ComponentType::OP_AMP) {
         const auto &op_amp = static_cast<const Core::OpAmp &>(component);
         LoadParameterFields(OP_AMP_FIELDS, fields.OpAmp, op_amp.GetParameters());
@@ -494,6 +517,27 @@ void DrawTriode(Core::Triode &triode, ModelFields &fields, Schematic &schematic)
         ImGui::TextDisabled("Va max, Ia max and Pa max are checked after each simulation");
     }
     ImGui::TextDisabled("Nodalys simulates the triode; ngspice refuses it");
+}
+
+/**
+ * @brief   A pentode runs on Nodalys only; when custom, the fields are its Norman Koren parameters and ratings.
+ * @param[in,out] pentode    Pentode component being edited.
+ * @param[in,out] fields     Custom parameter fields for the pentode.
+ * @param[in,out] schematic  Marked modified when model or parameters change.
+ */
+void DrawPentode(Core::Pentode &pentode, ModelFields &fields, Schematic &schematic) {
+    if (DrawModelChoice(pentode,
+                        Core::GetPentodeModels(),
+                        Core::CUSTOM_PENTODE_MODEL_NAME,
+                        PENTODE_FIELDS,
+                        fields.Pentode)) {
+        schematic.MarkModified();
+    }
+    if (pentode.IsCustom()) {
+        ImGui::TextDisabled("Norman Koren pentode model with smooth control-grid conduction");
+        ImGui::TextDisabled("Va max, Vg2 max, Ia max, Pa max and Pg2 max are checked after each simulation");
+    }
+    ImGui::TextDisabled("Nodalys simulates the pentode; ngspice refuses it");
 }
 
 /**

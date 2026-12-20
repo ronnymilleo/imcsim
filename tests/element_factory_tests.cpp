@@ -52,6 +52,9 @@ TEST_CASE("FindParts ignores case, spaces and punctuation", "[element_factory]")
     CHECK(GUI::FindParts("igbt") == std::vector{ComponentType::IGBT});
     CHECK(GUI::FindParts("triode") == std::vector{ComponentType::TRIODE});
     CHECK(GUI::FindParts("12ax7") == std::vector{ComponentType::TRIODE});
+    CHECK(GUI::FindParts("pentode") == std::vector{ComponentType::PENTODE});
+    CHECK(GUI::FindParts("el34") == std::vector{ComponentType::PENTODE});
+    CHECK(GUI::FindParts("6l6gc") == std::vector{ComponentType::PENTODE});
     CHECK(GUI::FindParts("diac") == std::vector{ComponentType::DIAC});
     CHECK(GUI::FindParts("transmission line") == std::vector{ComponentType::TRANSMISSION_LINE});
     CHECK(GUI::FindParts("touchstone")
@@ -86,8 +89,9 @@ TEST_CASE("FindParts ignores case, spaces and punctuation", "[element_factory]")
     }
     SECTION("an empty query lists every part") {
         const std::vector<ComponentType> all = GUI::FindParts("");
-        CHECK(all.size() == 67);
+        CHECK(all.size() == 68);
         CHECK(std::ranges::contains(all, ComponentType::TRIODE));
+        CHECK(std::ranges::contains(all, ComponentType::PENTODE));
         CHECK(std::ranges::contains(all, ComponentType::SPDT));
         CHECK(std::ranges::contains(all, ComponentType::DPDT));
         CHECK(std::ranges::contains(all, ComponentType::NJF));

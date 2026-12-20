@@ -14,6 +14,7 @@
 #include "circuit/components/jfet.h"
 #include "circuit/components/mosfet.h"
 #include "circuit/components/op_amp.h"
+#include "circuit/components/pentode.h"
 #include "circuit/components/triode.h"
 #include "schematic/schematic.h"
 #include <array>
@@ -32,6 +33,7 @@ struct ModelFields {
     std::array<ValueField, 13> JFET;
     std::array<ValueField, 15> IGBT;
     std::array<ValueField, 12> Triode;
+    std::array<ValueField, 16> Pentode;
     std::array<ValueField, 12> OpAmp;
 };
 
@@ -45,6 +47,7 @@ void DrawMOSFET(Core::MOSFET &mosfet, ModelFields &fields, Schematic &schematic)
 void DrawJFET(Core::JFET &jfet, ModelFields &fields, Schematic &schematic);
 void DrawIGBT(Core::IGBT &igbt, ModelFields &fields, Schematic &schematic);
 void DrawTriode(Core::Triode &triode, ModelFields &fields, Schematic &schematic);
+void DrawPentode(Core::Pentode &pentode, ModelFields &fields, Schematic &schematic);
 void DrawOpAmp(Core::OpAmp &op_amp, ModelFields &fields, ValueField &main_value, Schematic &schematic);
 
 } // namespace GUI

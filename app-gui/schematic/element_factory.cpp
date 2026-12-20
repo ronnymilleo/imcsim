@@ -31,6 +31,7 @@
 #include "ui_elements/ui_net_label.h"
 #include "ui_elements/ui_nodeset.h"
 #include "ui_elements/ui_op_amp.h"
+#include "ui_elements/ui_pentode.h"
 #include "ui_elements/ui_potentiometer.h"
 #include "ui_elements/ui_resistor.h"
 #include "ui_elements/ui_rf_block.h"
@@ -97,6 +98,9 @@ constexpr auto PARTS = std::to_array<PartInfo>({
     {Core::ComponentType::PJF, "P-channel JFET", "j175 2n5460"},
     {Core::ComponentType::IGBT, "IGBT"},
     {Core::ComponentType::TRIODE, "Vacuum tube triode", "triode tube valve 12ax7 ecc83 12au7 ecc82 12at7 ecc81 6sn7"},
+    {Core::ComponentType::PENTODE,
+     "Vacuum tube pentode",
+     "pentode tetrode beam power tube valve el34 6l6 6l6gc el84 6v6 6v6gt"},
     {Core::ComponentType::VCVS, "VCVS (E)"},
     {Core::ComponentType::VCCS, "VCCS (G)"},
     {Core::ComponentType::CCCS, "CCCS (F)"},
@@ -180,6 +184,7 @@ constexpr auto ELEMENT_FACTORIES = std::to_array<ElementFactory>({
     {.Type = Core::ComponentType::PJF, .Create = &MakeElement<UIJFET>},
     {.Type = Core::ComponentType::IGBT, .Create = &MakeElement<UIIGBT>},
     {.Type = Core::ComponentType::TRIODE, .Create = &MakeElement<UITriode>},
+    {.Type = Core::ComponentType::PENTODE, .Create = &MakeElement<UIPentode>},
     {.Type = Core::ComponentType::VCVS, .Create = &MakeElement<UIControlledSource>},
     {.Type = Core::ComponentType::VCCS, .Create = &MakeElement<UIControlledSource>},
     {.Type = Core::ComponentType::CCCS, .Create = &MakeElement<UIControlledSource>},

@@ -5,6 +5,7 @@
 
 #include "overlays/tube_glow.h"
 
+#include "circuit/components/pentode.h"
 #include "circuit/components/triode.h"
 #include "results/current_flow.h"
 #include <algorithm>
@@ -52,14 +53,18 @@ std::vector<TubeGlow> ComputeTubeGlows(const std::vector<std::unique_ptr<UIEleme
     std::vector<TubeGlow> glows;
     for (const auto &element : elements) {
         const Core::Component &component = element->GetComponent();
-        if (!Core::IsTriode(component.GetType())) {
+        double rated_current = 0.0;
+        if (Core::IsTriode(component.GetType())) {
+            rated_current = static_cast<const Core::Triode &>(component).GetParameters().MaxPlateCurrent;
+        } else if (Core::IsPentode(component.GetType())) {
+            rated_current = static_cast<const Core::Pentode &>(component).GetParameters().MaxPlateCurrent;
+        } else {
             continue;
         }
         const std::optional<double> plate_current = GetTerminalCurrent(component, 0, currents);
         if (!plate_current) {
             continue;
         }
-        const double rated_current = static_cast<const Core::Triode &>(component).GetParameters().MaxPlateCurrent;
         const float brightness = TubeBrightness(*plate_current, rated_current);
         if (brightness > 0.0f) {
             glows.push_back({element->GetPosition(), brightness});
