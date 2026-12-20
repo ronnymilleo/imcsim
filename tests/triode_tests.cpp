@@ -22,6 +22,7 @@
 #include "simulation/simulator.h"
 #include "ui_elements/ui_triode.h"
 #include <algorithm>
+#include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <cmath>
@@ -96,6 +97,39 @@ const std::vector<double> &FindTrace(const Core::Transient &result, const std::s
 
 bool HasWarning(const std::vector<std::string> &warnings, const std::string_view prefix) {
     return std::ranges::any_of(warnings, [&](const std::string &warning) { return warning.starts_with(prefix); });
+}
+
+/**
+ * @struct  TriodeCurvePoint
+ * @brief   One digitized plate-characteristic datasheet point (Vp, Vg, Ip).
+ */
+struct TriodeCurvePoint {
+    double PlateVolts;
+    double GridVolts;
+    double PlateMilliAmps;
+};
+
+double MeasureTriodePlateMilliAmps(const char *model_name, const double plate_volts, const double grid_volts) {
+    const Core::TriodeModel *model = Core::FindTriodeModel(Core::ComponentType::TRIODE, model_name);
+    REQUIRE(model != nullptr);
+    Core::VoltageSource vp;
+    vp.SetName("Vp");
+    vp.SetValue(plate_volts);
+    Core::VoltageSource vg;
+    vg.SetName("Vg");
+    vg.SetValue(grid_volts);
+    Core::Triode tube;
+    tube.SetName("VT1");
+    tube.SetModel(*model);
+    Core::Ground gnd;
+    Core::Circuit circuit;
+    circuit.Add(vp, {PLATE_NODE, 0});
+    circuit.Add(vg, {GRID_NODE, 0});
+    circuit.Add(tube, {PLATE_NODE, GRID_NODE, 0});
+    circuit.Add(gnd, {0});
+    const Core::OperatingPointRun run = Core::RunOperatingPoint(circuit);
+    REQUIRE(run.Result.has_value());
+    return FindCurrent(*run.Result, "VT1.P") * 1e3;
 }
 
 } // namespace
@@ -292,4 +326,51 @@ TEST_CASE("Triode filament glow helper and schematic JSON persistence work clean
     REQUIRE(glows.size() == 1);
     CHECK(glows[0].Center == GUI::GridPoint{2, 4});
     CHECK(glows[0].Brightness > 0.5f);
+}
+
+TEST_CASE("Triode models track real manufacturer datasheet plate-characteristic curves", "[triode][simulator]") {
+    const TestSupport::NodalysInUse guard;
+
+    // Digitized Philips 1954 ECC83 (12AX7) plate curves across Vp = 100..300 V, Vg = 0..-3.0 V
+    constexpr auto ECC83_CURVES = std::to_array<TriodeCurvePoint>({
+        {100.0, 0.0, 2.11},  {150.0, 0.0, 3.26},  {200.0, 0.0, 4.46},  {100.0, -0.5, 1.18}, {150.0, -0.5, 2.16},
+        {200.0, -0.5, 3.30}, {100.0, -1.0, 0.47}, {150.0, -1.0, 1.21}, {200.0, -1.0, 2.22}, {250.0, -1.0, 3.32},
+        {150.0, -1.5, 0.49}, {200.0, -1.5, 1.19}, {250.0, -1.5, 2.16}, {200.0, -2.0, 0.48}, {250.0, -2.0, 1.20},
+        {300.0, -2.0, 2.19}, {250.0, -2.5, 0.52}, {300.0, -2.5, 1.25}, {250.0, -3.0, 0.17}, {300.0, -3.0, 0.61},
+    });
+    double sq_err_sum = 0.0;
+    std::size_t rms_count = 0;
+    for (const TriodeCurvePoint &point : ECC83_CURVES) {
+        CAPTURE(point.PlateVolts, point.GridVolts, point.PlateMilliAmps);
+        const double simulated_ma = MeasureTriodePlateMilliAmps("12AX7", point.PlateVolts, point.GridVolts);
+        const double tol_ma = std::max(0.05, point.PlateMilliAmps * 0.06);
+        CHECK_THAT(simulated_ma, WithinAbs(point.PlateMilliAmps, tol_ma));
+        if (point.PlateMilliAmps >= 0.4) {
+            const double rel = (simulated_ma - point.PlateMilliAmps) / point.PlateMilliAmps;
+            sq_err_sum += rel * rel;
+            ++rms_count;
+        }
+    }
+    const double rms_rel_pct = 100.0 * std::sqrt(sq_err_sum / static_cast<double>(rms_count));
+    CAPTURE(rms_rel_pct);
+    CHECK(rms_rel_pct < 3.0);
+
+    // RCA/GE published operating points and plate curves for 12AU7, 12AT7, and 6SN7
+    struct CatalogCurves {
+        const char *Name;
+        std::array<TriodeCurvePoint, 3> Points;
+    };
+
+    constexpr auto OTHER_TRIODES = std::to_array<CatalogCurves>({
+        {"12AU7", {{{100.0, 0.0, 11.8}, {250.0, -8.5, 10.5}, {300.0, -12.0, 8.8}}}},
+        {"12AT7", {{{100.0, -1.0, 3.7}, {200.0, -2.0, 6.5}, {250.0, -2.0, 10.0}}}},
+        {"6SN7", {{{90.0, 0.0, 10.0}, {200.0, -6.0, 7.2}, {250.0, -8.0, 9.0}}}},
+    });
+    for (const CatalogCurves &tube : OTHER_TRIODES) {
+        for (const TriodeCurvePoint &point : tube.Points) {
+            CAPTURE(tube.Name, point.PlateVolts, point.GridVolts, point.PlateMilliAmps);
+            const double simulated_ma = MeasureTriodePlateMilliAmps(tube.Name, point.PlateVolts, point.GridVolts);
+            CHECK_THAT(simulated_ma, WithinAbs(point.PlateMilliAmps, point.PlateMilliAmps * 0.22));
+        }
+    }
 }

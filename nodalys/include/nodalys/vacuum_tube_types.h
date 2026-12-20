@@ -16,11 +16,11 @@ namespace Nodalys {
  *          Grid-cathode conduction turns on smoothly above \f$V_{gk} = 0\f$ with series resistance `GridResistance`.
  */
 struct TriodeParameters {
-    double Mu = 100.0;                         ///< Amplification factor \f$\mu\f$.
-    double Exponent = 1.4;                     ///< Space-charge exponent \f$E_x\f$.
-    double Kg1 = 1060.0;                       ///< Plate current scaling constant \f$K_{g1}\f$.
-    double Kp = 600.0;                         ///< Low-current shaping constant \f$K_p\f$.
-    double Kvb = 300.0;                        ///< Knee voltage parameter \f$K_{vb}\f$.
+    double Mu = 104.3;                         ///< Amplification factor \f$\mu\f$.
+    double Exponent = 1.138;                   ///< Space-charge exponent \f$E_x\f$.
+    double Kg1 = 937.9;                        ///< Plate current scaling constant \f$K_{g1}\f$.
+    double Kp = 665.5;                         ///< Low-current shaping constant \f$K_p\f$.
+    double Kvb = 9332.2;                       ///< Knee voltage parameter \f$K_{vb}\f$.
     double GridResistance = 2000.0;            ///< Forward grid conduction resistance \f$R_{gi}\f$, in Ohms.
     double GridPlateCapacitance = 1.7e-12;     ///< Grid-plate (Miller) capacitance \f$C_{gp}\f$, in Farads.
     double GridCathodeCapacitance = 1.6e-12;   ///< Grid-cathode capacitance \f$C_{gk}\f$, in Farads.

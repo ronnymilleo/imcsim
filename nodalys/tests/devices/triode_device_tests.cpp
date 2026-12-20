@@ -21,11 +21,11 @@ using Catch::Matchers::WithinRel;
 namespace {
 
 constexpr Nodalys::TriodeParameters MODEL_12AX7{
-    .Mu = 100.0,
-    .Exponent = 1.4,
-    .Kg1 = 1060.0,
-    .Kp = 600.0,
-    .Kvb = 300.0,
+    .Mu = 104.3,
+    .Exponent = 1.138,
+    .Kg1 = 937.9,
+    .Kp = 665.5,
+    .Kvb = 9332.2,
     .GridResistance = 2000.0,
     .GridPlateCapacitance = 1.7e-12,
     .GridCathodeCapacitance = 1.6e-12,
@@ -33,11 +33,11 @@ constexpr Nodalys::TriodeParameters MODEL_12AX7{
 };
 
 constexpr Nodalys::TriodeParameters MODEL_12AU7{
-    .Mu = 21.5,
-    .Exponent = 1.3,
-    .Kg1 = 1180.0,
-    .Kp = 84.0,
-    .Kvb = 300.0,
+    .Mu = 22.0,
+    .Exponent = 1.325,
+    .Kg1 = 1420.1,
+    .Kp = 71.3,
+    .Kvb = 939.6,
     .GridResistance = 2000.0,
     .GridPlateCapacitance = 1.5e-12,
     .GridCathodeCapacitance = 1.6e-12,

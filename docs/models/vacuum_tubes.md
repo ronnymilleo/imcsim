@@ -38,10 +38,12 @@ In `.noise` analyses, the triode adds Van der Ziel equivalent plate shot noise (
 
 | Model | Equivalent | $\mu$ | $E_x$ | $K_{g1}$ | $K_p$ | $K_{vb}$ | $R_{gi}$ ($\Omega$) | $C_{gp}$ (pF) | $C_{gk}$ (pF) | $C_{pk}$ (pF) | $V_a$ max (V) | $I_a$ max (mA) | $P_a$ max (W) |
 | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `12AX7` | ECC83 | 100.0 | 1.40 | 1060 | 600 | 300 | 2000 | 1.7 | 1.6 | 0.46 | 300 | 8 | 1.2 |
-| `12AU7` | ECC82 | 21.5 | 1.30 | 1180 | 84 | 300 | 2000 | 1.5 | 1.6 | 0.40 | 300 | 20 | 2.75 |
-| `12AT7` | ECC81 | 60.0 | 1.35 | 460 | 300 | 300 | 2000 | 1.5 | 2.2 | 0.50 | 300 | 15 | 2.5 |
-| `6SN7` | Octal dual triode | 20.0 | 1.30 | 1270 | 100 | 300 | 2000 | 4.0 | 3.0 | 0.70 | 300 | 20 | 5.0 |
+| `12AX7` | ECC83 | 104.3 | 1.138 | 937.9 | 665.5 | 9332.2 | 2000 | 1.7 | 1.6 | 0.46 | 300 | 8 | 1.2 |
+| `12AU7` | ECC82 | 22.0 | 1.325 | 1420.1 | 71.3 | 939.6 | 2000 | 1.5 | 1.6 | 0.40 | 300 | 20 | 2.75 |
+| `12AT7` | ECC81 | 60.2 | 1.235 | 525.5 | 503.7 | 10393.5 | 2000 | 1.5 | 2.2 | 0.50 | 300 | 15 | 2.5 |
+| `6SN7` | Octal dual triode | 20.1 | 1.290 | 1563.5 | 175.5 | 679.0 | 2000 | 4.0 | 3.0 | 0.70 | 300 | 20 | 5.0 |
+
+The built-in parameters are fitted to manufacturer plate-characteristic curves (Philips 1954 ECC83 and RCA/GE published curves and operating points for 12AU7, 12AT7, and 6SN7).
 
 ### Ratings
 
