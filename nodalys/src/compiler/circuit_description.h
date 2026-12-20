@@ -365,6 +365,15 @@ struct TransmissionLineSpec {
     TransmissionLineParameters Params;
 };
 
+/// Specification for a three-terminal Norman Koren vacuum tube triode.
+struct TriodeSpec {
+    std::string Name;
+    NodeId Plate = 0;
+    NodeId Grid = 0;
+    NodeId Cathode = 0;
+    TriodeParameters Params;
+};
+
 /// Specification for a linear voltage-controlled current source (`G` element).
 struct VccsSpec {
     std::string Name;
@@ -447,6 +456,7 @@ struct CircuitDescription {
                                      ThyristorSpec,
                                      TransformerSpec,
                                      TransmissionLineSpec,
+                                     TriodeSpec,
                                      VccsSpec,
                                      VcvsSpec,
                                      VdmosSpec,

@@ -131,6 +131,7 @@ private:
     void Lower(const ThyristorSpec &spec);
     void Lower(const TransformerSpec &spec);
     void Lower(const TransmissionLineSpec &spec);
+    void Lower(const TriodeSpec &spec);
     void Lower(const VccsSpec &spec);
     void Lower(const VcvsSpec &spec);
     void Lower(const VdmosSpec &spec);
