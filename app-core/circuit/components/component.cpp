@@ -606,6 +606,14 @@ constexpr auto COMPONENT_TRAITS = std::to_array<ComponentTraits>({
         .AcceptedValues = ValueRule::NONE,
         .Family = ComponentFamily::SEMICONDUCTOR,
     },
+    {
+        .Type = ComponentType::PENTODE,
+        .TypeName = "Pentode",
+        .NamePrefix = "VT",
+        .Unit = "",
+        .AcceptedValues = ValueRule::NONE,
+        .Family = ComponentFamily::SEMICONDUCTOR,
+    },
 });
 
 /**

@@ -87,11 +87,12 @@ enum class ComponentType {
     SPDT,
     DPDT,
     TRIODE,
+    PENTODE,
 };
 
 /// Last enumerator of ComponentType, which the table of traits in component.cpp is checked against: a new type goes
 /// before it, or this moves to the new type.
-constexpr ComponentType LAST_COMPONENT_TYPE = ComponentType::TRIODE;
+constexpr ComponentType LAST_COMPONENT_TYPE = ComponentType::PENTODE;
 
 /**
  * @enum    ComponentFamily

@@ -23,6 +23,7 @@
 #include "circuit/components/logic_part.h"
 #include "circuit/components/mosfet.h"
 #include "circuit/components/op_amp.h"
+#include "circuit/components/pentode.h"
 #include "circuit/components/potentiometer.h"
 #include "circuit/components/relay.h"
 #include "circuit/components/rf_block.h"
@@ -206,6 +207,33 @@ std::string FormatTriode(const Triode &triode,
                        FormatSpiceValue(figures.PlateCathodeCapacitance));
 }
 
+std::string FormatPentode(const Pentode &pentode,
+                          const std::vector<int> &nodes,
+                          std::vector<std::string> &model_names,
+                          std::string &models) {
+    const PentodeParameters &figures = pentode.GetParameters();
+    AddModelLine(GetPentodeSubcircuitName(), FormatPentodeSubcircuit(), model_names, models);
+    return std::format(
+        "X-{} {} {} {} {} {} MU={} EX={} KG1={} KG2={} KP={} KVB={} RGI={} CG1P={} CG1K={} CPK={} CG2K={}\n",
+        pentode.GetName(),
+        nodes[0],
+        nodes[1],
+        nodes[2],
+        nodes[3],
+        GetPentodeSubcircuitName(),
+        FormatSpiceValue(figures.Mu),
+        FormatSpiceValue(figures.Exponent),
+        FormatSpiceValue(figures.Kg1),
+        FormatSpiceValue(figures.Kg2),
+        FormatSpiceValue(figures.Kp),
+        FormatSpiceValue(figures.Kvb),
+        FormatSpiceValue(figures.GridResistance),
+        FormatSpiceValue(figures.ControlGridPlateCapacitance),
+        FormatSpiceValue(figures.ControlGridCathodeCapacitance),
+        FormatSpiceValue(figures.PlateCathodeCapacitance),
+        FormatSpiceValue(figures.ScreenGridCathodeCapacitance));
+}
+
 std::string FormatFidelityComment(const Component &component) {
     if (component.GetFidelity() == ComponentFidelity::IDEAL) {
         return std::format("* {} fidelity=IDEAL\n", component.GetName());
@@ -360,6 +388,9 @@ std::string FormatModeledPart(const Circuit &circuit,
     }
     if (IsTriode(type)) {
         return FormatTriode(static_cast<const Triode &>(component), nodes, model_names, models);
+    }
+    if (IsPentode(type)) {
+        return FormatPentode(static_cast<const Pentode &>(component), nodes, model_names, models);
     }
     if (IsJFET(type)) {
         return FormatJFETPart(circuit, static_cast<const JFET &>(component), nodes, model_names, models);
@@ -998,7 +1029,7 @@ bool WritesNoElement(const ComponentType type) {
  */
 bool IsWrittenAsSubcircuit(const ComponentType type) {
     return type == ComponentType::OP_AMP || type == ComponentType::FUSE || IsThyristor(type)
-        || type == ComponentType::DIAC || IsIGBT(type) || IsTriode(type);
+        || type == ComponentType::DIAC || IsIGBT(type) || IsTriode(type) || IsPentode(type);
 }
 
 /**

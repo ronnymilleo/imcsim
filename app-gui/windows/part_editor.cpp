@@ -262,6 +262,8 @@ bool PartEditor::DrawModeledPart(Core::Component &component) {
         DrawIGBT(static_cast<Core::IGBT &>(component), m_Models, *m_Schematic);
     } else if (Core::IsTriode(type)) {
         DrawTriode(static_cast<Core::Triode &>(component), m_Models, *m_Schematic);
+    } else if (Core::IsPentode(type)) {
+        DrawPentode(static_cast<Core::Pentode &>(component), m_Models, *m_Schematic);
     } else if (type == Core::ComponentType::OP_AMP) {
         DrawOpAmp(static_cast<Core::OpAmp &>(component), m_Models, m_Value, *m_Schematic);
     } else {

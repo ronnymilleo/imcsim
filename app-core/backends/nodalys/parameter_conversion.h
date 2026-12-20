@@ -17,6 +17,7 @@
 #include "circuit/components/jfet.h"
 #include "circuit/components/mosfet.h"
 #include "circuit/components/op_amp.h"
+#include "circuit/components/pentode.h"
 #include "circuit/components/rf_block.h"
 #include "circuit/components/source.h"
 #include "circuit/components/thyristor.h"
@@ -70,6 +71,7 @@ Nodalys::RfBlockParameters ToNodalys(const RfBlockParameters &parameters);
 Nodalys::BoyleOpAmpParameters ToNodalys(const OpAmpParameters &parameters);
 
 // Vacuum tubes
+Nodalys::PentodeParameters ToNodalys(const PentodeParameters &parameters);
 Nodalys::TriodeParameters ToNodalys(const TriodeParameters &parameters);
 
 } // namespace Core

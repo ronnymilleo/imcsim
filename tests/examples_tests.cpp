@@ -2037,3 +2037,44 @@ TEST_CASE("The Schottky diode mixer example converts the 1 MHz LO and 1.1 MHz RF
     CHECK(conv_gain->VoltageGainDecibels < 0.0);
     CHECK(conv_gain->VoltageGainDecibels > -20.0);
 }
+
+TEST_CASE("The tube guitar amplifier example biases both stages and amplifies onto the 8 Ohm load on Nodalys",
+          "[examples]") {
+    const TestSupport::NodalysInUse nodalys;
+    GUI::Schematic schematic;
+    OpenExample("tube_guitar_amplifier.imcsim", schematic);
+
+    const Core::OperatingPointRun op = Core::RunOperatingPoint(schematic.GetCircuit());
+    REQUIRE(op.Result.has_value());
+
+    const auto find_current = [&op](const std::string_view name) {
+        const auto it = std::ranges::find(op.Result->Currents, name, &Core::ComponentCurrent::Name);
+        REQUIRE(it != op.Result->Currents.end());
+        return it->Current;
+    };
+    const double vt1_ip = find_current("VT1.P");
+    const double vt2_ip = find_current("VT2.P");
+    INFO(std::format("VT1.P = {} mA, VT2.P = {} mA", vt1_ip * 1e3, vt2_ip * 1e3));
+    CHECK(vt1_ip > 0.5e-3);
+    CHECK(vt1_ip < 2.5e-3);
+    CHECK(vt2_ip > 20e-3);
+    CHECK(vt2_ip < 60e-3);
+
+    const Core::TransientRun tran =
+        Core::RunTransient(schematic.GetCircuit(), schematic.GetSimulationSettings().Transient);
+    REQUIRE(tran.Result.has_value());
+
+    const std::size_t in_node = NodeAt(schematic, {5, 13});
+    const std::size_t pre_node = NodeAt(schematic, {17, 11});
+    const std::size_t out_node = NodeAt(schematic, {46, 8});
+    const auto swing = [](const std::vector<double> &wave) {
+        const auto [lo, hi] = std::ranges::minmax_element(wave);
+        return *hi - *lo;
+    };
+    const double in_pp = swing(tran.Result->NodeVoltages[in_node]);
+    const double pre_pp = swing(tran.Result->NodeVoltages[pre_node]);
+    const double out_pp = swing(tran.Result->NodeVoltages[out_node]);
+    INFO(std::format("in_pp = {} V, pre_pp = {} V, out_pp = {} V", in_pp, pre_pp, out_pp));
+    CHECK(pre_pp > 20.0 * in_pp);
+    CHECK(out_pp > 2.0 * in_pp);
+}

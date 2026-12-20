@@ -12,6 +12,7 @@
 #include "circuit/components/igbt.h"
 #include "circuit/components/jfet.h"
 #include "circuit/components/mosfet.h"
+#include "circuit/components/pentode.h"
 #include "circuit/components/triode.h"
 #include <expected>
 #include <string>
@@ -64,6 +65,25 @@ AddMOSFETPart(Nodalys::CircuitBuilder &builder, const Circuit &top_circuit, cons
     });
 }
 
+std::expected<void, std::string> AddVacuumTubePart(Nodalys::CircuitBuilder &builder, const EntryContext &entry) {
+    const std::vector<int> &nodes = entry.Nodes;
+    if (entry.Type == ComponentType::TRIODE) {
+        builder.AddTriode(entry.Name,
+                          nodes[0],
+                          nodes[1],
+                          nodes[2],
+                          ToNodalys(static_cast<const Triode &>(entry.Part).GetParameters()));
+        return {};
+    }
+    builder.AddPentode(entry.Name,
+                       nodes[0],
+                       nodes[1],
+                       nodes[2],
+                       nodes[3],
+                       ToNodalys(static_cast<const Pentode &>(entry.Part).GetParameters()));
+    return {};
+}
+
 } // namespace
 
 /**
@@ -103,12 +123,8 @@ AddSemiconductor(Nodalys::CircuitBuilder &builder, const Circuit &top_circuit, c
                         ToNodalys(static_cast<const IGBT &>(part).GetParameters()));
         return {};
     case ComponentType::TRIODE:
-        builder.AddTriode(entry.Name,
-                          nodes[0],
-                          nodes[1],
-                          nodes[2],
-                          ToNodalys(static_cast<const Triode &>(part).GetParameters()));
-        return {};
+    case ComponentType::PENTODE:
+        return AddVacuumTubePart(builder, entry);
     default:
         return std::unexpected(NoDeviceMessage(entry));
     }

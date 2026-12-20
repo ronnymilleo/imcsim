@@ -238,6 +238,12 @@ public:
                              const VdmosParameters &params);
 
     // Vacuum Tubes
+    CircuitBuilder &AddPentode(std::string name,
+                               NodeId plate,
+                               NodeId control_grid,
+                               NodeId screen_grid,
+                               NodeId cathode,
+                               const PentodeParameters &params = {});
     CircuitBuilder &
     AddTriode(std::string name, NodeId plate, NodeId grid, NodeId cathode, const TriodeParameters &params = {});
 

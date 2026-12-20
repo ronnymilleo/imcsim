@@ -71,6 +71,10 @@ datasheets.
   Nodalys with `12AX7`, `12AU7`, `12AT7`, and `6SN7` presets or custom parameters ($\mu$, $E_x$, $K_{g1}$, $K_p$,
   $K_{vb}$, $R_{gi}$, $C_{gp}$, $C_{gk}$, $C_{pk}$), smooth positive-grid conduction, warm filament glow overlay, and
   probes `VT1.P`, `VT1.G`, and `VT1.K`.
+- **Vacuum tube pentode (`VT`)**: Plate (`1`), Control Grid (`2`), Screen Grid (`3`), Cathode (`4`). Uses the Norman
+  Koren pentode / beam-tetrode model natively on Nodalys with `EL34`, `6L6GC`, `EL84`, and `6V6GT` presets or custom
+  parameters ($\mu$, $E_x$, $K_{g1}$, $K_{g2}$, $K_p$, $K_{vb}$, $R_{gi}$, $C_{g1p}$, $C_{g1k}$, $C_{pk}$, $C_{g2k}$),
+  plate knee roll-off, warm filament glow overlay, and probes `VT1.P`, `VT1.G1`, `VT1.G2`, and `VT1.K`.
 - **SCR, TRIAC, GTO & DIAC**: Reference gate drives to **cathode / MT1** so gate current returns properly. TRIACs
   fire in all four quadrants; GTOs also turn off on negative gate current $\ge I_{GQ}$; DIACs break over
   symmetrically at $V_{BO}$. Optional `IH tempco` (Nodalys only) scales holding current with temperature.
@@ -81,6 +85,7 @@ datasheets.
 | **JFET (`NJF` / `PJF`)** | Drain / Gate / Source | Supported | Supported | [Semiconductors & Op-Amps](../models/semiconductors_and_opamps.md) |
 | **IGBT** | Collector / Gate / Emitter | Supported | Refused | [Semiconductors & Op-Amps](../models/semiconductors_and_opamps.md) |
 | **Triode (`VT`)** | Plate / Grid / Cathode | Supported | Refused | [Vacuum Tubes](../models/vacuum_tubes.md) |
+| **Pentode (`VT`)** | Plate / Control Grid / Screen Grid / Cathode | Supported | Refused | [Vacuum Tubes](../models/vacuum_tubes.md) |
 | **SCR** | Anode / Cathode / Gate | Supported | Supported | [Semiconductors & Op-Amps](../models/semiconductors_and_opamps.md) |
 | **TRIAC** | MT2 / MT1 / Gate | Supported | Refused | [Semiconductors & Op-Amps](../models/semiconductors_and_opamps.md) |
 | **GTO** | Anode / Cathode / Gate | Supported | Refused | [Semiconductors & Op-Amps](../models/semiconductors_and_opamps.md) |

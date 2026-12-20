@@ -39,7 +39,7 @@ constexpr auto TRANSISTORS = std::to_array({ComponentType::NPN,
                                             ComponentType::NJF,
                                             ComponentType::PJF,
                                             ComponentType::IGBT});
-constexpr auto VACUUM_TUBES = std::to_array({ComponentType::TRIODE});
+constexpr auto VACUUM_TUBES = std::to_array({ComponentType::TRIODE, ComponentType::PENTODE});
 constexpr auto CONTROLLED = std::to_array({ComponentType::VCVS,
                                            ComponentType::VCCS,
                                            ComponentType::CCCS,
