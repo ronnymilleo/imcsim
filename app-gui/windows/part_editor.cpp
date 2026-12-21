@@ -256,8 +256,14 @@ bool PartEditor::DrawModeledPart(Core::Component &component) {
         DrawBJT(static_cast<Core::BJT &>(component), m_Models, *m_Schematic);
     } else if (Core::IsMOSFET(type)) {
         DrawMOSFET(static_cast<Core::MOSFET &>(component), m_Models, *m_Schematic);
+    } else if (Core::IsJFET(type)) {
+        DrawJFET(static_cast<Core::JFET &>(component), m_Models, *m_Schematic);
     } else if (Core::IsIGBT(type)) {
         DrawIGBT(static_cast<Core::IGBT &>(component), m_Models, *m_Schematic);
+    } else if (Core::IsTriode(type)) {
+        DrawTriode(static_cast<Core::Triode &>(component), m_Models, *m_Schematic);
+    } else if (Core::IsPentode(type)) {
+        DrawPentode(static_cast<Core::Pentode &>(component), m_Models, *m_Schematic);
     } else if (type == Core::ComponentType::OP_AMP) {
         DrawOpAmp(static_cast<Core::OpAmp &>(component), m_Models, m_Value, *m_Schematic);
     } else {
@@ -299,6 +305,8 @@ bool PartEditor::DrawSwitchingPart(Core::Component &component) {
     const Core::ComponentType type = component.GetType();
     if (Core::IsSwitch(type)) {
         DrawSwitch(static_cast<Core::Switch &>(component), *m_Schematic);
+    } else if (Core::IsChangeoverSwitch(type)) {
+        DrawChangeoverSwitch(static_cast<Core::ChangeoverSwitch &>(component), *m_Schematic);
     } else if (type == Core::ComponentType::V_SWITCH) {
         DrawControlledSwitch(static_cast<Core::VoltageControlledSwitch &>(component),
                              m_Electromechanical,

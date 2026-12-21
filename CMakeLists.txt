@@ -13,7 +13,7 @@ cmake_minimum_required(VERSION 4.3)
 set(CMAKE_OSX_DEPLOYMENT_TARGET 26.0 CACHE STRING "Oldest macOS the program runs on")
 
 project(imcsim
-    VERSION 0.24.0
+    VERSION 0.25.0
 )
 
 add_compile_definitions(IMCSIM_VERSION="${PROJECT_VERSION}")
@@ -195,6 +195,7 @@ if(NOT APPLE)
     install(FILES vendor/CLI11/LICENSE RENAME CLI11-LICENSE.txt DESTINATION ${IMCSIM_DOC_DIR}/licenses)
 endif()
 install(FILES assets/fonts/Inter-LICENSE.txt assets/fonts/JetBrainsMono-LICENSE.txt
+        assets/ir/4x12_british-LICENSE.txt
         DESTINATION ${IMCSIM_DOC_DIR}/licenses)
 # Last, since the signature seals every file of the bundle
 if(APPLE)

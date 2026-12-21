@@ -37,12 +37,13 @@ Measurements](rf_and_plots.md).
 Available for **Operating point**, **Transient**, **AC sweep**, and **DC sweep** under **Run mode > Step a
 parameter**:
 
-- **1-D stepping**: Sweep **Temperature** or any resistor, capacitor, or inductor by **Range** (`Start`, `Stop`,
-  `Step`) or **List** (up to 50 values). Transient and AC highlight one **shown step** while drawing others
-  faintly; OP plots measured traces against the step value; DC sweep draws a curve family.
+- **1-D stepping**: Sweep **Temperature**, any resistor, capacitor, or inductor, or a **potentiometer wiper** (`0` to
+  `1`, following its configured taper) by **Range** (`Start`, `Stop`, `Step`) or **List** (up to 50 values). Transient
+  and AC highlight one **shown step** while drawing others faintly; OP plots measured traces against the step value; DC
+  sweep draws a curve family.
 - **2-D stepping (up to 50 × 50 grid)**: Check **Step a second parameter, one run per pair** (on OP, Transient, or
-  AC) to evaluate all outer × inner pairs in parallel across CPU cores. Pick **Outer step** and **Inner step**
-  above the plot to inspect any pair.
+  AC) to evaluate all outer × inner pairs in parallel across CPU cores (including potentiometer wipers alongside parts
+  or temperature). Pick **Outer step** and **Inner step** above the plot to inspect any pair.
 - **3-D AC Heat Map**: Switch a stepped AC sweep to **Heat map** (beside Bode, Nyquist, and Polar) to plot **Gain
   (dB)** or **Phase (deg)** on a Viridis color grid. With 2 stepped parameters, switch planes (**Frequency x
   outer**, **Frequency x inner**, **Outer x inner**) and pick a slice along the third dimension.

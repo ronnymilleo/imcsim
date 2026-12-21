@@ -27,8 +27,8 @@ namespace Core {
 
 namespace {
 
-/// Most terminals a part probes, which a transistor, a thyristor and a potentiometer have.
-constexpr std::size_t MAX_FIXED_PROBES = 3;
+/// Most terminals a part probes, which a vacuum tube pentode has.
+constexpr std::size_t MAX_FIXED_PROBES = 4;
 
 /**
  * @struct  FixedProbes
@@ -51,11 +51,17 @@ constexpr auto FIXED_PROBES = std::to_array<FixedProbes>({
     {.Type = ComponentType::PNP, .Probes = {{{0, "C"}, {1, "B"}, {2, "E"}}}, .Count = 3},
     {.Type = ComponentType::NMOS, .Probes = {{{0, "D"}, {1, "G"}, {2, "S"}}}, .Count = 3},
     {.Type = ComponentType::PMOS, .Probes = {{{0, "D"}, {1, "G"}, {2, "S"}}}, .Count = 3},
+    {.Type = ComponentType::NJF, .Probes = {{{0, "D"}, {1, "G"}, {2, "S"}}}, .Count = 3},
+    {.Type = ComponentType::PJF, .Probes = {{{0, "D"}, {1, "G"}, {2, "S"}}}, .Count = 3},
     {.Type = ComponentType::IGBT, .Probes = {{{0, "C"}, {1, "G"}, {2, "E"}}}, .Count = 3},
+    {.Type = ComponentType::TRIODE, .Probes = {{{0, "P"}, {1, "G"}, {2, "K"}}}, .Count = 3},
+    {.Type = ComponentType::PENTODE, .Probes = {{{0, "P"}, {1, "G1"}, {2, "G2"}, {3, "K"}}}, .Count = 4},
     {.Type = ComponentType::THYRISTOR, .Probes = {{{0, "A"}, {1, "K"}, {2, "G"}}}, .Count = 3},
     {.Type = ComponentType::GTO, .Probes = {{{0, "A"}, {1, "K"}, {2, "G"}}}, .Count = 3},
     {.Type = ComponentType::TRIAC, .Probes = {{{0, "MT2"}, {1, "MT1"}, {2, "G"}}}, .Count = 3},
     {.Type = ComponentType::POTENTIOMETER, .Probes = {{{0, "A"}, {1, "B"}, {2, "W"}}}, .Count = 3},
+    {.Type = ComponentType::SPDT, .Probes = {{{0, "COM"}}}, .Count = 1},
+    {.Type = ComponentType::DPDT, .Probes = {{{0, "COM1"}, {3, "COM2"}}}, .Count = 2},
 });
 
 } // namespace

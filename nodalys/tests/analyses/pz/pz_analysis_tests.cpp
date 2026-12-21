@@ -355,3 +355,49 @@ TEST_CASE("An output node the source holds has a constant transfer, so every pol
         CHECK(Testing::HasRootNear(report.Zeros, pole, 1e-6));
     }
 }
+
+TEST_CASE("A stiff Boyle op-amp with diode clipping keeps accurate complex poles during QZ early single-shift starts",
+          "[pz][stress]") {
+    // Regression test for early single-shift starts in QZ: a 12 MHz NE5532 Boyle macromodel with JFET buffer and
+    // antiparallel clipping diodes mixes 10 uF coupling caps with picofarad junctions and triggers start > ld in
+    // Moler-Stewart QZ. Before building the starter reflector from the start row and transforming column start - 1,
+    // the shift corrupted A by ~1e-3 and replaced the complex pair near -9e7 +/- j9e7 with spurious poles.
+    const std::string netlist =
+        "ne5532 clipping pedal\n"
+        "V1 1 0 DC 9\nR1 1 2 10k\nR2 2 0 10k\nC1 2 0 10u\n"
+        "Vin1 3 0 DC 0 AC 1\n"
+        "R-SW11a 3 5 1m\nR-SW11b 3 6 1T\nR-SW12a 4 7 1m\nR-SW12b 4 6 1T\n"
+        "R8 4 0 100k\nR9 5 0 1Meg\nC2 5 8 100n\nR3 2 8 1Meg\n"
+        "V2 9 0 DC 9\nJ1 9 8 10 J2N5458\nR4 10 0 4.7k\nC3 10 14 1u\n"
+        "R5 14 11 2.2k\nR6 11 16 2.2k\nR-RV1a 16 15 25.84k\nR-RV1b 15 15 74.16k\n"
+        "V3 17 0 DC 9\nX-U1 15 2 11 17 0 imcsim_NE5532\n"
+        "D1 11 12 D1N4148\nD2 12 11 D1N4148\nD3 11 13 DLEDRED\nD4 13 11 DLEDRED\n"
+        "R-SW2a 15 12 1m\nR-SW2b 15 13 1T\n"
+        "R7 15 18 1k\nR-RV2a 18 19 2k\nR-RV2b 19 19 18k\nC4 19 0 22n\nC5 19 20 1u\n"
+        "R-RV3a 0 7 51.12k\nR-RV3b 7 20 48.88k\nR10 6 0 10Meg\nR11 11 13 10Meg\n"
+        ".model J2N5458 NJF(VTO=-2.2 BETA=0.001 LAMBDA=0.003 RD=1 RS=1 IS=3.357e-14 CGS=4.627e-12 CGD=4e-12 PB=1)\n"
+        ".subckt imcsim_NE5532 6 3 2 7 4\n"
+        "VOS 30 3 0.0005\nRC1 7 80 442.097\nRC2 7 90 442.097\n"
+        "Q1 80 2 10 QM\nQ2 90 30 11 QM\nRE1 10 12 96.2279\nRE2 11 12 96.2279\nIEE 12 4 0.00015\n"
+        ".model QM NPN(IS=8e-16 BF=375)\n"
+        "C1 80 90 8.66025e-12\nREE 12 0 1.33333e+06\nGCM 0 8 12 0 2.26195e-08\n"
+        "GA 8 0 80 90 0.00226195\nR2 8 0 100000\nC2 1 8 3e-11\nGB 1 0 8 0 5.97428\n"
+        "RO2 1 0 74\nRSO 1 6 1\nECL 18 0 1 6 22.4474\nGCL 0 8 20 0 1\nRCL 20 0 10\n"
+        "D1 18 20 DM1\nD2 20 18 DM1\nD3A 131 70 DM3\nD3B 13 131 DM3\n"
+        "GPL 0 8 70 7 1\nVC 13 6 3.3831\nRPLA 7 70 10\nRPLB 7 131 1k\n"
+        "D4A 60 141 DM3\nD4B 141 14 DM3\nGNL 0 8 60 4 1\nVE 6 14 3.3831\n"
+        "RNLA 60 4 10\nRNLB 141 4 1k\nIP 7 4 0.00285\n"
+        ".model DM1 D(IS=1e-20)\n.model DM3 D(IS=1e-16)\n.ends imcsim_NE5532\n"
+        ".model D1N4148 D(IS=2.52e-09 N=1.752 RS=0.568 BV=100 IBV=0.0001 CJO=4e-12 VJ=1 M=0.4 TT=2e-08)\n"
+        ".model DLEDRED D(IS=1.255e-17 N=2 RS=2 BV=5 IBV=1e-05 CJO=4e-11 VJ=1 M=0.5 TT=0)\n"
+        ".pz 2 Vin1 pz\n.end\n";
+    const Testing::PoleZeroReport report =
+        Check(netlist, {.StartFrequencyHertz = 0.1, .StopFrequencyHertz = 1e9, .PointsPerDecade = 20});
+    INFO(Testing::Describe(report));
+    REQUIRE(report.Poles.size() == 13);
+    REQUIRE(report.Zeros.size() == 12);
+    CHECK(Testing::HasRootNear(report.Poles, {-9.00051e7, 8.99704e7}, 1e-4));
+    CHECK(Testing::HasRootNear(report.Poles, {-9.00051e7, -8.99704e7}, 1e-4));
+    CHECK(Testing::HasRootNear(report.Poles, {-2.72919e6, 0.0}, 1e-4));
+    CHECK(Testing::IsMatch(report));
+}

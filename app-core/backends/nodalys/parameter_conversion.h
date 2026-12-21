@@ -14,13 +14,16 @@
 #include "circuit/components/diode.h"
 #include "circuit/components/fuse.h"
 #include "circuit/components/igbt.h"
+#include "circuit/components/jfet.h"
 #include "circuit/components/mosfet.h"
 #include "circuit/components/op_amp.h"
+#include "circuit/components/pentode.h"
 #include "circuit/components/rf_block.h"
 #include "circuit/components/source.h"
 #include "circuit/components/thyristor.h"
 #include "circuit/components/touchstone_block.h"
 #include "circuit/components/transmission_line.h"
+#include "circuit/components/triode.h"
 #include "circuit/components/voltage_controlled_switch.h"
 #include <nodalys/types.h>
 
@@ -30,6 +33,7 @@ namespace Core {
 Nodalys::DiodeParameters ToNodalys(const DiodeParameters &parameters);
 Nodalys::BjtParameters ToNodalys(const BJTParameters &parameters);
 Nodalys::IgbtParameters ToNodalys(const IGBTParameters &parameters);
+Nodalys::JfetParameters ToNodalys(const JFETParameters &parameters);
 Nodalys::MosfetParameters ToNodalys(const MOSFETParameters &parameters);
 Nodalys::VdmosParameters ToNodalysVdmos(const MOSFETParameters &parameters);
 
@@ -65,6 +69,10 @@ Nodalys::RfBlockParameters ToNodalys(const RfBlockParameters &parameters);
 
 // Op-amps
 Nodalys::BoyleOpAmpParameters ToNodalys(const OpAmpParameters &parameters);
+
+// Vacuum tubes
+Nodalys::PentodeParameters ToNodalys(const PentodeParameters &parameters);
+Nodalys::TriodeParameters ToNodalys(const TriodeParameters &parameters);
 
 } // namespace Core
 

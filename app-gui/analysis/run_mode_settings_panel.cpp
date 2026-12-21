@@ -73,7 +73,8 @@ std::string FormatRangeAsList(ParameterStepSettings step, const std::string &uni
     std::string list;
     if (const auto values = ListStepValues(step, unit)) {
         for (const double value : *values) {
-            list += (list.empty() ? "" : ", ") + Core::FormatValue(value);
+            list +=
+                (list.empty() ? "" : ", ") + (unit.empty() ? std::format("{:.4g}", value) : Core::FormatValue(value));
         }
     }
     return list;
@@ -211,8 +212,8 @@ void RunModeSettingsPanel::DrawGridSummary(const SimulationSettings &settings) {
 }
 
 /**
- * @brief   The temperature or a resistor, capacitor or inductor; picking a part starts its range around its value, from
- *          half to twice it.
+ * @brief   The temperature or a resistor, capacitor, inductor or potentiometer; picking a passive part starts its range
+ *          around its value, while a potentiometer starts across its wiper travel from 0 to 1.
  */
 void RunModeSettingsPanel::DrawParameterPicker(ParameterStepSettings &step,
                                                const Core::Circuit &circuit,
@@ -242,14 +243,23 @@ void RunModeSettingsPanel::DrawParameterPicker(ParameterStepSettings &step,
         if (!std::ranges::contains(steppable, part)) {
             continue;
         }
+        const bool is_pot = entry.Part->GetType() == Core::ComponentType::POTENTIOMETER;
         const double value = entry.Part->GetValue();
-        const std::string label = std::format("{} ({}{})", part, Core::FormatValue(value), entry.Part->GetUnit());
+        const std::string label =
+            is_pot ? std::format("{} ({}{}, wiper)", part, Core::FormatValue(value), entry.Part->GetUnit())
+                   : std::format("{} ({}{})", part, Core::FormatValue(value), entry.Part->GetUnit());
         ImGui::BeginDisabled(part == excluded);
         if (ImGui::Selectable(label.c_str(), step.Part == part) && step.Part != part) {
             step.Part = part;
-            step.Start = value / 2.0;
-            step.Stop = value * 2.0;
-            step.Step = value / 2.0;
+            if (is_pot) {
+                step.Start = 0.0;
+                step.Stop = 1.0;
+                step.Step = 0.25;
+            } else {
+                step.Start = value / 2.0;
+                step.Stop = value * 2.0;
+                step.Step = value / 2.0;
+            }
             LoadParameterStepFields(step, fields);
         }
         ImGui::EndDisabled();
@@ -279,7 +289,7 @@ void RunModeSettingsPanel::DrawStepValues(ParameterStepSettings &step,
     }
     if (step.UsesList) {
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 16.0f);
-        ImGui::InputTextWithHint("##step_list", "1k, 2.2k, 4.7k", &step.List);
+        ImGui::InputTextWithHint("##step_list", unit.empty() ? "0, 0.25, 0.5, 1" : "1k, 2.2k, 4.7k", &step.List);
     } else {
         if (const std::optional<double> start = fields[0].Draw("Start", unit, AnyValue)) {
             step.Start = *start;

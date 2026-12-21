@@ -114,6 +114,13 @@ void AppFrame::Update() {
 }
 
 /**
+ * @brief   Stops active audio playback and destroys its SDL stream before SDL_Quit().
+ */
+void AppFrame::StopAudio() {
+    m_OutputWindow.StopAudio();
+}
+
+/**
  * @brief   Gives the choices of the user, which the next frame applies.
  * @return  The preferences, which the frame writes to their file when they change.
  */
@@ -269,6 +276,7 @@ void AppFrame::FollowRuns() {
                              m_Results.GetTransientVersion(),
                              m_AnalysisControls.IsRunning());
     ShowNewResults();
+    m_OutputWindow.UpdateAudio();
 }
 
 /**

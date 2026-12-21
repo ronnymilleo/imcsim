@@ -12,7 +12,23 @@ add_library(imcsim-core-lib
 target_include_directories(imcsim-core-lib
         PUBLIC
             ${CMAKE_CURRENT_SOURCE_DIR}
+        PRIVATE
+            ${CMAKE_CURRENT_BINARY_DIR}/generated
 )
+
+# =============================================================================
+# Bundled cabinet impulse response
+# =============================================================================
+
+# The default guitar cabinet IR is compiled in as a byte array, like the bundled fonts, so it works offline and from
+# any working directory without loose data files next to the binary
+set(DEFAULT_CABINET_IR_FILE "${PROJECT_SOURCE_DIR}/assets/ir/4x12_british.wav")
+file(READ "${DEFAULT_CABINET_IR_FILE}" default_cabinet_ir_hex HEX)
+string(LENGTH "${default_cabinet_ir_hex}" default_cabinet_ir_hex_length)
+math(EXPR DEFAULT_CABINET_IR_SIZE "${default_cabinet_ir_hex_length} / 2")
+string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," DEFAULT_CABINET_IR_BYTES "${default_cabinet_ir_hex}")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${DEFAULT_CABINET_IR_FILE}")
+configure_file(ir_files.h.in ${CMAKE_CURRENT_BINARY_DIR}/generated/ir_files.h @ONLY)
 
 # ngspice runs as a shared library: pkg-config finds it on Linux and macOS, and on Windows the build of
 # vendor/ngspice-windows (see the README there) is linked, and its DLL copied next to the binaries on every build

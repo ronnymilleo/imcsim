@@ -350,14 +350,14 @@ TEST_CASE("Initial conditions and ports in a netlist reach the circuit", "[nodal
 }
 
 TEST_CASE("A Boyle op-amp with a PNP input stage sources bias current out of its inputs", "[nodalys][opamp]") {
-    auto closed_loop_output = [](const bool is_pnp) {
+    auto closed_loop_output = [](const Nodalys::BoyleInputStage stage) {
         Nodalys::CircuitBuilder builder;
         builder.AddVdc("VCC", 1, 0, 15.0);
         builder.AddVdc("VEE", 2, 0, -15.0);
         // 100 k feedback resistor from output (node 4) to - input (node 3), + input grounded
         builder.AddResistor("RF", 4, 3, 100e3);
         Nodalys::BoyleOpAmpParameters params;
-        params.IsPnpInput = is_pnp;
+        params.InputStage = stage;
         params.InputBiasCurrent = 20e-9;
         params.InputOffsetVoltage = 0.0;
         builder.AddBoyleOpAmp("U1", 4, 0, 3, 1, 2, params);
@@ -369,6 +369,113 @@ TEST_CASE("A Boyle op-amp with a PNP input stage sources bias current out of its
     };
 
     // NPN sinks 20 nA into - input -> +2 mV output; PNP sources 20 nA out -> -2 mV output
-    CHECK_THAT(closed_loop_output(false), WithinAbs(2e-3, 1e-4));
-    CHECK_THAT(closed_loop_output(true), WithinAbs(-2e-3, 1e-4));
+    CHECK_THAT(closed_loop_output(Nodalys::BoyleInputStage::NPN), WithinAbs(2e-3, 1e-4));
+    CHECK_THAT(closed_loop_output(Nodalys::BoyleInputStage::PNP), WithinAbs(-2e-3, 1e-4));
+}
+
+TEST_CASE("A Boyle op-amp with a P-JFET input stage matches bias current, DC gain, GBW and low common-mode operation",
+          "[nodalys][opamp]") {
+    auto make_tl072_params = []() {
+        Nodalys::BoyleOpAmpParameters params;
+        params.InputStage = Nodalys::BoyleInputStage::JFET;
+        params.OpenLoopGainDecibels = 106.0;
+        params.GainBandwidth = 5.25e6;
+        params.SlewRateVoltsPerMicrosecond = 20.0;
+        params.PhaseMarginDegrees = 56.0;
+        params.InputBiasCurrent = 65e-12;
+        params.CommonModeRejectionDecibels = 100.0;
+        params.OutputResistance = 125.0;
+        params.ShortCircuitCurrent = 26e-3;
+        params.PositiveHeadroom = 1.5;
+        params.NegativeHeadroom = 1.5;
+        params.SupplyCurrent = 1.4e-3;
+        params.InputOffsetVoltage = 0.0;
+        return params;
+    };
+
+    SECTION("Sources picoampere gate bias current out of its inverting input") {
+        Nodalys::CircuitBuilder builder;
+        builder.AddVdc("VCC", 1, 0, 15.0);
+        builder.AddVdc("VEE", 2, 0, -15.0);
+        // 10 MOhm feedback resistor turns 65 pA into -0.65 mV
+        builder.AddResistor("RF", 4, 3, 10e6);
+        builder.AddBoyleOpAmp("U1", 4, 0, 3, 1, 2, make_tl072_params());
+        const auto circuit = builder.Build();
+        REQUIRE(circuit.has_value());
+        const auto op = Nodalys::ComputeOperatingPoint(*circuit);
+        REQUIRE(op.has_value());
+        // Reverse-biased P-JFET gate-channel diodes draw +65 pA into the gate (N-type gate, P-type channel)
+        CHECK_THAT(op->NodeVoltages[4], WithinAbs(65e-12 * 10e6, 5e-5));
+    }
+
+    SECTION("Amplifies with expected DC gain and rolls off at its gain-bandwidth product") {
+        Nodalys::CircuitBuilder builder;
+        builder.AddVdc("VCC", 1, 0, 15.0);
+        builder.AddVdc("VEE", 2, 0, -15.0);
+        builder.AddVdc("VIN", 5, 0, 1.0, 1.0, 0.0);
+        builder.AddResistor("RIN", 5, 3, 1e3);
+        builder.AddResistor("RF", 4, 3, 10e3);
+        builder.AddBoyleOpAmp("U1", 4, 0, 3, 1, 2, make_tl072_params());
+        const auto circuit = builder.Build();
+        REQUIRE(circuit.has_value());
+
+        const auto op = Nodalys::ComputeOperatingPoint(*circuit);
+        REQUIRE(op.has_value());
+        CHECK_THAT(op->NodeVoltages[4], WithinAbs(-10.0, 1e-2));
+
+        const Nodalys::AcSweepConfig ac_config{
+            .StartFrequency = 1e3,
+            .StopFrequency = 5.25e6,
+            .PointsPerDecade = 10,
+        };
+        const auto ac = Nodalys::ComputeACSweep(*circuit, ac_config);
+        REQUIRE(ac.has_value());
+        // Low-frequency inverting gain is 20 dB; at f = GBW the excess-phase pole pulls the response slightly below
+        // -0.86 dB (10 / sqrt(1 + 11^2))
+        CHECK_THAT(ac->NodeMagnitudesDecibels[4].front(), WithinAbs(20.0, 0.05));
+        CHECK_THAT(ac->NodeMagnitudesDecibels[4].back(), WithinAbs(-1.56, 0.25));
+    }
+
+    SECTION("Follows a common-mode input near the negative supply rail") {
+        // Real TL072 operates down to about V- + 3 V (-12 V on +-15 V supplies)
+        Nodalys::CircuitBuilder builder;
+        builder.AddVdc("VCC", 1, 0, 15.0);
+        builder.AddVdc("VEE", 2, 0, -15.0);
+        builder.AddVdc("VIN", 3, 0, -12.0);
+        builder.AddBoyleOpAmp("U1", 4, 3, 4, 1, 2, make_tl072_params());
+        builder.AddResistor("RL", 4, 0, 10e3);
+        const auto circuit = builder.Build();
+        REQUIRE(circuit.has_value());
+        const auto op = Nodalys::ComputeOperatingPoint(*circuit);
+        REQUIRE(op.has_value());
+        CHECK_THAT(op->NodeVoltages[4], WithinAbs(-12.0, 2e-3));
+    }
+
+    SECTION("Converges when the P-JFET input stage enters forward bias across supply regimes") {
+        /**
+         * @struct  Regime
+         * @brief   Supply rails, DC input voltage, and expected follower output voltage for one bias regime.
+         */
+        struct Regime {
+            double Vcc;
+            double Vee;
+            double Vin;
+            double ExpectedOut;
+        };
+
+        const auto regime = GENERATE(Regime{.Vcc = 5.0, .Vee = 0.0, .Vin = 0.2, .ExpectedOut = 1.425},
+                                     Regime{.Vcc = 5.0, .Vee = -15.0, .Vin = 0.2, .ExpectedOut = 0.200},
+                                     Regime{.Vcc = 15.0, .Vee = -15.0, .Vin = -14.0, .ExpectedOut = -13.565});
+        CAPTURE(regime.Vcc, regime.Vee, regime.Vin);
+        Nodalys::CircuitBuilder builder;
+        builder.AddVdc("VCC", 1, 0, regime.Vcc);
+        builder.AddVdc("VEE", 2, 0, regime.Vee);
+        builder.AddVdc("VIN", 3, 0, regime.Vin);
+        builder.AddBoyleOpAmp("U1", 4, 3, 4, 1, 2, make_tl072_params());
+        const auto circuit = builder.Build();
+        REQUIRE(circuit.has_value());
+        const auto op = Nodalys::ComputeOperatingPoint(*circuit);
+        REQUIRE(op.has_value());
+        CHECK_THAT(op->NodeVoltages[4], WithinAbs(regime.ExpectedOut, 5e-3));
+    }
 }

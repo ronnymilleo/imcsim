@@ -128,6 +128,7 @@ std::string SaveParts(std::span<const UIElement *const> elements,
 std::expected<LoadedSchematic, std::string> LoadSchematic(std::string_view text);
 std::expected<std::string, std::string> ReadTextFile(const std::filesystem::path &path);
 std::expected<void, std::string> WriteTextFile(const std::filesystem::path &path, std::string_view text);
+std::expected<void, std::string> WriteBinaryFile(const std::filesystem::path &path, std::span<const std::byte> bytes);
 
 } // namespace GUI
 

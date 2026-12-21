@@ -32,8 +32,14 @@ constexpr auto SUPPLIES = std::to_array({ComponentType::VCC,
                                          ComponentType::PIN,
                                          ComponentType::LOOP_PROBE});
 constexpr auto DIODES = std::to_array({ComponentType::DIODE, ComponentType::ZENER_DIODE, ComponentType::LED});
-constexpr auto TRANSISTORS = std::to_array(
-    {ComponentType::NPN, ComponentType::PNP, ComponentType::NMOS, ComponentType::PMOS, ComponentType::IGBT});
+constexpr auto TRANSISTORS = std::to_array({ComponentType::NPN,
+                                            ComponentType::PNP,
+                                            ComponentType::NMOS,
+                                            ComponentType::PMOS,
+                                            ComponentType::NJF,
+                                            ComponentType::PJF,
+                                            ComponentType::IGBT});
+constexpr auto VACUUM_TUBES = std::to_array({ComponentType::TRIODE, ComponentType::PENTODE});
 constexpr auto CONTROLLED = std::to_array({ComponentType::VCVS,
                                            ComponentType::VCCS,
                                            ComponentType::CCCS,
@@ -47,6 +53,8 @@ constexpr auto RF_BLOCK = std::to_array({ComponentType::RF_BLOCK});
 constexpr auto ADJUSTABLE = std::to_array({ComponentType::POTENTIOMETER, ComponentType::TRANSFORMER});
 constexpr auto SWITCHES = std::to_array({ComponentType::SWITCH,
                                          ComponentType::PUSH_BUTTON,
+                                         ComponentType::SPDT,
+                                         ComponentType::DPDT,
                                          ComponentType::V_SWITCH,
                                          ComponentType::RELAY,
                                          ComponentType::FUSE,
@@ -83,6 +91,7 @@ const auto SOURCE_SECTION = std::to_array<RailEntry>({
 const auto ACTIVE_SECTION = std::to_array<RailEntry>({
     {.Name = "Diodes", .Parts = DIODES},
     {.Name = "Transistors", .Parts = TRANSISTORS},
+    {.Name = "Vacuum tubes", .Parts = VACUUM_TUBES},
     {.Name = "Op-amp", .Parts = OP_AMP},
     {.Name = "Controlled sources", .Parts = CONTROLLED},
 });

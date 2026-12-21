@@ -1,6 +1,6 @@
 pkgbase = imcsim
 	pkgdesc = Circuit simulator with an immediate mode interface, powered by ngspice
-	pkgver = 0.24.0
+	pkgver = 0.25.0
 	pkgrel = 1
 	url = https://github.com/ronnymilleo/imcsim
 	arch = x86_64
@@ -21,6 +21,9 @@ pkgbase = imcsim
 	makedepends = wayland-protocols
 	makedepends = libdecor
 	makedepends = mesa
+	makedepends = alsa-lib
+	makedepends = libpulse
+	makedepends = pipewire
 	depends = gcc-libs
 	depends = glibc
 	depends = ngspice
@@ -33,7 +36,10 @@ pkgbase = imcsim
 	depends = vulkan-icd-loader
 	depends = hicolor-icon-theme
 	optdepends = vulkan-driver: Vulkan support for your GPU
-	source = imcsim::git+https://github.com/ronnymilleo/imcsim.git#tag=v0.23.0
+	optdepends = pipewire: audio playback via PipeWire
+	optdepends = libpulse: audio playback via PulseAudio
+	optdepends = alsa-lib: audio playback via ALSA
+	source = imcsim::git+https://github.com/ronnymilleo/imcsim.git#tag=v0.25.0
 	source = SDL::git+https://github.com/libsdl-org/SDL.git
 	source = imgui::git+https://github.com/ocornut/imgui.git
 	source = implot::git+https://github.com/epezent/implot.git

@@ -1,0 +1,156 @@
+/**
+ * @file    ui_changeover_switch.cpp
+ * @brief   Schematic symbol of SPDT and DPDT changeover switches.
+ */
+
+#include "ui_elements/ui_changeover_switch.h"
+
+#include "circuit/components/changeover_switch.h"
+#include <memory>
+
+namespace GUI {
+
+namespace {
+
+constexpr float CONTACT_X = 1.0f;
+constexpr float THROW_OFFSET_Y = 1.0f;
+constexpr float CONTACT_RADIUS = 0.12f;
+constexpr float IEC_BLADE_HALF_HEIGHT = 0.22f;
+constexpr float POLE_OFFSET_Y = 2.0f;
+constexpr float DASH_LENGTH = 0.2f;
+constexpr float DASH_GAP = 0.15f;
+constexpr float SPDT_LABEL_OFFSET_Y = 1.5f;
+constexpr float DPDT_LABEL_OFFSET_Y = 3.5f;
+
+} // namespace
+
+/**
+ * @brief   Creates an SPDT or DPDT changeover switch on the grid, together with its simulation component.
+ * @param[in] type      ComponentType::SPDT or ComponentType::DPDT.
+ * @param[in] position  Grid position in world units.
+ * @param[in] rotation  Orientation on the grid.
+ */
+UIChangeoverSwitch::UIChangeoverSwitch(const Core::ComponentType type,
+                                       const GridPoint position,
+                                       const Rotation rotation)
+    : UIElement(std::make_unique<Core::ChangeoverSwitch>(type), position, rotation) {
+}
+
+void UIChangeoverSwitch::DrawTerminals(SchematicCanvas &canvas, const ViewTransform &view, const ImU32 color) const {
+    if (IsDPDT()) {
+        DrawPoleTerminals(canvas, view, -POLE_OFFSET_Y, color);
+        DrawPoleTerminals(canvas, view, POLE_OFFSET_Y, color);
+    } else {
+        DrawPoleTerminals(canvas, view, 0.0f, color);
+    }
+}
+
+void UIChangeoverSwitch::DrawSymbol(SchematicCanvas &canvas,
+                                    const ViewTransform &view,
+                                    const ImU32 color,
+                                    const SymbolStyle style) const {
+    if (IsDPDT()) {
+        DrawPoleSymbol(canvas, view, -POLE_OFFSET_Y, color, style);
+        DrawPoleSymbol(canvas, view, POLE_OFFSET_Y, color, style);
+        const float lever_mid_y = IsThrowB() ? 0.5f * THROW_OFFSET_Y : -0.5f * THROW_OFFSET_Y;
+        DrawGangingLine(canvas, view, -POLE_OFFSET_Y + lever_mid_y, POLE_OFFSET_Y + lever_mid_y, color);
+    } else {
+        DrawPoleSymbol(canvas, view, 0.0f, color, style);
+    }
+}
+
+void UIChangeoverSwitch::DrawLabels(SchematicCanvas &canvas, const ViewTransform &view, const ImU32 color) const {
+    const float offset_y = IsDPDT() ? DPDT_LABEL_OFFSET_Y : SPDT_LABEL_OFFSET_Y;
+    DrawLabel(canvas, view, {0.0f, -offset_y}, {0.0f, -1.0f}, GetComponent().GetName(), color);
+    DrawLabel(canvas, view, {0.0f, offset_y}, {0.0f, 1.0f}, IsThrowB() ? "throw B" : "throw A", color);
+}
+
+std::vector<GridPoint> UIChangeoverSwitch::GetLocalTerminals() const {
+    if (IsDPDT()) {
+        return {{-2, -2}, {2, -3}, {2, -1}, {-2, 2}, {2, 1}, {2, 3}};
+    }
+    return {{-2, 0}, {2, -1}, {2, 1}};
+}
+
+LocalBounds UIChangeoverSwitch::GetLocalBounds() const {
+    const float half_height = IsDPDT() ? DPDT_LABEL_OFFSET_Y : SPDT_LABEL_OFFSET_Y;
+    return {{-2.0f, -half_height}, {2.0f, half_height}};
+}
+
+bool UIChangeoverSwitch::IsDPDT() const {
+    return GetComponent().GetType() == Core::ComponentType::DPDT;
+}
+
+bool UIChangeoverSwitch::IsThrowB() const {
+    return static_cast<const Core::ChangeoverSwitch &>(GetComponent()).IsThrowB();
+}
+
+void UIChangeoverSwitch::DrawPoleTerminals(SchematicCanvas &canvas,
+                                           const ViewTransform &view,
+                                           const float center_y,
+                                           const ImU32 color) const {
+    canvas.AddLine(LocalToScreen(view, -2.0f, center_y),
+                   LocalToScreen(view, -CONTACT_X, center_y),
+                   color,
+                   LINE_THICKNESS);
+    canvas.AddLine(LocalToScreen(view, CONTACT_X, center_y - THROW_OFFSET_Y),
+                   LocalToScreen(view, 2.0f, center_y - THROW_OFFSET_Y),
+                   color,
+                   LINE_THICKNESS);
+    canvas.AddLine(LocalToScreen(view, CONTACT_X, center_y + THROW_OFFSET_Y),
+                   LocalToScreen(view, 2.0f, center_y + THROW_OFFSET_Y),
+                   color,
+                   LINE_THICKNESS);
+}
+
+void UIChangeoverSwitch::DrawPoleSymbol(SchematicCanvas &canvas,
+                                        const ViewTransform &view,
+                                        const float center_y,
+                                        const ImU32 color,
+                                        const SymbolStyle style) const {
+    const float throw_a_y = center_y - THROW_OFFSET_Y;
+    const float throw_b_y = center_y + THROW_OFFSET_Y;
+    const float active_y = IsThrowB() ? throw_b_y : throw_a_y;
+
+    if (style == SymbolStyle::IEC) {
+        // IEC 60617 draws a fixed blade perpendicular to each throw lead and a pivot dot on COM
+        DrawCircleAt(canvas, view, {-CONTACT_X, center_y}, CONTACT_RADIUS * 0.75f, color);
+        canvas.AddLine(LocalToScreen(view, CONTACT_X, throw_a_y - IEC_BLADE_HALF_HEIGHT),
+                       LocalToScreen(view, CONTACT_X, throw_a_y + IEC_BLADE_HALF_HEIGHT),
+                       color,
+                       LINE_THICKNESS);
+        canvas.AddLine(LocalToScreen(view, CONTACT_X, throw_b_y - IEC_BLADE_HALF_HEIGHT),
+                       LocalToScreen(view, CONTACT_X, throw_b_y + IEC_BLADE_HALF_HEIGHT),
+                       color,
+                       LINE_THICKNESS);
+        canvas.AddLine(LocalToScreen(view, -CONTACT_X, center_y),
+                       LocalToScreen(view, CONTACT_X, active_y),
+                       color,
+                       LINE_THICKNESS);
+        return;
+    }
+
+    DrawCircleAt(canvas, view, {-CONTACT_X, center_y}, CONTACT_RADIUS, color);
+    DrawCircleAt(canvas, view, {CONTACT_X, throw_a_y}, CONTACT_RADIUS, color);
+    DrawCircleAt(canvas, view, {CONTACT_X, throw_b_y}, CONTACT_RADIUS, color);
+    canvas.AddLine(LocalToScreen(view, -CONTACT_X + CONTACT_RADIUS, center_y),
+                   LocalToScreen(view, CONTACT_X - CONTACT_RADIUS, active_y),
+                   color,
+                   LINE_THICKNESS);
+}
+
+void UIChangeoverSwitch::DrawGangingLine(SchematicCanvas &canvas,
+                                         const ViewTransform &view,
+                                         const float from_y,
+                                         const float to_y,
+                                         const ImU32 color) const {
+    for (int dash = 0;; ++dash) {
+        const float y = from_y + DASH_GAP + static_cast<float>(dash) * (DASH_LENGTH + DASH_GAP);
+        if (y + DASH_LENGTH > to_y) {
+            break;
+        }
+        canvas.AddLine(LocalToScreen(view, 0.0f, y), LocalToScreen(view, 0.0f, y + DASH_LENGTH), color, LINE_THICKNESS);
+    }
+}
+
+} // namespace GUI

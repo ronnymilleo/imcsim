@@ -8,8 +8,11 @@
 #include "circuit/components/bjt.h"
 #include "circuit/components/diode.h"
 #include "circuit/components/igbt.h"
+#include "circuit/components/jfet.h"
 #include "circuit/components/mosfet.h"
 #include "circuit/components/op_amp.h"
+#include "circuit/components/pentode.h"
+#include "circuit/components/triode.h"
 #include "nlohmann/json.hpp"
 #include "schematic/file_json.h"
 #include <algorithm>
@@ -84,6 +87,22 @@ constexpr auto MOSFET_KEYS = std::to_array<ParameterKey<Core::MOSFETParameters>>
     {"a", &Core::MOSFETParameters::MillerShapeA},
 });
 
+constexpr auto JFET_KEYS = std::to_array<ParameterKey<Core::JFETParameters>>({
+    {"vto", &Core::JFETParameters::ThresholdVoltage},
+    {"beta", &Core::JFETParameters::Beta},
+    {"lambda", &Core::JFETParameters::ChannelModulation},
+    {"rd", &Core::JFETParameters::DrainResistance},
+    {"rs", &Core::JFETParameters::SourceResistance},
+    {"is", &Core::JFETParameters::GateSaturationCurrent},
+    {"cgs", &Core::JFETParameters::GateSourceCapacitance},
+    {"cgd", &Core::JFETParameters::GateDrainCapacitance},
+    {"pb", &Core::JFETParameters::GateJunctionPotential},
+    {"vdsmax", &Core::JFETParameters::MaxDrainSourceVoltage},
+    {"vgsmax", &Core::JFETParameters::MaxGateSourceVoltage},
+    {"idmax", &Core::JFETParameters::MaxDrainCurrent},
+    {"pmax", &Core::JFETParameters::MaxPower},
+});
+
 constexpr auto IGBT_KEYS = std::to_array<ParameterKey<Core::IGBTParameters>>({
     {"vge_th", &Core::IGBTParameters::GateThresholdVoltage},
     {"gfs", &Core::IGBTParameters::Transconductance},
@@ -100,6 +119,40 @@ constexpr auto IGBT_KEYS = std::to_array<ParameterKey<Core::IGBTParameters>>({
     {"vgesmax", &Core::IGBTParameters::MaxGateEmitterVoltage},
     {"icmax", &Core::IGBTParameters::MaxCollectorCurrent},
     {"pmax", &Core::IGBTParameters::MaxPower},
+});
+
+constexpr auto TRIODE_KEYS = std::to_array<ParameterKey<Core::TriodeParameters>>({
+    {"mu", &Core::TriodeParameters::Mu},
+    {"ex", &Core::TriodeParameters::Exponent},
+    {"kg1", &Core::TriodeParameters::Kg1},
+    {"kp", &Core::TriodeParameters::Kp},
+    {"kvb", &Core::TriodeParameters::Kvb},
+    {"rgi", &Core::TriodeParameters::GridResistance},
+    {"cgp", &Core::TriodeParameters::GridPlateCapacitance},
+    {"cgk", &Core::TriodeParameters::GridCathodeCapacitance},
+    {"cpk", &Core::TriodeParameters::PlateCathodeCapacitance},
+    {"vamax", &Core::TriodeParameters::MaxPlateVoltage},
+    {"iamax", &Core::TriodeParameters::MaxPlateCurrent},
+    {"pamax", &Core::TriodeParameters::MaxPlatePower},
+});
+
+constexpr auto PENTODE_KEYS = std::to_array<ParameterKey<Core::PentodeParameters>>({
+    {"mu", &Core::PentodeParameters::Mu},
+    {"ex", &Core::PentodeParameters::Exponent},
+    {"kg1", &Core::PentodeParameters::Kg1},
+    {"kg2", &Core::PentodeParameters::Kg2},
+    {"kp", &Core::PentodeParameters::Kp},
+    {"kvb", &Core::PentodeParameters::Kvb},
+    {"rgi", &Core::PentodeParameters::GridResistance},
+    {"cg1p", &Core::PentodeParameters::ControlGridPlateCapacitance},
+    {"cg1k", &Core::PentodeParameters::ControlGridCathodeCapacitance},
+    {"cpk", &Core::PentodeParameters::PlateCathodeCapacitance},
+    {"cg2k", &Core::PentodeParameters::ScreenGridCathodeCapacitance},
+    {"vamax", &Core::PentodeParameters::MaxPlateVoltage},
+    {"vg2max", &Core::PentodeParameters::MaxScreenVoltage},
+    {"iamax", &Core::PentodeParameters::MaxPlateCurrent},
+    {"pg2max", &Core::PentodeParameters::MaxScreenPower},
+    {"pamax", &Core::PentodeParameters::MaxPlatePower},
 });
 
 constexpr auto OP_AMP_KEYS = std::to_array<ParameterKey<Core::OpAmpParameters>>({
@@ -147,7 +200,12 @@ constexpr auto DIODE_MODELS =
 constexpr auto BJT_MODELS = MakeModelCodec<Core::BJT>(BJT_KEYS, Core::CUSTOM_BJT_MODEL_NAME, &Core::FindBJTModel);
 constexpr auto MOSFET_MODELS =
     MakeModelCodec<Core::MOSFET>(MOSFET_KEYS, Core::CUSTOM_MOSFET_MODEL_NAME, &Core::FindMOSFETModel);
+constexpr auto JFET_MODELS = MakeModelCodec<Core::JFET>(JFET_KEYS, Core::CUSTOM_JFET_MODEL_NAME, &Core::FindJFETModel);
 constexpr auto IGBT_MODELS = MakeModelCodec<Core::IGBT>(IGBT_KEYS, Core::CUSTOM_IGBT_MODEL_NAME, &Core::FindIGBTModel);
+constexpr auto TRIODE_MODELS =
+    MakeModelCodec<Core::Triode>(TRIODE_KEYS, Core::CUSTOM_TRIODE_MODEL_NAME, &Core::FindTriodeModel);
+constexpr auto PENTODE_MODELS =
+    MakeModelCodec<Core::Pentode>(PENTODE_KEYS, Core::CUSTOM_PENTODE_MODEL_NAME, &Core::FindPentodeModel);
 constexpr auto OP_AMP_MODELS =
     MakeModelCodec<Core::OpAmp>(OP_AMP_KEYS, Core::CUSTOM_OP_AMP_MODEL_NAME, &Core::FindOpAmpModel);
 
@@ -349,7 +407,10 @@ constexpr auto MODEL_CODECS = std::to_array<ModelFieldCodec>({
     {&Core::IsDiode, &WriteModel<DIODE_MODELS>, &ReadModel<DIODE_MODELS>},
     {&Core::IsBJT, &WriteModel<BJT_MODELS>, &ReadModel<BJT_MODELS>},
     {&Core::IsMOSFET, &WriteMOSFETModel, &ReadMOSFETModel},
+    {&Core::IsJFET, &WriteModel<JFET_MODELS>, &ReadModel<JFET_MODELS>},
     {&Core::IsIGBT, &WriteModel<IGBT_MODELS>, &ReadModel<IGBT_MODELS>},
+    {&Core::IsTriode, &WriteModel<TRIODE_MODELS>, &ReadModel<TRIODE_MODELS>},
+    {&Core::IsPentode, &WriteModel<PENTODE_MODELS>, &ReadModel<PENTODE_MODELS>},
     {&IsOpAmp, &WriteOpAmpModel, &ReadOpAmpModel},
 });
 

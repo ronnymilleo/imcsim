@@ -11,6 +11,7 @@
 #include "backends/nodalys/spice_block_check.h"
 #include "circuit/behavioral_expression.h"
 #include "circuit/components/behavioral_source.h"
+#include "circuit/components/changeover_switch.h"
 #include "circuit/components/controlled_source.h"
 #include "circuit/components/subcircuit.h"
 #include "circuit/components/transfer_function_block.h"
@@ -23,6 +24,24 @@
 namespace Core {
 
 namespace {
+
+/**
+ * @brief   Adds passive parts, lowering SPDT and DPDT changeover switches using netlist-matching branch names.
+ */
+std::expected<void, std::string> AddPassiveOrChangeover(Nodalys::CircuitBuilder &builder, const EntryContext &entry) {
+    if (!IsChangeoverSwitch(entry.Type)) {
+        return AddPassivePart(builder, entry);
+    }
+    const auto &changeover = static_cast<const ChangeoverSwitch &>(entry.Part);
+    for (const ChangeoverBranch &branch : GetChangeoverBranches(entry.Type)) {
+        const double resistance = branch.IsThrowB ? changeover.GetThrowBResistance() : changeover.GetThrowAResistance();
+        builder.AddResistor(std::format("R-{}{}", entry.Name, branch.Suffix),
+                            entry.Nodes[branch.FirstNode],
+                            entry.Nodes[branch.SecondNode],
+                            resistance);
+    }
+    return {};
+}
 
 /**
  * @brief   Plans a probe for every terminal whose current a controlled or a behavioral source reads, one for each
@@ -292,7 +311,7 @@ private:
         case ComponentFamily::MARKER:
             return {};
         case ComponentFamily::PASSIVE:
-            return AddPassivePart(*m_Builder, entry);
+            return AddPassiveOrChangeover(*m_Builder, entry);
         case ComponentFamily::SOURCE:
             return AddSourcePart(*m_Builder, entry);
         case ComponentFamily::CONTROLLED_SOURCE:

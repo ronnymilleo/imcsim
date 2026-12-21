@@ -5,11 +5,14 @@
 
 #include "backends/nodalys/nodalys_results.h"
 
+#include "backends/nodalys/changeover_currents.h"
 #include "simulation/ac_sensitivity.h"
 #include "simulation/pole_zero.h"
 #include "simulation/ratings.h"
+#include <algorithm>
 #include <format>
 #include <optional>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -98,6 +101,7 @@ OperatingPoint ToOperatingPoint(const Circuit &circuit, Nodalys::OperatingPointR
                                      .StepDelta = iteration.StepDelta,
                                      .IsLimited = iteration.IsLimited});
     }
+    AddChangeoverCurrents(circuit, point.Currents);
     AddRatingWarnings(circuit, point);
     return point;
 }
@@ -133,6 +137,7 @@ ToFinishedTransient(const Circuit &circuit, Nodalys::TransientResult result, con
             "and the other capacitors and inductors from zero, since the operating point is not computed "
             "first");
     }
+    AddChangeoverCurrents(circuit, transient.Currents);
     AddRatingWarnings(circuit, transient);
     return transient;
 }
@@ -161,6 +166,20 @@ DCSweep ToDCSweep(Nodalys::DcSweepResult result, const int node_count) {
 }
 
 /**
+ * @brief   Converts a Nodalys DC sweep result and synthesizes SPDT/DPDT `COM` current traces.
+ * @param[in] circuit  Circuit that was simulated.
+ * @param[in] result   Raw Nodalys DC sweep output.
+ * @return  Converted DCSweep result with synthesized changeover switch currents.
+ */
+DCSweep ToDCSweep(const Circuit &circuit, Nodalys::DcSweepResult result) {
+    DCSweep sweep = ToDCSweep(std::move(result), circuit.GetNodeCount());
+    for (DCSweepCurve &curve : sweep.Curves) {
+        AddChangeoverCurrents(circuit, curve.Currents);
+    }
+    return sweep;
+}
+
+/**
  * @brief   Converts a Nodalys AC sweep result to an imcsim ACSweep trimmed to top-level circuit nodes.
  * @param[in] result      Raw Nodalys AC sweep output.
  * @param[in] node_count  Number of top-level circuit nodes.
@@ -175,6 +194,18 @@ ACSweep ToACSweep(Nodalys::AcSweepResult result, const int node_count) {
                    .CurrentMagnitudesDecibels = ToTraces(std::move(result.CurrentMagnitudesDecibels)),
                    .CurrentPhasesDegrees = ToTraces(std::move(result.CurrentPhasesDegrees)),
                    .IsComplete = result.IsComplete};
+}
+
+/**
+ * @brief   Converts a Nodalys AC sweep result and synthesizes SPDT/DPDT `COM` current magnitude and phase traces.
+ * @param[in] circuit  Circuit that was simulated.
+ * @param[in] result   Raw Nodalys AC sweep output.
+ * @return  Converted ACSweep result with synthesized changeover switch currents.
+ */
+ACSweep ToACSweep(const Circuit &circuit, Nodalys::AcSweepResult result) {
+    ACSweep sweep = ToACSweep(std::move(result), circuit.GetNodeCount());
+    AddChangeoverAcCurrents(circuit, sweep.CurrentMagnitudesDecibels, sweep.CurrentPhasesDegrees);
+    return sweep;
 }
 
 /**

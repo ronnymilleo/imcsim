@@ -9,6 +9,7 @@
 #include "ui_elements/ui_bjt.h"
 #include "ui_elements/ui_bus_tap.h"
 #include "ui_elements/ui_capacitor.h"
+#include "ui_elements/ui_changeover_switch.h"
 #include "ui_elements/ui_clock.h"
 #include "ui_elements/ui_controlled_source.h"
 #include "ui_elements/ui_controlled_switch.h"
@@ -22,6 +23,7 @@
 #include "ui_elements/ui_igbt.h"
 #include "ui_elements/ui_inductor.h"
 #include "ui_elements/ui_initial_voltage.h"
+#include "ui_elements/ui_jfet.h"
 #include "ui_elements/ui_logic_input.h"
 #include "ui_elements/ui_logic_output.h"
 #include "ui_elements/ui_loop_probe.h"
@@ -29,6 +31,7 @@
 #include "ui_elements/ui_net_label.h"
 #include "ui_elements/ui_nodeset.h"
 #include "ui_elements/ui_op_amp.h"
+#include "ui_elements/ui_pentode.h"
 #include "ui_elements/ui_potentiometer.h"
 #include "ui_elements/ui_resistor.h"
 #include "ui_elements/ui_rf_block.h"
@@ -41,6 +44,7 @@
 #include "ui_elements/ui_transfer_function_block.h"
 #include "ui_elements/ui_transformer.h"
 #include "ui_elements/ui_transmission_line.h"
+#include "ui_elements/ui_triode.h"
 #include "ui_elements/ui_vcc.h"
 #include "ui_elements/ui_voltage_source.h"
 #include <algorithm>
@@ -72,6 +76,7 @@ struct ElementFactory {
 struct PartInfo {
     Core::ComponentType Type;
     const char *Name;
+    std::string_view Keywords = {};
 };
 
 constexpr auto PARTS = std::to_array<PartInfo>({
@@ -89,7 +94,13 @@ constexpr auto PARTS = std::to_array<PartInfo>({
     {Core::ComponentType::PNP, "PNP transistor"},
     {Core::ComponentType::NMOS, "N-channel MOSFET"},
     {Core::ComponentType::PMOS, "P-channel MOSFET"},
+    {Core::ComponentType::NJF, "N-channel JFET", "j201 2n5457 2n5458 bf245b"},
+    {Core::ComponentType::PJF, "P-channel JFET", "j175 2n5460"},
     {Core::ComponentType::IGBT, "IGBT"},
+    {Core::ComponentType::TRIODE, "Vacuum tube triode", "triode tube valve 12ax7 ecc83 12au7 ecc82 12at7 ecc81 6sn7"},
+    {Core::ComponentType::PENTODE,
+     "Vacuum tube pentode",
+     "pentode tetrode beam power tube valve el34 6l6 6l6gc el84 6v6 6v6gt"},
     {Core::ComponentType::VCVS, "VCVS (E)"},
     {Core::ComponentType::VCCS, "VCCS (G)"},
     {Core::ComponentType::CCCS, "CCCS (F)"},
@@ -106,6 +117,8 @@ constexpr auto PARTS = std::to_array<PartInfo>({
     {Core::ComponentType::POTENTIOMETER, "Potentiometer"},
     {Core::ComponentType::SWITCH, "Switch"},
     {Core::ComponentType::PUSH_BUTTON, "Push button"},
+    {Core::ComponentType::SPDT, "SPDT switch", "spdt toggle changeover selector single pole double throw"},
+    {Core::ComponentType::DPDT, "DPDT switch", "dpdt toggle changeover bypass selector double pole double throw"},
     {Core::ComponentType::V_SWITCH, "Voltage-controlled switch"},
     {Core::ComponentType::RELAY, "Relay"},
     {Core::ComponentType::FUSE, "Fuse"},
@@ -167,7 +180,11 @@ constexpr auto ELEMENT_FACTORIES = std::to_array<ElementFactory>({
     {.Type = Core::ComponentType::PNP, .Create = &MakeElement<UIBJT>},
     {.Type = Core::ComponentType::NMOS, .Create = &MakeElement<UIMOSFET>},
     {.Type = Core::ComponentType::PMOS, .Create = &MakeElement<UIMOSFET>},
+    {.Type = Core::ComponentType::NJF, .Create = &MakeElement<UIJFET>},
+    {.Type = Core::ComponentType::PJF, .Create = &MakeElement<UIJFET>},
     {.Type = Core::ComponentType::IGBT, .Create = &MakeElement<UIIGBT>},
+    {.Type = Core::ComponentType::TRIODE, .Create = &MakeElement<UITriode>},
+    {.Type = Core::ComponentType::PENTODE, .Create = &MakeElement<UIPentode>},
     {.Type = Core::ComponentType::VCVS, .Create = &MakeElement<UIControlledSource>},
     {.Type = Core::ComponentType::VCCS, .Create = &MakeElement<UIControlledSource>},
     {.Type = Core::ComponentType::CCCS, .Create = &MakeElement<UIControlledSource>},
@@ -185,6 +202,8 @@ constexpr auto ELEMENT_FACTORIES = std::to_array<ElementFactory>({
     {.Type = Core::ComponentType::POTENTIOMETER, .Create = &MakeElement<UIPotentiometer>},
     {.Type = Core::ComponentType::SWITCH, .Create = &MakeElement<UISwitch>},
     {.Type = Core::ComponentType::PUSH_BUTTON, .Create = &MakeElement<UISwitch>},
+    {.Type = Core::ComponentType::SPDT, .Create = &MakeElement<UIChangeoverSwitch>},
+    {.Type = Core::ComponentType::DPDT, .Create = &MakeElement<UIChangeoverSwitch>},
     {.Type = Core::ComponentType::V_SWITCH, .Create = &MakeElement<UIControlledSwitch>},
     {.Type = Core::ComponentType::RELAY, .Create = &MakeElement<UIControlledSwitch>},
     {.Type = Core::ComponentType::FUSE, .Create = &MakeElement<UIFuse>},
@@ -254,7 +273,8 @@ std::vector<Core::ComponentType> FindParts(const std::string_view query) {
     std::vector<Core::ComponentType> found;
     for (const PartInfo &part : PARTS) {
         if (NormalizeSearchText(part.Name).contains(normalized_query)
-            || NormalizeSearchText(Core::GetTypeName(part.Type)).contains(normalized_query)) {
+            || NormalizeSearchText(Core::GetTypeName(part.Type)).contains(normalized_query)
+            || NormalizeSearchText(part.Keywords).contains(normalized_query)) {
             found.push_back(part.Type);
         }
     }

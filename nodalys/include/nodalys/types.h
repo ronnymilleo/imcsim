@@ -7,6 +7,7 @@
 #define NODALYS_TYPES_H
 
 #include "nodalys/semiconductor_types.h"
+#include "nodalys/vacuum_tube_types.h"
 #include "nodalys/waveform_types.h"
 #include <array>
 #include <complex>
@@ -22,6 +23,16 @@ namespace Nodalys {
 /// Unique integer identifier for a circuit node. Ground is always node 0.
 using NodeId = int;
 inline constexpr NodeId GROUND_NODE = 0;
+
+/**
+ * @enum    BoyleInputStage
+ * @brief   Input differential pair transistor topology of a Boyle op-amp macromodel.
+ */
+enum class BoyleInputStage {
+    NPN,  ///< NPN bipolar pair hanging from V+, with tail current to V-.
+    PNP,  ///< PNP bipolar pair hanging from V-, allowing inputs down to V-.
+    JFET, ///< P-channel JFET pair hanging from V-, with picoampere gate bias current.
+};
 
 /**
  * @enum    DigitalLevel
@@ -163,7 +174,7 @@ struct LiveChange {
  * @brief   Datasheet specifications for the Boyle op-amp macromodel (IEEE JSSC 1974).
  */
 struct BoyleOpAmpParameters {
-    bool IsPnpInput = false;
+    BoyleInputStage InputStage = BoyleInputStage::NPN;
     double OpenLoopGainDecibels = 106.0;
     double GainBandwidth = 1e6;
     double SlewRateVoltsPerMicrosecond = 0.5; ///< Volts per microsecond, as datasheets specify.

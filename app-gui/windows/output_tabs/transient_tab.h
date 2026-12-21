@@ -16,6 +16,7 @@
 #include "results/point_window.h"
 #include "results/result_store.h"
 #include "schematic/schematic.h"
+#include "windows/output_tabs/audio_listen_control.h"
 #include "windows/output_tabs/frame_results.h"
 #include "windows/output_tabs/logic_lane_plot.h"
 #include "windows/output_tabs/plot_widgets.h"
@@ -78,6 +79,11 @@ public:
     void Draw(const FrameResults &frame, PlotExporter *exporter = nullptr);
     PlotSpan GetClippedMeasuredSpan() const;
 
+    // Audio
+    void UpdateAudio();
+    void StopAudio();
+    const CabinetIrState &GetCabinetIr() const;
+
     // Export
     bool CanExport(const FrameResults &frame) const;
     ExportFigure BuildFigure(const FrameResults &frame, bool is_whole_run) const;
@@ -103,8 +109,11 @@ private:
     bool m_ShowLogicLanes = true;
     bool m_ShowBitValues = false; ///< Whether each steady stretch of a lane is labeled 0, 1 or X.
     StepMeasurePanel m_StepMeasures;
+    AudioListenControl m_Audio;
 
     // Notes and window
+    void DrawStepSelectors();
+    void DrawPlaybackAndAudioControls(const Core::Transient &shown, const FrameResults &frame);
     void DrawRunControls(const Core::Transient &transient);
     void DrawLiveRunControls(const Core::Transient &transient);
     void DrawWindowControls(const Core::Transient &shown);

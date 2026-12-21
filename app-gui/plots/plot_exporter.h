@@ -8,19 +8,22 @@
 
 #include "base/file_dialog.h"
 #include "plots/plot_export.h"
+#include <cstddef>
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace GUI {
 
 /**
  * @enum    ExportFormat
- * @brief   File types a plot is exported to: an SVG image of the plot, or a CSV table of its samples.
+ * @brief   File types a plot is exported to: an SVG image, a CSV table of its samples, or a WAV audio file.
  */
 enum class ExportFormat {
     SVG,
-    CSV
+    CSV,
+    WAV
 };
 
 /**
@@ -43,7 +46,8 @@ class PlotExporter {
 public:
     // Popup
     void OpenPopup();
-    std::optional<ExportChoice> DrawPopup(const std::string &plot_name, bool can_export, bool has_longer_run);
+    std::optional<ExportChoice>
+    DrawPopup(const std::string &plot_name, bool can_export, bool has_longer_run, bool offers_wav = false);
 
     // Saving
     void Start(ExportFigure figure,
@@ -57,6 +61,9 @@ public:
                          int port_count,
                          const std::optional<std::filesystem::path> &schematic_path,
                          const std::string &file_suffix);
+    void StartWav(std::vector<std::byte> bytes,
+                  const std::optional<std::filesystem::path> &schematic_path,
+                  const std::string &file_suffix);
     void Update();
     void DrawError();
 
@@ -64,7 +71,8 @@ private:
     ExportStyle m_Style;
     FileDialog m_Dialog;
     std::optional<ExportFigure> m_PendingFigure;
-    std::optional<std::string> m_PendingText; ///< A table written as it is, in place of a figure.
+    std::optional<std::string> m_PendingText;              ///< A table written as it is, in place of a figure.
+    std::optional<std::vector<std::byte>> m_PendingBinary; ///< Binary bytes written as-is, such as WAV audio.
     ExportFormat m_PendingFormat = ExportFormat::SVG;
     std::string m_PendingExtension; ///< Extension the file takes when the dialog leaves it out.
     std::string m_Error;

@@ -36,6 +36,18 @@ Nodalys::DiodeParameters ToCoPackagedDiode(const IGBTParameters &parameters) {
             .BreakdownVoltage = CO_PACKAGED_DIODE_BREAKDOWN};
 }
 
+Nodalys::BoyleInputStage ToNodalysInputStage(const OpAmpInputStage stage) {
+    switch (stage) {
+    case OpAmpInputStage::PNP:
+        return Nodalys::BoyleInputStage::PNP;
+    case OpAmpInputStage::JFET:
+        return Nodalys::BoyleInputStage::JFET;
+    case OpAmpInputStage::NPN:
+    default:
+        return Nodalys::BoyleInputStage::NPN;
+    }
+}
+
 } // namespace
 
 /**
@@ -96,6 +108,23 @@ Nodalys::IgbtParameters ToNodalys(const IGBTParameters &parameters) {
         figures.AntiParallelDiode = ToCoPackagedDiode(parameters);
     }
     return figures;
+}
+
+/**
+ * @brief   The Shichman-Hodges model of a JFET part, without its ratings, which only imcsim checks.
+ * @param[in] parameters  Parameters of the part.
+ * @return  The same figures for the Nodalys JFET.
+ */
+Nodalys::JfetParameters ToNodalys(const JFETParameters &parameters) {
+    return {.ThresholdVoltage = parameters.ThresholdVoltage,
+            .Beta = parameters.Beta,
+            .ChannelModulation = parameters.ChannelModulation,
+            .DrainResistance = parameters.DrainResistance,
+            .SourceResistance = parameters.SourceResistance,
+            .GateSaturationCurrent = parameters.GateSaturationCurrent,
+            .GateJunctionPotential = parameters.GateJunctionPotential,
+            .GateSourceCapacitance = parameters.GateSourceCapacitance,
+            .GateDrainCapacitance = parameters.GateDrainCapacitance};
 }
 
 /**
@@ -408,7 +437,7 @@ Nodalys::RfBlockParameters ToNodalys(const RfBlockParameters &parameters) {
  */
 Nodalys::BoyleOpAmpParameters ToNodalys(const OpAmpParameters &parameters) {
     return {
-        .IsPnpInput = parameters.InputStage == OpAmpInputStage::PNP,
+        .InputStage = ToNodalysInputStage(parameters.InputStage),
         .OpenLoopGainDecibels = parameters.OpenLoopGainDecibels,
         .GainBandwidth = parameters.GainBandwidth,
         .SlewRateVoltsPerMicrosecond = parameters.SlewRate,
@@ -421,6 +450,46 @@ Nodalys::BoyleOpAmpParameters ToNodalys(const OpAmpParameters &parameters) {
         .NegativeHeadroom = parameters.NegativeHeadroom,
         .SupplyCurrent = parameters.SupplyCurrent,
         .InputOffsetVoltage = parameters.InputOffsetVoltage,
+    };
+}
+
+/**
+ * @brief   Turns a pentode's Koren model parameters into those Nodalys's native PentodeDevice takes.
+ * @param[in] parameters  Pentode parameters and ratings (ratings are checked by imcsim only).
+ * @return  Equivalent Nodalys pentode parameters.
+ */
+Nodalys::PentodeParameters ToNodalys(const PentodeParameters &parameters) {
+    return {
+        .Mu = parameters.Mu,
+        .Exponent = parameters.Exponent,
+        .Kg1 = parameters.Kg1,
+        .Kg2 = parameters.Kg2,
+        .Kp = parameters.Kp,
+        .Kvb = parameters.Kvb,
+        .GridResistance = parameters.GridResistance,
+        .ControlGridPlateCapacitance = parameters.ControlGridPlateCapacitance,
+        .ControlGridCathodeCapacitance = parameters.ControlGridCathodeCapacitance,
+        .PlateCathodeCapacitance = parameters.PlateCathodeCapacitance,
+        .ScreenGridCathodeCapacitance = parameters.ScreenGridCathodeCapacitance,
+    };
+}
+
+/**
+ * @brief   Turns a triode's Koren model parameters into those Nodalys's native TriodeDevice takes.
+ * @param[in] parameters  Triode parameters and ratings (ratings are checked by imcsim only).
+ * @return  Equivalent Nodalys triode parameters.
+ */
+Nodalys::TriodeParameters ToNodalys(const TriodeParameters &parameters) {
+    return {
+        .Mu = parameters.Mu,
+        .Exponent = parameters.Exponent,
+        .Kg1 = parameters.Kg1,
+        .Kp = parameters.Kp,
+        .Kvb = parameters.Kvb,
+        .GridResistance = parameters.GridResistance,
+        .GridPlateCapacitance = parameters.GridPlateCapacitance,
+        .GridCathodeCapacitance = parameters.GridCathodeCapacitance,
+        .PlateCathodeCapacitance = parameters.PlateCathodeCapacitance,
     };
 }
 

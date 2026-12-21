@@ -85,6 +85,22 @@ constexpr auto MOSFET_FIELDS = std::to_array<ParameterField<Core::MOSFETParamete
     {"A", &Core::MOSFETParameters::MillerShapeA, "1/V"},
 });
 
+constexpr auto JFET_FIELDS = std::to_array<ParameterField<Core::JFETParameters>>({
+    {"VTO", &Core::JFETParameters::ThresholdVoltage, "V"},
+    {"BETA", &Core::JFETParameters::Beta, "A/V2"},
+    {"LAMBDA", &Core::JFETParameters::ChannelModulation, "1/V"},
+    {"RD", &Core::JFETParameters::DrainResistance, "Ohm"},
+    {"RS", &Core::JFETParameters::SourceResistance, "Ohm"},
+    {"IS", &Core::JFETParameters::GateSaturationCurrent, "A"},
+    {"CGS", &Core::JFETParameters::GateSourceCapacitance, "F"},
+    {"CGD", &Core::JFETParameters::GateDrainCapacitance, "F"},
+    {"PB", &Core::JFETParameters::GateJunctionPotential, "V"},
+    {"VDS max", &Core::JFETParameters::MaxDrainSourceVoltage, "V"},
+    {"VGS max", &Core::JFETParameters::MaxGateSourceVoltage, "V"},
+    {"ID max", &Core::JFETParameters::MaxDrainCurrent, "A"},
+    {"P max", &Core::JFETParameters::MaxPower, "W"},
+});
+
 constexpr auto IGBT_FIELDS = std::to_array<ParameterField<Core::IGBTParameters>>({
     {"VGE(th)", &Core::IGBTParameters::GateThresholdVoltage, "V"},
     {"gfs", &Core::IGBTParameters::Transconductance, "S"},
@@ -101,6 +117,40 @@ constexpr auto IGBT_FIELDS = std::to_array<ParameterField<Core::IGBTParameters>>
     {"VGES", &Core::IGBTParameters::MaxGateEmitterVoltage, "V"},
     {"IC max", &Core::IGBTParameters::MaxCollectorCurrent, "A"},
     {"P max", &Core::IGBTParameters::MaxPower, "W"},
+});
+
+constexpr auto TRIODE_FIELDS = std::to_array<ParameterField<Core::TriodeParameters>>({
+    {"Mu", &Core::TriodeParameters::Mu, ""},
+    {"Ex", &Core::TriodeParameters::Exponent, ""},
+    {"Kg1", &Core::TriodeParameters::Kg1, ""},
+    {"Kp", &Core::TriodeParameters::Kp, ""},
+    {"Kvb", &Core::TriodeParameters::Kvb, ""},
+    {"Rgi", &Core::TriodeParameters::GridResistance, "Ohm"},
+    {"Cgp", &Core::TriodeParameters::GridPlateCapacitance, "F"},
+    {"Cgk", &Core::TriodeParameters::GridCathodeCapacitance, "F"},
+    {"Cpk", &Core::TriodeParameters::PlateCathodeCapacitance, "F"},
+    {"Va max", &Core::TriodeParameters::MaxPlateVoltage, "V"},
+    {"Ia max", &Core::TriodeParameters::MaxPlateCurrent, "A"},
+    {"Pa max", &Core::TriodeParameters::MaxPlatePower, "W"},
+});
+
+constexpr auto PENTODE_FIELDS = std::to_array<ParameterField<Core::PentodeParameters>>({
+    {"Mu", &Core::PentodeParameters::Mu, ""},
+    {"Ex", &Core::PentodeParameters::Exponent, ""},
+    {"Kg1", &Core::PentodeParameters::Kg1, ""},
+    {"Kg2", &Core::PentodeParameters::Kg2, ""},
+    {"Kp", &Core::PentodeParameters::Kp, ""},
+    {"Kvb", &Core::PentodeParameters::Kvb, ""},
+    {"Rgi", &Core::PentodeParameters::GridResistance, "Ohm"},
+    {"Cg1p", &Core::PentodeParameters::ControlGridPlateCapacitance, "F"},
+    {"Cg1k", &Core::PentodeParameters::ControlGridCathodeCapacitance, "F"},
+    {"Cpk", &Core::PentodeParameters::PlateCathodeCapacitance, "F"},
+    {"Cg2k", &Core::PentodeParameters::ScreenGridCathodeCapacitance, "F"},
+    {"Va max", &Core::PentodeParameters::MaxPlateVoltage, "V"},
+    {"Vg2 max", &Core::PentodeParameters::MaxScreenVoltage, "V"},
+    {"Ia max", &Core::PentodeParameters::MaxPlateCurrent, "A"},
+    {"Pg2 max", &Core::PentodeParameters::MaxScreenPower, "W"},
+    {"Pa max", &Core::PentodeParameters::MaxPlatePower, "W"},
 });
 
 /// Datasheet specifications, from which the macromodel is built.
@@ -284,8 +334,16 @@ void LoadModelFields(ModelFields &fields, const Core::Component &component, Valu
         LoadParameterFields(BJT_FIELDS, fields.BJT, static_cast<const Core::BJT &>(component).GetParameters());
     } else if (Core::IsMOSFET(type)) {
         LoadParameterFields(MOSFET_FIELDS, fields.MOSFET, static_cast<const Core::MOSFET &>(component).GetParameters());
+    } else if (Core::IsJFET(type)) {
+        LoadParameterFields(JFET_FIELDS, fields.JFET, static_cast<const Core::JFET &>(component).GetParameters());
     } else if (Core::IsIGBT(type)) {
         LoadParameterFields(IGBT_FIELDS, fields.IGBT, static_cast<const Core::IGBT &>(component).GetParameters());
+    } else if (Core::IsTriode(type)) {
+        LoadParameterFields(TRIODE_FIELDS, fields.Triode, static_cast<const Core::Triode &>(component).GetParameters());
+    } else if (Core::IsPentode(type)) {
+        LoadParameterFields(PENTODE_FIELDS,
+                            fields.Pentode,
+                            static_cast<const Core::Pentode &>(component).GetParameters());
     } else if (type == Core::ComponentType::OP_AMP) {
         const auto &op_amp = static_cast<const Core::OpAmp &>(component);
         LoadParameterFields(OP_AMP_FIELDS, fields.OpAmp, op_amp.GetParameters());
@@ -393,6 +451,35 @@ void DrawMOSFET(Core::MOSFET &mosfet, ModelFields &fields, Schematic &schematic)
 }
 
 /**
+ * @brief   Draws the model selector and custom Shichman-Hodges parameter fields for a JFET.
+ * @param[in,out] jfet       JFET component being edited.
+ * @param[in,out] fields     Custom parameter fields for the JFET.
+ * @param[in,out] schematic  Schematic providing library models and marked modified on edits.
+ */
+void DrawJFET(Core::JFET &jfet, ModelFields &fields, Schematic &schematic) {
+    if (DrawFidelityChoice(jfet)) {
+        schematic.MarkModified();
+    }
+    if (jfet.GetFidelity() == Core::ComponentFidelity::IDEAL) {
+        DrawWrappedNote("Ideal: strips LAMBDA, RD/RS, and gate capacitances (CGS/CGD) "
+                        "while keeping VTO, BETA, IS, PB, and the selected model");
+    }
+    if (DrawModelChoice(jfet,
+                        Core::GetJFETModels(jfet.GetType()),
+                        Core::CUSTOM_JFET_MODEL_NAME,
+                        JFET_FIELDS,
+                        fields.JFET,
+                        std::span(schematic.GetLibraryModels()))) {
+        schematic.MarkModified();
+    }
+    if (jfet.IsCustom()) {
+        ImGui::TextDisabled("Shichman-Hodges: ID = BETA * (vgs_eff - VTO)^2 * (1 + LAMBDA * vds_eff)");
+        ImGui::TextDisabled("VTO is negative for both NJF and PJF (PJF pinches off at VSG = VTO)");
+        ImGui::TextDisabled("VDS max, VGS max, ID max and P max are checked after each simulation");
+    }
+}
+
+/**
  * @brief   An IGBT runs on Nodalys only; when custom, the fields are the figures of its datasheet.
  * @param[in,out] igbt       IGBT component being edited.
  * @param[in,out] fields     Custom parameter fields for the IGBT.
@@ -409,6 +496,48 @@ void DrawIGBT(Core::IGBT &igbt, ModelFields &fields, Schematic &schematic) {
         ImGui::TextDisabled("VCES, VGES, IC max and P max are checked after each simulation");
     }
     ImGui::TextDisabled("Nodalys simulates the IGBT; ngspice refuses it");
+}
+
+/**
+ * @brief   A triode runs on Nodalys only; when custom, the fields are its Norman Koren parameters and ratings.
+ * @param[in,out] triode     Triode component being edited.
+ * @param[in,out] fields     Custom parameter fields for the triode.
+ * @param[in,out] schematic  Marked modified when model or parameters change.
+ */
+void DrawTriode(Core::Triode &triode, ModelFields &fields, Schematic &schematic) {
+    if (DrawModelChoice(triode,
+                        Core::GetTriodeModels(),
+                        Core::CUSTOM_TRIODE_MODEL_NAME,
+                        TRIODE_FIELDS,
+                        fields.Triode)) {
+        schematic.MarkModified();
+    }
+    if (triode.IsCustom()) {
+        ImGui::TextDisabled("Norman Koren model with smooth grid conduction above Vgk = 0 V");
+        ImGui::TextDisabled("Va max, Ia max and Pa max are checked after each simulation");
+    }
+    ImGui::TextDisabled("Nodalys simulates the triode; ngspice refuses it");
+}
+
+/**
+ * @brief   A pentode runs on Nodalys only; when custom, the fields are its Norman Koren parameters and ratings.
+ * @param[in,out] pentode    Pentode component being edited.
+ * @param[in,out] fields     Custom parameter fields for the pentode.
+ * @param[in,out] schematic  Marked modified when model or parameters change.
+ */
+void DrawPentode(Core::Pentode &pentode, ModelFields &fields, Schematic &schematic) {
+    if (DrawModelChoice(pentode,
+                        Core::GetPentodeModels(),
+                        Core::CUSTOM_PENTODE_MODEL_NAME,
+                        PENTODE_FIELDS,
+                        fields.Pentode)) {
+        schematic.MarkModified();
+    }
+    if (pentode.IsCustom()) {
+        ImGui::TextDisabled("Norman Koren pentode model with smooth control-grid conduction");
+        ImGui::TextDisabled("Va max, Vg2 max, Ia max, Pa max and Pg2 max are checked after each simulation");
+    }
+    ImGui::TextDisabled("Nodalys simulates the pentode; ngspice refuses it");
 }
 
 /**

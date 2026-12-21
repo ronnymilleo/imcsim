@@ -28,11 +28,15 @@ datasheets.
 ## Potentiometers & Switches
 
 - **Potentiometer**: Value sets total end-to-end resistance; **Wiper** slider sets tap position from `0%` (terminal
-  1) to `100%` (terminal 2). During a live run, scroll the mouse wheel over the part or its **Wiper** field to step
-  by 5% without stopping the simulation.
+  1) to `100%` (terminal 2), and **Taper** selects **Linear (B)**, **Logarithmic (A)**, or **Reverse-log (C)** (shown
+  as `A` / `C` in the canvas label). During a live run, scroll the mouse wheel over the part or its **Wiper** field to
+  step by 5% without stopping the simulation.
 - **Mechanical Switch & Push Button**: Both start open and expose a **Closed** / **Pressed** checkbox in
   properties. Outside a live run the state holds for the whole simulation; during a live run, click a switch to
   toggle it or hold a push button down.
+- **Changeover Switches (`SPDT` / `DPDT`)**: Start on **Throw A** and select **Throw A** or **Throw B** in properties
+  (both poles switch together on `DPDT`). During a live run, click the switch on the canvas or change its throw in
+  properties to flip routing immediately (Nodalys updates contacts in place).
 - **Voltage-Controlled Switch & Relay**: Both draw open since they actuate dynamically. Configure threshold,
   hysteresis, and on/off resistances on a V-switch, or coil and contact ratings on a relay. See [Passive Parts &
   Sources](../models/passive_and_sources.md).
@@ -57,9 +61,20 @@ datasheets.
   $I^2t$, cold/blown resistance, and cooling time constant. Fuses start closed in OP, AC, and DC sweeps; during a
   transient, exceeding the thermal limit opens the fuse permanently, draws a break gap on the symbol, and logs the
   blow time (fuses inside blocks still simulate, without canvas breaks/warnings).
+- **JFET (`NJF` / `PJF`)**: Drain (`1`), Gate (`2`), Source (`3`). Ships with `J201`, `2N5457`, `2N5458`, and
+  `BF245B` (`NJF`) plus `J175` and `2N5460` (`PJF`), supports custom Shichman-Hodges parameters and **Ideal** / **Real**
+  fidelity on both Nodalys and ngspice, and probes `J1.D`, `J1.G`, and `J1.S`.
 - **IGBT**: Collector (`1`), Gate (`2`), Emitter (`3`). Includes `600V 30A` and `1200V 40A` presets (with
   co-packaged diode) or custom datasheet values ($V_{GE(\text{th})}$, $g_{fs}$, $V_0 + R_{CE} I_C$, capacitances,
   tail share/$\tau$, diode $V_F$).
+- **Vacuum tube triode (`VT`)**: Plate (`1`), Grid (`2`), Cathode (`3`). Uses the Norman Koren model natively on
+  Nodalys with `12AX7`, `12AU7`, `12AT7`, and `6SN7` presets or custom parameters ($\mu$, $E_x$, $K_{g1}$, $K_p$,
+  $K_{vb}$, $R_{gi}$, $C_{gp}$, $C_{gk}$, $C_{pk}$), smooth positive-grid conduction, warm filament glow overlay, and
+  probes `VT1.P`, `VT1.G`, and `VT1.K`.
+- **Vacuum tube pentode (`VT`)**: Plate (`1`), Control Grid (`2`), Screen Grid (`3`), Cathode (`4`). Uses the Norman
+  Koren pentode / beam-tetrode model natively on Nodalys with `EL34`, `6L6GC`, `EL84`, and `6V6GT` presets or custom
+  parameters ($\mu$, $E_x$, $K_{g1}$, $K_{g2}$, $K_p$, $K_{vb}$, $R_{gi}$, $C_{g1p}$, $C_{g1k}$, $C_{pk}$, $C_{g2k}$),
+  plate knee roll-off, warm filament glow overlay, and probes `VT1.P`, `VT1.G1`, `VT1.G2`, and `VT1.K`.
 - **SCR, TRIAC, GTO & DIAC**: Reference gate drives to **cathode / MT1** so gate current returns properly. TRIACs
   fire in all four quadrants; GTOs also turn off on negative gate current $\ge I_{GQ}$; DIACs break over
   symmetrically at $V_{BO}$. Optional `IH tempco` (Nodalys only) scales holding current with temperature.
@@ -67,7 +82,10 @@ datasheets.
 | Part | Terminals (`1` / `2` / `3`) | Nodalys | ngspice | Model Reference |
 |---|---|---|---|---|
 | **Fuse** | Contact / Contact | Supported | Supported | [Passive & Sources](../models/passive_and_sources.md) |
+| **JFET (`NJF` / `PJF`)** | Drain / Gate / Source | Supported | Supported | [Semiconductors & Op-Amps](../models/semiconductors_and_opamps.md) |
 | **IGBT** | Collector / Gate / Emitter | Supported | Refused | [Semiconductors & Op-Amps](../models/semiconductors_and_opamps.md) |
+| **Triode (`VT`)** | Plate / Grid / Cathode | Supported | Refused | [Vacuum Tubes](../models/vacuum_tubes.md) |
+| **Pentode (`VT`)** | Plate / Control Grid / Screen Grid / Cathode | Supported | Refused | [Vacuum Tubes](../models/vacuum_tubes.md) |
 | **SCR** | Anode / Cathode / Gate | Supported | Supported | [Semiconductors & Op-Amps](../models/semiconductors_and_opamps.md) |
 | **TRIAC** | MT2 / MT1 / Gate | Supported | Refused | [Semiconductors & Op-Amps](../models/semiconductors_and_opamps.md) |
 | **GTO** | Anode / Cathode / Gate | Supported | Refused | [Semiconductors & Op-Amps](../models/semiconductors_and_opamps.md) |

@@ -82,11 +82,17 @@ enum class ComponentType {
     GTO,
     IGBT,
     LOOP_PROBE,
+    NJF,
+    PJF,
+    SPDT,
+    DPDT,
+    TRIODE,
+    PENTODE,
 };
 
 /// Last enumerator of ComponentType, which the table of traits in component.cpp is checked against: a new type goes
 /// before it, or this moves to the new type.
-constexpr ComponentType LAST_COMPONENT_TYPE = ComponentType::LOOP_PROBE;
+constexpr ComponentType LAST_COMPONENT_TYPE = ComponentType::PENTODE;
 
 /**
  * @enum    ComponentFamily

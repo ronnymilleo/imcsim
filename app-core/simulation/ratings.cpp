@@ -9,8 +9,11 @@
 #include "circuit/components/bjt.h"
 #include "circuit/components/diode.h"
 #include "circuit/components/igbt.h"
+#include "circuit/components/jfet.h"
 #include "circuit/components/mosfet.h"
+#include "circuit/components/pentode.h"
 #include "circuit/components/thyristor.h"
+#include "circuit/components/triode.h"
 #include "simulation/fuse_state.h"
 #include "spice/spice_value.h"
 #include <algorithm>
@@ -29,7 +32,8 @@ constexpr double I2T_WINDOW_SECONDS = 10e-3;
  * @brief   True for the parts other than diodes that carry datasheet ratings: transistors, IGBTs and thyristors.
  */
 bool IsRatedSwitch(const ComponentType type) {
-    return IsBJT(type) || IsMOSFET(type) || IsIGBT(type) || IsThyristor(type);
+    return IsBJT(type) || IsMOSFET(type) || IsJFET(type) || IsIGBT(type) || IsTriode(type) || IsPentode(type)
+        || IsThyristor(type);
 }
 
 /**
@@ -278,6 +282,64 @@ IGBTRatingWarnings(const IGBT &igbt, const std::vector<double> &times, const Ter
 }
 
 /**
+ * @brief   Checks a vacuum tube triode on its peak plate voltage, plate current and average plate power.
+ */
+std::vector<std::string>
+TriodeRatingWarnings(const Triode &triode, const std::vector<double> &times, const TerminalWaveforms &terminals) {
+    std::vector<std::string> warnings;
+    const TriodeParameters &ratings = triode.GetParameters();
+    const std::string label = DescribeRatedPart(triode, triode.GetModelName());
+    const std::vector<std::vector<double>> &voltages = terminals.Voltages;
+    AddRatingWarning(label, "Va", PeakVoltageBetween(voltages[0], voltages[2]), ratings.MaxPlateVoltage, "V", warnings);
+    AddRatingWarning(label, "Ia", PeakMagnitude(terminals.Currents[0]), ratings.MaxPlateCurrent, "A", warnings);
+    AddRatingWarning(label, "power", AveragePower(times, terminals), ratings.MaxPlatePower, "W", warnings);
+    return warnings;
+}
+
+double AverageBranchPower(const std::vector<double> &times,
+                          const std::vector<double> &positive,
+                          const std::vector<double> &negative,
+                          const std::vector<double> &current) {
+    std::vector<double> voltage_drop(positive.size(), 0.0);
+    for (std::size_t index = 0; index < positive.size(); ++index) {
+        voltage_drop[index] = positive[index] - negative[index];
+    }
+    return AveragePower(times, {.Voltages = {std::move(voltage_drop)}, .Currents = {current}});
+}
+
+/**
+ * @brief   Checks a vacuum tube pentode on peak Va, Vg2, Ia and average plate and screen dissipation.
+ */
+std::vector<std::string>
+PentodeRatingWarnings(const Pentode &pentode, const std::vector<double> &times, const TerminalWaveforms &terminals) {
+    std::vector<std::string> warnings;
+    const PentodeParameters &ratings = pentode.GetParameters();
+    const std::string label = DescribeRatedPart(pentode, pentode.GetModelName());
+    const std::vector<std::vector<double>> &voltages = terminals.Voltages;
+    AddRatingWarning(label, "Va", PeakVoltageBetween(voltages[0], voltages[3]), ratings.MaxPlateVoltage, "V", warnings);
+    AddRatingWarning(label,
+                     "Vg2",
+                     PeakVoltageBetween(voltages[2], voltages[3]),
+                     ratings.MaxScreenVoltage,
+                     "V",
+                     warnings);
+    AddRatingWarning(label, "Ia", PeakMagnitude(terminals.Currents[0]), ratings.MaxPlateCurrent, "A", warnings);
+    AddRatingWarning(label,
+                     "Pa",
+                     AverageBranchPower(times, voltages[0], voltages[3], terminals.Currents[0]),
+                     ratings.MaxPlatePower,
+                     "W",
+                     warnings);
+    AddRatingWarning(label,
+                     "Pg2",
+                     AverageBranchPower(times, voltages[2], voltages[3], terminals.Currents[2]),
+                     ratings.MaxScreenPower,
+                     "W",
+                     warnings);
+    return warnings;
+}
+
+/**
  * @brief   Checks a MOSFET on its peak VDS, VGS and ID and its average power.
  */
 std::vector<std::string>
@@ -295,6 +357,38 @@ MOSFETRatingWarnings(const MOSFET &mosfet, const std::vector<double> &times, con
     AddRatingWarning(label,
                      "VGS",
                      PeakVoltageBetween(voltages[1], voltages[2]),
+                     ratings.MaxGateSourceVoltage,
+                     "V",
+                     warnings);
+    AddRatingWarning(label, "ID", PeakMagnitude(terminals.Currents[0]), ratings.MaxDrainCurrent, "A", warnings);
+    AddRatingWarning(label, "power", AveragePower(times, terminals), ratings.MaxPower, "W", warnings);
+    return warnings;
+}
+
+/**
+ * @brief   Checks a JFET on its peak VDS, VGS, VGD and ID and its average power.
+ */
+std::vector<std::string>
+JFETRatingWarnings(const JFET &jfet, const std::vector<double> &times, const TerminalWaveforms &terminals) {
+    std::vector<std::string> warnings;
+    const JFETParameters &ratings = jfet.GetParameters();
+    const std::string label = DescribeRatedPart(jfet, jfet.GetModelName());
+    const std::vector<std::vector<double>> &voltages = terminals.Voltages;
+    AddRatingWarning(label,
+                     "VDS",
+                     PeakVoltageBetween(voltages[0], voltages[2]),
+                     ratings.MaxDrainSourceVoltage,
+                     "V",
+                     warnings);
+    AddRatingWarning(label,
+                     "VGS",
+                     PeakVoltageBetween(voltages[1], voltages[2]),
+                     ratings.MaxGateSourceVoltage,
+                     "V",
+                     warnings);
+    AddRatingWarning(label,
+                     "VGD",
+                     PeakVoltageBetween(voltages[1], voltages[0]),
                      ratings.MaxGateSourceVoltage,
                      "V",
                      warnings);
@@ -362,8 +456,17 @@ RatingWarnings(const Component &part, const std::vector<double> &times, const Te
     if (IsMOSFET(type)) {
         return MOSFETRatingWarnings(static_cast<const MOSFET &>(part), times, terminals);
     }
+    if (IsJFET(type)) {
+        return JFETRatingWarnings(static_cast<const JFET &>(part), times, terminals);
+    }
     if (IsIGBT(type)) {
         return IGBTRatingWarnings(static_cast<const IGBT &>(part), times, terminals);
+    }
+    if (IsTriode(type)) {
+        return TriodeRatingWarnings(static_cast<const Triode &>(part), times, terminals);
+    }
+    if (IsPentode(type)) {
+        return PentodeRatingWarnings(static_cast<const Pentode &>(part), times, terminals);
     }
     if (IsThyristor(type)) {
         return ThyristorRatingWarnings(static_cast<const Thyristor &>(part), times, terminals);

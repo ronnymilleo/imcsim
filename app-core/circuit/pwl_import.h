@@ -7,6 +7,7 @@
 #define IMCSIM_PWL_IMPORT_H
 
 #include "circuit/components/source.h"
+#include "circuit/wav_decode.h"
 #include <cstddef>
 #include <expected>
 #include <filesystem>
@@ -16,9 +17,6 @@
 #include <vector>
 
 namespace Core {
-
-/// Largest number of frames accepted from a WAV file, avoiding unbounded memory use on very long recordings.
-inline constexpr std::size_t MAX_WAV_SAMPLES = 2'000'000;
 
 // Parsing from memory
 [[nodiscard]] std::expected<std::vector<PWLPoint>, std::string> ParsePWLCSV(std::string_view text);

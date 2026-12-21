@@ -98,6 +98,9 @@ int Application::Run() {
  * @note    Safe to call after a partial Init().
  */
 void Application::Shutdown() {
+    // Stop and destroy any SDL_AudioStream before SDL_Quit() tears down the audio subsystem
+    m_Frame.StopAudio();
+
     if (m_GPUDevice != nullptr) {
         SDL_WaitForGPUIdle(m_GPUDevice);
     }

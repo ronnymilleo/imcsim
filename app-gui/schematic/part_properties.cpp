@@ -6,13 +6,17 @@
 #include "schematic/part_properties.h"
 
 #include "circuit/components/bjt.h"
+#include "circuit/components/changeover_switch.h"
 #include "circuit/components/diode.h"
 #include "circuit/components/igbt.h"
+#include "circuit/components/jfet.h"
 #include "circuit/components/logic_part.h"
 #include "circuit/components/mosfet.h"
 #include "circuit/components/op_amp.h"
+#include "circuit/components/pentode.h"
 #include "circuit/components/source.h"
 #include "circuit/components/switch.h"
+#include "circuit/components/triode.h"
 #include <algorithm>
 #include <array>
 
@@ -50,7 +54,8 @@ bool HasParametersOnly(const Core::ComponentType type) {
  */
 bool HasPropertyFields(const Core::Component &component) {
     const Core::ComponentType type = component.GetType();
-    if (component.HasValue() || Core::IsSwitch(type) || Core::IsLogicPart(type) || Core::IsSubcircuitPin(type)) {
+    if (component.HasValue() || Core::IsSwitch(type) || Core::IsChangeoverSwitch(type) || Core::IsLogicPart(type)
+        || Core::IsSubcircuitPin(type)) {
         return true;
     }
     static constexpr auto OTHER_TYPES = std::to_array({Core::ComponentType::NET_LABEL,
@@ -82,8 +87,8 @@ bool HasPropertyFields(const Core::Component &component) {
  * @return  True when the part offers ready, library or custom device models.
  */
 bool HasModelChoice(const Core::ComponentType type) {
-    return Core::IsDiode(type) || Core::IsBJT(type) || Core::IsMOSFET(type) || Core::IsIGBT(type)
-        || type == Core::ComponentType::OP_AMP;
+    return Core::IsDiode(type) || Core::IsBJT(type) || Core::IsMOSFET(type) || Core::IsJFET(type) || Core::IsIGBT(type)
+        || Core::IsTriode(type) || Core::IsPentode(type) || type == Core::ComponentType::OP_AMP;
 }
 
 /**
@@ -102,8 +107,17 @@ bool ShowsValueFields(const Core::Component &component) {
     if (Core::IsMOSFET(type)) {
         return static_cast<const Core::MOSFET &>(component).IsCustom();
     }
+    if (Core::IsJFET(type)) {
+        return static_cast<const Core::JFET &>(component).IsCustom();
+    }
     if (Core::IsIGBT(type)) {
         return static_cast<const Core::IGBT &>(component).IsCustom();
+    }
+    if (Core::IsTriode(type)) {
+        return static_cast<const Core::Triode &>(component).IsCustom();
+    }
+    if (Core::IsPentode(type)) {
+        return static_cast<const Core::Pentode &>(component).IsCustom();
     }
     // The ideal op-amp has its gain-bandwidth product to edit
     if (type == Core::ComponentType::OP_AMP) {

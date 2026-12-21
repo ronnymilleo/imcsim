@@ -15,7 +15,7 @@ This reference documents the physical models, parameters, engine differences, an
 | **DC & Sweeps** | `.op`, `.dc`, stepped parameters and temperature | `.op`, `.dc`, stepped parameters and temperature |
 | **Small-Signal** | `.ac`, `.tf`, `.noise`, `.pz` (QZ pencil), `.sens` (DC & AC adjoint), `.sp` (1+ ports, $Z$ & $Y$ matrices) | `.ac`, `.tf` (refused with `.nodeset`), `.noise`, `.pz` (refused with digital), `.sens` (DC only), `.sp` (2+ ports, 3+ linear points) |
 | **Harmonic Balance** | Native AFT Newton-Raphson (single- & two-tone, up to 4000 unknowns) | Not supported |
-| **Native-Only Parts** | Power `VDMOS`, `IGBT`, `TRIAC`, `GTO`, `DIAC`, `TL`, `SNP`, `RF`, `LAPLACE`/`ZDOMAIN`, `TriStateBuffer`, `OPEN_DRAIN` | Refused with reason (except `OPEN_DRAIN`, which runs as push-pull `dac_bridge`) |
+| **Native-Only Parts** | Power `VDMOS`, `IGBT`, `TRIAC`, `GTO`, `DIAC`, `Triode`, `TL`, `SNP`, `RF`, `LAPLACE`/`ZDOMAIN`, `TriStateBuffer`, `OPEN_DRAIN` | Refused with reason (except `OPEN_DRAIN`, which runs as push-pull `dac_bridge`) |
 
 ### Cross-Analysis Behavior & Caveats
 
@@ -54,4 +54,11 @@ Configure tolerances, integration method, and nominal extraction temperature in 
 
 - **Hierarchical & SPICE-Text Blocks:** Schematic blocks emit parameterized `.subckt` definitions with block-scoped `.model` names (`imcsim_<BLOCK>_...`); node `0` inside any block maps to global ground. Imported SPICE-text blocks run verbatim in `ngspice` and via Nodalys's native subcircuit expander ([`subcircuit_text.md`](../nodalys/subcircuit_text.md)), which supports `R, C, L, V, I, E, G, H, F, B, D, Q, M, S, T`, `.param`, `.model`, and nested `.subckt`, refusing unsupported syntax (such as `JFET`, `.func`, or MOSFET `LEVEL != 1`) with the exact line number.
 - **Imported `.model` Cards:** Emitted once with a `LIB_` prefix. Imported MOSFETs use `W`/`L` from the `.model` card (or SPICE defaults) rather than schematic custom fields; imported LEDs glow warm white.
-- **SOA Ratings Scope:** After `.op` and `.tran`, **imcsim** checks `Real`, non-library `Diode`, `BJT`, `MOSFET`, `IGBT`, and `Thyristor` (`SCR`/`TRIAC`/`GTO`) parts against datasheet limits—peak voltage/current for transistors and surge limits, run-averaged forward current/power for diodes (Zeners checked on power alone; thyristor `I2t` checked over any `10 ms` window).
+- **SOA Ratings Scope:** After `.op` and `.tran`, **imcsim** checks `Real`, non-library `Diode`, `BJT`, `MOSFET`, `IGBT`, `Triode`, and `Thyristor` (`SCR`/`TRIAC`/`GTO`) parts against datasheet limits—peak voltage/current for transistors and surge limits, run-averaged forward current/power for diodes (Zeners checked on power alone; thyristor `I2t` checked over any `10 ms` window).
+
+## Model References
+
+- [Passive Parts & Sources](passive_and_sources.md)
+- [Semiconductors & Op-Amps](semiconductors_and_opamps.md)
+- [Vacuum Tubes](vacuum_tubes.md)
+- [RF & Digital](rf_and_digital.md)

@@ -1,7 +1,7 @@
 /**
  * @file    newton.h
- * @brief   Newton-Raphson driver of Nodalys: the iteration loop, its convergence test, and the homotopy
- *          fallback strategies (`gmin stepping` and `source stepping`).
+ * @brief   Newton-Raphson driver of Nodalys: the iteration loop, its convergence test, and the fallback strategies
+ *          (`damped Newton`, `gmin stepping` and `source stepping`).
  */
 
 #ifndef NODALYS_NEWTON_H
@@ -33,7 +33,8 @@ enum class NodesetPass {
 struct NewtonOutcome {
     bool Converged = false;
     int Iterations = 0;
-    /// What recovered a difficult circuit: "gmin stepping" or "source stepping", empty for a plain Newton solve.
+    /// What recovered a difficult circuit: "damped Newton", "gmin stepping", "source stepping", "damped gmin stepping"
+    /// or "damped source stepping"; empty for a plain Newton solve.
     std::string Strategy;
     /// Why a device could not be stamped at some iterate, such as a behavioral source whose expression has no value
     /// there; empty when none ever failed. It is the likely cause when the solve did not converge.

@@ -122,6 +122,7 @@ private:
     void Lower(const MosfetSpec &spec);
     void Lower(const MutualInductanceSpec &spec);
     void Lower(const NodesetSpec &spec);
+    void Lower(const PentodeSpec &spec);
     void Lower(const PotentiometerSpec &spec);
     void Lower(const RelaySpec &spec);
     void Lower(const ResistorSpec &spec);
@@ -131,6 +132,7 @@ private:
     void Lower(const ThyristorSpec &spec);
     void Lower(const TransformerSpec &spec);
     void Lower(const TransmissionLineSpec &spec);
+    void Lower(const TriodeSpec &spec);
     void Lower(const VccsSpec &spec);
     void Lower(const VcvsSpec &spec);
     void Lower(const VdmosSpec &spec);

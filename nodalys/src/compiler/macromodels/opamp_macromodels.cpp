@@ -9,11 +9,13 @@
 #include "devices/passive/passive_devices.h"
 #include "devices/semiconductors/bjt_device.h"
 #include "devices/semiconductors/diode_device.h"
+#include "devices/semiconductors/jfet_device.h"
 #include "devices/sources/controlled_sources.h"
 #include "devices/sources/independent_sources.h"
 #include "devices/sources/waveforms.h"
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <numbers>
 #include <utility>
@@ -34,6 +36,8 @@ constexpr double COMPENSATION_CAPACITANCE = 30e-12;
 constexpr double CURRENT_LIMIT_THRESHOLD = 0.853;
 constexpr double GAIN_STAGE_RESISTANCE = 100e3;
 constexpr double INPUT_SATURATION_CURRENT = 8e-16;
+/// Pinch-off voltage of the JFET input pair; any value works, as the pair's gain comes from its beta.
+constexpr double JFET_PINCH_OFF_VOLTAGE = -1.0;
 constexpr double LIMITER_DIODE_DROPS = 1.3831;
 /// Resistance that senses the current in the limiter branches of the Boyle op-amp.
 constexpr double LIMITER_SENSE_RESISTANCE = 10.0;
@@ -64,6 +68,7 @@ struct BoyleOpAmpValues {
     double RestOfSupplyCurrent;
     double InputSaturationCurrent;
     double Beta;
+    double JfetBeta;
     double CompensationCapacitance;
     double GainStageResistance;
     double OutputSenseResistance;
@@ -111,16 +116,23 @@ IdealOpAmpValues ComputeIdealOpAmpValues(const double bandwidth) {
     return {.Transconductance = IDEAL_TRANSCONDUCTANCE,
             .Resistance = IDEAL_RESISTANCE,
             .Capacitance = IDEAL_GAIN / (2.0 * std::numbers::pi * IDEAL_RESISTANCE * bandwidth),
-            .Clamp = {.SaturationCurrent = 1e-15, .EmissionCoefficient = 0.01}};
+            .Clamp = {.SaturationCurrent = 1e-15,
+                      .EmissionCoefficient = 0.01,
+                      .BreakdownVoltage = std::numeric_limits<double>::infinity()}};
 }
 
 BoyleOpAmpValues ComputeBoyleOpAmpValues(const BoyleOpAmpParameters &parameters) {
     const double tail_current = parameters.SlewRateVoltsPerMicrosecond * 1e6 * COMPENSATION_CAPACITANCE;
     const double collector_current = tail_current / 2.0;
-    const double beta = collector_current / parameters.InputBiasCurrent;
     const double collector_resistance =
         1.0 / (2.0 * std::numbers::pi * parameters.GainBandwidth * COMPENSATION_CAPACITANCE);
-    const double emitter_resistance = beta / (beta + 1.0) * collector_resistance - THERMAL_VT / collector_current;
+    const bool is_jfet = parameters.InputStage == BoyleInputStage::JFET;
+    const double beta = is_jfet ? 0.0 : collector_current / parameters.InputBiasCurrent;
+    const double emitter_resistance =
+        is_jfet ? 0.0 : beta / (beta + 1.0) * collector_resistance - THERMAL_VT / collector_current;
+    // A JFET has transconductance 2 * sqrt(beta * ID), so this sets the input pair's differential gain to 1
+    const double jfet_beta =
+        is_jfet ? 1.0 / (4.0 * collector_current * collector_resistance * collector_resistance) : 0.0;
     const double excess_phase = (90.0 - parameters.PhaseMarginDegrees) * std::numbers::pi / 180.0;
     const double collector_capacitance = COMPENSATION_CAPACITANCE / 2.0 * std::tan(excess_phase);
     const double transconductance = 1.0 / collector_resistance;
@@ -142,6 +154,7 @@ BoyleOpAmpValues ComputeBoyleOpAmpValues(const BoyleOpAmpParameters &parameters)
             .RestOfSupplyCurrent = std::max(parameters.SupplyCurrent - tail_current, 0.0),
             .InputSaturationCurrent = INPUT_SATURATION_CURRENT,
             .Beta = beta,
+            .JfetBeta = jfet_beta,
             .CompensationCapacitance = COMPENSATION_CAPACITANCE,
             .GainStageResistance = GAIN_STAGE_RESISTANCE,
             .OutputSenseResistance = OUTPUT_SENSE_RESISTANCE};
@@ -160,13 +173,14 @@ OpAmpTerminals MapOpAmpTerminals(const CircuitCompiler &compiler,
             .VccNeg = compiler.MapNode(vcc_neg)};
 }
 
-BoyleNodes AllocateBoyleNodes(CircuitCompiler &compiler) {
+BoyleNodes AllocateBoyleNodes(CircuitCompiler &compiler, const BoyleInputStage stage) {
+    const bool has_emitters = stage != BoyleInputStage::JFET;
     // The nodes are allocated in the order the fields are listed, so the unknowns keep their numbers
     return {
         .Col1 = compiler.AllocateInternalNode(),
         .Col2 = compiler.AllocateInternalNode(),
-        .Emit1 = compiler.AllocateInternalNode(),
-        .Emit2 = compiler.AllocateInternalNode(),
+        .Emit1 = has_emitters ? compiler.AllocateInternalNode() : GROUND_UNKNOWN,
+        .Emit2 = has_emitters ? compiler.AllocateInternalNode() : GROUND_UNKNOWN,
         .Tail = compiler.AllocateInternalNode(),
         .Gain = compiler.AllocateInternalNode(),
         .OutInternal = compiler.AllocateInternalNode(),
@@ -194,24 +208,43 @@ int AddBoyleInputOffset(CircuitCompiler &compiler, const BoyleOpAmpParameters &p
     return n_vos;
 }
 
+void AddBoyleInputPair(CircuitCompiler &compiler,
+                       const BoyleOpAmpParameters &params,
+                       const BoyleOpAmpValues &v,
+                       const BoyleNodes &n,
+                       const OpAmpTerminals &t) {
+    if (params.InputStage == BoyleInputStage::JFET) {
+        const JfetParameters jfet{
+            .ThresholdVoltage = JFET_PINCH_OFF_VOLTAGE,
+            .Beta = v.JfetBeta,
+            .GateSaturationCurrent = params.InputBiasCurrent / 2.0,
+        };
+        compiler.AddDevice(std::make_unique<JfetDevice>(n.Col1, t.InNeg, n.Tail, -1, -1, jfet, true));
+        compiler.AddDevice(std::make_unique<JfetDevice>(n.Col2, t.InPos, n.Tail, -1, -1, jfet, true));
+        return;
+    }
+    BjtParameters pair;
+    pair.SaturationCurrent = v.InputSaturationCurrent;
+    pair.ForwardBeta = v.Beta;
+    const bool is_pnp = params.InputStage == BoyleInputStage::PNP;
+    compiler.AddDevice(std::make_unique<BjtDevice>(n.Col1, t.InNeg, n.Emit1, -1, -1, -1, pair, is_pnp));
+    compiler.AddDevice(std::make_unique<BjtDevice>(n.Col2, t.InPos, n.Emit2, -1, -1, -1, pair, is_pnp));
+    compiler.AddDevice(std::make_unique<ResistorDevice>(n.Emit1, n.Tail, v.EmitterResistance));
+    compiler.AddDevice(std::make_unique<ResistorDevice>(n.Emit2, n.Tail, v.EmitterResistance));
+}
+
 void AddBoyleInputStage(CircuitCompiler &compiler,
                         const BoyleOpAmpParameters &params,
                         const BoyleOpAmpValues &v,
                         const BoyleNodes &n,
                         const OpAmpTerminals &t) {
-    BjtParameters pair;
-    pair.SaturationCurrent = v.InputSaturationCurrent;
-    pair.ForwardBeta = v.Beta;
-
-    const int load_node = params.IsPnpInput ? t.VccNeg : t.VccPos;
+    const bool hangs_from_negative = params.InputStage != BoyleInputStage::NPN;
+    const int load_node = hangs_from_negative ? t.VccNeg : t.VccPos;
     compiler.AddDevice(std::make_unique<ResistorDevice>(load_node, n.Col1, v.CollectorResistance));
     compiler.AddDevice(std::make_unique<ResistorDevice>(load_node, n.Col2, v.CollectorResistance));
-    compiler.AddDevice(std::make_unique<BjtDevice>(n.Col1, t.InNeg, n.Emit1, -1, -1, -1, pair, params.IsPnpInput));
-    compiler.AddDevice(std::make_unique<BjtDevice>(n.Col2, t.InPos, n.Emit2, -1, -1, -1, pair, params.IsPnpInput));
+    AddBoyleInputPair(compiler, params, v, n, t);
     compiler.AddDevice(std::make_unique<CapacitorDevice>(n.Col1, n.Col2, v.CollectorCapacitance, 0.0, false));
-    compiler.AddDevice(std::make_unique<ResistorDevice>(n.Emit1, n.Tail, v.EmitterResistance));
-    compiler.AddDevice(std::make_unique<ResistorDevice>(n.Emit2, n.Tail, v.EmitterResistance));
-    if (params.IsPnpInput) {
+    if (hangs_from_negative) {
         compiler.AddDevice(
             std::make_unique<CurrentSourceDevice>(t.VccPos, n.Tail, v.TailCurrent, MakeDcWaveform(v.TailCurrent)));
     } else {
@@ -243,7 +276,8 @@ void AddBoyleCurrentLimiter(CircuitCompiler &compiler,
                             const BoyleOpAmpValues &v,
                             const BoyleNodes &n,
                             const OpAmpTerminals &t) {
-    const DiodeParameters clamp{.SaturationCurrent = CLAMP_DIODE_SATURATION_CURRENT};
+    const DiodeParameters clamp{.SaturationCurrent = CLAMP_DIODE_SATURATION_CURRENT,
+                                .BreakdownVoltage = std::numeric_limits<double>::infinity()};
     compiler.AddDevice(std::make_unique<VcvsDevice>(n.ClampSense,
                                                     GROUND_UNKNOWN,
                                                     n.OutInternal,
@@ -263,7 +297,8 @@ Device *AddBoyleRailLimiter(CircuitCompiler &compiler,
                             const int output,
                             const double swing,
                             const bool is_upper) {
-    const DiodeParameters rail_diode{.SaturationCurrent = RAIL_DIODE_SATURATION_CURRENT};
+    const DiodeParameters rail_diode{.SaturationCurrent = RAIL_DIODE_SATURATION_CURRENT,
+                                     .BreakdownVoltage = std::numeric_limits<double>::infinity()};
     const auto oriented = [is_upper](const int first, const int second) {
         return is_upper ? std::pair{first, second} : std::pair{second, first};
     };
@@ -321,7 +356,7 @@ void CompileIdealOpAmp(CircuitCompiler &compiler, const IdealOpAmpSpec &spec) {
 void CompileBoyleOpAmp(CircuitCompiler &compiler, const BoyleOpAmpSpec &spec) {
     const BoyleOpAmpValues v = ComputeBoyleOpAmpValues(spec.Params);
     OpAmpTerminals t = MapOpAmpTerminals(compiler, spec.Out, spec.InPos, spec.InNeg, spec.VccPos, spec.VccNeg);
-    const BoyleNodes n = AllocateBoyleNodes(compiler);
+    const BoyleNodes n = AllocateBoyleNodes(compiler, spec.Params.InputStage);
     compiler.MarkDynamic(n.Gain);
     t.InPos = AddBoyleInputOffset(compiler, spec.Params, t.InPos);
 

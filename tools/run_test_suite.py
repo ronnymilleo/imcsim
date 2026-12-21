@@ -22,6 +22,7 @@ except ImportError:
 EXAMPLES_STEMS = frozenset(
     {
         "examples_tests",
+        "guitar_pedal_example_tests",
         "led_cube_example_tests",
         "ready_blocks_tests",
         "transient_chunks_tests",
@@ -123,8 +124,9 @@ def build_worker_env(
     suppressions_file: Path | None = None,
     gcov_prefix: Path | None = None,
 ) -> dict[str, str]:
-    """Create an isolated worker environment with LeakSanitizer suppressions and GCOV_PREFIX."""
+    """Create an isolated worker environment with headless audio, LeakSanitizer suppressions and GCOV_PREFIX."""
     env = dict(base_env)
+    env.setdefault("SDL_AUDIO_DRIVER", "dummy")
     if suppressions_file is not None and suppressions_file.is_file():
         supp_flag = f"suppressions={suppressions_file}"
         existing = env.get("LSAN_OPTIONS", "").strip()

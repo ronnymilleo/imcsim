@@ -52,6 +52,7 @@ public:
     std::string GetWindowTitle() const;
     bool IsQuitConfirmed() const;
     void Update();
+    void StopAudio();
 
     // Preferences
     Preferences &GetPreferences();

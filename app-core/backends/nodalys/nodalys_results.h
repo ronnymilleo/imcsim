@@ -22,7 +22,9 @@ namespace Core {
 [[nodiscard]] Transient
 ToFinishedTransient(const Circuit &circuit, Nodalys::TransientResult result, bool has_initial_conditions);
 [[nodiscard]] DCSweep ToDCSweep(Nodalys::DcSweepResult result, int node_count);
+[[nodiscard]] DCSweep ToDCSweep(const Circuit &circuit, Nodalys::DcSweepResult result);
 [[nodiscard]] ACSweep ToACSweep(Nodalys::AcSweepResult result, int node_count);
+[[nodiscard]] ACSweep ToACSweep(const Circuit &circuit, Nodalys::AcSweepResult result);
 [[nodiscard]] Noise ToNoise(Nodalys::NoiseResult result);
 [[nodiscard]] TransferFunction ToTransferFunction(Nodalys::TransferFunctionResult result);
 [[nodiscard]] ACSensitivity

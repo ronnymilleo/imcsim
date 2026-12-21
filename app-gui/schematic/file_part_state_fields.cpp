@@ -7,6 +7,7 @@
 
 #include "circuit/components/behavioral_source.h"
 #include "circuit/components/bus_tap.h"
+#include "circuit/components/changeover_switch.h"
 #include "circuit/components/controlled_source.h"
 #include "circuit/components/logic_input.h"
 #include "circuit/components/net_label.h"
@@ -20,6 +21,7 @@
 #include "schematic/file_json.h"
 #include <array>
 #include <cmath>
+#include <format>
 #include <optional>
 #include <vector>
 
@@ -189,11 +191,38 @@ std::expected<void, std::string> ReadSwitchState(const nlohmann::json &object, C
 }
 
 /**
- * @brief   A potentiometer saved without a wiper keeps it in the middle.
+ * @brief   A changeover switch saved without a throw state stays on Throw A.
+ */
+void WriteChangeoverSwitchState(const Core::Component &component, nlohmann::json &object) {
+    if (Core::IsChangeoverSwitch(component.GetType())) {
+        object["throw_b"] = static_cast<const Core::ChangeoverSwitch &>(component).IsThrowB();
+    }
+}
+
+std::expected<void, std::string> ReadChangeoverSwitchState(const nlohmann::json &object, Core::Component &component) {
+    if (!Core::IsChangeoverSwitch(component.GetType())) {
+        return {};
+    }
+    bool is_throw_b = false;
+    const std::expected<bool, std::string> has_state =
+        ReadOptionalBool(object, "throw_b", is_throw_b, "has a throw_b flag that is not true or false");
+    if (!has_state) {
+        return std::unexpected(has_state.error());
+    }
+    if (*has_state) {
+        static_cast<Core::ChangeoverSwitch &>(component).SetThrowB(is_throw_b);
+    }
+    return {};
+}
+
+/**
+ * @brief   A potentiometer saved without a wiper keeps it in the middle, and without a taper stays linear.
  */
 void WriteWiper(const Core::Component &component, nlohmann::json &object) {
     if (component.GetType() == Core::ComponentType::POTENTIOMETER) {
-        object["wiper"] = static_cast<const Core::Potentiometer &>(component).GetWiper();
+        const auto &pot = static_cast<const Core::Potentiometer &>(component);
+        object["wiper"] = pot.GetWiper();
+        object["taper"] = Core::GetPotentiometerTaperName(pot.GetTaper());
     }
 }
 
@@ -201,6 +230,7 @@ std::expected<void, std::string> ReadWiper(const nlohmann::json &object, Core::C
     if (component.GetType() != Core::ComponentType::POTENTIOMETER) {
         return {};
     }
+    auto &pot = static_cast<Core::Potentiometer &>(component);
     double wiper = 0.0;
     const std::expected<bool, std::string> has_wiper =
         ReadOptionalNumber(object,
@@ -212,7 +242,20 @@ std::expected<void, std::string> ReadWiper(const nlohmann::json &object, Core::C
         return std::unexpected(has_wiper.error());
     }
     if (*has_wiper) {
-        static_cast<Core::Potentiometer &>(component).SetWiper(wiper);
+        pot.SetWiper(wiper);
+    }
+    std::string taper_name;
+    const std::expected<bool, std::string> has_taper =
+        ReadOptionalString(object, "taper", taper_name, "has a taper that is not text");
+    if (!has_taper) {
+        return std::unexpected(has_taper.error());
+    }
+    if (*has_taper) {
+        const std::optional<Core::PotentiometerTaper> taper = Core::ParsePotentiometerTaper(taper_name);
+        if (!taper) {
+            return std::unexpected(std::format("has an unknown taper \"{}\"", taper_name));
+        }
+        pot.SetTaper(*taper);
     }
     return {};
 }
@@ -445,6 +488,7 @@ constexpr auto STATE_CODECS = std::to_array<StateCodec>({
     {&WriteBusTapMember, &ReadBusTapMember},
     {&WritePortSettings, &ReadPortSettings},
     {&WriteSwitchState, &ReadSwitchState},
+    {&WriteChangeoverSwitchState, &ReadChangeoverSwitchState},
     {&WriteWiper, &ReadWiper},
     {&WriteLogicInputState, &ReadLogicInputState},
     {&WriteTransferFunctionFields, &ReadTransferFunctionFields},

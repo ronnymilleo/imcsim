@@ -1,6 +1,6 @@
 # **Nodalys** Technical Documentation
 
-[Documentation Hub](../README.md) · **Release 0.24.0**
+[Documentation Hub](../README.md) · **Release 0.25.0**
 
 **Nodalys** (a contraction of ***nodal** ana**lys**is*) is the clean-room C++23 circuit simulation engine of `imcsim`. It is structured as an autonomous, self-contained library (`nodalys/`) with zero external dependencies, accompanied by a standalone CLI executable (`nodalys`) and an integration bridge connecting it directly into `imcsim` (`app-core/backends/nodalys/`).
 
@@ -346,9 +346,9 @@ Measured on one development machine with `./out/release/bin/imcsim-tests "[.benc
 
 ### 5. Roadmap
 
-`Nodalys` is the default simulation backend of `imcsim`. Through Release `0.24.0`, core SPICE parity, sparse LU solving, RF/large-signal analyses, classroom introspection, and live kept-model transients have shipped; the sections below separate shipped milestones from remaining future work.
+`Nodalys` is the default simulation backend of `imcsim`. Through Release `0.25.0`, core SPICE parity, sparse LU solving, RF/large-signal analyses, classroom introspection, and live kept-model transients have shipped; the sections below separate shipped milestones from remaining future work.
 
-#### Done (through 0.24.0)
+#### Done (through 0.25.0)
 
 | Milestone | Scope | Notes |
 | :--- | :--- | :--- |
@@ -357,6 +357,7 @@ Measured on one development machine with `./out/release/bin/imcsim-tests "[.benc
 | **0.21–0.22 Foundations** | Gear-2, `B` elements, `.subckt`, `.ic`/`.nodeset`, `TRNOISE`/`TRRANDOM`, `LAPLACE`/`ZDOMAIN`, `TL`, RF blocks, IGBT, SCR/TRIAC/DIAC/GTO, VDMOS/JFET/MESFET | Native datasheet/behavioral device library and SPICE-text subcircuit expansion with deterministic seeded draws (`MixSeed`, `TransientConfig::Seed`). |
 | **0.23.0 Sweeps, Monte Carlo & Introspection** | 2-D/3-D sweeps & AC heat map, Advanced Monte Carlo, Convergence View, Explain Mode | Stepped parameter grids with AC heat map slices; Monte Carlo match groups, Latin hypercube sampling & yield; logarithmic `NewtonTrace` plot; `explain.h` matrix stamps and capacitor companions. |
 | **0.24.0 Transient Precision, Reuse & Fidelity** | Exact events, cubic dense output, `LiveSession::ComputeTransient`, netlist-complete cold reuse, Ideal/Real fidelity | `EventDevice` + Anderson-Björck root finding (`transient_events.*`); cubic dense output (`dense_output.*`); kept-model live transient & potentiometer reuse; `ComponentFidelity::IDEAL` / `REAL`; event-driven `DigitalEngineDevice` (`src/digital/`). |
+| **0.25.0 Audio Workflow & Pedal Parts** | `imcsim` JFET parts, potentiometer tapers & wiper stepping, `SPDT`/`DPDT` switches, WAV export & SDL3 audition | Leverages Nodalys's existing Shichman-Hodges `JfetDevice` and in-place live editable resistor/switch updates across the new guitar distortion pedal example; adds no breaking changes to the Nodalys library API. |
 
 #### Planned / Future
 

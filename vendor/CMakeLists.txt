@@ -10,9 +10,11 @@ set(SDL_STATIC ON)
 set(SDL_TEST_LIBRARY OFF)
 set(SDL_TESTS OFF)
 set(SDL_EXAMPLES OFF)
-# Subsystems the program never uses stay out, so the build does not depend on which of their libraries the machine
-# has installed; video, GPU, dialogs and the gamepad (navigation in Dear ImGui) stay in
-set(SDL_AUDIO OFF)
+# Audio stays on for transient waveform playback; on Linux SDL3 dynamically loads PipeWire, PulseAudio and ALSA via
+# dlopen (no new DT_NEEDED dependencies), and Windows/macOS use built-in WASAPI/CoreAudio. Other unused subsystems
+# stay out so the build does not depend on which of their libraries the machine has installed; video, GPU, dialogs
+# and the gamepad (navigation in Dear ImGui) stay in
+set(SDL_AUDIO ON)
 set(SDL_CAMERA OFF)
 set(SDL_RENDER OFF)
 set(SDL_HAPTIC OFF)

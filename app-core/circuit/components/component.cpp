@@ -564,6 +564,56 @@ constexpr auto COMPONENT_TRAITS = std::to_array<ComponentTraits>({
         .AcceptedValues = ValueRule::NONE,
         .Family = ComponentFamily::SOURCE,
     },
+    {
+        .Type = ComponentType::NJF,
+        .TypeName = "NJF",
+        .NamePrefix = "J",
+        .Unit = "",
+        .AcceptedValues = ValueRule::NONE,
+        .Family = ComponentFamily::SEMICONDUCTOR,
+        .SupportsFidelity = true,
+    },
+    {
+        .Type = ComponentType::PJF,
+        .TypeName = "PJF",
+        .NamePrefix = "J",
+        .Unit = "",
+        .AcceptedValues = ValueRule::NONE,
+        .Family = ComponentFamily::SEMICONDUCTOR,
+        .SupportsFidelity = true,
+    },
+    {
+        .Type = ComponentType::SPDT,
+        .TypeName = "SPDT",
+        .NamePrefix = "SW",
+        .Unit = "",
+        .AcceptedValues = ValueRule::NONE,
+        .Family = ComponentFamily::PASSIVE,
+    },
+    {
+        .Type = ComponentType::DPDT,
+        .TypeName = "DPDT",
+        .NamePrefix = "SW",
+        .Unit = "",
+        .AcceptedValues = ValueRule::NONE,
+        .Family = ComponentFamily::PASSIVE,
+    },
+    {
+        .Type = ComponentType::TRIODE,
+        .TypeName = "Triode",
+        .NamePrefix = "VT",
+        .Unit = "",
+        .AcceptedValues = ValueRule::NONE,
+        .Family = ComponentFamily::SEMICONDUCTOR,
+    },
+    {
+        .Type = ComponentType::PENTODE,
+        .TypeName = "Pentode",
+        .NamePrefix = "VT",
+        .Unit = "",
+        .AcceptedValues = ValueRule::NONE,
+        .Family = ComponentFamily::SEMICONDUCTOR,
+    },
 });
 
 /**
@@ -746,7 +796,9 @@ bool Component::TakesLibraryModel() const {
                                                          ComponentType::NPN,
                                                          ComponentType::PNP,
                                                          ComponentType::NMOS,
-                                                         ComponentType::PMOS});
+                                                         ComponentType::PMOS,
+                                                         ComponentType::NJF,
+                                                         ComponentType::PJF});
     return std::ranges::contains(MODELED_TYPES, m_Type);
 }
 

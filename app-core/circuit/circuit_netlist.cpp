@@ -10,6 +10,7 @@
 #include "circuit/circuit_currents.h"
 #include "circuit/components/behavioral_source.h"
 #include "circuit/components/bjt.h"
+#include "circuit/components/changeover_switch.h"
 #include "circuit/components/clock.h"
 #include "circuit/components/component.h"
 #include "circuit/components/controlled_source.h"
@@ -17,10 +18,12 @@
 #include "circuit/components/diode.h"
 #include "circuit/components/fuse.h"
 #include "circuit/components/igbt.h"
+#include "circuit/components/jfet.h"
 #include "circuit/components/logic_input.h"
 #include "circuit/components/logic_part.h"
 #include "circuit/components/mosfet.h"
 #include "circuit/components/op_amp.h"
+#include "circuit/components/pentode.h"
 #include "circuit/components/potentiometer.h"
 #include "circuit/components/relay.h"
 #include "circuit/components/rf_block.h"
@@ -32,6 +35,7 @@
 #include "circuit/components/transfer_function_block.h"
 #include "circuit/components/transformer.h"
 #include "circuit/components/transmission_line.h"
+#include "circuit/components/triode.h"
 #include "circuit/components/voltage_controlled_switch.h"
 #include "circuit/library_model.h"
 #include "circuit/library_model_parser.h"
@@ -180,6 +184,56 @@ std::string FormatIGBT(const IGBT &igbt,
                        FormatSpiceValue(figures.MaxCollectorCurrent));
 }
 
+std::string FormatTriode(const Triode &triode,
+                         const std::vector<int> &nodes,
+                         std::vector<std::string> &model_names,
+                         std::string &models) {
+    const TriodeParameters &figures = triode.GetParameters();
+    AddModelLine(GetTriodeSubcircuitName(), FormatTriodeSubcircuit(), model_names, models);
+    return std::format("X-{} {} {} {} {} MU={} EX={} KG1={} KP={} KVB={} RGI={} CGP={} CGK={} CPK={}\n",
+                       triode.GetName(),
+                       nodes[0],
+                       nodes[1],
+                       nodes[2],
+                       GetTriodeSubcircuitName(),
+                       FormatSpiceValue(figures.Mu),
+                       FormatSpiceValue(figures.Exponent),
+                       FormatSpiceValue(figures.Kg1),
+                       FormatSpiceValue(figures.Kp),
+                       FormatSpiceValue(figures.Kvb),
+                       FormatSpiceValue(figures.GridResistance),
+                       FormatSpiceValue(figures.GridPlateCapacitance),
+                       FormatSpiceValue(figures.GridCathodeCapacitance),
+                       FormatSpiceValue(figures.PlateCathodeCapacitance));
+}
+
+std::string FormatPentode(const Pentode &pentode,
+                          const std::vector<int> &nodes,
+                          std::vector<std::string> &model_names,
+                          std::string &models) {
+    const PentodeParameters &figures = pentode.GetParameters();
+    AddModelLine(GetPentodeSubcircuitName(), FormatPentodeSubcircuit(), model_names, models);
+    return std::format(
+        "X-{} {} {} {} {} {} MU={} EX={} KG1={} KG2={} KP={} KVB={} RGI={} CG1P={} CG1K={} CPK={} CG2K={}\n",
+        pentode.GetName(),
+        nodes[0],
+        nodes[1],
+        nodes[2],
+        nodes[3],
+        GetPentodeSubcircuitName(),
+        FormatSpiceValue(figures.Mu),
+        FormatSpiceValue(figures.Exponent),
+        FormatSpiceValue(figures.Kg1),
+        FormatSpiceValue(figures.Kg2),
+        FormatSpiceValue(figures.Kp),
+        FormatSpiceValue(figures.Kvb),
+        FormatSpiceValue(figures.GridResistance),
+        FormatSpiceValue(figures.ControlGridPlateCapacitance),
+        FormatSpiceValue(figures.ControlGridCathodeCapacitance),
+        FormatSpiceValue(figures.PlateCathodeCapacitance),
+        FormatSpiceValue(figures.ScreenGridCathodeCapacitance));
+}
+
 std::string FormatFidelityComment(const Component &component) {
     if (component.GetFidelity() == ComponentFidelity::IDEAL) {
         return std::format("* {} fidelity=IDEAL\n", component.GetName());
@@ -282,6 +336,34 @@ std::string FormatMOSFETPart(const Circuit &circuit,
                        parameters.Length);
 }
 
+std::string FormatJFETPart(const Circuit &circuit,
+                           const JFET &jfet,
+                           const std::vector<int> &nodes,
+                           std::vector<std::string> &model_names,
+                           std::string &models) {
+    if (jfet.GetFidelity() == ComponentFidelity::IDEAL) {
+        if (const auto resolved = ResolveJFETParameters(circuit, jfet)) {
+            const std::string model_name = std::format("JIDEAL_{}", jfet.GetName());
+            AddModelLine(model_name,
+                         FormatJFETModel(jfet.GetType(), model_name, MakeIdealJFETParameters(*resolved)),
+                         model_names,
+                         models);
+            return std::format("{} {} {} {} {}\n", jfet.GetName(), nodes[0], nodes[1], nodes[2], model_name)
+                 + FormatFidelityComment(jfet);
+        }
+        return std::format("{} {} {} {} {}\n", jfet.GetName(), nodes[0], nodes[1], nodes[2], jfet.GetSpiceModelName())
+             + FormatFidelityComment(jfet);
+    }
+    const std::string model_name = jfet.GetSpiceModelName();
+    if (!jfet.HasLibraryModel()) {
+        AddModelLine(model_name,
+                     FormatJFETModel(jfet.GetType(), model_name, jfet.GetParameters()),
+                     model_names,
+                     models);
+    }
+    return std::format("{} {} {} {} {}\n", jfet.GetName(), nodes[0], nodes[1], nodes[2], model_name);
+}
+
 /**
  * @brief   The line of a diode, a transistor or an IGBT, with the line of its model added to models the first time it
  * comes up.
@@ -303,6 +385,15 @@ std::string FormatModeledPart(const Circuit &circuit,
     }
     if (IsIGBT(type)) {
         return FormatIGBT(static_cast<const IGBT &>(component), nodes, model_names, models);
+    }
+    if (IsTriode(type)) {
+        return FormatTriode(static_cast<const Triode &>(component), nodes, model_names, models);
+    }
+    if (IsPentode(type)) {
+        return FormatPentode(static_cast<const Pentode &>(component), nodes, model_names, models);
+    }
+    if (IsJFET(type)) {
+        return FormatJFETPart(circuit, static_cast<const JFET &>(component), nodes, model_names, models);
     }
     return FormatMOSFETPart(circuit, static_cast<const MOSFET &>(component), nodes, model_names, models);
 }
@@ -487,8 +578,8 @@ std::string FormatOpAmpPart(const OpAmp &op_amp, const std::vector<int> &nodes, 
 
 /**
  * @brief   The wiper, terminal 3, splits the track into two resistors.
- * @details A comment carries the total resistance and the wiper position too, since the track resistances clamp to a
- *          minimum and would otherwise hide a wiper edit near either end from model reuse.
+ * @details A comment carries the total resistance, wiper position, and taper too, since the track resistances clamp to
+ *          a minimum and would otherwise hide an edit near either end from model reuse.
  */
 std::string FormatPotentiometer(const Potentiometer &pot, const std::vector<int> &nodes) {
     return std::format("R-{}a {} {} {}\n",
@@ -501,7 +592,11 @@ std::string FormatPotentiometer(const Potentiometer &pot, const std::vector<int>
                        nodes[2],
                        nodes[1],
                        FormatSpiceValue(pot.GetSecondTrackResistance()))
-         + std::format("* {} potentiometer R={} WIPER={}\n", pot.GetName(), pot.GetValue(), pot.GetWiper());
+         + std::format("* {} potentiometer R={} WIPER={} TAPER={}\n",
+                       pot.GetName(),
+                       pot.GetValue(),
+                       pot.GetWiper(),
+                       GetPotentiometerTaperName(pot.GetTaper()));
 }
 
 std::string
@@ -762,6 +857,23 @@ std::string FormatRfBlock(const RfBlock &block, const std::vector<int> &nodes) {
 }
 
 /**
+ * @brief   Formats the contact resistors of an SPDT or DPDT changeover switch.
+ */
+std::string FormatChangeoverSwitch(const ChangeoverSwitch &changeover, const std::vector<int> &nodes) {
+    std::string lines;
+    for (const ChangeoverBranch &branch : GetChangeoverBranches(changeover.GetType())) {
+        const double resistance = branch.IsThrowB ? changeover.GetThrowBResistance() : changeover.GetThrowAResistance();
+        lines += std::format("R-{}{} {} {} {}\n",
+                             changeover.GetName(),
+                             branch.Suffix,
+                             nodes[branch.FirstNode],
+                             nodes[branch.SecondNode],
+                             FormatSpiceValue(resistance));
+    }
+    return lines;
+}
+
+/**
  * @brief   Resistors, reactive parts, potentiometers and switches, which write a plain value or a fixed resistance.
  */
 std::string FormatPassivePart(const Component &component, const std::vector<int> &nodes) {
@@ -778,6 +890,9 @@ std::string FormatPassivePart(const Component &component, const std::vector<int>
                            nodes[0],
                            nodes[1],
                            FormatSpiceValue(static_cast<const Switch &>(component).GetResistance()));
+    case ComponentType::SPDT:
+    case ComponentType::DPDT:
+        return FormatChangeoverSwitch(static_cast<const ChangeoverSwitch &>(component), nodes);
     case ComponentType::RESISTOR:
     default:
         return std::format("{} {} {} {}\n", component.GetName(), nodes[0], nodes[1], FormatComponentValue(component));
@@ -914,7 +1029,7 @@ bool WritesNoElement(const ComponentType type) {
  */
 bool IsWrittenAsSubcircuit(const ComponentType type) {
     return type == ComponentType::OP_AMP || type == ComponentType::FUSE || IsThyristor(type)
-        || type == ComponentType::DIAC || IsIGBT(type);
+        || type == ComponentType::DIAC || IsIGBT(type) || IsTriode(type) || IsPentode(type);
 }
 
 /**
@@ -1036,6 +1151,13 @@ std::vector<std::string> GetElementNames(const Component &component) {
     }
     if (IsSwitch(type)) {
         return {std::format("R-{}", name)};
+    }
+    if (IsChangeoverSwitch(type)) {
+        std::vector<std::string> names;
+        for (const ChangeoverBranch &branch : GetChangeoverBranches(type)) {
+            names.push_back(std::format("R-{}{}", name, branch.Suffix));
+        }
+        return names;
     }
     if (type == ComponentType::LOOP_PROBE) {
         return {std::format("V-{}", name)};

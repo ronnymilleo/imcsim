@@ -8,15 +8,6 @@
 
 namespace Core {
 
-namespace {
-
-/// Resistance of a closed switch, nearly a wire.
-constexpr double CLOSED_RESISTANCE = 1e-3;
-/// Resistance of an open switch, nearly nothing at all.
-constexpr double OPEN_RESISTANCE = 1e12;
-
-} // namespace
-
 /**
  * @brief   Creates an open switch or push button.
  * @param[in] type  ComponentType::Switch or ComponentType::PushButton.
@@ -53,7 +44,7 @@ void Switch::SetClosed(const bool closed) {
  * @return  1 mOhm when closed and 1 TOhm when open.
  */
 double Switch::GetResistance() const {
-    return m_Closed ? CLOSED_RESISTANCE : OPEN_RESISTANCE;
+    return m_Closed ? SWITCH_CLOSED_RESISTANCE : SWITCH_OPEN_RESISTANCE;
 }
 
 /**

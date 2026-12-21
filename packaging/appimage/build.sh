@@ -30,6 +30,7 @@ apt-get install -y --no-install-recommends \
     libgomp1 \
     libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxfixes-dev libxtst-dev \
     libxkbcommon-dev libwayland-dev wayland-protocols libdecor-0-dev libegl-dev libdbus-1-dev libudev-dev \
+    libasound2-dev libpulse-dev libpipewire-0.3-dev \
     libgtk-3-0
 # GCC 14, the newest Ubuntu 24.04 offers; the ngspice configure looks for gcc by name, so the plain names point to it
 ln -sf /usr/bin/gcc-14 /usr/local/bin/gcc

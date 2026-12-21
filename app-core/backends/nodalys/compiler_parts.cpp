@@ -6,20 +6,15 @@
 
 #include "backends/nodalys/compiler_parts.h"
 
-#include "backends/nodalys/model_parser.h"
 #include "backends/nodalys/parameter_conversion.h"
 #include "circuit/behavioral_expression.h"
 #include "circuit/circuit_currents.h"
 #include "circuit/components/behavioral_source.h"
-#include "circuit/components/bjt.h"
 #include "circuit/components/clock.h"
 #include "circuit/components/controlled_source.h"
 #include "circuit/components/diac.h"
-#include "circuit/components/diode.h"
 #include "circuit/components/fuse.h"
-#include "circuit/components/igbt.h"
 #include "circuit/components/logic_input.h"
-#include "circuit/components/mosfet.h"
 #include "circuit/components/op_amp.h"
 #include "circuit/components/potentiometer.h"
 #include "circuit/components/relay.h"
@@ -110,58 +105,6 @@ void AddRelayPart(Nodalys::CircuitBuilder &builder, const EntryContext &entry) {
                      ToNodalys(relay.GetContactParameters()));
 }
 
-/**
- * @brief   Adds a diode, LED or Zener with the parameters of its model, a library one included.
- */
-std::expected<void, std::string>
-AddDiodePart(Nodalys::CircuitBuilder &builder, const Circuit &top_circuit, const EntryContext &entry) {
-    const auto diode = ResolveParameters(top_circuit, static_cast<const Diode &>(entry.Part));
-    if (!diode) {
-        return std::unexpected(diode.error());
-    }
-    const DiodeParameters params =
-        entry.Part.GetFidelity() == ComponentFidelity::IDEAL ? MakeIdealDiodeParameters(entry.Type, *diode) : *diode;
-    builder.AddDiode(entry.Name, entry.Nodes[0], entry.Nodes[1], ToNodalys(params));
-    return {};
-}
-
-/**
- * @brief   Adds an NPN or PNP transistor with the parameters of its model, a library one included.
- */
-std::expected<void, std::string>
-AddBJTPart(Nodalys::CircuitBuilder &builder, const Circuit &top_circuit, const EntryContext &entry) {
-    const auto bjt = ResolveParameters(top_circuit, static_cast<const BJT &>(entry.Part));
-    if (!bjt) {
-        return std::unexpected(bjt.error());
-    }
-    const BJTParameters params =
-        entry.Part.GetFidelity() == ComponentFidelity::IDEAL ? MakeIdealBJTParameters(*bjt) : *bjt;
-    const std::vector<int> &nodes = entry.Nodes;
-    builder.AddBjt(entry.Name, nodes[0], nodes[1], nodes[2], entry.Type != ComponentType::PNP, ToNodalys(params));
-    return {};
-}
-
-/**
- * @brief   Adds an N- or P-channel MOSFET with the parameters of its model, a library one included.
- */
-std::expected<void, std::string>
-AddMOSFETPart(Nodalys::CircuitBuilder &builder, const Circuit &top_circuit, const EntryContext &entry) {
-    const auto mosfet = ResolveParameters(top_circuit, static_cast<const MOSFET &>(entry.Part));
-    if (!mosfet) {
-        return std::unexpected(mosfet.error());
-    }
-    const MOSFETParameters params =
-        entry.Part.GetFidelity() == ComponentFidelity::IDEAL ? MakeIdealMOSFETParameters(*mosfet) : *mosfet;
-    const std::vector<int> &nodes = entry.Nodes;
-    const bool is_pmos = entry.Type == ComponentType::PMOS;
-    if (params.IsVdmos) {
-        builder.AddVdmos(entry.Name, nodes[0], nodes[1], nodes[2], is_pmos, ToNodalysVdmos(params));
-    } else {
-        builder.AddMosfet(entry.Name, nodes[0], nodes[1], nodes[2], !is_pmos, ToNodalys(params));
-    }
-    return {};
-}
-
 } // namespace
 
 /**
@@ -234,7 +177,7 @@ std::expected<void, std::string> AddPassivePart(Nodalys::CircuitBuilder &builder
                                  nodes[2],
                                  nodes[1],
                                  entry.Value,
-                                 static_cast<const Potentiometer &>(part).GetWiper());
+                                 static_cast<const Potentiometer &>(part).GetEffectiveWiperFraction());
         return {};
     default:
         return std::unexpected(NoDeviceMessage(entry));
@@ -343,40 +286,6 @@ AddBehavioralSource(Nodalys::CircuitBuilder &builder, const EntryContext &entry,
         builder.AddBehavioralCurrent(entry.Name, entry.Nodes[0], entry.Nodes[1], *expression);
     }
     return {};
-}
-
-/**
- * @brief   Adds a semiconductor device (diode, Zener, LED, BJT, MOSFET, or IGBT) with resolved model parameters.
- * @param[in,out] builder      Nodalys circuit builder receiving the semiconductor device.
- * @param[in]     top_circuit  Top-level circuit holding imported `.model` definitions.
- * @param[in]     entry        Resolved component entry and terminal nodes.
- * @return  Empty on success, or an error message when a referenced library model is missing or unsupported.
- */
-std::expected<void, std::string>
-AddSemiconductor(Nodalys::CircuitBuilder &builder, const Circuit &top_circuit, const EntryContext &entry) {
-    const Component &part = entry.Part;
-    const std::vector<int> &nodes = entry.Nodes;
-    switch (entry.Type) {
-    case ComponentType::DIODE:
-    case ComponentType::ZENER_DIODE:
-    case ComponentType::LED:
-        return AddDiodePart(builder, top_circuit, entry);
-    case ComponentType::NPN:
-    case ComponentType::PNP:
-        return AddBJTPart(builder, top_circuit, entry);
-    case ComponentType::NMOS:
-    case ComponentType::PMOS:
-        return AddMOSFETPart(builder, top_circuit, entry);
-    case ComponentType::IGBT:
-        builder.AddIgbt(entry.Name,
-                        nodes[0],
-                        nodes[1],
-                        nodes[2],
-                        ToNodalys(static_cast<const IGBT &>(part).GetParameters()));
-        return {};
-    default:
-        return std::unexpected(NoDeviceMessage(entry));
-    }
 }
 
 /**
