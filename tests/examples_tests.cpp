@@ -150,13 +150,17 @@ TEST_CASE("Every example either runs on Nodalys or is flagged unsupported", "[ex
             continue;
         }
 
-        const Core::OperatingPointRun operating_point = nodalys.RunOperatingPoint(circuit, std::nullopt, false);
-        INFO((operating_point.Result ? std::string{} : operating_point.Result.error()));
-        REQUIRE(operating_point.Result.has_value());
-        const GUI::SavedMeasurements measurements = schematic.SaveMeasurements();
-        for (const std::string &name : measurements.Currents) {
-            INFO(name);
-            CHECK(std::ranges::contains(operating_point.Result->Currents, name, &Core::ComponentCurrent::Name));
+        // Examples that set capacitor or inductor initial conditions run their transient with uic (skipping OP),
+        // such as an astable oscillator with no stable DC equilibrium.
+        if (!circuit.HasInitialConditions()) {
+            const Core::OperatingPointRun operating_point = nodalys.RunOperatingPoint(circuit, std::nullopt, false);
+            INFO((operating_point.Result ? std::string{} : operating_point.Result.error()));
+            REQUIRE(operating_point.Result.has_value());
+            const GUI::SavedMeasurements measurements = schematic.SaveMeasurements();
+            for (const std::string &name : measurements.Currents) {
+                INFO(name);
+                CHECK(std::ranges::contains(operating_point.Result->Currents, name, &Core::ComponentCurrent::Name));
+            }
         }
 
         const GUI::SimulationSettings &settings = schematic.GetSimulationSettings();

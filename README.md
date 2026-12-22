@@ -25,7 +25,7 @@ New to imcsim? The [tutorial](docs/tutorial.md) builds, simulates and exports a 
   physical buses, multi-selection, undo/redo and JSON schematics saved with all analysis settings.
 - **Hierarchy & reuse**: reusable schematic blocks with edge pins and instance parameters, nested block editing, and
   vendor SPICE subcircuits imported from libraries (`.include`/`.lib` kept self-contained in the schematic).
-- **Themes & examples**: 9 color themes (7 dark, 2 light) and 68 built-in example circuits across analog, audio, power, RF,
+- **Themes & examples**: 9 color themes (7 dark, 2 light) and 69 built-in example circuits across analog, audio, power, RF,
   digital and hierarchical designs (including a guitar distortion pedal and a single-ended Class-A tube guitar amplifier).
 
 ### Components & Models

@@ -1,0 +1,1083 @@
+{
+ "format": "imcsim-schematic",
+ "version": 1,
+ "elements": [
+  {
+   "type": "Subcircuit",
+   "definition": "TIMER_555",
+   "name": "X1",
+   "rotation": 0,
+   "x": 0,
+   "y": 0
+  }
+ ],
+ "wires": [],
+ "subcircuits": [
+  {
+   "name": "TIMER_555",
+   "parameters": [],
+   "pins": [
+    {
+     "name": "VCC",
+     "point": [
+      50,
+      -20
+     ]
+    },
+    {
+     "name": "GND",
+     "point": [
+      50,
+      40
+     ]
+    },
+    {
+     "name": "TRIG",
+     "point": [
+      0,
+      -6
+     ]
+    },
+    {
+     "name": "THRES",
+     "point": [
+      0,
+      -2
+     ]
+    },
+    {
+     "name": "CTRL",
+     "point": [
+      0,
+      2
+     ]
+    },
+    {
+     "name": "RESET",
+     "point": [
+      0,
+      6
+     ]
+    },
+    {
+     "name": "OUT",
+     "point": [
+      110,
+      -2
+     ]
+    },
+    {
+     "name": "DISCH",
+     "point": [
+      110,
+      2
+     ]
+    }
+   ],
+   "elements": [
+    {
+     "type": "Pin",
+     "name": "",
+     "x": 50,
+     "y": -20,
+     "rotation": 90,
+     "net": "VCC"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 50,
+     "y": -19,
+     "rotation": 0,
+     "net": "VPLUS"
+    },
+    {
+     "type": "Pin",
+     "name": "",
+     "x": 50,
+     "y": 40,
+     "rotation": 270,
+     "net": "GND"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 50,
+     "y": 39,
+     "rotation": 0,
+     "net": "REF"
+    },
+    {
+     "type": "Pin",
+     "name": "",
+     "x": 0,
+     "y": -6,
+     "rotation": 0,
+     "net": "TRIG"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 1,
+     "y": -6,
+     "rotation": 0,
+     "net": "TRIG"
+    },
+    {
+     "type": "Pin",
+     "name": "",
+     "x": 0,
+     "y": -2,
+     "rotation": 0,
+     "net": "THRES"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 1,
+     "y": -2,
+     "rotation": 0,
+     "net": "THRES"
+    },
+    {
+     "type": "Pin",
+     "name": "",
+     "x": 0,
+     "y": 2,
+     "rotation": 0,
+     "net": "CTRL"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 1,
+     "y": 2,
+     "rotation": 0,
+     "net": "CTRL"
+    },
+    {
+     "type": "Pin",
+     "name": "",
+     "x": 0,
+     "y": 6,
+     "rotation": 0,
+     "net": "RESET"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 1,
+     "y": 6,
+     "rotation": 0,
+     "net": "RESET"
+    },
+    {
+     "type": "Pin",
+     "name": "",
+     "x": 110,
+     "y": -2,
+     "rotation": 180,
+     "net": "OUT"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 109,
+     "y": -2,
+     "rotation": 0,
+     "net": "OUT"
+    },
+    {
+     "type": "Pin",
+     "name": "",
+     "x": 110,
+     "y": 2,
+     "rotation": 180,
+     "net": "DISCH"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 109,
+     "y": 2,
+     "rotation": 0,
+     "net": "DISCH"
+    },
+    {
+     "type": "Resistor",
+     "name": "R1",
+     "x": 16,
+     "y": -10,
+     "rotation": 90,
+     "value": 5000.0
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 16,
+     "y": -13,
+     "rotation": 0,
+     "net": "VPLUS"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 16,
+     "y": -7,
+     "rotation": 0,
+     "net": "CTRL"
+    },
+    {
+     "type": "Resistor",
+     "name": "R2",
+     "x": 16,
+     "y": 2,
+     "rotation": 90,
+     "value": 5000.0
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 16,
+     "y": -1,
+     "rotation": 0,
+     "net": "CTRL"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 16,
+     "y": 5,
+     "rotation": 0,
+     "net": "V_THIRD"
+    },
+    {
+     "type": "Resistor",
+     "name": "R3",
+     "x": 16,
+     "y": 14,
+     "rotation": 90,
+     "value": 5000.0
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 16,
+     "y": 11,
+     "rotation": 0,
+     "net": "V_THIRD"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 16,
+     "y": 17,
+     "rotation": 0,
+     "net": "REF"
+    },
+    {
+     "type": "Resistor",
+     "name": "R4",
+     "x": 16,
+     "y": 28,
+     "rotation": 90,
+     "value": 10000000.0
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 16,
+     "y": 25,
+     "rotation": 0,
+     "net": "TRIG"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 16,
+     "y": 31,
+     "rotation": 0,
+     "net": "REF"
+    },
+    {
+     "type": "Resistor",
+     "name": "R5",
+     "x": 26,
+     "y": 28,
+     "rotation": 90,
+     "value": 10000000.0
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 26,
+     "y": 25,
+     "rotation": 0,
+     "net": "THRES"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 26,
+     "y": 31,
+     "rotation": 0,
+     "net": "REF"
+    },
+    {
+     "type": "Resistor",
+     "name": "R6",
+     "x": 36,
+     "y": 28,
+     "rotation": 90,
+     "value": 10000000.0
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 36,
+     "y": 25,
+     "rotation": 0,
+     "net": "VPLUS"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 36,
+     "y": 31,
+     "rotation": 0,
+     "net": "RESET"
+    },
+    {
+     "type": "BehavioralVoltage",
+     "name": "B1",
+     "x": 34,
+     "y": -4,
+     "rotation": 0,
+     "expression": "0.5*(1+tanh(100*(V(THRES)-V(CTRL))))"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 34,
+     "y": -7,
+     "rotation": 0,
+     "net": "CMP_R"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 34,
+     "y": -1,
+     "rotation": 0,
+     "net": "REF"
+    },
+    {
+     "type": "BehavioralVoltage",
+     "name": "B2",
+     "x": 34,
+     "y": 8,
+     "rotation": 0,
+     "expression": "0.5*(1+tanh(100*(V(V_THIRD)-V(TRIG))))"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 34,
+     "y": 5,
+     "rotation": 0,
+     "net": "CMP_S"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 34,
+     "y": 11,
+     "rotation": 0,
+     "net": "REF"
+    },
+    {
+     "type": "BehavioralVoltage",
+     "name": "B3",
+     "x": 34,
+     "y": 20,
+     "rotation": 0,
+     "expression": "0.5*(1+tanh(20*(0.7-(V(RESET)-V(REF)))))"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 34,
+     "y": 17,
+     "rotation": 0,
+     "net": "RST_ACT"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 34,
+     "y": 23,
+     "rotation": 0,
+     "net": "REF"
+    },
+    {
+     "type": "BehavioralVoltage",
+     "name": "B4",
+     "x": 54,
+     "y": -4,
+     "rotation": 0,
+     "expression": "0.5*(1+tanh(20*(0.5-(V(CMP_R)-V(REF)+V(RST_ACT)-V(REF)+V(QN_F)-V(REF)))))"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 54,
+     "y": -7,
+     "rotation": 0,
+     "net": "Q_RAW"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 54,
+     "y": -1,
+     "rotation": 0,
+     "net": "REF"
+    },
+    {
+     "type": "BehavioralVoltage",
+     "name": "B5",
+     "x": 54,
+     "y": 10,
+     "rotation": 0,
+     "expression": "0.5*(1+tanh(20*(0.5-((V(CMP_S)-V(REF))*(1-(V(RST_ACT)-V(REF)))+V(Q_F)-V(REF)))))"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 54,
+     "y": 7,
+     "rotation": 0,
+     "net": "QN_RAW"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 54,
+     "y": 13,
+     "rotation": 0,
+     "net": "REF"
+    },
+    {
+     "type": "Resistor",
+     "name": "R7",
+     "x": 68,
+     "y": -4,
+     "rotation": 90,
+     "value": 1000.0
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 68,
+     "y": -7,
+     "rotation": 0,
+     "net": "Q_RAW"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 68,
+     "y": -1,
+     "rotation": 0,
+     "net": "Q_F"
+    },
+    {
+     "type": "Capacitor",
+     "name": "C1",
+     "x": 76,
+     "y": -4,
+     "rotation": 90,
+     "value": 1e-11
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 76,
+     "y": -7,
+     "rotation": 0,
+     "net": "Q_F"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 76,
+     "y": -1,
+     "rotation": 0,
+     "net": "REF"
+    },
+    {
+     "type": "Resistor",
+     "name": "R8",
+     "x": 68,
+     "y": 10,
+     "rotation": 90,
+     "value": 1000.0
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 68,
+     "y": 7,
+     "rotation": 0,
+     "net": "QN_RAW"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 68,
+     "y": 13,
+     "rotation": 0,
+     "net": "QN_F"
+    },
+    {
+     "type": "Capacitor",
+     "name": "C2",
+     "x": 76,
+     "y": 10,
+     "rotation": 90,
+     "value": 1e-11
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 76,
+     "y": 7,
+     "rotation": 0,
+     "net": "QN_F"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 76,
+     "y": 13,
+     "rotation": 0,
+     "net": "REF"
+    },
+    {
+     "type": "BehavioralCurrent",
+     "name": "B6",
+     "x": 92,
+     "y": -8,
+     "rotation": 0,
+     "expression": "(V(VPLUS)-V(OUT))*(1e-8+0.1*0.5*(1+tanh(40*(V(Q_F)-V(REF)-0.6))))"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 92,
+     "y": -11,
+     "rotation": 0,
+     "net": "VPLUS"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 92,
+     "y": -5,
+     "rotation": 0,
+     "net": "OUT"
+    },
+    {
+     "type": "BehavioralCurrent",
+     "name": "B7",
+     "x": 92,
+     "y": 6,
+     "rotation": 0,
+     "expression": "(V(OUT)-V(REF))*(1e-8+0.1*0.5*(1+tanh(40*(V(QN_F)-V(REF)-0.6))))"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 92,
+     "y": 3,
+     "rotation": 0,
+     "net": "OUT"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 92,
+     "y": 9,
+     "rotation": 0,
+     "net": "REF"
+    },
+    {
+     "type": "BehavioralCurrent",
+     "name": "B8",
+     "x": 92,
+     "y": 20,
+     "rotation": 0,
+     "expression": "(V(DISCH)-V(REF))*(1e-8+0.1*0.5*(1+tanh(40*(V(QN_F)-V(REF)-0.5))))"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 92,
+     "y": 17,
+     "rotation": 0,
+     "net": "DISCH"
+    },
+    {
+     "type": "NetLabel",
+     "name": "",
+     "x": 92,
+     "y": 23,
+     "rotation": 0,
+     "net": "REF"
+    }
+   ],
+   "wires": [
+    {
+     "start": [
+      50,
+      -20
+     ],
+     "end": [
+      50,
+      -19
+     ]
+    },
+    {
+     "start": [
+      50,
+      40
+     ],
+     "end": [
+      50,
+      39
+     ]
+    },
+    {
+     "start": [
+      0,
+      -6
+     ],
+     "end": [
+      1,
+      -6
+     ]
+    },
+    {
+     "start": [
+      0,
+      -2
+     ],
+     "end": [
+      1,
+      -2
+     ]
+    },
+    {
+     "start": [
+      0,
+      2
+     ],
+     "end": [
+      1,
+      2
+     ]
+    },
+    {
+     "start": [
+      0,
+      6
+     ],
+     "end": [
+      1,
+      6
+     ]
+    },
+    {
+     "start": [
+      110,
+      -2
+     ],
+     "end": [
+      109,
+      -2
+     ]
+    },
+    {
+     "start": [
+      110,
+      2
+     ],
+     "end": [
+      109,
+      2
+     ]
+    },
+    {
+     "start": [
+      16,
+      -12
+     ],
+     "end": [
+      16,
+      -13
+     ]
+    },
+    {
+     "start": [
+      16,
+      -8
+     ],
+     "end": [
+      16,
+      -7
+     ]
+    },
+    {
+     "start": [
+      16,
+      0
+     ],
+     "end": [
+      16,
+      -1
+     ]
+    },
+    {
+     "start": [
+      16,
+      4
+     ],
+     "end": [
+      16,
+      5
+     ]
+    },
+    {
+     "start": [
+      16,
+      12
+     ],
+     "end": [
+      16,
+      11
+     ]
+    },
+    {
+     "start": [
+      16,
+      16
+     ],
+     "end": [
+      16,
+      17
+     ]
+    },
+    {
+     "start": [
+      16,
+      26
+     ],
+     "end": [
+      16,
+      25
+     ]
+    },
+    {
+     "start": [
+      16,
+      30
+     ],
+     "end": [
+      16,
+      31
+     ]
+    },
+    {
+     "start": [
+      26,
+      26
+     ],
+     "end": [
+      26,
+      25
+     ]
+    },
+    {
+     "start": [
+      26,
+      30
+     ],
+     "end": [
+      26,
+      31
+     ]
+    },
+    {
+     "start": [
+      36,
+      26
+     ],
+     "end": [
+      36,
+      25
+     ]
+    },
+    {
+     "start": [
+      36,
+      30
+     ],
+     "end": [
+      36,
+      31
+     ]
+    },
+    {
+     "start": [
+      34,
+      -6
+     ],
+     "end": [
+      34,
+      -7
+     ]
+    },
+    {
+     "start": [
+      34,
+      -2
+     ],
+     "end": [
+      34,
+      -1
+     ]
+    },
+    {
+     "start": [
+      34,
+      6
+     ],
+     "end": [
+      34,
+      5
+     ]
+    },
+    {
+     "start": [
+      34,
+      10
+     ],
+     "end": [
+      34,
+      11
+     ]
+    },
+    {
+     "start": [
+      34,
+      18
+     ],
+     "end": [
+      34,
+      17
+     ]
+    },
+    {
+     "start": [
+      34,
+      22
+     ],
+     "end": [
+      34,
+      23
+     ]
+    },
+    {
+     "start": [
+      54,
+      -6
+     ],
+     "end": [
+      54,
+      -7
+     ]
+    },
+    {
+     "start": [
+      54,
+      -2
+     ],
+     "end": [
+      54,
+      -1
+     ]
+    },
+    {
+     "start": [
+      54,
+      8
+     ],
+     "end": [
+      54,
+      7
+     ]
+    },
+    {
+     "start": [
+      54,
+      12
+     ],
+     "end": [
+      54,
+      13
+     ]
+    },
+    {
+     "start": [
+      68,
+      -6
+     ],
+     "end": [
+      68,
+      -7
+     ]
+    },
+    {
+     "start": [
+      68,
+      -2
+     ],
+     "end": [
+      68,
+      -1
+     ]
+    },
+    {
+     "start": [
+      76,
+      -6
+     ],
+     "end": [
+      76,
+      -7
+     ]
+    },
+    {
+     "start": [
+      76,
+      -2
+     ],
+     "end": [
+      76,
+      -1
+     ]
+    },
+    {
+     "start": [
+      68,
+      8
+     ],
+     "end": [
+      68,
+      7
+     ]
+    },
+    {
+     "start": [
+      68,
+      12
+     ],
+     "end": [
+      68,
+      13
+     ]
+    },
+    {
+     "start": [
+      76,
+      8
+     ],
+     "end": [
+      76,
+      7
+     ]
+    },
+    {
+     "start": [
+      76,
+      12
+     ],
+     "end": [
+      76,
+      13
+     ]
+    },
+    {
+     "start": [
+      92,
+      -10
+     ],
+     "end": [
+      92,
+      -11
+     ]
+    },
+    {
+     "start": [
+      92,
+      -6
+     ],
+     "end": [
+      92,
+      -5
+     ]
+    },
+    {
+     "start": [
+      92,
+      4
+     ],
+     "end": [
+      92,
+      3
+     ]
+    },
+    {
+     "start": [
+      92,
+      8
+     ],
+     "end": [
+      92,
+      9
+     ]
+    },
+    {
+     "start": [
+      92,
+      18
+     ],
+     "end": [
+      92,
+      17
+     ]
+    },
+    {
+     "start": [
+      92,
+      22
+     ],
+     "end": [
+      92,
+      23
+     ]
+    }
+   ]
+  }
+ ]
+}

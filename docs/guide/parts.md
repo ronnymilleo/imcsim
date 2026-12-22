@@ -123,3 +123,12 @@ datasheets.
 - **Groundless digital circuits**: Circuits built solely from logic gates, flip-flops, logic blocks, clocks, logic
   inputs/outputs, 7-segment displays, and `VCC` simulate without a Ground symbol or output load; add Ground once
   any analog part is present. See [RF & Digital](../models/rf_and_digital.md).
+
+## Ready Analog Blocks
+
+- **555 timer (`TIMER_555`)**: 8-pin NE555 analog macromodel with `VCC` (top), `GND` (bottom), `TRIG`, `THRES`,
+  `CTRL`, `RESET` (left), `OUT`, and `DISCH` (right). Inside, a 3 x 5 kOhm divider sets the 2/3 and 1/3 supply
+  thresholds relative to the `GND` pin, two smooth comparators drive an SR latch with active-low `RESET` override
+  (threshold 0.7 V above `GND`), and smooth behavioral switches implement the push-pull `OUT` and open-drain `DISCH`
+  stages (10 Ohm on, 100 MOhm off). Runs cleanly on both Nodalys and ngspice. In astable circuits, set the timing
+  capacitor's **Initial** voltage to `0` so transient runs start cleanly with `uic`.
