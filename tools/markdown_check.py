@@ -58,9 +58,59 @@ INLINE_CODE_RE = re.compile(r"(?<!\$)(`+)(?!`)(.*?)(?<!`)\1(?!`)(?!\$)")
 ENV_TOKEN_RE = re.compile(r"\\(begin|end)\{([^{}]+)\}")
 LEFT_RE = re.compile(r"\\left(?![A-Za-z])")
 RIGHT_RE = re.compile(r"\\right(?![A-Za-z])")
+MACRO_RE = re.compile(r"\\([A-Za-z]+)")
 BLOCKQUOTE_PREFIX_RE = re.compile(r"^(?:\s*>\s*)+")
 VALID_BEFORE_OPEN_DOLLAR = set(" \t([{|—–*,;:!?\"'“‘")
 VALID_AFTER_CLOSE_DOLLAR = set(" \t.,;:!?)]}|—–*'\"”’")
+
+DISALLOWED_MATHJAX_MACROS = frozenset(
+    {
+        "DeclareMathOperator",
+        "bbox",
+        "class",
+        "cssId",
+        "def",
+        "edef",
+        "gdef",
+        "href",
+        "htmlId",
+        "let",
+        "newcommand",
+        "newenvironment",
+        "operatorname",
+        "providecommand",
+        "renewcommand",
+        "renewenvironment",
+        "require",
+        "style",
+        "unicode",
+        "url",
+        "usepackage",
+        "xdef",
+    }
+)
+
+ALLOWED_MATHJAX_MACROS = frozenset(
+    {
+        "Delta", "Gamma", "Lambda", "Omega", "Phi", "Pi", "Psi", "Sigma", "Theta", "Upsilon", "Xi",
+        "alpha", "beta", "chi", "delta", "epsilon", "eta", "gamma", "iota", "kappa", "lambda", "mu",
+        "nu", "omega", "phi", "pi", "psi", "rho", "sigma", "tau", "theta", "upsilon", "varepsilon",
+        "varphi", "varpi", "varrho", "varsigma", "vartheta", "xi", "zeta",
+        "arccos", "arcsin", "arctan", "arg", "cos", "cosh", "cot", "coth", "csc", "deg", "det", "dim",
+        "exp", "gcd", "hom", "inf", "ker", "lg", "lim", "liminf", "limsup", "ln", "log", "max", "min",
+        "sec", "sin", "sinh", "sup", "tan", "tanh",
+        "Im", "Re", "angle", "approx", "begin", "big", "bigl", "bigr", "Big", "Bigl", "Bigr",
+        "boldsymbol", "bar", "cdots", "cdot", "circ", "ddots", "dfrac", "dot", "dots", "ell", "end",
+        "equiv", "exists", "forall", "frac", "ge", "geq", "gg", "hat", "hbar", "iff", "implies", "in",
+        "infty", "int", "lVert", "langle", "ldots", "le", "left", "leftarrow", "leftrightarrow", "leq",
+        "ll", "Longleftrightarrow", "longrightarrow", "lvert", "mapsto", "mathbb", "mathbf", "mathcal",
+        "mathit", "mathrm", "mathsf", "mathtt", "mid", "mp", "nabla", "ne", "neq", "notin", "overline",
+        "parallel", "partial", "perp", "pm", "prod", "propto", "qquad", "quad", "rVert", "rangle",
+        "right", "rightarrow", "rvert", "simeq", "sim", "sqrt", "subset", "subseteq", "sum", "supset",
+        "supseteq", "text", "textbf", "textit", "tfrac", "tilde", "times", "to", "underline", "vdots",
+        "vec", "vert", "Vert", "widehat", "widetilde",
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -254,6 +304,25 @@ def check_latex_balance(expr: str) -> list[str]:
     return errors
 
 
+def check_latex_macros(expr: str) -> list[str]:
+    """Checks LaTeX macros against GitHub MathJax's disallowed and supported command sets."""
+    errors: list[str] = []
+    seen: set[str] = set()
+    for name in MACRO_RE.findall(expr):
+        if name in seen:
+            continue
+        seen.add(name)
+        if name == "operatorname":
+            errors.append("macro '\\operatorname' is not allowed by GitHub's MathJax (use \\mathrm{...} or \\text{...})")
+        elif name in DISALLOWED_MATHJAX_MACROS:
+            errors.append(f"macro '\\{name}' is not allowed by GitHub's MathJax")
+        elif name not in ALLOWED_MATHJAX_MACROS:
+            errors.append(
+                f"unknown or unsupported LaTeX macro '\\{name}' (check for missing space or unsupported MathJax command)"
+            )
+    return errors
+
+
 def _format_math_preview(expr: str) -> str:
     return expr if len(expr) <= 60 else f"{expr[:57]}..."
 
@@ -330,6 +399,8 @@ def _check_inline_math_span(ctx: _LineContext, span: MathSpan) -> list[Violation
     if expr[0].isspace() or expr[-1].isspace():
         issues.append(Violation(ctx.rel_path, ctx.line_no, f"whitespace adjacent to math delimiter: ${preview}$"))
     for msg in check_latex_balance(expr):
+        issues.append(Violation(ctx.rel_path, ctx.line_no, f"{msg}: ${preview}$"))
+    for msg in check_latex_macros(expr):
         issues.append(Violation(ctx.rel_path, ctx.line_no, f"{msg}: ${preview}$"))
     if ctx.is_table_row and "|" in expr:
         issues.append(
@@ -448,7 +519,9 @@ def _check_line_links(
 
 
 def _check_math_fence(rel_path: str, start_line: int, math_lines: list[str]) -> list[Violation]:
-    return [Violation(rel_path, start_line, f"{msg} in ```math block") for msg in check_latex_balance("\n".join(math_lines))]
+    body = "\n".join(math_lines)
+    errors = [*check_latex_balance(body), *check_latex_macros(body)]
+    return [Violation(rel_path, start_line, f"{msg} in ```math block") for msg in errors]
 
 
 @dataclass
