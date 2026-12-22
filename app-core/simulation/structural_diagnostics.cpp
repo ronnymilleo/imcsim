@@ -9,6 +9,7 @@
 #include "circuit/components/logic_part.h"
 #include "simulation/circuit_checks.h"
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <format>
 #include <map>
@@ -35,6 +36,74 @@ struct VoltageEdge {
     int NodeB = 0;
     std::string Name;
 };
+
+struct DcEdgePattern {
+    std::size_t MinNodes = 0;
+    std::size_t PairCount = 0;
+    std::array<std::pair<std::size_t, std::size_t>, 4> Pairs{};
+};
+
+struct DcEdgeRule {
+    ComponentType Type;
+    DcEdgePattern Pattern;
+};
+
+struct DcGraph {
+    std::vector<std::vector<int>> Adjacency;
+    std::map<int, std::vector<std::string>> PartsByNode;
+    std::set<int> ActiveNodes;
+};
+
+constexpr DcEdgePattern DC_OPEN{};
+constexpr DcEdgePattern DC_TWO_TERMINAL{.MinNodes = 2, .PairCount = 1, .Pairs = {{{0, 1}}}};
+constexpr DcEdgePattern DC_ISOLATED_PAIRS{.MinNodes = 4, .PairCount = 2, .Pairs = {{{0, 1}, {2, 3}}}};
+constexpr DcEdgePattern DC_PARALLEL_LINES{.MinNodes = 4, .PairCount = 2, .Pairs = {{{0, 2}, {1, 3}}}};
+constexpr DcEdgePattern DC_CHANNEL_0_2{.MinNodes = 3, .PairCount = 1, .Pairs = {{{0, 2}}}};
+constexpr DcEdgePattern DC_CHANNEL_0_3{.MinNodes = 4, .PairCount = 1, .Pairs = {{{0, 3}}}};
+constexpr DcEdgePattern DC_OP_AMP_RAILS{.MinNodes = 5, .PairCount = 2, .Pairs = {{{0, 3}, {3, 4}}}};
+constexpr DcEdgePattern DC_DPDT_CONTACTS{.MinNodes = 6, .PairCount = 4, .Pairs = {{{0, 1}, {0, 2}, {3, 4}, {3, 5}}}};
+
+constexpr auto DC_EDGE_RULES = std::to_array<DcEdgeRule>({
+    // Open at DC: ideal capacitors, current sources, read-only displays
+    {.Type = ComponentType::CAPACITOR, .Pattern = DC_OPEN},
+    {.Type = ComponentType::CURRENT_SOURCE, .Pattern = DC_OPEN},
+    {.Type = ComponentType::BEHAVIORAL_CURRENT, .Pattern = DC_OPEN},
+    {.Type = ComponentType::VCCS, .Pattern = DC_OPEN},
+    {.Type = ComponentType::CCCS, .Pattern = DC_OPEN},
+    {.Type = ComponentType::LOGIC_OUTPUT, .Pattern = DC_OPEN},
+    {.Type = ComponentType::SEVEN_SEGMENT, .Pattern = DC_OPEN},
+    // Two-terminal DC-conductive elements
+    {.Type = ComponentType::RESISTOR, .Pattern = DC_TWO_TERMINAL},
+    {.Type = ComponentType::INDUCTOR, .Pattern = DC_TWO_TERMINAL},
+    {.Type = ComponentType::VOLTAGE_SOURCE, .Pattern = DC_TWO_TERMINAL},
+    {.Type = ComponentType::BEHAVIORAL_VOLTAGE, .Pattern = DC_TWO_TERMINAL},
+    {.Type = ComponentType::DIODE, .Pattern = DC_TWO_TERMINAL},
+    {.Type = ComponentType::ZENER_DIODE, .Pattern = DC_TWO_TERMINAL},
+    {.Type = ComponentType::LED, .Pattern = DC_TWO_TERMINAL},
+    {.Type = ComponentType::SWITCH, .Pattern = DC_TWO_TERMINAL},
+    {.Type = ComponentType::PUSH_BUTTON, .Pattern = DC_TWO_TERMINAL},
+    {.Type = ComponentType::FUSE, .Pattern = DC_TWO_TERMINAL},
+    {.Type = ComponentType::DIAC, .Pattern = DC_TWO_TERMINAL},
+    {.Type = ComponentType::LOOP_PROBE, .Pattern = DC_TWO_TERMINAL},
+    {.Type = ComponentType::TOUCHSTONE_ONE_PORT, .Pattern = DC_TWO_TERMINAL},
+    {.Type = ComponentType::CCVS, .Pattern = DC_TWO_TERMINAL},
+    // Controlled/switched elements whose sensing or control terminals are isolated from the output/contact
+    {.Type = ComponentType::VCVS, .Pattern = DC_TWO_TERMINAL},
+    {.Type = ComponentType::V_SWITCH, .Pattern = DC_TWO_TERMINAL},
+    // Galvanically isolated two-winding or coil/contact pairs
+    {.Type = ComponentType::TRANSFORMER, .Pattern = DC_ISOLATED_PAIRS},
+    {.Type = ComponentType::RELAY, .Pattern = DC_ISOLATED_PAIRS},
+    // Transmission line conducts DC along each conductor from port 1 to port 2
+    {.Type = ComponentType::TRANSMISSION_LINE, .Pattern = DC_PARALLEL_LINES},
+    // Insulated-gate MOSFETs and vacuum tubes conduct channel/plate-to-cathode at DC, leaving the gate isolated
+    {.Type = ComponentType::NMOS, .Pattern = DC_CHANNEL_0_2},
+    {.Type = ComponentType::PMOS, .Pattern = DC_CHANNEL_0_2},
+    {.Type = ComponentType::TRIODE, .Pattern = DC_CHANNEL_0_2},
+    {.Type = ComponentType::PENTODE, .Pattern = DC_CHANNEL_0_3},
+    // Op-amps tie output to supply rails; inputs are high-Z unless biased externally
+    {.Type = ComponentType::OP_AMP, .Pattern = DC_OP_AMP_RAILS},
+    {.Type = ComponentType::DPDT, .Pattern = DC_DPDT_CONTACTS},
+});
 
 class DisjointSet {
 public:
@@ -109,32 +178,36 @@ bool IsNonElectricalMarker(const ComponentType type) {
     return GetFamily(type) == ComponentFamily::MARKER;
 }
 
-std::vector<StructuralDiagnostic> FindFloatingNodes(const Circuit &circuit) {
+void RecordEntryConnections(const CircuitEntry &entry, std::map<int, NodeConnectionInfo> &info_by_node) {
+    const ComponentType type = entry.Part->GetType();
+    if (type == ComponentType::PIN) {
+        for (const int node : entry.Nodes) {
+            if (node > 0) {
+                info_by_node[node].HasSinglePinPart = true;
+            }
+        }
+        return;
+    }
+    if (IsNonElectricalMarker(type)) {
+        return;
+    }
+    const bool is_single_pin = IsIntentionalSinglePinPart(type) || IsLogicPart(type);
+    const std::string &name = entry.Part->GetName();
+    for (const int node : entry.Nodes) {
+        if (node <= 0) {
+            continue;
+        }
+        NodeConnectionInfo &info = info_by_node[node];
+        ++info.ConnectionCount;
+        info.HasSinglePinPart = info.HasSinglePinPart || is_single_pin;
+        AddUniqueName(info.ComponentNames, name);
+    }
+}
+
+std::map<int, NodeConnectionInfo> CollectNodeConnections(const Circuit &circuit) {
     std::map<int, NodeConnectionInfo> info_by_node;
     for (const CircuitEntry &entry : circuit.GetEntries()) {
-        const ComponentType type = entry.Part->GetType();
-        if (type == ComponentType::PIN) {
-            for (const int node : entry.Nodes) {
-                if (node > 0) {
-                    info_by_node[node].HasSinglePinPart = true;
-                }
-            }
-            continue;
-        }
-        if (IsNonElectricalMarker(type)) {
-            continue;
-        }
-        const bool is_single_pin = IsIntentionalSinglePinPart(type) || IsLogicPart(type);
-        const std::string &name = entry.Part->GetName();
-        for (const int node : entry.Nodes) {
-            if (node <= 0) {
-                continue;
-            }
-            NodeConnectionInfo &info = info_by_node[node];
-            ++info.ConnectionCount;
-            info.HasSinglePinPart = info.HasSinglePinPart || is_single_pin;
-            AddUniqueName(info.ComponentNames, name);
-        }
+        RecordEntryConnections(entry, info_by_node);
     }
     // RF S-parameter ports terminate their node to ground through their reference impedance
     for (const CircuitPort &port : circuit.GetPorts()) {
@@ -142,7 +215,11 @@ std::vector<StructuralDiagnostic> FindFloatingNodes(const Circuit &circuit) {
             ++info_by_node[port.Node].ConnectionCount;
         }
     }
+    return info_by_node;
+}
 
+std::vector<StructuralDiagnostic> FindFloatingNodes(const Circuit &circuit) {
+    const std::map<int, NodeConnectionInfo> info_by_node = CollectNodeConnections(circuit);
     std::vector<StructuralDiagnostic> diagnostics;
     for (const auto &[node, info] : info_by_node) {
         if (info.ConnectionCount != 1 || info.HasSinglePinPart || circuit.IsObservedNode(node)) {
@@ -176,6 +253,23 @@ void ConnectAllTerminals(std::vector<std::vector<int>> &adjacency, const std::ve
     }
 }
 
+const DcEdgePattern *FindDcEdgePattern(const ComponentType type) {
+    const auto found = std::ranges::find(DC_EDGE_RULES, type, &DcEdgeRule::Type);
+    return found == DC_EDGE_RULES.end() ? nullptr : &found->Pattern;
+}
+
+void ApplyDcEdgePattern(std::vector<std::vector<int>> &adjacency,
+                        const std::vector<int> &nodes,
+                        const DcEdgePattern &pattern) {
+    if (nodes.size() < pattern.MinNodes) {
+        return;
+    }
+    for (std::size_t index = 0; index < pattern.PairCount; ++index) {
+        const auto [first, second] = pattern.Pairs[index];
+        AddEdge(adjacency, nodes[first], nodes[second]);
+    }
+}
+
 void AddDcEdges(std::vector<std::vector<int>> &adjacency, const CircuitEntry &entry) {
     const ComponentType type = entry.Part->GetType();
     const std::vector<int> &nodes = entry.Nodes;
@@ -193,129 +287,39 @@ void AddDcEdges(std::vector<std::vector<int>> &adjacency, const CircuitEntry &en
         }
         return;
     }
-    switch (type) {
-    // Open at DC: ideal capacitors, current sources, read-only displays
-    case ComponentType::CAPACITOR:
-    case ComponentType::CURRENT_SOURCE:
-    case ComponentType::BEHAVIORAL_CURRENT:
-    case ComponentType::VCCS:
-    case ComponentType::CCCS:
-    case ComponentType::LOGIC_OUTPUT:
-    case ComponentType::SEVEN_SEGMENT:
-        return;
-    // Two-terminal DC-conductive elements
-    case ComponentType::RESISTOR:
-    case ComponentType::INDUCTOR:
-    case ComponentType::VOLTAGE_SOURCE:
-    case ComponentType::BEHAVIORAL_VOLTAGE:
-    case ComponentType::DIODE:
-    case ComponentType::ZENER_DIODE:
-    case ComponentType::LED:
-    case ComponentType::SWITCH:
-    case ComponentType::PUSH_BUTTON:
-    case ComponentType::FUSE:
-    case ComponentType::DIAC:
-    case ComponentType::LOOP_PROBE:
-    case ComponentType::TOUCHSTONE_ONE_PORT:
-    case ComponentType::CCVS:
-        if (nodes.size() >= 2) {
-            AddEdge(adjacency, nodes[0], nodes[1]);
-        }
-        return;
-    // Controlled/switched elements whose sensing or control terminals are isolated from the output/contact
-    case ComponentType::VCVS:
-    case ComponentType::V_SWITCH:
-        if (nodes.size() >= 2) {
-            AddEdge(adjacency, nodes[0], nodes[1]);
-        }
-        return;
-    // Galvanically isolated two-winding or coil/contact pairs
-    case ComponentType::TRANSFORMER:
-    case ComponentType::RELAY:
-        if (nodes.size() >= 4) {
-            AddEdge(adjacency, nodes[0], nodes[1]);
-            AddEdge(adjacency, nodes[2], nodes[3]);
-        }
-        return;
-    // Transmission line conducts DC along each conductor from port 1 to port 2
-    case ComponentType::TRANSMISSION_LINE:
-        if (nodes.size() >= 4) {
-            AddEdge(adjacency, nodes[0], nodes[2]);
-            AddEdge(adjacency, nodes[1], nodes[3]);
-        }
-        return;
-    // Insulated-gate MOSFETs and vacuum tubes conduct channel/plate-to-cathode at DC, leaving the gate isolated
-    case ComponentType::NMOS:
-    case ComponentType::PMOS:
-        if (nodes.size() >= 3) {
-            AddEdge(adjacency, nodes[0], nodes[2]);
-        }
-        return;
-    case ComponentType::TRIODE:
-        if (nodes.size() >= 3) {
-            AddEdge(adjacency, nodes[0], nodes[2]);
-        }
-        return;
-    case ComponentType::PENTODE:
-        if (nodes.size() >= 4) {
-            AddEdge(adjacency, nodes[0], nodes[3]);
-        }
-        return;
-    // Op-amps tie output to supply rails; inputs are high-Z unless biased externally
-    case ComponentType::OP_AMP:
-        if (nodes.size() >= 5) {
-            AddEdge(adjacency, nodes[0], nodes[3]);
-            AddEdge(adjacency, nodes[3], nodes[4]);
-        }
-        return;
-    case ComponentType::DPDT:
-        if (nodes.size() >= 6) {
-            AddEdge(adjacency, nodes[0], nodes[1]);
-            AddEdge(adjacency, nodes[0], nodes[2]);
-            AddEdge(adjacency, nodes[3], nodes[4]);
-            AddEdge(adjacency, nodes[3], nodes[5]);
-        }
-        return;
-    default:
-        ConnectAllTerminals(adjacency, nodes);
+    if (const DcEdgePattern *const pattern = FindDcEdgePattern(type)) {
+        ApplyDcEdgePattern(adjacency, nodes, *pattern);
         return;
     }
+    ConnectAllTerminals(adjacency, nodes);
 }
 
-std::vector<StructuralDiagnostic> FindNodesWithoutDcPath(const Circuit &circuit) {
-    // Skip when there is no ground reference (groundless purely-digital circuits are valid, and analog circuits
-    // without ground are already refused by CheckCircuit)
-    if (!circuit.HasGround() || IsDigitalOnly(circuit)) {
-        return {};
-    }
-    const int node_count = circuit.GetNodeCount();
-    if (node_count <= 1) {
-        return {};
-    }
-    std::vector<std::vector<int>> adjacency(static_cast<std::size_t>(node_count));
-    std::map<int, std::vector<std::string>> parts_by_node;
-    std::set<int> active_nodes;
+DcGraph BuildDcGraph(const Circuit &circuit, const int node_count) {
+    DcGraph graph{.Adjacency = std::vector<std::vector<int>>(static_cast<std::size_t>(node_count))};
     // RF S-parameter ports terminate their node to ground through their reference impedance
     for (const CircuitPort &port : circuit.GetPorts()) {
         if (port.Node > 0 && port.Node < node_count) {
-            AddEdge(adjacency, port.Node, 0);
-            active_nodes.insert(port.Node);
+            AddEdge(graph.Adjacency, port.Node, 0);
+            graph.ActiveNodes.insert(port.Node);
         }
     }
     for (const CircuitEntry &entry : circuit.GetEntries()) {
         if (IsNonElectricalMarker(entry.Part->GetType())) {
             continue;
         }
-        AddDcEdges(adjacency, entry);
+        AddDcEdges(graph.Adjacency, entry);
         for (const int node : entry.Nodes) {
             if (node > 0 && node < node_count) {
-                active_nodes.insert(node);
-                AddUniqueName(parts_by_node[node], entry.Part->GetName());
+                graph.ActiveNodes.insert(node);
+                AddUniqueName(graph.PartsByNode[node], entry.Part->GetName());
             }
         }
     }
+    return graph;
+}
 
-    std::vector<bool> reachable(static_cast<std::size_t>(node_count), false);
+std::vector<bool> FindReachableFromGround(const std::vector<std::vector<int>> &adjacency) {
+    std::vector<bool> reachable(adjacency.size(), false);
     std::queue<int> queue;
     reachable[0] = true;
     queue.push(0);
@@ -329,13 +333,29 @@ std::vector<StructuralDiagnostic> FindNodesWithoutDcPath(const Circuit &circuit)
             }
         }
     }
+    return reachable;
+}
 
+std::vector<StructuralDiagnostic> FindNodesWithoutDcPath(const Circuit &circuit) {
+    // Skip when there is no ground reference (groundless purely-digital circuits are valid, and analog circuits
+    // without ground are already refused by CheckCircuit)
+    if (!circuit.HasGround() || IsDigitalOnly(circuit)) {
+        return {};
+    }
+    const int node_count = circuit.GetNodeCount();
+    if (node_count <= 1) {
+        return {};
+    }
+    const DcGraph graph = BuildDcGraph(circuit, node_count);
+    const std::vector<bool> reachable = FindReachableFromGround(graph.Adjacency);
     std::vector<StructuralDiagnostic> diagnostics;
-    for (const int node : active_nodes) {
+    for (const int node : graph.ActiveNodes) {
         if (reachable[static_cast<std::size_t>(node)]) {
             continue;
         }
-        const std::vector<std::string> &parts = parts_by_node[node];
+        const auto parts_it = graph.PartsByNode.find(node);
+        const std::vector<std::string> parts =
+            parts_it == graph.PartsByNode.end() ? std::vector<std::string>{} : parts_it->second;
         const std::string node_label = DescribeCircuitNode(circuit, node);
         const std::string message =
             parts.empty() ? std::format("{} has no DC path to ground", node_label)
