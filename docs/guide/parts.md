@@ -65,8 +65,8 @@ datasheets.
   `BF245B` (`NJF`) plus `J175` and `2N5460` (`PJF`), supports custom Shichman-Hodges parameters and **Ideal** / **Real**
   fidelity on both Nodalys and ngspice, and probes `J1.D`, `J1.G`, and `J1.S`.
 - **IGBT**: Collector (`1`), Gate (`2`), Emitter (`3`). Includes `600V 30A` and `1200V 40A` presets (with
-  co-packaged diode) or custom datasheet values ($V_{GE(\text{th})}$, $g_{fs}$, $V_0 + R_{CE} I_C$, capacitances,
-  tail share/$\tau$, diode $V_F$).
+  co-packaged diode) or custom datasheet values ($`V_{GE(\text{th})}`$, $g_{fs}$, $V_0 + R_{CE} I_C$, capacitances,
+  tail share/$`\tau`$, diode $V_F$).
 - **Vacuum tube triode (`VT`)**: Plate (`1`), Grid (`2`), Cathode (`3`). Uses the Norman Koren model natively on
   Nodalys with `12AX7`, `12AU7`, `12AT7`, and `6SN7` presets or custom parameters ($\mu$, $E_x$, $K_{g1}$, $K_p$,
   $K_{vb}$, $R_{gi}$, $C_{gp}$, $C_{gk}$, $C_{pk}$), smooth positive-grid conduction, warm filament glow overlay, and

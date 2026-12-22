@@ -20,9 +20,9 @@ See also [Analyses](analyses.md) and [RF, Plots & Measurements](rf_and_plots.md)
   **Range** scrollbar and **Follow** checkbox so long runs stay fast. Statistics, cursors, schematic playback, and
   SVG export follow the visible window; math channels, spectrum, and full-run CSV export use the entire run.
 - **Status bar & SOA warnings**: Displays runtime, step count, or failure details—click it for full warnings and
-  solver logs. Ready and custom semiconductors (`Diode`, `LED`, `Zener`, `BJT`, `MOSFET`, `IGBT`, `SCR`, `TRIAC`)
-  check Safe Operating Area (SOA) limits (voltage, current, power, $I^2t$, $I_{\text{TSM}}$) and warn when
-  exceeded; thyristor ratings default to `0` (unchecked until set).
+  solver logs. Ready and custom semiconductors and tubes (`Diode`, `LED`, `Zener`, `BJT`, `MOSFET`, `JFET`, `IGBT`,
+  `Triode`, `Pentode`, `SCR`, `TRIAC`, `GTO`) check Safe Operating Area (SOA) limits (voltage, current, power, $I^2t$,
+  $I_{\text{TSM}}$) and warn when exceeded; thyristor ratings default to `0` (unchecked until set).
 
 ## Live Runs & Schematic Effects
 
@@ -53,7 +53,8 @@ potentiometer wiper/taper edits in place without recompiling.
   - **Sensitivity**: Part coloring after DC (4-decade) or AC (3-decade) sensitivity.
 - **View > Live Effects**: **Current Flow** (animated directional arrows), **LED Glow** (log brightness from ~50 µA
   to 20 mA), **Heat Glow** (resistor dissipation over top 2 decades), **Logic Lights** (accent fill on high logic
-  I/O and 7-segment displays), and **Fuse** (brief burst when blowing).
+  I/O and 7-segment displays), and **Fuse** (brief burst when blowing). Vacuum tubes show a warm amber filament glow
+  whenever **LED Glow** or **Heat Glow** is enabled.
 
 ## Terminals & Current Signs
 
@@ -71,6 +72,8 @@ On the schematic, a current probe arrow points in the positive-current direction
 | **Potentiometer** | End 1 (left) | End 2 (right) | `3`: Wiper (top) | `I(name.A)`, `.B`, `.W` |
 | **BJT / IGBT** | Collector | Base / Gate | `3`: Emitter | `.C`, `.B`/`.G`, `.E` |
 | **MOSFET / JFET** | Drain | Gate | `3`: Source | `.D`, `.G`, `.S` |
+| **Triode (`VT`)** | Plate | Grid | `3`: Cathode | `.P`, `.G`, `.K` |
+| **Pentode (`VT`)** | Plate | Control Grid | `3`: Screen Grid, `4`: Cathode | `.P`, `.G1`, `.G2`, `.K` |
 | **SCR / GTO** | Anode | Cathode | `3`: Gate | `.A`, `.K`, `.G` |
 | **TRIAC / DIAC** | MT2 | MT1 | `3`: Gate (TRIAC only) | `.MT2`, `.MT1`, `.G` (`I(DIAC1)`) |
 | **Op-Amp** | Output | `+` input | `3`: `-` input, `4`: `V+`, `5`: `V-` | `I(name)` (into output) |
@@ -103,7 +106,7 @@ live run finishes on its starting engine before a change takes effect.
 | **Loop stability (`.stb`)** | Supported | Not available |
 | **AC Sensitivity & S-param Z/Y matrices & 2-port Noise (NF, Fmin, circles)** | Supported | Not available |
 | **1-port S-parameters & 2-point linear sweeps** | Supported | Needs ≥ 2 ports, ≥ 3 linear points |
-| **IGBT, TRIAC, GTO, DIAC, Transmission line, Touchstone, VDMOS** | Native | Refused (VDMOS falls back to Level 1) |
+| **IGBT, Triode, Pentode, TRIAC, GTO, DIAC, Transmission line, Touchstone, VDMOS** | Native | Refused (VDMOS falls back to Level 1) |
 | **Logic gates & flip-flops** | Smooth continuous model (runs AC/Noise too) | Digital `XSPICE` (`X` states in latches) |
 | **Noise/Random transient seed** | Repeats white, 1/f, telegraph & Random | Repeats telegraph & Random only |
 | **Imported SPICE `.subckt` / `.model` support** | R, C, L, sources, E/G/F/H/B, D, BJT, Level 1 MOS, switches, `.param` | Full ngspice syntax |

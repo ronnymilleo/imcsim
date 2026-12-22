@@ -88,9 +88,9 @@ inductors on biased nodes).
 - **Views & Matrices**: **Smith chart** (reflections $S_{ii}$, normalized/absolute $Z$, VSWR, return loss),
   **Magnitude & Phase** (`20 log|S|`), and **Quantity** (`S`, `Z`, or `Y`—`Z`/`Y` require Nodalys).
 - **2-port Stability**: **Stability** view plots Rollett $K$, Edwards-Sinsky $\mu$ / $\mu'$ (unconditionally stable
-  where $\mu > 1$ or $K > 1, |\Delta| < 1$), and **MAG** / **MSG** gain bounds. On the Smith chart, **Stability
+  where $\mu > 1$ or $`K > 1, |\Delta| < 1`$), and **MAG** / **MSG** gain bounds. On the Smith chart, **Stability
   circles** shades unstable source/load regions at any frequency (**Worst case** jumps to lowest $\mu$).
-- **2-port Noise (Nodalys only)**: Stability view adds **NF** and **$F_{\min}$** (referred to `290 K`), plus
+- **2-port Noise (Nodalys only)**: Stability view adds **NF** and **$`F_{\min}`$** (referred to `290 K`), plus
   **$R_n$** and **$\Gamma_{\text{opt}}$** readouts; on the Smith chart, **Noise circles** draws `+0.5`, `+1`, and
   `+2 dB` circles around $\Gamma_{\text{opt}}$.
 - **Export**: **Export...** saves SVG/CSV (including stability/noise circle tables); **Save Touchstone...** writes
@@ -103,8 +103,8 @@ Solves periodic steady state directly on **Nodalys** (`1–64` harmonics, auto o
 - **Single-tone**: **From sources** detects fundamental and harmonic count from periodic sources (`sine`, `AC`,
   `pulse`, `clock`). Plots harmonic stems (linear, `dB`, or `dBc`, **Peak** or **RMS** per Preferences) and
   reconstructed waveforms (`1–3` periods), with DC/THD tables.
-- **Two-tone quasi-periodic**: Enable **Second tone** for non-commensurate tones $f_1, f_2$. Choose **Diamond**
-  truncation ($|m_1| + |m_2| \le N$, equal tones) or **Box** truncation ($|m_1| \le N_1, |m_2| \le N_2$, strong LO
+- **Two-tone quasi-periodic**: Enable **Second tone** for non-commensurate tones $`f_1, f_2`$. Choose **Diamond**
+  truncation ($|m_1| + |m_2| \le N$, equal tones) or **Box** truncation ($`|m_1| \le N_1, |m_2| \le N_2`$, strong LO
   + weak RF). Plots label `(m1, m2)` mixing products, compute worst-case **IM3**, list the full **Products** spur
   table, reconstruct beat waveforms, and read **Mixer conversion gain** and **Single-point IM3 & IP3**.
 - **Power sweep**: Enable **Sweep the input power** on a 2-port circuit (`Start`–`Stop` in dBm, up to 1001 points;
@@ -131,6 +131,6 @@ schematics):
 - **RF chain**: Add ordered stages from antenna inward (`Gain`, `NF`, `IIP3`/`OIP3`, `IP1dB`/`OP1dB`; **Passive
   loss** sets `NF = |loss|`). Computes cascaded Gain, Friis **NF**, worst-case in-phase **IIP3/OIP3**,
   **IP1dB/OP1dB**, and per-stage **Noise share** / **IP3 share** (highlighting the limiting stage).
-- **Link**: Combines TX power/antenna gain (**EIRP**), **Free space** ($20\log_{10}(4\pi d f / c)$) or **Given
+- **Link**: Combines TX power/antenna gain (**EIRP**), **Free space** ($`20\log_{10}(4\pi d f / c)`$) or **Given
   loss**, RX antenna gain, chain/custom NF, noise bandwidth, antenna noise temperature, and required SNR to report
   **Received power**, **Noise floor**, **SNR**, **Sensitivity**, and **Margin** (flags red if negative).

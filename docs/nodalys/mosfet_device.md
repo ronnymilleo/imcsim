@@ -13,10 +13,12 @@ the MOSFETs section of [`semiconductors_and_opamps.md`](../models/semiconductors
 
 ### 1.1 Channel
 
-The drain current is the square law of level 1, with $\beta = K_P\, W / L$:
+The drain current is the square law of level 1, with $`\beta = K_P\, W / L`$:
 
-$$I_D = \beta \left(v_{ov} v_{ds} - \tfrac{1}{2} v_{ds}^2\right)(1 + \lambda v_{ds}) \text{ for } v_{ds} < v_{ov},
-\qquad I_D = \tfrac{\beta}{2} v_{ov}^2 (1 + \lambda v_{ds}) \text{ beyond}$$
+```math
+I_D = \beta \left(v_{ov} v_{ds} - \tfrac{1}{2} v_{ds}^2\right)(1 + \lambda v_{ds}) \text{ for } v_{ds} < v_{ov},
+\qquad I_D = \tfrac{\beta}{2} v_{ov}^2 (1 + \lambda v_{ds}) \text{ beyond}
+```
 
 where $v_{ov} = v_{gs} - V_{TO}$. When the drain falls below the source (above it for a PMOS), the two swap roles, so
 the channel conducts the other way with the same equations. The drain and source resistances `RD` and `RS` sit in
@@ -29,7 +31,9 @@ external source to the intrinsic drain of an NMOS, from the intrinsic drain to t
 the diode of `Nodalys` with every figure of `MosfetParameters::BodyDiode`, so it has the Shockley junction, the series
 resistance, the depletion charge and the transit-time charge of a `D` element:
 
-$$I_j = I_S \left(e^{v_j / (N V_t)} - 1\right), \qquad Q = \text{depletion}(C_{JO}, V_J, M) + T_T I_j$$
+```math
+I_j = I_S \left(e^{v_j / (N V_t)} - 1\right), \qquad Q = \text{depletion}(C_{JO}, V_J, M) + T_T I_j
+```
 
 | Card name | Level 1 alias | Field of `DiodeParameters` | Default |
 |---|---|---|---|
@@ -57,7 +61,7 @@ While the diode conducts $I_F$, the transit time stores the charge $Q = T_T I_F$
 the current flows backwards until that charge is gone, so a hard turn-off, whose reverse current $I_R$ is much larger
 than $I_F$, sweeps out the reverse recovery charge $Q_{rr} \approx T_T I_F$. A softer one recovers less, since the
 junction recombines part of the charge while it is still forward biased: the charge control model gives
-$Q_{rr} = T_T I_F - \int I_j\, dt$ over the recovery.
+$`Q_{rr} = T_T I_F - \int I_j\, dt`$ over the recovery.
 
 ### 1.4 Readouts, noise and limiting
 
@@ -68,17 +72,17 @@ MOSFET is the thermal noise of `RD`, `RS` and the channel.
 
 ## 2. Temperature
 
-The channel follows `mos1temp.c`: the mobility falls as $(T/T_{nom})^{-3/2}$ and the threshold follows the surface
+The channel follows `mos1temp.c`: the mobility falls as $`(T/T_{nom})^{-3/2}`$ and the threshold follows the surface
 potential and the band gap. The body diode follows the temperature law of the diode
 ([`thermal.h`](../../nodalys/src/devices/thermal.h)) with its default `EG` of 1.11 eV and `XTI` of 3: the saturation
-current grows as $\exp\left((T/T_{nom} - 1) E_G / (N V_t) + X_{TI} \ln(T/T_{nom}) / N\right)$, and the junction
+current grows as $`\exp\left((T/T_{nom} - 1) E_G / (N V_t) + X_{TI} \ln(T/T_{nom}) / N\right)`$, and the junction
 potential and capacitance shift with it. The level 1 junction of `ngspice` follows the band gap of silicon instead; the
 two forward drops stay within 2 mV of each other from -40 to 150 °C.
 
 ## 3. Verification
 
 [`mosfet_device_tests.cpp`](../../nodalys/tests/devices/mosfet_device_tests.cpp) checks the default junction against
-$I_S (e^{v/V_t} - 1)$ and its lack of breakdown, the drop of `RB` at 10 A for both polarities, the stored charge
+$`I_S (e^{v/V_t} - 1)`$ and its lack of breakdown, the drop of `RB` at 10 A for both polarities, the stored charge
 $T_T I_F$ of a conducting diode, the recovered charge of a hard turn-off within 2 % of $T_T I_F$, and that a hot body
 diode drops what a diode with the same figures drops. A netlist test reads the body diode from a card in both sets of
 names.

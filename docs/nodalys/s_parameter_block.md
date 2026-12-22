@@ -14,7 +14,7 @@
 
 ## 1. Formulation
 
-An $N$-port block holds a table of scattering matrices $S(f_k)$ at increasing frequencies $f_k$, every port referred to
+An $N$-port block holds a table of scattering matrices $`S(f_k)`$ at increasing frequencies $f_k$, every port referred to
 one real impedance $Z_0$ and to one shared reference terminal. It is added with
 `CircuitBuilder::AddSParameterBlock(name, port_nodes, reference, params)` or in a SPICE netlist as:
 
@@ -33,11 +33,13 @@ mismatches against the `.sNp` extension, non-positive reference impedances, and 
 The matrices are stored row by row.
 
 The device allocates one branch current $i_k$ per port, positive into its positive terminal. With the power waves
-$a = (v + Z_0 i)/(2\sqrt{Z_0})$ and $b = (v - Z_0 i)/(2\sqrt{Z_0})$, the definition $b = S a$ gives one row per port:
+$`a = (v + Z_0 i)/(2\sqrt{Z_0})`$ and $`b = (v - Z_0 i)/(2\sqrt{Z_0})`$, the definition $b = S a$ gives one row per port:
 
-$$(I - S)\,v - Z_0\,(I + S)\,i = 0$$
+```math
+(I - S)\,v - Z_0\,(I + S)\,i = 0
+```
 
-Unlike $Y = (I - S)(I + S)^{-1}/Z_0$ or $Z = Z_0 (I + S)(I - S)^{-1}$, this form exists for every matrix: an ideal
+Unlike $`Y = (I - S)(I + S)^{-1}/Z_0`$ or $`Z = Z_0 (I + S)(I - S)^{-1}`$, this form exists for every matrix: an ideal
 through ($S_{21} = S_{12} = 1$), a short ($S_{11} = -1$) and an open ($S_{11} = 1$) give a regular MNA matrix. Measured
 filters come close to a through in their pass band, where an admittance stamp would be ill-conditioned.
 
@@ -48,23 +50,25 @@ filters come close to a through in their pass band, where an admittance stamp wo
 | between two points | each entry interpolated linearly in magnitude and in phase, the phase taking the shorter way around (unwrapped) |
 | below the first point (in AC, S-parameters, noise, HB harmonics) | the first matrix, held |
 | above the last point | the last matrix, held |
-| DC (operating point, DC sweep, `.tf`, `.sens`, HB DC term) | $\operatorname{Re} S(f_1)$, the real part of the first matrix |
+| DC (operating point, DC sweep, `.tf`, `.sens`, HB DC term) | $`\operatorname{Re} S(f_1)`$, the real part of the first matrix |
 
 Magnitude and phase interpolation keeps the magnitude of a delay-like entry between points, which interpolating real
 and imaginary parts would shrink. Holding the edges keeps harmonic balance usable when harmonics pass the end of the
 table. A real DC matrix is required by the real DC solve; the real part is the measured DC when the table starts at
 0 Hz, and otherwise the nearest real network (a series capacitor's $S_{21}$ near $90^\circ$ falls toward zero).
 
-The DC stamp uses $\operatorname{Re} S(f_1)$; `StampFrequencyDelta()` adds $-(S(\omega) - S_{\text{DC}})$ on the
-voltage columns and $-Z_0 (S(\omega) - S_{\text{DC}})$ on the branch columns, so `.ac`, `.sp`, `.noise`, `.sens ... ac`
+The DC stamp uses $`\operatorname{Re} S(f_1)`$; `StampFrequencyDelta()` adds $`-(S(\omega) - S_{\text{DC}})`$ on the
+voltage columns and $`-Z_0 (S(\omega) - S_{\text{DC}})`$ on the branch columns, so `.ac`, `.sp`, `.noise`, `.sens ... ac`
 and `.hb` all see the exact interpolated matrix at their frequency.
 
 ## 3. Noise
 
 The block adds the thermal noise of a passive network at the run temperature (Bosma): the noise waves have correlation
-$k T\,(I - S S^H)$ per hertz, enter row $k$ as $2\sqrt{Z_0}\,b_k$, and give the output density
+$`k T\,(I - S S^H)`$ per hertz, enter row $k$ as $`2\sqrt{Z_0}\,b_k`$, and give the output density
 
-$$S_{v,\text{out}} = 4 k T Z_0\; \lambda^T (I - S S^H)\, \overline{\lambda}$$
+```math
+S_{v,\text{out}} = 4 k T Z_0\; \lambda^T (I - S S^H)\, \overline{\lambda}
+```
 
 with $\lambda$ the adjoint at the port rows. Slightly active measured data, where the form is negative, adds none.
 

@@ -15,19 +15,25 @@ run checks (see the IGBTs section of [`semiconductors_and_opamps.md`](../models/
 
 The collector current is the smaller of two limits. The channel saturates at
 
-$$I_{ch} = \frac{K}{2}\, v_{ov}^2, \qquad K = \frac{g_{fs}^2}{2 I_{gfs}}, \qquad v_{ov} = w_g \ln\!\left(1 + e^{(V_{GE} - V_{GE(th)})/w_g}\right)$$
+```math
+I_{ch} = \frac{K}{2}\, v_{ov}^2, \qquad K = \frac{g_{fs}^2}{2 I_{gfs}}, \qquad v_{ov} = w_g \ln\!\left(1 + e^{(V_{GE} - V_{GE(th)})/w_g}\right)
+```
 
 so its slope at the test current $I_{gfs}$ is the transconductance $g_{fs}$ of the datasheet, and the softplus of width
 $w_g = 50$ mV opens it smoothly at the threshold. The conducting bipolar part follows the on-state line of the datasheet,
 
-$$I_{line} = \frac{w_k}{R_{CE}} \ln\!\left(1 + e^{(V_{CE} - V_0)/w_k}\right), \qquad w_k = 50 \text{ mV}$$
+```math
+I_{line} = \frac{w_k}{R_{CE}} \ln\!\left(1 + e^{(V_{CE} - V_0)/w_k}\right), \qquad w_k = 50 \text{ mV}
+```
 
-which is $(V_{CE} - V_0)/R_{CE}$ above the knee $V_0$ and fades to nothing below it. The current is their smooth minimum,
+which is $`(V_{CE} - V_0)/R_{CE}`$ above the knee $V_0$ and fades to nothing below it. The current is their smooth minimum,
 
-$$I_C = \frac{I_{line}\, I_{ch}}{\left(I_{line}^m + I_{ch}^m\right)^{1/m}}, \qquad m = 4$$
+```math
+I_C = \frac{I_{line}\, I_{ch}}{\left(I_{line}^m + I_{ch}^m\right)^{1/m}}, \qquad m = 4
+```
 
 which follows the smaller one, is zero when either is, and keeps a continuous slope, as Newton and the harmonic balance
-need. A gate driven hard on leaves the line in charge, $V_{CE(sat)} = V_0 + R_{CE} I_C$; a gate near its threshold leaves
+need. A gate driven hard on leaves the line in charge, $`V_{CE(sat)} = V_0 + R_{CE} I_C`$; a gate near its threshold leaves
 the saturated channel in charge, the active region. A leakage of $10^{-9}$ S from collector to emitter and from gate to
 emitter (the IGES of a datasheet) stands for the off-state and keeps an undriven gate from floating the matrix.
 
@@ -37,7 +43,7 @@ The datasheet gives $C_{ies} = C_{ge} + C_{gc}$, $C_{oes} = C_{ce} + C_{gc}$ and
 collector voltage. The compiler ([`igbt_macromodel.cpp`](../../nodalys/src/compiler/macromodels/igbt_macromodel.cpp))
 adds the three as constant capacitors around the device. The gate-collector one makes the Miller plateau: while the
 collector swings, the gate current goes into $C_{gc}$ and the gate holds where the channel carries the load current,
-$V_{GE(th)} + \sqrt{2 I_C / K}$.
+$`V_{GE(th)} + \sqrt{2 I_C / K}`$.
 
 ### 1.3 Tail current
 
@@ -45,11 +51,15 @@ When the channel turns off, the charge stored in the drift region keeps a curren
 a stored current $I_q$ that follows the conduction $I_{st}$ up at once and decays toward it with the tail time constant
 $\tau$:
 
-$$I_q(t_{n+1}) = I_{st} + \left(I_q(t_n) - I_{st}\right) e^{-h/\tau} \quad \text{when } I_{st} < I_q(t_n), \qquad I_q = I_{st} \text{ otherwise}$$
+```math
+I_q(t_{n+1}) = I_{st} + \left(I_q(t_n) - I_{st}\right) e^{-h/\tau} \quad \text{when } I_{st} < I_q(t_n), \qquad I_q = I_{st} \text{ otherwise}
+```
 
 While $I_q$ is above the conduction, a share $\alpha$ of the difference flows as the tail,
 
-$$I_{tail} = \alpha\, e^{-h/\tau} \left(I_q(t_n) - I_{st}\right) \cdot \tfrac{1}{2}\left(1 + \tanh\frac{V_{CE}}{0.1\text{ V}}\right)$$
+```math
+I_{tail} = \alpha\, e^{-h/\tau} \left(I_q(t_n) - I_{st}\right) \cdot \tfrac{1}{2}\left(1 + \tanh\frac{V_{CE}}{0.1\text{ V}}\right)
+```
 
 which only flows out of a forward-biased device. After a sudden turn-off from $I$ the tail starts at $\alpha I$ and decays
 with $\tau$, so it carries the charge $\alpha I \tau$. The stored current moves only when a transient accepts a point,

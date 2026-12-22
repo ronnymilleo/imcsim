@@ -22,31 +22,39 @@ A GTO adds one transition: a conducting device whose gate current is negative wi
 
 Three datasheet figures refine the plain latch; all are optional and disabled at zero. A TRIAC reads the first two on the magnitude of the main-terminal voltage.
 
-- **Critical $dv/dt$.** A real device fires spuriously when the displacement current through its junction capacitance drives the regenerative pair: a rate of rise of the blocking voltage faster than the critical figure turns it on without a gate. The device reads the slope from the last accepted time point to the Newton iterate, $\dot v = (v_{AK} - v_{accepted}) / (t - t_{accepted})$, and fires when $\dot v \ge (dv/dt)_{crit}$ — on a fall too, for a TRIAC. The detection latches for the rest of the step: once fired this way, the device does not release again until the next time point, so the step that carries the edge converges instead of toggling between the two states.
+- **Critical $dv/dt$.** A real device fires spuriously when the displacement current through its junction capacitance drives the regenerative pair: a rate of rise of the blocking voltage faster than the critical figure turns it on without a gate. The device reads the slope from the last accepted time point to the Newton iterate, $`\dot v = (v_{AK} - v_{accepted}) / (t - t_{accepted})`$, and fires when $`\dot v \ge (dv/dt)_{crit}`$ — on a fall too, for a TRIAC. The detection latches for the rest of the step: once fired this way, the device does not release again until the next time point, so the step that carries the edge converges instead of toggling between the two states.
 - **Turn-off time $t_q$.** After a release the device recovers for $t_q$: while that window runs it has not regained its blocking, a forward voltage re-applied inside it fires it again (the commutation failure of a forced-commutated circuit), and the holding-current release is suspended until it closes. The re-fire reads a *rising* voltage: it fires when $v_{AK}$ crosses back above the on-state threshold $V_0$ from at or below it at the last accepted point. The voltage of an accepted on-state is always past $V_0$, so the release itself never re-fires on its own iterate, and the natural commutation of a rectifier — where the voltage stays up while the current falls — still lands.
 - **Holding current over temperature.** A datasheet shows $I_H$ falling as the junction heats, roughly halving from 25 to 125 °C. `ThyristorParameters::HoldingCurrentTemperatureCoefficient` $k$, in 1/K, scales the holding current given at the nominal temperature $T_{nom}$ (`TNOM`) to the temperature $T$ of the run, as the diode, the BJT and the MOSFET move their parameters in `SetTemperature()`:
 
-  $$I_H(T) = I_H\, e^{k\,(T - T_{nom})}$$
+  ```math
+  I_H(T) = I_H\, e^{k\,(T - T_{nom})}
+  ```
 
-  A negative $k$ makes it fall as the device heats; $\ln(0.5)/100 \approx -6.9\cdot10^{-3}\ \mathrm{K^{-1}}$ halves it over 100 K. The release and the commutation prediction both read the scaled figure. At zero, the default, or at the nominal temperature the factor is exactly one, so the given figure is kept to the last bit. The law is one exponential, not a fitted curve: a datasheet that bends away from it is followed only near the temperature it was fitted at. A TRIAC and a GTO take it from the same parameters; a DIAC, whose `DiacParameters` do not carry it, keeps a constant holding current.
+  A negative $k$ makes it fall as the device heats; $`\ln(0.5)/100 \approx -6.9\cdot10^{-3}\ \mathrm{K^{-1}}`$ halves it over 100 K. The release and the commutation prediction both read the scaled figure. At zero, the default, or at the nominal temperature the factor is exactly one, so the given figure is kept to the last bit. The law is one exponential, not a fitted curve: a datasheet that bends away from it is followed only near the temperature it was fitted at. A TRIAC and a GTO take it from the same parameters; a DIAC, whose `DiacParameters` do not carry it, keeps a constant holding current.
 
 ### 1.3 The branches
 
 The on-state is the datasheet line
 
-$$v_{AK} = V_0 + R_T\, i_A \quad\Longleftrightarrow\quad i_A = \frac{v_{AK} - V_0}{R_T}$$
+```math
+v_{AK} = V_0 + R_T\, i_A \quad\Longleftrightarrow\quad i_A = \frac{v_{AK} - V_0}{R_T}
+```
 
 stamped as the conductance $1/R_T$ between anode and cathode with an equivalent current source $V_0/R_T$ from cathode to anode. The off-state is the conductance $1/R_{off}$. Both are linear at each Newton iterate, so the branch cannot fail to converge; only the discrete state changes.
 
 A TRIAC mirrors the line about zero, and between the two thresholds, where a real device has not yet overcome its junction drop, a conducting one carries only the off-state current:
 
-$$i = \begin{cases} (v - V_0)/R_T + V_0/R_{off} & v > V_0 \\ v / R_{off} & |v| \le V_0 \\ (v + V_0)/R_T - V_0/R_{off} & v < -V_0 \end{cases}$$
+```math
+i = \begin{cases} (v - V_0)/R_T + V_0/R_{off} & v > V_0 \\ v / R_{off} & |v| \le V_0 \\ (v + V_0)/R_T - V_0/R_{off} & v < -V_0 \end{cases}
+```
 
-The three pieces meet, so the line is continuous and rises with the voltage: one voltage for every current. A line mirrored by the sign of the voltage alone, $i = (v - \operatorname{sign}(v)\,V_0)/R_T$, jumps at zero and has a second solution there, a small voltage of one sign with a large current of the other, which Newton kept when the supply swung across zero while the gate held the device on.
+The three pieces meet, so the line is continuous and rises with the voltage: one voltage for every current. A line mirrored by the sign of the voltage alone, $`i = (v - \operatorname{sign}(v)\,V_0)/R_T`$, jumps at zero and has a second solution there, a small voltage of one sign with a large current of the other, which Newton kept when the supply swung across zero while the gate held the device on.
 
 The gate-cathode junction draws
 
-$$i_G = \begin{cases} (v_{GK} - V_{GT})/R_G & v_{GK} > V_{GT} \\ 0 & v_{GK} \le V_{GT} \end{cases}$$
+```math
+i_G = \begin{cases} (v_{GK} - V_{GT})/R_G & v_{GK} > V_{GT} \\ 0 & v_{GK} \le V_{GT} \end{cases}
+```
 
 with a small leakage conductance always tying the gate to the cathode, so a gate left undriven never floats the matrix. The gate current returns through the cathode, as it does in a real device, so a gate drive must be referenced to the cathode.
 
@@ -66,7 +74,7 @@ A DIAC is the same device with no gate: `CircuitBuilder::AddDiac(name, mt2, mt1,
 
 ### 1.6 The GTO
 
-A positive `ThyristorParameters::GateTurnOffCurrent` $I_{GQ}$ makes the device a GTO; zero, the default, leaves an SCR or a TRIAC. It is a one-way device like the SCR, so the main branch, the firing and the holding current are the SCR's, but its gate junction mirrors about zero as the TRIAC's does, so a negative gate voltage below $-V_{GT}$ draws $i_G = (v_{GK} + V_{GT})/R_G < 0$. The device is told apart by that parameter alone, since the figure is only meaningful when it is positive and a separate flag would have to agree with it; the part of `imcsim` sets it from the component type (the `GTO` type starts at 2 A, an SCR or a TRIAC is forced to 0).
+A positive `ThyristorParameters::GateTurnOffCurrent` $I_{GQ}$ makes the device a GTO; zero, the default, leaves an SCR or a TRIAC. It is a one-way device like the SCR, so the main branch, the firing and the holding current are the SCR's, but its gate junction mirrors about zero as the TRIAC's does, so a negative gate voltage below $-V_{GT}$ draws $`i_G = (v_{GK} + V_{GT})/R_G < 0`$. The device is told apart by that parameter alone, since the figure is only meaningful when it is positive and a separate flag would have to agree with it; the part of `imcsim` sets it from the component type (the `GTO` type starts at 2 A, an SCR or a TRIAC is forced to 0).
 
 The gate reads two ways. Firing and holding use the signed current as the SCR does, so a negative gate never fires or holds the device. The turn-off reads $-i_G \ge I_{GQ}$ in the release test, ahead of the holding-current test and independent of the recovery window, so the pulse acts however large the anode current. After it the device blocks, and while the gate keeps pulling it stays off, since the negative current cannot fire it. A turn-off time $t_q$, when set, opens the recovery window as for any release.
 
@@ -92,9 +100,11 @@ The gate reads two ways. Firing and holding use the signed current as the SCR do
 
 The rectifier average is checked against its closed form over a steady-state period:
 
-$$\langle v_{load}\rangle = \frac{V_m (1 + \cos\alpha)}{2\pi}$$
+```math
+\langle v_{load}\rangle = \frac{V_m (1 + \cos\alpha)}{2\pi}
+```
 
-for firing angles of 60 and 90 degrees (within 0.05 V), and the turn-off is checked to land on the holding-current crossing $\bigl(\pi - \arcsin(I_H R / V_m)\bigr)/\omega$ (within 0.1 ms), which the predicted breakpoint must hit rather than a step late.
+for firing angles of 60 and 90 degrees (within 0.05 V), and the turn-off is checked to land on the holding-current crossing $`\bigl(\pi - \arcsin(I_H R / V_m)\bigr)/\omega`$ (within 0.1 ms), which the predicted breakpoint must hit rather than a step late.
 
 ---
 

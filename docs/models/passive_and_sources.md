@@ -7,9 +7,9 @@
 | Part | SPICE Element | Defaults & Behavior | What Is Omitted |
 | :--- | :--- | :--- | :--- |
 | **Resistor** | `R` | Ideal linear resistance ($V = I R$, positive) | Parasitic `L`/`C`, tempco, voltage/power rating |
-| **Capacitor** | `C` | Ideal $I = C\,dV/dt$; optional `IC=` initial voltage | ESR, leakage, dielectric effects, voltage rating |
-| **Inductor** | `L` | Ideal $V = L\,dI/dt$; optional `IC=` initial current | Winding resistance, core loss, saturation, mutual coupling |
-| **Potentiometer** | Two `R` | `10 kOhm` total, wiper `0`–`1` (`0.5` default), taper **Linear (B)**, **Logarithmic (A)** $(81^x - 1)/80$ (`0.10` / `-20 dB` at midpoint), or **Reverse-log (C)** $1 - (81^{1-x} - 1)/80$. Track halves clamp at `1 mOhm` | Wiper contact resistance, mechanical detents, power rating |
+| **Capacitor** | `C` | Ideal $`I = C\,dV/dt`$; optional `IC=` initial voltage | ESR, leakage, dielectric effects, voltage rating |
+| **Inductor** | `L` | Ideal $`V = L\,dI/dt`$; optional `IC=` initial current | Winding resistance, core loss, saturation, mutual coupling |
+| **Potentiometer** | Two `R` | `10 kOhm` total, wiper `0`–`1` (`0.5` default), taper **Linear (B)**, **Logarithmic (A)** $`(81^x - 1)/80`$ (`0.10` / `-20 dB` at midpoint), or **Reverse-log (C)** $`1 - (81^{1-x} - 1)/80`$. Track halves clamp at `1 mOhm` | Wiper contact resistance, mechanical detents, power rating |
 
 - **Initial Conditions (`IC=`):** If any `C` or `L` specifies `IC=`, transient runs with `uic` (skipping the operating point; every `C`/`L` without `IC=` starts at zero). Otherwise, transient starts from the DC operating point.
 
@@ -19,8 +19,8 @@
 
 | Feature | Implementation Detail |
 | :--- | :--- |
-| **Gaussian distribution** | Factor `1 + t * z / 3`, where $z \sim \mathcal{N}(0, 1)$ is truncated at $\pm 3\sigma$ |
-| **Uniform distribution** | Factor `1 + t * (2u - 1)`, with $u \in [0, 1)$ |
+| **Gaussian distribution** | Factor `1 + t * z / 3`, where $`z \sim \mathcal{N}(0, 1)`$ is truncated at $\pm 3\sigma$ |
+| **Uniform distribution** | Factor `1 + t * (2u - 1)`, with $`u \in [0, 1)`$ |
 | **Sampling modes** | **Random** (independent draws per run) or **Latin Hypercube** (splits each dimension into $N$ equal-probability strata, Fisher-Yates shuffled) |
 | **Match groups** | Parts sharing a **Match Group** name share the same dimension and random quantile per run, scaled by each part's tolerance |
 | **Determinism & scope** | Custom `mt19937_64` + SplitMix64 seeding + top 53 bits + Box-Muller / Acklam inverse normal CDF. Does not vary `IC=`, semiconductor `.model` parameters, or parts inside blocks (blocks with tolerances refuse Monte Carlo) |
@@ -37,7 +37,7 @@
 
 ### Fuse Behavior & Ready Models
 
-- **Blow Time & Cooling:** Below `Ih`, steady-state $T < 1$ so the fuse never blows. For step current $i > I_h$, blow time is $-\tau \ln(1 - I_h^2 / i^2)$ (e.g., `0.32 s` at `1.96 A` for default `1 A` fuse). Spaced overloads cool with time constant $\tau$.
+- **Blow Time & Cooling:** Below `Ih`, steady-state $T < 1$ so the fuse never blows. For step current $i > I_h$, blow time is $`-\tau \ln(1 - I_h^2 / i^2)`$ (e.g., `0.32 s` at `1.96 A` for default `1 A` fuse). Spaced overloads cool with time constant $\tau$.
 - **Engines & Integration:** `Nodalys` solves the thermal state natively with exact blow-time breakpoints ([`fuse_device.md`](../nodalys/fuse_device.md)); `ngspice` runs the `imcsim_fuse` subcircuit (~3% agreement). Both engines default to **Gear** integration when a fuse is present to prevent trapezoidal inductive ringing, start every run/step intact (`.op`, `.dc`, `.ac` always see a whole fuse), and warn in Output when top-level fuses blow.
 - **Ready Fuses:** Littelfuse `217` Series fast (`100 mA`, `500 mA`, `1 A`, `5 A`) and `218` Series slow-blow (`1 A`).
 
@@ -58,7 +58,7 @@ Independent `Voltage` (`V`) and `Current` (`I`, flowing from terminal `1` to `2`
 | **SFFM** | `SFFM(vo va fc mdi fs)` | `vo` | None | Defaults: `1 kHz` carrier, `1 V` (`1 mA`), index `5`, `100 Hz` signal |
 | **AM** | `AM(vo 0 va mf fc td)` | `vo` | None | Suppressed-carrier product of `mf` and `fc` starting at `td` |
 | **PWL** | `PWL(t1 v1 t2 v2 ...)` | `v1` | None | Holds `v1` before `t1`, linear segments, holds last point. Imports **CSV** (`#`/`//` comments, suffixes) and **WAV** (8/16/24/32-bit PCM, 32/64-bit float, mono-averaged, scaled to **WAV peak**); bisection lookup |
-| **Noise** | `TRNOISE(na nt alpha namp rtsam capt emt)` | `DC offset` | None | White (`na`, step `nt`, RMS $\sqrt{2/3}\,n_a$, density $n_a\sqrt{2 n_t}$), $1/f$ (`namp`, $0 < \alpha < 2$), RTS (`rtsam`, `capt`, `emt`). Seeded in `Nodalys`; white/$1/f$ unseeded in `ngspice 47` |
+| **Noise** | `TRNOISE(na nt alpha namp rtsam capt emt)` | `DC offset` | None | White (`na`, step `nt`, RMS $`\sqrt{2/3}\,n_a`$, density $n_a\sqrt{2 n_t}$), $1/f$ (`namp`, $0 < \alpha < 2$), RTS (`rtsam`, `capt`, `emt`). Seeded in `Nodalys`; white/$`1/f`$ unseeded in `ngspice 47` |
 | **Random** | `TRRANDOM(type ts td p1 0)` | `offset/mean` | None | `1` uniform, `2` Gaussian, `3` exponential, `4` Poisson. Transient capped at `1M` sample points (`ngspice` caches Gaussian pairs across runs) |
 
 ### Initial Voltage, Nodeset, Controlled & Behavioral Sources

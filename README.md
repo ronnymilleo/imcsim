@@ -26,7 +26,7 @@ New to imcsim? The [tutorial](docs/tutorial.md) builds, simulates and exports a 
 - **Hierarchy & reuse**: reusable schematic blocks with edge pins and instance parameters, nested block editing, and
   vendor SPICE subcircuits imported from libraries (`.include`/`.lib` kept self-contained in the schematic).
 - **Themes & examples**: 9 color themes (7 dark, 2 light) and 68 built-in example circuits across analog, audio, power, RF,
-  digital and hierarchical designs (including a guitar distortion pedal).
+  digital and hierarchical designs (including a guitar distortion pedal and a single-ended Class-A tube guitar amplifier).
 
 ### Components & Models
 
@@ -36,9 +36,10 @@ New to imcsim? The [tutorial](docs/tutorial.md) builds, simulates and exports a 
 - **Semiconductors & fidelity**: diodes, Zeners, LEDs, BJTs, JFETs (`NJF`/`PJF`), MOSFETs and VDMOS with ready models,
   custom SPICE parameters or imported `.model` cards, plus per-component **Ideal vs Real fidelity** and
   voltage/current/power rating warnings.
-- **Power, switches & op-amps**: IGBTs with turn-off tail current, SCR/TRIAC/GTO/DIAC thyristors, $I^2t$ fuses, switches,
-  `SPDT`/`DPDT` changeover switches, push buttons, relays, ideal GBW op-amps and Boyle macromodels (`uA741`, `LM358`,
-  `TL072`, `NE5532`, `OP07`, custom).
+- **Power, switches, tubes & op-amps**: IGBTs with turn-off tail current, SCR/TRIAC/GTO/DIAC thyristors, $I^2t$ fuses,
+  vacuum tubes (Norman Koren triodes `12AX7`/`12AU7`/`12AT7`/`6SN7` and power pentodes `EL34`/`6L6GC`/`EL84`/`6V6GT`
+  with filament glow), switches, `SPDT`/`DPDT` changeover switches, push buttons, relays, ideal GBW op-amps and Boyle
+  macromodels (`uA741`, `LM358`, `TL072`, `NE5532`, `OP07`, custom).
 - **RF & digital**: lossless and lossy transmission lines with a geometry calculator, Touchstone `.s1p`/`.s2p` blocks,
   RF IC blocks, logic inputs/outputs, gates, flip-flops, 7-segment displays and 8 ready digital blocks.
 
@@ -98,6 +99,7 @@ Browse the full [documentation hub](docs/README.md) or jump straight to a topic:
 | Build | [Building & Packaging](docs/building.md) | Source builds, AUR, macOS/Windows, tests and settings paths |
 | Engine | [Nodalys Technical Docs](docs/nodalys/README.md) | Clean-room solver equations, devices and benchmarks |
 | Internals | [Architecture](docs/architecture.md) | Layer boundaries and include dependency graphs |
+| API Reference | [Doxygen API Docs](https://ronnymilleo.github.io/imcsim/) | C++23 API reference for `nodalys`, `app-core` and `app-gui` |
 
 ## Quick Install
 
