@@ -58,6 +58,7 @@ GENERATE_LATEX         = NO
 
 GENERATE_HTML          = YES
 GENERATE_TREEVIEW      = YES
+TREEVIEW_WIDTH         = 335
 DISABLE_INDEX          = NO
 FULL_SIDEBAR           = NO
 HTML_COLORSTYLE        = LIGHT
@@ -90,3 +91,8 @@ MATHJAX_VERSION        = MathJax_3
 HAVE_DOT               = NO
 DOT_IMAGE_FORMAT       = svg
 INTERACTIVE_SVG        = YES
+CALL_GRAPH             = YES
+CALLER_GRAPH           = NO
+MAX_DOT_GRAPH_DEPTH    = 2
+DOT_GRAPH_MAX_NODES    = 40
+DOT_NUM_THREADS        = 0

@@ -8,23 +8,11 @@ This site publishes the generated C++ API reference for `nodalys`, `app-core`, a
 
 ## Architecture Layers
 
-<div class="imcsim-card-grid">
-<div class="imcsim-card">
-<h3>nodalys</h3>
-<p>Autonomous, zero-dependency C++23 MNA solver, device models, sparse LU, FFT, QZ eigensolver, harmonic balance,
-expressions, and SPICE netlist/subcircuit parsing. Public headers live under <code>nodalys/include/nodalys/</code>.</p>
-</div>
-<div class="imcsim-card">
-<h3>app-core</h3>
-<p>Circuit model, SPICE utilities, analysis orchestration (stepping, Monte Carlo, audio/WAV/IR convolution), and the
-dual simulation backends (<code>NodalysBackend</code> and <code>NgspiceBackend</code>).</p>
-</div>
-<div class="imcsim-card">
-<h3>app-gui</h3>
-<p>Dear ImGui / ImPlot / SDL3 user interface, schematic drafting canvas, interactive plots, live simulation overlays,
-themes, and built-in example circuits.</p>
-</div>
-</div>
+| Layer | Responsibility | Key Entry Points |
+| :--- | :--- | :--- |
+| `nodalys` | Autonomous, zero-dependency C++23 MNA solver, device models, sparse LU, FFT, QZ eigensolver, harmonic balance, expressions, and SPICE netlist/subcircuit parsing. | `nodalys/include/nodalys/`, `Nodalys::CircuitBuilder`, `Nodalys::Circuit`, `Nodalys::LiveSession` |
+| `app-core` | Circuit model, SPICE utilities, analysis orchestration (stepping, Monte Carlo, audio/WAV/IR convolution), and dual simulation backends. | `Core::Circuit`, `Core::SimulationBackend`, `NodalysBackend`, `NgspiceBackend` |
+| `app-gui` | Dear ImGui / ImPlot / SDL3 user interface, schematic drafting canvas, interactive plots, live simulation overlays, themes, and built-in example circuits. | `GUI::Application`, `GUI::AppFrame`, `GUI::EditorWindow` |
 
 ## Interactive Diagram & Quick Links
 
