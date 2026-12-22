@@ -81,6 +81,16 @@ class MathSpan:
     is_backtick: bool
 
 
+@dataclass(frozen=True)
+class _LineContext:
+    rel_path: str
+    line_no: int
+    raw_line: str
+    clean_line: str
+    is_table_row: bool
+    underscore_count: int
+
+
 def _is_excluded_path(rel_parts: tuple[str, ...]) -> bool:
     for part in rel_parts:
         if part in EXCLUDED_DIRS:
@@ -109,36 +119,41 @@ def _strip_blockquote_prefix(line: str) -> str:
     return BLOCKQUOTE_PREFIX_RE.sub("", line)
 
 
+def _find_code_span_end(line: str, start: int) -> int | None:
+    """Returns the end offset of a backtick code span starting at `start`, or None if unclosed."""
+    n = len(line)
+    ticks = 0
+    while start + ticks < n and line[start + ticks] == "`":
+        ticks += 1
+    marker = "`" * ticks
+    close = line.find(marker, start + ticks)
+    while close != -1 and close + ticks < n and line[close + ticks] == "`":
+        close = line.find(marker, close + ticks + 1)
+    return None if close == -1 else close + ticks
+
+
 def _blank_inline_code(line: str) -> str:
     """Replaces non-math inline code spans with spaces while preserving character offsets."""
     chars = list(line)
     idx = 0
     n = len(line)
     while idx < n:
-        ch = line[idx]
-        if ch == "`":
-            # Skip $`...`$ backtick-math spans; they are parsed as inline math later.
-            if idx > 0 and line[idx - 1] == "$" and (idx < 2 or line[idx - 2] != "\\"):
-                end_bt = line.find("`$", idx + 1)
-                if end_bt != -1:
-                    idx = end_bt + 2
-                    continue
-            ticks = 0
-            while idx + ticks < n and line[idx + ticks] == "`":
-                ticks += 1
-            marker = "`" * ticks
-            close = line.find(marker, idx + ticks)
-            while close != -1 and close + ticks < n and line[close + ticks] == "`":
-                close = line.find(marker, close + ticks + 1)
-            if close != -1:
-                end = close + ticks
-                for pos in range(idx, end):
-                    chars[pos] = " "
-                idx = end
-                continue
-            idx += ticks
+        if line[idx] != "`":
+            idx += 1
             continue
-        idx += 1
+        # Skip $`...`$ backtick-math spans; they are parsed as inline math later.
+        if idx > 0 and line[idx - 1] == "$" and not _is_escaped(line, idx - 1):
+            end_bt = line.find("`$", idx + 1)
+            if end_bt != -1:
+                idx = end_bt + 2
+                continue
+        end = _find_code_span_end(line, idx)
+        if end is None:
+            idx += 1
+            continue
+        for pos in range(idx, end):
+            chars[pos] = " "
+        idx = end
     return "".join(chars)
 
 
@@ -151,6 +166,19 @@ def _is_escaped(text: str, pos: int) -> bool:
     return backslashes % 2 == 1
 
 
+def _find_closing_dollar(line: str, start: int) -> int:
+    close = start
+    n = len(line)
+    while close < n:
+        if line[close] == "$" and not _is_escaped(line, close):
+            if close + 1 < n and line[close + 1] == "$":
+                close += 2
+                continue
+            return close
+        close += 1
+    return -1
+
+
 def _find_inline_math_spans(line: str) -> tuple[list[MathSpan], list[str]]:
     """Extracts inline math spans ($...$ and $`...`$) and unclosed-delimiter errors from one line."""
     spans: list[MathSpan] = []
@@ -161,11 +189,11 @@ def _find_inline_math_spans(line: str) -> tuple[list[MathSpan], list[str]]:
         if line[idx] != "$" or _is_escaped(line, idx):
             idx += 1
             continue
-        if idx + 1 < n and line[idx + 1] == "$":
-            # Display $$ is reported separately.
+        nxt = line[idx + 1] if idx + 1 < n else ""
+        if nxt == "$":
             idx += 2
             continue
-        if idx + 1 < n and line[idx + 1] == "`":
+        if nxt == "`":
             close = line.find("`$", idx + 2)
             if close == -1:
                 errors.append("unclosed backtick inline math delimiter '$`' on line")
@@ -173,16 +201,7 @@ def _find_inline_math_spans(line: str) -> tuple[list[MathSpan], list[str]]:
             spans.append(MathSpan(idx, close + 2, line[idx + 2 : close], is_backtick=True))
             idx = close + 2
             continue
-        close = idx + 1
-        found = -1
-        while close < n:
-            if line[close] == "$" and not _is_escaped(line, close):
-                if close + 1 < n and line[close + 1] == "$":
-                    close += 2
-                    continue
-                found = close
-                break
-            close += 1
+        found = _find_closing_dollar(line, idx + 1)
         if found == -1:
             errors.append("unclosed inline math delimiter '$' on line (wrap on one line or escape \\$)")
             break
@@ -235,115 +254,93 @@ def check_latex_balance(expr: str) -> list[str]:
     return errors
 
 
-def _check_inline_math_span(
-    rel_path: str,
-    line_no: int,
-    raw_line: str,
-    clean_line: str,
-    span: MathSpan,
-    is_table_row: bool,
-    line_underscore_count: int,
-) -> list[Violation]:
+def _format_math_preview(expr: str) -> str:
+    return expr if len(expr) <= 60 else f"{expr[:57]}..."
+
+
+def _check_plain_dollar_boundaries(ctx: _LineContext, span: MathSpan) -> list[Violation]:
     issues: list[Violation] = []
-    expr = span.expr
-    preview = expr if len(expr) <= 60 else f"{expr[:57]}..."
-
-    if not expr:
-        issues.append(Violation(rel_path, line_no, "empty inline math delimiter"))
-        return issues
-
-    if expr[0].isspace() or expr[-1].isspace():
-        issues.append(Violation(rel_path, line_no, f"whitespace adjacent to math delimiter: ${preview}$"))
-
-    for msg in check_latex_balance(expr):
-        issues.append(Violation(rel_path, line_no, f"{msg}: ${preview}$"))
-
-    if is_table_row and "|" in expr:
+    if span.start > 0:
+        prev_ch = ctx.clean_line[span.start - 1]
+        if prev_ch not in VALID_BEFORE_OPEN_DOLLAR:
+            snippet = ctx.raw_line[max(0, span.start - 6) : min(len(ctx.raw_line), span.end + 4)]
+            issues.append(
+                Violation(
+                    ctx.rel_path,
+                    ctx.line_no,
+                    f"character '{prev_ch}' directly before '$' may break GitHub math parsing; use $`...`$ or add space: {snippet}",
+                )
+            )
+    if span.end < len(ctx.clean_line) and ctx.clean_line[span.end].isalnum():
+        next_ch = ctx.clean_line[span.end]
+        snippet = ctx.raw_line[max(0, span.start - 4) : min(len(ctx.raw_line), span.end + 6)]
         issues.append(
             Violation(
-                rel_path,
-                line_no,
-                f"literal '|' inside math in table row breaks GFM tables (use \\lvert/\\rvert, \\lVert/\\rVert, \\vert, or \\mid): ${preview}$",
+                ctx.rel_path,
+                ctx.line_no,
+                f"alphanumeric '{next_ch}' directly after '$' breaks GitHub math parsing; use $`...`$ or rewrite: {snippet}",
             )
         )
+    return issues
 
-    if span.is_backtick:
-        return issues
 
+def _check_plain_dollar_hazards(ctx: _LineContext, span: MathSpan) -> list[Violation]:
     # Plain $...$ is preprocessed by GitHub's cmark-gfm parser before MathJax runs.
+    issues: list[Violation] = []
+    expr = span.expr
+    preview = _format_math_preview(expr)
+
     punct_escapes = sorted(set(BACKSLASH_PUNCT_RE.findall(expr)))
     if punct_escapes:
         joined = ", ".join(punct_escapes)
         issues.append(
             Violation(
-                rel_path,
-                line_no,
+                ctx.rel_path,
+                ctx.line_no,
                 f"GFM strips backslash escapes ({joined}) inside plain $...$; use $`...`$ instead: ${preview}$",
             )
         )
 
-    if line_underscore_count >= 2 and re.search(r"[}\])|]_", expr):
+    rules = (
+        (
+            ctx.underscore_count >= 2 and bool(re.search(r"[}\])|]_", expr)),
+            "underscore after closing delimiter inside plain $...$ risks GFM emphasis parsing; use $`...`$ instead",
+        ),
+        (expr.count("*") >= 2, "multiple '*' inside plain $...$ risk GFM emphasis parsing; use $`...`$"),
+        (expr.count("~") >= 2, "multiple '~' inside plain $...$ risk GFM strikethrough parsing; use $`...`$"),
+        (bool(HTML_LIKE_RE.search(expr)), "HTML-like tag inside plain $...$; use $`...`$"),
+        ("," in expr or "(" in expr, "comma or '(' inside plain $...$ may break GitHub cmark-gfm math parsing; use $`...`$"),
+        (ctx.raw_line.lstrip().startswith("#"), "plain $...$ in heading may fail on GitHub; use $`...`$"),
+    )
+    for triggered, msg in rules:
+        if triggered:
+            issues.append(Violation(ctx.rel_path, ctx.line_no, f"{msg}: ${preview}$"))
+
+    issues.extend(_check_plain_dollar_boundaries(ctx, span))
+    return issues
+
+
+def _check_inline_math_span(ctx: _LineContext, span: MathSpan) -> list[Violation]:
+    expr = span.expr
+    if not expr:
+        return [Violation(ctx.rel_path, ctx.line_no, "empty inline math delimiter")]
+
+    issues: list[Violation] = []
+    preview = _format_math_preview(expr)
+    if expr[0].isspace() or expr[-1].isspace():
+        issues.append(Violation(ctx.rel_path, ctx.line_no, f"whitespace adjacent to math delimiter: ${preview}$"))
+    for msg in check_latex_balance(expr):
+        issues.append(Violation(ctx.rel_path, ctx.line_no, f"{msg}: ${preview}$"))
+    if ctx.is_table_row and "|" in expr:
         issues.append(
             Violation(
-                rel_path,
-                line_no,
-                f"underscore after closing delimiter inside plain $...$ risks GFM emphasis parsing; use $`...`$ instead: ${preview}$",
+                ctx.rel_path,
+                ctx.line_no,
+                f"literal '|' inside math in table row breaks GFM tables (use \\lvert/\\rvert, \\lVert/\\rVert, \\vert, or \\mid): ${preview}$",
             )
         )
-
-    if expr.count("*") >= 2:
-        issues.append(
-            Violation(rel_path, line_no, f"multiple '*' inside plain $...$ risk GFM emphasis parsing; use $`...`$: ${preview}$")
-        )
-
-    if expr.count("~") >= 2:
-        issues.append(
-            Violation(
-                rel_path,
-                line_no,
-                f"multiple '~' inside plain $...$ risk GFM strikethrough parsing; use $`...`$: ${preview}$",
-            )
-        )
-
-    if HTML_LIKE_RE.search(expr):
-        issues.append(Violation(rel_path, line_no, f"HTML-like tag inside plain $...$; use $`...`$: ${preview}$"))
-
-    if "," in expr or "(" in expr:
-        issues.append(
-            Violation(
-                rel_path,
-                line_no,
-                f"comma or '(' inside plain $...$ may break GitHub cmark-gfm math parsing; use $`...`$: ${preview}$",
-            )
-        )
-
-    if raw_line.lstrip().startswith("#"):
-        issues.append(
-            Violation(rel_path, line_no, f"plain $...$ in heading may fail on GitHub; use $`...`$: ${preview}$")
-        )
-
-    if span.start > 0:
-        prev_ch = clean_line[span.start - 1]
-        if prev_ch not in VALID_BEFORE_OPEN_DOLLAR:
-            issues.append(
-                Violation(
-                    rel_path,
-                    line_no,
-                    f"character '{prev_ch}' directly before '$' may break GitHub math parsing; use $`...`$ or add space: {raw_line[max(0, span.start - 6) : min(len(raw_line), span.end + 4)]}",
-                )
-            )
-
-    if span.end < len(clean_line):
-        next_ch = clean_line[span.end]
-        if next_ch.isalnum():
-            issues.append(
-                Violation(
-                    rel_path,
-                    line_no,
-                    f"alphanumeric '{next_ch}' directly after '$' breaks GitHub math parsing; use $`...`$ or rewrite: {raw_line[max(0, span.start - 4) : min(len(raw_line), span.end + 6)]}",
-                )
-            )
-
+    if not span.is_backtick:
+        issues.extend(_check_plain_dollar_hazards(ctx, span))
     return issues
 
 
@@ -410,6 +407,85 @@ def _iter_links(line: str) -> list[str]:
     return targets
 
 
+def _is_fence_close(stripped_bq: str, fence_marker: str) -> bool:
+    stripped = stripped_bq.strip()
+    return stripped.startswith(fence_marker) and stripped.strip(fence_marker[0]) == ""
+
+
+def _check_line_inline_math(ctx: _LineContext) -> list[Violation]:
+    spans, span_errors = _find_inline_math_spans(ctx.clean_line)
+    issues = [Violation(ctx.rel_path, ctx.line_no, err) for err in span_errors]
+    for span in spans:
+        issues.extend(_check_inline_math_span(ctx, span))
+    return issues
+
+
+def _check_line_links(
+    rel_path: str,
+    line_no: int,
+    raw_line: str,
+    file_path: pathlib.Path,
+    slug_cache: dict[pathlib.Path, set[str]],
+) -> list[Violation]:
+    issues: list[Violation] = []
+    for target in _iter_links(raw_line):
+        if target.startswith(("http://", "https://", "mailto:")):
+            continue
+        # HTML_EXTRA_FILES copies class_diagram.html next to index.html inside out/doxygen/html/.
+        if rel_path.startswith("docs/doxygen/") and target == "class_diagram.html":
+            continue
+        path_part, sep, anchor = target.partition("#")
+        target_file = file_path if not path_part else (file_path.parent / path_part).resolve()
+        if not target_file.exists():
+            issues.append(Violation(rel_path, line_no, f"broken relative link -> {target}"))
+            continue
+        if sep and anchor and target_file.suffix.lower() == ".md":
+            if target_file not in slug_cache:
+                slug_cache[target_file] = extract_heading_slugs(target_file.read_text(encoding="utf-8"))
+            if anchor.lower() not in slug_cache[target_file]:
+                issues.append(Violation(rel_path, line_no, f"broken heading anchor -> {target}"))
+    return issues
+
+
+def _check_math_fence(rel_path: str, start_line: int, math_lines: list[str]) -> list[Violation]:
+    return [Violation(rel_path, start_line, f"{msg} in ```math block") for msg in check_latex_balance("\n".join(math_lines))]
+
+
+@dataclass
+class _FenceState:
+    in_fence: bool = False
+    marker: str = ""
+    lang: str = ""
+    start_line: int = 0
+    math_lines: list[str] | None = None
+
+    def consume_line(self, rel_path: str, line_no: int, raw_line: str) -> tuple[bool, list[Violation]]:
+        stripped_bq = _strip_blockquote_prefix(raw_line)
+        if not self.in_fence:
+            fence_match = FENCE_OPEN_RE.match(raw_line)
+            if not fence_match:
+                return False, []
+            info = fence_match.group(3).strip()
+            self.in_fence = True
+            self.marker = fence_match.group(2)
+            self.lang = info.split()[0].lower() if info else ""
+            self.start_line = line_no
+            self.math_lines = []
+            return True, []
+        if _is_fence_close(stripped_bq, self.marker):
+            issues = _check_math_fence(rel_path, self.start_line, self.math_lines or []) if self.lang == "math" else []
+            self.in_fence = False
+            self.marker = ""
+            self.lang = ""
+            self.math_lines = []
+            return True, issues
+        if self.lang == "math":
+            if self.math_lines is None:
+                self.math_lines = []
+            self.math_lines.append(stripped_bq)
+        return True, []
+
+
 def check_file_text(
     rel_path: str,
     text: str,
@@ -420,97 +496,33 @@ def check_file_text(
     """Checks math syntax, GFM hazards, and relative links/anchors in a single Markdown document."""
     issues: list[Violation] = []
     lines = text.splitlines()
-    in_fence = False
-    fence_marker = ""
-    fence_lang = ""
-    fence_start_line = 0
-    math_fence_lines: list[str] = []
+    cache = slug_cache if slug_cache is not None else {}
+    fence = _FenceState()
     in_dollar_display = False
 
     for line_no, raw_line in enumerate(lines, 1):
-        stripped_bq = _strip_blockquote_prefix(raw_line)
-        fence_match = FENCE_OPEN_RE.match(raw_line)
-
-        if not in_fence and fence_match:
-            in_fence = True
-            fence_marker = fence_match.group(2)
-            fence_lang = fence_match.group(3).strip().split()[0].lower() if fence_match.group(3).strip() else ""
-            fence_start_line = line_no
-            math_fence_lines = []
-            continue
-
-        if in_fence:
-            if stripped_bq.strip().startswith(fence_marker) and stripped_bq.strip().strip(fence_marker[0]) == "":
-                if fence_lang == "math":
-                    math_body = "\n".join(math_fence_lines)
-                    for msg in check_latex_balance(math_body):
-                        issues.append(Violation(rel_path, fence_start_line, f"{msg} in ```math block"))
-                in_fence = False
-                fence_marker = ""
-                fence_lang = ""
-                math_fence_lines = []
-            elif fence_lang == "math":
-                math_fence_lines.append(stripped_bq)
+        consumed, fence_issues = fence.consume_line(rel_path, line_no, raw_line)
+        if consumed:
+            issues.extend(fence_issues)
             continue
 
         clean_line = _blank_inline_code(raw_line)
-
         if "$$" in clean_line:
-            issues.append(
-                Violation(
-                    rel_path,
-                    line_no,
-                    "display math uses '$$' delimiter; use a fenced ```math block instead",
-                )
-            )
+            issues.append(Violation(rel_path, line_no, "display math uses '$$' delimiter; use a fenced ```math block instead"))
             if clean_line.count("$$") % 2 == 1:
                 in_dollar_display = not in_dollar_display
             continue
-
         if in_dollar_display:
             continue
 
-        is_table_row = TABLE_ROW_RE.match(raw_line) is not None
-        spans, span_errors = _find_inline_math_spans(clean_line)
-        for err in span_errors:
-            issues.append(Violation(rel_path, line_no, err))
-
         # Count underscores in the non-code text of this line to detect CommonMark emphasis hazards.
-        line_underscore_count = clean_line.count("_")
-        for span in spans:
-            issues.extend(
-                _check_inline_math_span(
-                    rel_path,
-                    line_no,
-                    raw_line,
-                    clean_line,
-                    span,
-                    is_table_row,
-                    line_underscore_count,
-                )
-            )
-
+        ctx = _LineContext(rel_path, line_no, raw_line, clean_line, TABLE_ROW_RE.match(raw_line) is not None, clean_line.count("_"))
+        issues.extend(_check_line_inline_math(ctx))
         if file_path is not None and root is not None:
-            for target in _iter_links(raw_line):
-                if target.startswith(("http://", "https://", "mailto:")):
-                    continue
-                # HTML_EXTRA_FILES copies class_diagram.html next to index.html inside out/doxygen/html/.
-                if rel_path.startswith("docs/doxygen/") and target == "class_diagram.html":
-                    continue
-                path_part, sep, anchor = target.partition("#")
-                target_file = file_path if not path_part else (file_path.parent / path_part).resolve()
-                if not target_file.exists():
-                    issues.append(Violation(rel_path, line_no, f"broken relative link -> {target}"))
-                    continue
-                if sep and anchor and target_file.suffix.lower() == ".md":
-                    cache = slug_cache if slug_cache is not None else {}
-                    if target_file not in cache:
-                        cache[target_file] = extract_heading_slugs(target_file.read_text(encoding="utf-8"))
-                    if anchor.lower() not in cache[target_file]:
-                        issues.append(Violation(rel_path, line_no, f"broken heading anchor -> {target}"))
+            issues.extend(_check_line_links(rel_path, line_no, raw_line, file_path, cache))
 
-    if in_fence:
-        issues.append(Violation(rel_path, fence_start_line, f"unclosed fenced code block ({fence_marker})"))
+    if fence.in_fence:
+        issues.append(Violation(rel_path, fence.start_line, f"unclosed fenced code block ({fence.marker})"))
     if in_dollar_display:
         issues.append(Violation(rel_path, len(lines), "unclosed '$$' display math block"))
     return issues
