@@ -60,7 +60,8 @@ void AnalysisControls::StartSingleACSweep(const Core::Circuit &circuit, const Co
                      RecordRunOutcome(Analysis::AC_SWEEP,
                                       StoreResult(std::move(run.Result),
                                                   [this](auto result) { m_Results.SetACSweep(std::move(result)); }),
-                                      std::move(run.Messages));
+                                      std::move(run.Messages),
+                                      std::move(run.Diagnostics));
                  }));
 }
 

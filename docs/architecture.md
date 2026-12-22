@@ -41,7 +41,7 @@ flowchart TD
     app_core_backends -->|59| app_core_simulation
     app_core_backends -->|4| app_core_spice
     app_core_circuit -->|16| app_core_spice
-    app_core_simulation -->|97| app_core_circuit
+    app_core_simulation -->|100| app_core_circuit
     app_core_simulation -->|9| app_core_spice
 ```
 
@@ -93,7 +93,7 @@ flowchart TD
     app_gui_schematic -->|81| app_gui_ui_elements
     app_gui_ui_elements -->|7| app_gui_base
     app_gui_ui_elements -->|2| app_gui_canvas
-    app_gui_windows -->|15| app_gui_analysis
+    app_gui_windows -->|16| app_gui_analysis
     app_gui_windows -->|90| app_gui_base
     app_gui_windows -->|4| app_gui_canvas
     app_gui_windows -->|4| app_gui_overlays

@@ -259,6 +259,7 @@ std::expected<OperatingPointResult, std::string> ComputeOperatingPoint(CompiledC
     traced.Trace = &trace;
     const NewtonOutcome outcome = SolveNewton(compiled, x, TimeContext{}, traced);
     if (!outcome.Converged) {
+        RecordFailureDiagnostic(outcome, "operating point", messages);
         return std::unexpected(DescribeFailure("Nodalys found no operating point; the circuit may have no DC path to "
                                                "ground or need initial conditions",
                                                outcome));
@@ -316,6 +317,7 @@ std::expected<DcSweepResult, std::string> ComputeDCSweep(CompiledCircuit &compil
                                  .Monitor = monitor,
                                  .TotalPoints = step_values.size() * sweep.SweptValues.size()};
     if (const std::optional<std::string> error = RunSteppedCurves(run, publication, sources->Stepped, step_values)) {
+        RecordFailureDiagnostic(run.LastOutcome, "DC sweep", messages);
         return std::unexpected(*error);
     }
     return FinishDcSweep(sweep, publication, run, messages);

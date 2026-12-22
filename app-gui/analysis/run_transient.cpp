@@ -93,7 +93,8 @@ void AnalysisControls::StartSingleTransient(const Core::Circuit &circuit, const 
                      RecordRunOutcome(Analysis::TRANSIENT,
                                       StoreResult(std::move(run.Result),
                                                   [this](auto result) { m_Results.SetTransient(std::move(result)); }),
-                                      std::move(run.Messages));
+                                      std::move(run.Messages),
+                                      std::move(run.Diagnostics));
                  }));
 }
 

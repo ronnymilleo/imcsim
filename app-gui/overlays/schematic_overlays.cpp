@@ -81,6 +81,13 @@ constexpr ImU32 SELECTION_HALO_ALPHA = 150;
 constexpr ImU32 LIVE_PART_OUTLINE_ALPHA = 110;
 /// The part under the cursor or held is outlined fully.
 constexpr ImU32 LIVE_PART_HOVERED_ALPHA = 255;
+/// Alpha of the translucent halo drawn around diagnostic wires and component bounding boxes.
+constexpr ImU32 DIAGNOSTIC_FILL_ALPHA = 42;
+constexpr ImU32 DIAGNOSTIC_WIRE_ALPHA = 120;
+constexpr float DIAGNOSTIC_NODE_RING_SCALE = 0.45f;
+constexpr float DIAGNOSTIC_MIN_RING_RADIUS = 7.0f;
+constexpr float DIAGNOSTIC_PART_PADDING = 6.0f;
+constexpr float DIAGNOSTIC_BADGE_RADIUS = 7.0f;
 
 /**
  * @brief   Light of an LED color, kept bright so it reads on any background; an LED with custom parameters glows warm
@@ -168,6 +175,59 @@ void DrawReadout(ImDrawList *draw_list,
                        {dot_center.x + style.DotRadius + style.Padding.x, corner.y + style.Padding.y},
                        style.Text,
                        text.c_str());
+}
+
+void DrawDiagnosticBadge(ImDrawList *draw_list, const ImVec2 center, const ImU32 color) {
+    draw_list->AddCircleFilled(center, DIAGNOSTIC_BADGE_RADIUS, color);
+    const char *mark = "!";
+    const ImVec2 text_size = ImGui::CalcTextSize(mark);
+    const ImU32 ink = GetPalette().CanvasBackground;
+    draw_list->AddText({center.x - text_size.x * 0.5f, center.y - text_size.y * 0.5f}, ink, mark);
+}
+
+void DrawDiagnosticNodeHighlight(ImDrawList *draw_list,
+                                 const ViewTransform &view,
+                                 Schematic &schematic,
+                                 const int node,
+                                 const ImU32 color,
+                                 const float zoom) {
+    const Connectivity &connectivity = schematic.GetConnectivity();
+    for (const UIWire &wire : schematic.GetWires()) {
+        if (wire.IsBus()) {
+            continue;
+        }
+        if (connectivity.GetNode(wire.GetStart()) == node) {
+            draw_list->AddLine(view.ToScreen(ToVec2(wire.GetStart())),
+                               view.ToScreen(ToVec2(wire.GetEnd())),
+                               ReplaceAlpha(color, DIAGNOSTIC_WIRE_ALPHA),
+                               LINE_THICKNESS + SELECTION_HALO_EXTRA);
+        }
+    }
+    const std::optional<GridPoint> anchor = connectivity.FindPointOfNode(node);
+    if (!anchor) {
+        return;
+    }
+    const ImVec2 center = view.ToScreen(ToVec2(*anchor));
+    const float radius = std::max(zoom * DIAGNOSTIC_NODE_RING_SCALE, DIAGNOSTIC_MIN_RING_RADIUS);
+    draw_list->AddCircleFilled(center, radius, ReplaceAlpha(color, DIAGNOSTIC_FILL_ALPHA));
+    draw_list->AddCircle(center, radius, color, 0, 2.0f);
+    DrawDiagnosticBadge(draw_list, {center.x + radius * 0.7f, center.y - radius * 0.7f}, color);
+}
+
+void DrawDiagnosticPartHighlight(ImDrawList *draw_list,
+                                 const ViewTransform &view,
+                                 const UIElement &element,
+                                 const ImU32 color) {
+    const WorldBounds bounds = element.GetWorldBounds();
+    const ImVec2 a = view.ToScreen(bounds.Min);
+    const ImVec2 b = view.ToScreen(bounds.Max);
+    const ImVec2 min_screen = {std::min(a.x, b.x) - DIAGNOSTIC_PART_PADDING,
+                               std::min(a.y, b.y) - DIAGNOSTIC_PART_PADDING};
+    const ImVec2 max_screen = {std::max(a.x, b.x) + DIAGNOSTIC_PART_PADDING,
+                               std::max(a.y, b.y) + DIAGNOSTIC_PART_PADDING};
+    draw_list->AddRectFilled(min_screen, max_screen, ReplaceAlpha(color, DIAGNOSTIC_FILL_ALPHA), 4.0f);
+    draw_list->AddRect(min_screen, max_screen, color, 4.0f, 0, 2.0f);
+    DrawDiagnosticBadge(draw_list, {max_screen.x, min_screen.y}, color);
 }
 
 } // namespace
@@ -389,6 +449,40 @@ void SchematicOverlays::DrawNodeVoltages(ImDrawList *draw_list,
                                            MeasureReadout(style, text),
                                            style.Gap);
         DrawReadout(draw_list, style, text, GetNodeColor(static_cast<int>(readout.Node)), corner);
+    }
+}
+
+/**
+ * @brief   Highlights schematic nodes and components targeted by structural warnings or solver convergence failures.
+ * @param[in,out] draw_list  Where to draw.
+ * @param[in]     view       Pan and zoom of the canvas.
+ * @param[in,out] schematic  Schematic whose connectivity and elements are inspected.
+ * @param[in]     zoom       Pixels per grid unit.
+ */
+void SchematicOverlays::DrawDiagnosticHighlights(ImDrawList *draw_list,
+                                                 const ViewTransform &view,
+                                                 Schematic &schematic,
+                                                 const float zoom) const {
+    if (m_Results == nullptr) {
+        return;
+    }
+    const std::vector<DiagnosticMarker> &markers = m_Results->GetDiagnosticMarkers();
+    if (markers.empty()) {
+        return;
+    }
+    for (const DiagnosticMarker &marker : markers) {
+        const ImU32 color =
+            ImGui::ColorConvertFloat4ToU32(marker.IsError ? GetErrorTextColor() : GetWarningTextColor());
+        if (marker.Node && *marker.Node > 0) {
+            DrawDiagnosticNodeHighlight(draw_list, view, schematic, *marker.Node, color, zoom);
+        }
+        for (const std::string &name : marker.ComponentNames) {
+            for (const auto &element : schematic.GetElements()) {
+                if (element->GetComponent().GetName() == name) {
+                    DrawDiagnosticPartHighlight(draw_list, view, *element, color);
+                }
+            }
+        }
     }
 }
 

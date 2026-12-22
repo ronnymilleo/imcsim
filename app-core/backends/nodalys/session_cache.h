@@ -6,6 +6,7 @@
 #ifndef IMCSIM_NODALYS_SESSION_CACHE_H
 #define IMCSIM_NODALYS_SESSION_CACHE_H
 
+#include "backends/nodalys/nodalys_results.h"
 #include "simulation/simulation_results.h"
 #include <cstddef>
 #include <expected>
@@ -62,6 +63,7 @@ private:
  * @brief   Runs one analysis on a kept live session and turns the result into the one of imcsim.
  * @details The messages carry the compile warnings of the rebuild that made the session, when there was one, and the
  *          diagnostics of this run.
+ * @param[in]     circuit   Circuit compiled for this session, used to map diagnostics back to schematic parts.
  * @param[in,out] session   Kept model to run on.
  * @param[in]     compute   Runs the analysis on the session, filling the messages it is handed.
  * @param[in]     convert   Turns the result of Nodalys into the result of imcsim.
@@ -69,7 +71,8 @@ private:
  * @return  The run with its result or error, and the messages of the rebuild and the analysis.
  */
 template <typename Run, typename Compute, typename Convert>
-Run RunOnSession(Nodalys::LiveSession &session,
+Run RunOnSession(const Circuit &circuit,
+                 Nodalys::LiveSession &session,
                  Compute compute,
                  Convert convert,
                  std::vector<SimulatorMessage> messages) {
@@ -77,11 +80,9 @@ Run RunOnSession(Nodalys::LiveSession &session,
     run.Messages = std::move(messages);
     std::vector<Nodalys::DiagnosticMessage> diagnostics;
     auto result = compute(session, &diagnostics);
-    for (Nodalys::DiagnosticMessage &message : diagnostics) {
-        run.Messages.push_back({std::move(message.Text), message.IsError});
-    }
+    AppendNodalysDiagnostics(circuit, std::move(diagnostics), run.Messages);
     if (!result) {
-        run.Result = std::unexpected(std::move(result.error()));
+        run.Result = std::unexpected(EnrichNodalysFailure(std::move(result.error()), run.Messages));
         return run;
     }
     run.Result = convert(std::move(*result));
@@ -115,7 +116,7 @@ Run RunOnCachedSession(const Circuit &circuit,
     if (!allow_warm_start) {
         (*session)->ForgetSolution();
     }
-    return RunOnSession<Run>(**session, compute, convert, std::move(warnings));
+    return RunOnSession<Run>(circuit, **session, compute, convert, std::move(warnings));
 }
 
 } // namespace Core

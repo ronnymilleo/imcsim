@@ -35,18 +35,6 @@ namespace Core {
 namespace {
 
 /**
- * @brief   Clocks, logic inputs, supply rails and logic parts tie themselves to node 0 in the netlist, so a circuit
- *          made only of them has its reference without a Ground part, and so does one whose blocks hold only them.
- */
-bool IsDigitalOnly(const Circuit &circuit) {
-    return std::ranges::all_of(CollectParts(circuit), [](const Component *part) {
-        const ComponentType type = part->GetType();
-        return type == ComponentType::CLOCK || type == ComponentType::LOGIC_INPUT || type == ComponentType::VCC
-            || type == ComponentType::SUBCIRCUIT || IsLogicPart(type);
-    });
-}
-
-/**
  * @brief   A pin on ground would connect nothing, since ngspice keeps node 0 global instead of joining it to the
  *          outside, and two pins on one node would short the nets of the instance.
  */
@@ -237,12 +225,7 @@ std::optional<std::string> CheckBehavioralSources(const Circuit &circuit) {
  * @brief   Names a node as the user sees it: V(OUT) when a label names its net, "node 3" otherwise.
  */
 std::string DescribeNode(const Circuit &circuit, const int node) {
-    for (const auto &[net, net_node] : circuit.GetNets()) {
-        if (net_node == node) {
-            return std::format("V({})", net);
-        }
-    }
-    return std::format("node {}", node);
+    return DescribeCircuitNode(circuit, node);
 }
 
 /// How the checks name a kind of marker in their messages.
@@ -456,6 +439,36 @@ std::optional<std::string> CheckBehavioralExpression(const Circuit &circuit, con
         return std::format("{}: {}", name, written.error());
     }
     return std::nullopt;
+}
+
+/**
+ * @brief   Tells whether a circuit holds only digital sources, supply rails, logic parts, and subcircuits.
+ * @details Clocks, logic inputs, supply rails and logic parts tie themselves to node 0 in the netlist, so a circuit
+ *          made only of them has its reference without a Ground part, and so does one whose blocks hold only them.
+ * @param[in] circuit  Circuit to inspect.
+ * @return  True when every part is a clock, logic input, VCC rail, subcircuit, or logic gate/flip-flop.
+ */
+bool IsDigitalOnly(const Circuit &circuit) {
+    return std::ranges::all_of(CollectParts(circuit), [](const Component *part) {
+        const ComponentType type = part->GetType();
+        return type == ComponentType::CLOCK || type == ComponentType::LOGIC_INPUT || type == ComponentType::VCC
+            || type == ComponentType::SUBCIRCUIT || IsLogicPart(type);
+    });
+}
+
+/**
+ * @brief   Names a node as the user sees it: `V(OUT)` when a net label names it, or `"node 3"` otherwise.
+ * @param[in] circuit  Circuit holding the net labels.
+ * @param[in] node     Node number to describe.
+ * @return  Readable node label.
+ */
+std::string DescribeCircuitNode(const Circuit &circuit, const int node) {
+    for (const auto &[net, net_node] : circuit.GetNets()) {
+        if (net_node == node) {
+            return std::format("V({})", net);
+        }
+    }
+    return std::format("node {}", node);
 }
 
 } // namespace Core

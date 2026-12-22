@@ -13,6 +13,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -74,6 +75,7 @@ public:
     void AddInitialVoltage(const CircuitNodeVoltage &initial_voltage);
     void AddNodeset(const CircuitNodeVoltage &nodeset);
     void NameNet(std::string_view net, int node);
+    void MarkObservedNode(int node);
     void SetSolverOptions(const SolverOptions &options);
     void AddDefinitionsOf(const Circuit &other);
 
@@ -89,6 +91,8 @@ public:
     const LibraryModel *FindLibraryModel(std::string_view name) const;
     std::optional<int> FindNodeOfNet(std::string_view net) const;
     const std::map<std::string, int, std::less<>> &GetNets() const;
+    const std::set<int> &GetObservedNodes() const;
+    bool IsObservedNode(int node) const;
     int GetNodeCount() const;
     bool HasGround() const;
     bool HasACSource() const;
@@ -109,6 +113,8 @@ private:
     /// Node of each net a label names, by the name in the form nets are compared in, so a behavioral source can read
     /// V(OUT).
     std::map<std::string, int, std::less<>> m_NodeOfNet;
+    /// Nodes touched by schematic-only pins or logic displays omitted from simulation entries.
+    std::set<int> m_ObservedNodes;
     int m_NodeCount = 0;
 };
 

@@ -24,6 +24,7 @@ public:
     // Framing
     void RequestFit();
     void RequestDefaultFrame();
+    void RequestFocus(ImVec2 min, ImVec2 max);
     void FrameIfRequested(Schematic &schematic, ImVec2 canvas_size, SymbolStyle style, bool terminal_numbers);
     void FollowCanvasSize(ImVec2 canvas_size);
 
@@ -35,6 +36,11 @@ public:
     float GetZoom() const;
 
 private:
+    struct FocusArea {
+        ImVec2 Min;
+        ImVec2 Max;
+    };
+
     static constexpr float DEFAULT_ZOOM = 20.0f;
 
     ImVec2 m_Pan = {0, 0};
@@ -42,6 +48,8 @@ private:
     /// Largest zoom of a framing the next frame does, once the canvas size is known: the default when a schematic is
     /// opened, more for Fit.
     std::optional<float> m_FrameMaxZoom;
+    /// World bounding box to center and frame on the next frame, set by RequestFocus().
+    std::optional<FocusArea> m_FocusArea;
     std::optional<ImVec2> m_CanvasSize; ///< Size of the canvas the last frame, none before the first one.
 };
 

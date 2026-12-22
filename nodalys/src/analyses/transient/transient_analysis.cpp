@@ -111,6 +111,7 @@ std::expected<std::vector<double>, std::string> SolveStart(CompiledCircuit &comp
     std::vector<double> x = is_warm ? *initial_op : std::vector<double>(size, 0.0);
     const NewtonOutcome outcome = SolveNewton(compiled, x, initial, options);
     if (!outcome.Converged) {
+        RecordFailureDiagnostic(outcome, has_initial_conditions ? "initial point" : "operating point", messages);
         return std::unexpected(DescribeFailure(has_initial_conditions
                                                    ? "Nodalys could not start the transient from the initial conditions"
                                                    : "Nodalys found no operating point to start the transient from",
@@ -206,11 +207,14 @@ NewtonOutcome SolveStep(CompiledCircuit &compiled,
  * @brief   Discards a step whose solve did not converge and shortens the next try.
  * @return  The failure when the step has collapsed, or nothing while there is room to try again.
  */
-std::optional<std::string>
-RetryAfterNonConvergence(CompiledCircuit &compiled, StepState &state, const NewtonOutcome &outcome) {
+std::optional<std::string> RetryAfterNonConvergence(CompiledCircuit &compiled,
+                                                    StepState &state,
+                                                    const NewtonOutcome &outcome,
+                                                    std::vector<DiagnosticMessage> *messages) {
     RejectDeviceStep(compiled);
     state.Step *= RETRY_STEP_SHRINK;
     if (state.Step < MIN_STEP) {
+        RecordFailureDiagnostic(outcome, "transient", messages);
         return DescribeFailure(
             std::format("Nodalys could not converge at t = {}; the time step collapsed", state.Time + state.Step),
             outcome);
@@ -386,12 +390,13 @@ bool AdvanceStepIteration(CompiledCircuit &compiled,
                           const ConvergenceOptions &options,
                           StepState &state,
                           TransientCollector &collector,
+                          std::vector<DiagnosticMessage> *messages,
                           std::optional<std::string> &failure) {
     const StepPlan plan = PlanStep(state, settings.StopTime);
     std::vector<double> x_new = state.Now;
     const NewtonOutcome outcome = SolveStep(compiled, state, settings.Method, options, x_new);
     if (!outcome.Converged) {
-        failure = RetryAfterNonConvergence(compiled, state, outcome);
+        failure = RetryAfterNonConvergence(compiled, state, outcome, messages);
         return false;
     }
     if (RetryForEvent(compiled, settings, options, state, x_new)) {
@@ -428,7 +433,7 @@ SteppingOutcome RunSteppingLoop(CompiledCircuit &compiled,
     SteppingOutcome result;
     const double stop_limit = settings.StopTime - TRANSIENT_TIME_TOLERANCE * std::max(1.0, settings.StopTime);
     while (state.Time < stop_limit && !result.Failure) {
-        if (AdvanceStepIteration(compiled, settings, max_step, options, state, collector, result.Failure)
+        if (AdvanceStepIteration(compiled, settings, max_step, options, state, collector, messages, result.Failure)
             && IsChunkDue(publisher, state.Time, collector.PointCount())
             && ServeChunk(compiled, publisher, collector.View(), state.Time, settings.StopTime, messages)) {
             result.IsStopped = true;

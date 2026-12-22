@@ -338,6 +338,27 @@ double MnaSystem::ResidualNorm(const std::vector<double> &x,
                               reltol);
 }
 
+/**
+ * @brief   The largest KCL/KVL mismatch at a candidate and the MNA row where it occurred.
+ * @param[in] x               Candidate solution.
+ * @param[in] voltage_abstol  Absolute tolerance of a KVL row.
+ * @param[in] current_abstol  Absolute tolerance of a KCL row.
+ * @param[in] reltol          Relative tolerance over the row's magnitude scale.
+ * @return  The worst normalized mismatch and its row index (-1 when the system is empty).
+ */
+ResidualPeak MnaSystem::ResidualWorst(const std::vector<double> &x,
+                                      const double voltage_abstol,
+                                      const double current_abstol,
+                                      const double reltol) const {
+    return SparseResidualWorst(m_Storage->Real.Matrix,
+                               m_Rhs,
+                               m_IsNodeUnknown,
+                               x,
+                               voltage_abstol,
+                               current_abstol,
+                               reltol);
+}
+
 void MnaSystem::VisitNonZeros(void (*callback)(int, int, double, const void *), const void *context) const {
     m_Storage->Real.Matrix.ForEachNonZeroRowMajor(
         [callback, context](const int row, const int col, const double value) { callback(row, col, value, context); });

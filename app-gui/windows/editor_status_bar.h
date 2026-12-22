@@ -7,6 +7,7 @@
 #define IMCSIM_EDITOR_STATUS_BAR_H
 
 #include "analysis/analysis_controls.h"
+#include "analysis/run_status.h"
 #include "base/helpers.h"
 #include "schematic/editor_mode.h"
 #include "schematic/schematic.h"
@@ -16,12 +17,12 @@
 namespace GUI {
 
 // Drawing
-void DrawStatusBar(const EditorMode &mode,
-                   Schematic &schematic,
-                   const AnalysisControls &controls,
-                   const std::optional<Core::Transient> &transient,
-                   const ViewTransform &view,
-                   bool hovered);
+std::optional<DiagnosticFocusTarget> DrawStatusBar(const EditorMode &mode,
+                                                   Schematic &schematic,
+                                                   const AnalysisControls &controls,
+                                                   const std::optional<Core::Transient> &transient,
+                                                   const ViewTransform &view,
+                                                   bool hovered);
 
 } // namespace GUI
 

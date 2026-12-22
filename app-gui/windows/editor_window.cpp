@@ -382,6 +382,7 @@ void EditorWindow::DrawSchematicLayers(const CanvasFrame &frame, SchematicCanvas
         DrawTerminalNumbers(canvas, view, shown, SCREEN_TERMINAL_RING_SCALE);
     }
     m_Overlays.DrawNodeVoltages(draw_list, view, shown, zoom);
+    m_Overlays.DrawDiagnosticHighlights(draw_list, view, shown, zoom);
     DrawMeasurementMarkers(canvas, view, shown);
     DrawSelectionBox(draw_list, view, m_Mode);
 }
@@ -415,12 +416,47 @@ void EditorWindow::HandleModeInput(const CanvasFrame &frame, SchematicCanvas &ca
  */
 void EditorWindow::DrawCanvasOverlays(const CanvasFrame &frame) {
     m_Navigator.DrawWayBack(frame.Origin);
-    DrawStatusBar(m_Mode,
-                  m_Navigator.GetShown(),
-                  m_Controls,
-                  GetShownResults().GetTransient(),
-                  frame.View,
-                  frame.IsHovered);
+    const std::optional<DiagnosticFocusTarget> focus = DrawStatusBar(m_Mode,
+                                                                     m_Navigator.GetShown(),
+                                                                     m_Controls,
+                                                                     GetShownResults().GetTransient(),
+                                                                     frame.View,
+                                                                     frame.IsHovered);
+    if (focus && !m_Navigator.IsEditingBlock()) {
+        Schematic &shown = m_Navigator.GetShown();
+        bool has_bounds = false;
+        ImVec2 min_world;
+        ImVec2 max_world;
+        const auto include_point = [&](const ImVec2 point) {
+            if (!has_bounds) {
+                min_world = point;
+                max_world = point;
+                has_bounds = true;
+                return;
+            }
+            min_world.x = std::min(min_world.x, point.x);
+            min_world.y = std::min(min_world.y, point.y);
+            max_world.x = std::max(max_world.x, point.x);
+            max_world.y = std::max(max_world.y, point.y);
+        };
+        if (focus->Node && *focus->Node > 0) {
+            for (const GridPoint point : shown.GetConnectivity().GetPointsOfNode(*focus->Node)) {
+                include_point(ToVec2(point));
+            }
+        }
+        for (const std::string &name : focus->ComponentNames) {
+            for (const auto &element : shown.GetElements()) {
+                if (element->GetComponent().GetName() == name) {
+                    const WorldBounds bounds = element->GetWorldBounds();
+                    include_point(bounds.Min);
+                    include_point(bounds.Max);
+                }
+            }
+        }
+        if (has_bounds) {
+            m_View.RequestFocus(min_world, max_world);
+        }
+    }
     const ContextMenuServices services = {.Shown = m_Navigator.GetShown(),
                                           .Controls = m_Controls,
                                           .Picker = m_PartPicker,

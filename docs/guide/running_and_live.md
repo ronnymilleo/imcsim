@@ -23,6 +23,13 @@ See also [Analyses](analyses.md) and [RF, Plots & Measurements](rf_and_plots.md)
   solver logs. Ready and custom semiconductors and tubes (`Diode`, `LED`, `Zener`, `BJT`, `MOSFET`, `JFET`, `IGBT`,
   `Triode`, `Pentode`, `SCR`, `TRIAC`, `GTO`) check Safe Operating Area (SOA) limits (voltage, current, power, $I^2t$,
   $I_{\text{TSM}}$) and warn when exceeded; thyristor ratings default to `0` (unchecked until set).
+- **Structural diagnostics & click-to-focus**: Before and alongside runs, imcsim checks for floating
+  single-connection nodes (ignoring intentional 1-pin parts such as ground, `VCC`, clock, logic input/output, and pin
+  markers), nodes with no DC path to ground (treating ideal capacitors and current sources as DC-open, and skipping
+  groundless purely-digital circuits), and pure ideal voltage-source loops. When Nodalys fails to converge, it also
+  reports the unknown with the largest residual and its connected parts. Offending nodes and components are highlighted
+  on the canvas in warning amber or error red until the schematic is edited; click any targeted diagnostic row in the
+  status bar popup to pan and frame it on the schematic.
 
 ## Live Runs & Schematic Effects
 

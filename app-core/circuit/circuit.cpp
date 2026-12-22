@@ -111,6 +111,16 @@ void Circuit::NameNet(const std::string_view net, const int node) {
 }
 
 /**
+ * @brief   Records a node touched by a schematic-only pin or logic display that is omitted from netlist entries.
+ * @param[in] node  Node number connected to the pin or display.
+ */
+void Circuit::MarkObservedNode(const int node) {
+    if (node > 0) {
+        m_ObservedNodes.insert(node);
+    }
+}
+
+/**
  * @brief   Sets the options of the solver, which the netlist writes and the backends read.
  * @param[in] options  Tolerances, integration method and nominal temperature.
  */
@@ -252,6 +262,23 @@ std::optional<int> Circuit::FindNodeOfNet(const std::string_view net) const {
  */
 const std::map<std::string, int, std::less<>> &Circuit::GetNets() const {
     return m_NodeOfNet;
+}
+
+/**
+ * @brief   Returns the nodes touched by schematic-only pins or logic displays.
+ * @return  Set of observed node numbers.
+ */
+const std::set<int> &Circuit::GetObservedNodes() const {
+    return m_ObservedNodes;
+}
+
+/**
+ * @brief   Tells whether a node is connected to a schematic-only pin or logic display.
+ * @param[in] node  Node number to query.
+ * @return  True when MarkObservedNode() recorded `node`.
+ */
+bool Circuit::IsObservedNode(const int node) const {
+    return m_ObservedNodes.contains(node);
 }
 
 /**

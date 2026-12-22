@@ -114,6 +114,7 @@ std::expected<std::vector<double>, std::string> SolveOperatingPoint(CompiledCirc
     time.AppliesNodesets = !is_warm;
     const NewtonOutcome outcome = SolveNewton(compiled, x_dc, time, options);
     if (!outcome.Converged) {
+        RecordFailureDiagnostic(outcome, "operating point", messages);
         return std::unexpected(DescribeFailure(std::string(failure_message), outcome));
     }
     DescribeOutcome(outcome, "operating point", messages);
@@ -135,6 +136,24 @@ void DescribeOutcome(const NewtonOutcome &outcome, const char *analysis, std::ve
         text += std::format(" (with {})", outcome.Strategy);
     }
     messages->push_back({std::move(text), false});
+}
+
+/**
+ * @brief   Records a structured failure diagnostic pointing at the unknown with the largest residual, when available.
+ * @param[in]  outcome   Failed Newton solve outcome.
+ * @param[in]  analysis  What was solved, such as "operating point".
+ * @param[out] messages  Receives the diagnostic; may be null.
+ */
+void RecordFailureDiagnostic(const NewtonOutcome &outcome,
+                             const char *analysis,
+                             std::vector<DiagnosticMessage> *messages) {
+    if (!messages || (outcome.WorstResidualNode <= 0 && outcome.WorstResidualElement.empty())) {
+        return;
+    }
+    const std::string text = DescribeFailure(std::format("nodalys: {} failed to converge", analysis), outcome);
+    const std::optional<NodeId> node =
+        outcome.WorstResidualNode > 0 ? std::optional<NodeId>(outcome.WorstResidualNode) : std::nullopt;
+    messages->push_back({.Text = text, .IsError = true, .Node = node, .Element = outcome.WorstResidualElement});
 }
 
 /**

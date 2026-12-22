@@ -16,6 +16,41 @@
 
 namespace GUI {
 
+namespace {
+
+bool HasFocusTarget(const std::optional<int> node, const std::vector<std::string> &component_names) {
+    return node.has_value() || !component_names.empty();
+}
+
+std::optional<DiagnosticFocusTarget> FindErrorFocusTarget(const RunStatus &status) {
+    for (const Core::SimulatorMessage &message : status.Messages) {
+        if (message.FromErrorStream && HasFocusTarget(message.Node, message.ComponentNames)) {
+            return DiagnosticFocusTarget{.Node = message.Node, .ComponentNames = message.ComponentNames};
+        }
+    }
+    return std::nullopt;
+}
+
+bool DrawClickableDiagnostic(const std::string_view id,
+                             const std::string &text,
+                             const ImVec4 &color,
+                             const bool is_clickable) {
+    ImGui::PushStyleColor(ImGuiCol_Text, color);
+    bool is_clicked = false;
+    if (is_clickable) {
+        ImGui::PushID(id.data(), id.data() + id.size());
+        is_clicked = ImGui::Selectable(text.c_str(), false, ImGuiSelectableFlags_DontClosePopups);
+        ImGui::SetItemTooltip("Click to focus on the schematic");
+        ImGui::PopID();
+    } else {
+        ImGui::TextUnformatted(text.c_str());
+    }
+    ImGui::PopStyleColor();
+    return is_clicked;
+}
+
+} // namespace
+
 /**
  * @brief   "Transient running", with the share done when the run reports one.
  * @param[in] analysis_name  Display name of the running analysis.
@@ -142,15 +177,21 @@ RunStatusLine DescribeRunStatus(const AnalysisControls &controls, const std::opt
 }
 
 /**
- * @brief   Draws what the last run of an analysis reported: its error or its warnings, and the ngspice output.
+ * @brief   Draws what the last run of an analysis reported: its error or its warnings, structural diagnostics, and the
+ *          ngspice output.
  * @param[in] controls  Controls that ran the analysis.
  * @param[in] analysis  Analysis whose last run is shown.
+ * @return  The schematic target of a diagnostic clicked by the user, or no value when none was clicked.
  */
-void DrawRunReport(const AnalysisControls &controls, const Analysis analysis) {
+std::optional<DiagnosticFocusTarget> DrawRunReport(const AnalysisControls &controls, const Analysis analysis) {
     const RunStatus &status = controls.GetRunStatus(analysis);
+    std::optional<DiagnosticFocusTarget> clicked;
     ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetFontSize() * 30.0f);
     if (status.Error) {
-        ImGui::TextColored(GetErrorTextColor(), "%s", status.Error->c_str());
+        const std::optional<DiagnosticFocusTarget> error_target = FindErrorFocusTarget(status);
+        if (DrawClickableDiagnostic("error", *status.Error, GetErrorTextColor(), error_target.has_value())) {
+            clicked = error_target;
+        }
     } else if (controls.GetOutcome(analysis) != RunOutcome::NONE) {
         // Without an error, the outcome is None exactly when the analysis has no result
         ImGui::Text("%s done", GetAnalysisName(analysis));
@@ -165,17 +206,28 @@ void DrawRunReport(const AnalysisControls &controls, const Analysis analysis) {
     } else {
         ImGui::TextDisabled("No results for the current circuit");
     }
-    ImGui::PopTextWrapPos();
-    if (status.Messages.empty() || !ImGui::CollapsingHeader("ngspice output")) {
-        return;
-    }
-    for (const Core::SimulatorMessage &message : status.Messages) {
-        if (message.FromErrorStream) {
-            ImGui::TextColored(GetWarningTextColor(), "%s", message.Text.c_str());
-        } else {
-            ImGui::TextUnformatted(message.Text.c_str());
+    for (std::size_t index = 0; index < status.Diagnostics.size(); ++index) {
+        const Core::StructuralDiagnostic &diagnostic = status.Diagnostics[index];
+        const bool is_clickable = HasFocusTarget(diagnostic.Node, diagnostic.ComponentNames);
+        const std::string id = std::format("diag_{}", index);
+        if (DrawClickableDiagnostic(id, diagnostic.Message, GetWarningTextColor(), is_clickable)) {
+            clicked = DiagnosticFocusTarget{.Node = diagnostic.Node, .ComponentNames = diagnostic.ComponentNames};
         }
     }
+    ImGui::PopTextWrapPos();
+    if (status.Messages.empty() || !ImGui::CollapsingHeader("ngspice output")) {
+        return clicked;
+    }
+    for (std::size_t index = 0; index < status.Messages.size(); ++index) {
+        const Core::SimulatorMessage &message = status.Messages[index];
+        const bool is_clickable = HasFocusTarget(message.Node, message.ComponentNames);
+        const ImVec4 color = message.FromErrorStream ? GetWarningTextColor() : ImGui::GetStyleColorVec4(ImGuiCol_Text);
+        const std::string id = std::format("msg_{}", index);
+        if (DrawClickableDiagnostic(id, message.Text, color, is_clickable)) {
+            clicked = DiagnosticFocusTarget{.Node = message.Node, .ComponentNames = message.ComponentNames};
+        }
+    }
+    return clicked;
 }
 
 } // namespace GUI

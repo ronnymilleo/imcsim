@@ -79,7 +79,8 @@ void AnalysisControls::StartPowerSweep(const Core::Circuit &circuit, const Core:
                      RecordRunOutcome(Analysis::HARMONIC_BALANCE,
                                       StoreResult(std::move(run.Result),
                                                   [this](auto result) { m_Results.SetPowerSweep(std::move(result)); }),
-                                      std::move(run.Messages));
+                                      std::move(run.Messages),
+                                      std::move(run.Diagnostics));
                  }));
 }
 
@@ -105,7 +106,8 @@ void AnalysisControls::StartLoadPull(const Core::Circuit &circuit, const Core::H
                      RecordRunOutcome(Analysis::HARMONIC_BALANCE,
                                       StoreResult(std::move(run.Result),
                                                   [this](auto result) { m_Results.SetLoadPull(std::move(result)); }),
-                                      std::move(run.Messages));
+                                      std::move(run.Messages),
+                                      std::move(run.Diagnostics));
                  }));
 }
 

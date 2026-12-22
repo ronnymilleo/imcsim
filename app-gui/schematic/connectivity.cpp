@@ -373,7 +373,11 @@ Core::Circuit BuildCircuit(const std::vector<std::unique_ptr<UIElement>> &elemen
         // as S-parameter ports and the initial voltages apart
         const Core::ComponentType type = element->GetComponent().GetType();
         if (Core::IsSubcircuitPin(type)) {
-            AddPort(circuit, element->GetComponent(), connectivity.GetNode(element->GetTerminals().front()));
+            const std::optional<int> node = connectivity.GetNode(element->GetTerminals().front());
+            AddPort(circuit, element->GetComponent(), node);
+            if (node) {
+                circuit.MarkObservedNode(*node);
+            }
             continue;
         }
         if (type == Core::ComponentType::INITIAL_VOLTAGE || type == Core::ComponentType::NODESET) {
@@ -387,8 +391,15 @@ Core::Circuit BuildCircuit(const std::vector<std::unique_ptr<UIElement>> &elemen
             }
             continue;
         }
-        if (type == Core::ComponentType::NET_LABEL || type == Core::ComponentType::BUS_TAP
-            || Core::IsLogicDisplay(type)) {
+        if (Core::IsLogicDisplay(type)) {
+            for (const GridPoint terminal : element->GetTerminals()) {
+                if (const std::optional<int> node = connectivity.GetNode(terminal)) {
+                    circuit.MarkObservedNode(*node);
+                }
+            }
+            continue;
+        }
+        if (type == Core::ComponentType::NET_LABEL || type == Core::ComponentType::BUS_TAP) {
             continue;
         }
         std::vector<int> nodes;
