@@ -14,6 +14,7 @@
 #include "schematic/preferences.h"
 #include "schematic/schematic.h"
 #include "schematic/schematic_file_actions.h"
+#include "windows/annotation_popover.h"
 #include "windows/canvas_pointer.h"
 #include "windows/part_editor.h"
 #include "windows/part_popover.h"
@@ -32,6 +33,7 @@ struct ModeInput {
     SchematicOverlays &Overlays;
     PartEditor &Part;
     PartPopover &Popover;
+    AnnotationPopover &NotePopover;
     SchematicFileActions &Files;
     const Preferences &UserPreferences;
     SchematicCanvas &Canvas;
@@ -44,6 +46,7 @@ std::optional<EditorMode> HandleMode(SelectingMode &mode, const ModeInput &input
 std::optional<EditorMode> HandleMode(PlacingMode &mode, const ModeInput &input);
 std::optional<EditorMode> HandleMode(WiringMode &mode, const ModeInput &input);
 std::optional<EditorMode> HandleMode(ProbingMode &mode, const ModeInput &input);
+std::optional<EditorMode> HandleMode(NoteMode &mode, const ModeInput &input);
 std::optional<EditorMode> HandleMode(PastingMode &mode, const ModeInput &input);
 
 } // namespace GUI

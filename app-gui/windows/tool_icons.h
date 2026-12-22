@@ -23,6 +23,7 @@ enum class ToolIcon {
     WIRE,
     BUS,
     PROBE,
+    NOTE,
     UNDO,
     REDO,
     FIT

@@ -33,7 +33,9 @@ struct GroupDrag {
     GridPoint StartCursor;
     std::set<std::size_t> Elements;
     std::set<std::size_t> Wires;
+    std::set<std::size_t> Annotations;
     std::vector<GridPoint> StartPositions;
+    std::vector<GridPoint> StartAnnotationPositions;
     /// The terminals of the dragged parts where the drag started, and those of the parts that stay; each frame
     /// fills in where the dragged ones are now.
     TerminalMove StartTerminals;
@@ -91,6 +93,12 @@ struct WiringMode {
 struct ProbingMode {};
 
 /**
+ * @struct  NoteMode
+ * @brief   A note preview follows the cursor, and clicking places a free-form text annotation and opens its editor.
+ */
+struct NoteMode {};
+
+/**
  * @struct  PastingMode
  * @brief   What was read from the clipboard or a file follows the cursor until a click places it.
  */
@@ -99,7 +107,7 @@ struct PastingMode {
 };
 
 /// The one mode the editor is in; starting another leaves it.
-using EditorMode = std::variant<SelectingMode, PlacingMode, WiringMode, ProbingMode, PastingMode>;
+using EditorMode = std::variant<SelectingMode, PlacingMode, WiringMode, ProbingMode, NoteMode, PastingMode>;
 
 // Modes
 bool IsSelecting(const EditorMode &mode);
@@ -107,8 +115,10 @@ std::optional<Core::ComponentType> GetPlacingType(const EditorMode &mode);
 
 // Status hints
 std::optional<std::string> DescribeMode(const EditorMode &mode);
-std::string
-DescribeSelecting(bool is_live, const std::optional<std::string> &selected_part, std::size_t selected_count);
+std::string DescribeSelecting(bool is_live,
+                              const std::optional<std::string> &selected_part,
+                              std::size_t selected_count,
+                              bool has_selected_annotation = false);
 std::string DescribeEditorHint(const EditorMode &mode, Schematic &schematic, bool is_live);
 
 // Placing

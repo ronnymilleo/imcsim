@@ -94,6 +94,32 @@ const std::vector<UIWire> &Schematic::GetWires() const {
 }
 
 /**
+ * @brief   Returns every free-form text note placed on the schematic.
+ * @return  The annotations, in the order they were added.
+ */
+const std::vector<TextAnnotation> &Schematic::GetAnnotations() const {
+    return m_Annotations;
+}
+
+/**
+ * @brief   Returns a text note for reading.
+ * @param[in] index  Index into GetAnnotations().
+ * @return  The annotation.
+ */
+const TextAnnotation &Schematic::GetAnnotation(const std::size_t index) const {
+    return m_Annotations[index];
+}
+
+/**
+ * @brief   Returns a text note for editing its position, text or font scale.
+ * @param[in] index  Index into GetAnnotations().
+ * @return  The annotation. Call MarkAnnotationModified() after changing it.
+ */
+TextAnnotation &Schematic::GetAnnotation(const std::size_t index) {
+    return m_Annotations[index];
+}
+
+/**
  * @brief   Returns the block definitions of the schematic.
  * @return  Every definition, in the order they were made, whether an instance uses it or not.
  */
@@ -193,20 +219,71 @@ void Schematic::SimplifyAllWires() {
     }
     m_Wires = std::move(simplified);
     if (!m_Selection.Wires.empty()) {
-        SetSelection({.Elements = m_Selection.Elements, .Wires = {}});
+        SetSelection({.Elements = m_Selection.Elements, .Wires = {}, .Annotations = m_Selection.Annotations});
     }
     m_History.NoteChange();
     InvalidateDerivedData();
 }
 
 /**
- * @brief   Deletes every selected element and wire, if any.
+ * @brief   Appends a free-form text note to the schematic without disturbing the electrical circuit.
+ * @param[in] annotation  Note to add; its FontScale is clamped to the allowed range.
+ */
+void Schematic::AddAnnotation(TextAnnotation annotation) {
+    annotation.FontScale = ClampAnnotationFontScale(annotation.FontScale);
+    m_Annotations.push_back(std::move(annotation));
+    MarkAnnotationModified();
+}
+
+/**
+ * @brief   Updates an existing text note when its position, text or scale differs.
+ * @param[in] index       Index into GetAnnotations().
+ * @param[in] annotation  New note content; its FontScale is clamped to the allowed range.
+ */
+void Schematic::UpdateAnnotation(const std::size_t index, TextAnnotation annotation) {
+    if (index >= m_Annotations.size()) {
+        return;
+    }
+    annotation.FontScale = ClampAnnotationFontScale(annotation.FontScale);
+    if (m_Annotations[index] == annotation) {
+        return;
+    }
+    m_Annotations[index] = std::move(annotation);
+    MarkAnnotationModified();
+}
+
+/**
+ * @brief   Removes a text note and keeps the remaining selection indices valid.
+ * @param[in] index  Index into GetAnnotations().
+ */
+void Schematic::DeleteAnnotation(const std::size_t index) {
+    if (index >= m_Annotations.size()) {
+        return;
+    }
+    m_Annotations.erase(m_Annotations.begin() + static_cast<std::ptrdiff_t>(index));
+    if (!m_Selection.Annotations.empty()) {
+        std::set<std::size_t> updated;
+        for (const std::size_t selected : m_Selection.Annotations) {
+            if (selected < index) {
+                updated.insert(selected);
+            } else if (selected > index) {
+                updated.insert(selected - 1);
+            }
+        }
+        SetSelection({.Elements = m_Selection.Elements, .Wires = m_Selection.Wires, .Annotations = std::move(updated)});
+    }
+    MarkAnnotationModified();
+}
+
+/**
+ * @brief   Deletes every selected element, wire and annotation, if any.
  * @note    Wires attached to a deleted element stay in place, like in LTspice.
  */
 void Schematic::DeleteSelection() {
     if (!HasSelection()) {
         return;
     }
+    const bool touches_circuit = !m_Selection.Elements.empty() || !m_Selection.Wires.empty();
     // Highest index first, so the indices still to erase stay valid
     for (auto index = m_Selection.Elements.rbegin(); index != m_Selection.Elements.rend(); ++index) {
         m_Elements.erase(m_Elements.begin() + static_cast<std::ptrdiff_t>(*index));
@@ -214,8 +291,17 @@ void Schematic::DeleteSelection() {
     for (auto index = m_Selection.Wires.rbegin(); index != m_Selection.Wires.rend(); ++index) {
         m_Wires.erase(m_Wires.begin() + static_cast<std::ptrdiff_t>(*index));
     }
+    for (auto index = m_Selection.Annotations.rbegin(); index != m_Selection.Annotations.rend(); ++index) {
+        if (*index < m_Annotations.size()) {
+            m_Annotations.erase(m_Annotations.begin() + static_cast<std::ptrdiff_t>(*index));
+        }
+    }
     ClearSelection();
-    MarkModified();
+    if (touches_circuit) {
+        MarkModified();
+    } else {
+        MarkAnnotationModified();
+    }
 }
 
 /**
@@ -257,16 +343,19 @@ void Schematic::Clear() {
  * @param[in] settings     New simulation settings.
  * @param[in] subcircuits  New block definitions.
  * @param[in] models       New library models.
+ * @param[in] annotations  New text notes.
  * @note    The schematic becomes unmodified and the undo history starts over; the file path is kept.
  */
 void Schematic::Replace(std::vector<std::unique_ptr<UIElement>> elements,
                         std::vector<UIWire> wires,
                         SimulationSettings settings,
                         std::vector<SavedSubcircuit> subcircuits,
-                        std::vector<Core::LibraryModel> models) {
+                        std::vector<Core::LibraryModel> models,
+                        std::vector<TextAnnotation> annotations) {
     ClearSelection();
     m_Elements = std::move(elements);
     m_Wires = std::move(wires);
+    m_Annotations = std::move(annotations);
     m_Blocks = BlockLibrary(std::move(subcircuits), std::move(models));
     m_SimulationSettings = std::move(settings);
     ++m_SimulationSettingsVersion;
@@ -511,7 +600,7 @@ void Schematic::CopyDefinitionsFrom(const Schematic &library, const std::string_
  * @param[in] index  Index into GetElements().
  */
 void Schematic::SelectElement(const std::size_t index) {
-    SetSelection({.Elements = {index}, .Wires = {}});
+    SetSelection({.Elements = {index}, .Wires = {}, .Annotations = {}});
 }
 
 /**
@@ -519,7 +608,15 @@ void Schematic::SelectElement(const std::size_t index) {
  * @param[in] index  Index into GetWires().
  */
 void Schematic::SelectWire(const std::size_t index) {
-    SetSelection({.Elements = {}, .Wires = {index}});
+    SetSelection({.Elements = {}, .Wires = {index}, .Annotations = {}});
+}
+
+/**
+ * @brief   Selects a text annotation, replacing the previous selection.
+ * @param[in] index  Index into GetAnnotations().
+ */
+void Schematic::SelectAnnotation(const std::size_t index) {
+    SetSelection({.Elements = {}, .Wires = {}, .Annotations = {index}});
 }
 
 /**
@@ -557,6 +654,15 @@ bool Schematic::IsWireSelected(const std::size_t index) const {
 }
 
 /**
+ * @brief   Tells whether a text annotation is selected.
+ * @param[in] index  Index into GetAnnotations().
+ * @return  True when the annotation is in the selection.
+ */
+bool Schematic::IsAnnotationSelected(const std::size_t index) const {
+    return m_Selection.Annotations.contains(index);
+}
+
+/**
  * @brief   Returns what is selected.
  * @return  Indices into GetElements() and GetWires(), in order.
  */
@@ -578,10 +684,23 @@ bool Schematic::HasSelection() const {
  * @note    Editing a part, such as its value, applies to one part at a time, so this is what those edits ask for.
  */
 UIElement *Schematic::GetSelectedElement() {
-    if (m_Selection.Elements.size() != 1 || !m_Selection.Wires.empty()) {
+    if (m_Selection.Elements.size() != 1 || !m_Selection.Wires.empty() || !m_Selection.Annotations.empty()) {
         return nullptr;
     }
     return m_Elements[*m_Selection.Elements.begin()].get();
+}
+
+/**
+ * @brief   Returns the selected text annotation when it is the only thing selected.
+ * @return  The annotation, or nullptr when there is no selection, anything else is selected, or several notes are
+ *          selected.
+ */
+TextAnnotation *Schematic::GetSelectedAnnotation() {
+    if (m_Selection.Annotations.size() != 1 || !m_Selection.Elements.empty() || !m_Selection.Wires.empty()) {
+        return nullptr;
+    }
+    const std::size_t index = *m_Selection.Annotations.begin();
+    return index < m_Annotations.size() ? &m_Annotations[index] : nullptr;
 }
 
 /**
@@ -687,6 +806,14 @@ void Schematic::MarkModified() {
     m_Modified = true;
     m_History.NoteChange();
     InvalidateDerivedData();
+}
+
+/**
+ * @brief   Records an annotation-only change so the document is unsaved and undone without dropping simulation results.
+ */
+void Schematic::MarkAnnotationModified() {
+    m_Modified = true;
+    m_History.NoteChange();
 }
 
 /**
@@ -958,7 +1085,8 @@ std::string Schematic::TakeSnapshot() const {
                          m_SimulationSettings,
                          {},
                          m_Blocks.GetSubcircuits(),
-                         m_Blocks.GetLibraryModels());
+                         m_Blocks.GetLibraryModels(),
+                         m_Annotations);
 }
 
 /**
@@ -972,6 +1100,7 @@ void Schematic::RestoreSnapshot(const std::string &snapshot) {
     ClearSelection();
     m_Elements = std::move(loaded->Elements);
     m_Wires = std::move(loaded->Wires);
+    m_Annotations = std::move(loaded->Annotations);
     m_Blocks = BlockLibrary(std::move(loaded->Subcircuits), std::move(loaded->Models));
     if (loaded->Settings != m_SimulationSettings) {
         m_SimulationSettings = std::move(loaded->Settings);

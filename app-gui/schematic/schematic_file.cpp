@@ -6,6 +6,7 @@
 #include "schematic/schematic_file.h"
 
 #include "nlohmann/json.hpp"
+#include "schematic/file_annotations.h"
 #include "schematic/file_elements.h"
 #include "schematic/file_json.h"
 #include "schematic/file_library_models.h"
@@ -29,7 +30,8 @@ std::string WriteDocument(const std::span<const UIElement *const> elements,
                           const SimulationSettings &settings,
                           const SavedMeasurements &measurements,
                           const std::span<const SavedSubcircuit> subcircuits,
-                          const std::span<const Core::LibraryModel> models) {
+                          const std::span<const Core::LibraryModel> models,
+                          const std::vector<TextAnnotation> &annotations) {
     nlohmann::json document = {
         {"format", FORMAT_NAME},
         {"version", FORMAT_VERSION},
@@ -37,6 +39,9 @@ std::string WriteDocument(const std::span<const UIElement *const> elements,
         {"wires", WriteWires(wires)},
         {"simulation", WriteSettings(settings)},
     };
+    if (!annotations.empty()) {
+        document["annotations"] = WriteAnnotations(annotations);
+    }
     if (!subcircuits.empty()) {
         document["subcircuits"] = WriteSubcircuits(subcircuits);
     }
@@ -60,6 +65,7 @@ std::string WriteDocument(const std::span<const UIElement *const> elements,
  * @param[in] measurements  Traces the plots show; the key is left out when there are none.
  * @param[in] subcircuits   Project-local definitions, including their internal elements and wires.
  * @param[in] models        Device models imported from libraries, as their text.
+ * @param[in] annotations   Free-form text notes placed on the canvas; the key is left out when there are none.
  * @return  The file contents, indented for reading and diffing. Values are plain numbers, never suffixed text, except
  *          for subcircuit parameter references saved as strings such as "{RESISTANCE}".
  */
@@ -68,28 +74,31 @@ std::string SaveSchematic(const std::vector<std::unique_ptr<UIElement>> &element
                           const SimulationSettings &settings,
                           const SavedMeasurements &measurements,
                           const std::span<const SavedSubcircuit> subcircuits,
-                          const std::span<const Core::LibraryModel> models) {
+                          const std::span<const Core::LibraryModel> models,
+                          const std::vector<TextAnnotation> &annotations) {
     std::vector<const UIElement *> pointers;
     for (const auto &element : elements) {
         pointers.push_back(element.get());
     }
-    return WriteDocument(pointers, wires, settings, measurements, subcircuits, models);
+    return WriteDocument(pointers, wires, settings, measurements, subcircuits, models, annotations);
 }
 
 /**
- * @brief   Writes some parts and wires as a schematic of their own, for the clipboard.
- * @param[in] elements  Parts to write, which stay where they are.
+ * @brief   Writes some parts, wires and notes as a schematic of their own, for the clipboard.
+ * @param[in] elements     Parts to write, which stay where they are.
  * @param[in] wires        Wire segments to write.
  * @param[in] subcircuits  Definitions referenced by the copied instances.
  * @param[in] models       Library models the copied parts use.
+ * @param[in] annotations  Text notes to write.
  * @return  The same JSON a file holds, with the default settings and no measurements, so it loads back with
  *          LoadSchematic().
  */
 std::string SaveParts(std::span<const UIElement *const> elements,
                       const std::vector<UIWire> &wires,
                       const std::span<const SavedSubcircuit> subcircuits,
-                      const std::span<const Core::LibraryModel> models) {
-    return WriteDocument(elements, wires, {}, {}, subcircuits, models);
+                      const std::span<const Core::LibraryModel> models,
+                      const std::vector<TextAnnotation> &annotations) {
+    return WriteDocument(elements, wires, {}, {}, subcircuits, models, annotations);
 }
 
 /**
@@ -123,6 +132,7 @@ std::expected<LoadedSchematic, std::string> LoadSchematic(const std::string_view
     schematic.Subcircuits = ReadSubcircuits(document, schematic.Warnings);
     ReadElements(document, schematic.Subcircuits, schematic.Elements, schematic.Warnings);
     ReadWires(document, WireWording::SPECIFIC, schematic.Wires, schematic.Warnings);
+    ReadAnnotations(document, schematic.Annotations, schematic.Warnings);
     schematic.Settings = ReadSettings(document, schematic.Warnings);
     schematic.Measurements = ReadMeasurements(document, schematic.Warnings);
     return schematic;

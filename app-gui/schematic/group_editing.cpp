@@ -38,17 +38,25 @@ void TransformElement(UIElement &element, const PointTransform &transform) {
 
 /**
  * @brief   Finds the point a selection turns or mirrors about.
- * @param[in] elements   Parts of the schematic.
- * @param[in] wires      Wires of the schematic.
- * @param[in] selection  The selected parts and wires.
- * @return  The position of the part when it is the only thing selected, so it turns in place; otherwise the middle
- *          of the box around the positions of the selected parts and the ends of the selected wires, on the grid.
+ * @param[in] elements     Parts of the schematic.
+ * @param[in] wires        Wires of the schematic.
+ * @param[in] selection    The selected parts, wires and annotations.
+ * @param[in] annotations  Text notes of the schematic.
+ * @return  The position of the single selected part or annotation so it pivots in place; otherwise the middle of the
+ *          box around the positions of the selected parts, wires and annotations, on the grid.
  */
 GridPoint FindPivot(const std::vector<std::unique_ptr<UIElement>> &elements,
                     const std::vector<UIWire> &wires,
-                    const Selection &selection) {
-    if (selection.Elements.size() == 1 && selection.Wires.empty()) {
+                    const Selection &selection,
+                    const std::vector<TextAnnotation> &annotations) {
+    if (selection.Elements.size() == 1 && selection.Wires.empty() && selection.Annotations.empty()) {
         return elements[*selection.Elements.begin()]->GetPosition();
+    }
+    if (selection.Elements.empty() && selection.Wires.empty() && selection.Annotations.size() == 1) {
+        const std::size_t index = *selection.Annotations.begin();
+        if (index < annotations.size()) {
+            return annotations[index].Position;
+        }
     }
     std::vector<GridPoint> points;
     for (const std::size_t index : selection.Elements) {
@@ -57,6 +65,11 @@ GridPoint FindPivot(const std::vector<std::unique_ptr<UIElement>> &elements,
     for (const std::size_t index : selection.Wires) {
         points.push_back(wires[index].GetStart());
         points.push_back(wires[index].GetEnd());
+    }
+    for (const std::size_t index : selection.Annotations) {
+        if (index < annotations.size()) {
+            points.push_back(annotations[index].Position);
+        }
     }
     if (points.empty()) {
         return {};

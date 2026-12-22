@@ -74,6 +74,7 @@ constexpr std::array SHORTCUTS = {
                    .Label = "B",
                    .Scope = Scope::CANVAS},
     EditorShortcut{.Command = EditorCommand::START_PROBING, .Chord = ImGuiKey_P, .Label = "P", .Scope = Scope::CANVAS},
+    EditorShortcut{.Command = EditorCommand::ADD_NOTE, .Chord = ImGuiKey_N, .Label = "N", .Scope = Scope::CANVAS},
     EditorShortcut{.Command = EditorCommand::PLACE_NET_LABEL,
                    .Chord = ImGuiKey_L,
                    .Label = "L",

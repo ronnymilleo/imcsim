@@ -7,8 +7,8 @@ Measurements](rf_and_plots.md).
 ## Interface & Navigation
 
 - **Command bar**: Sits directly below the menu bar. On the left: **Select**, **Wire (`W`)**, **Bus wire (`B`)**,
-  **Probe (`P`)**, **Undo**, **Redo**, and **Fit (`Home`)**. In the center: part search. On the right: analysis
-  selector, **Live**, and **Run (`F5`)** (pinned so Run stays reachable at any window width).
+  **Probe (`P`)**, **Note (`N`)**, **Undo**, **Redo**, and **Fit (`Home`)**. In the center: part search. On the
+  right: analysis selector, **Live**, and **Run (`F5`)** (pinned so Run stays reachable at any window width).
 - **Part rail**: Vertical strip of symbols on the left. Resistor, capacitor, inductor, ground, and op-amp have
   dedicated buttons. Grouped buttons (sources, supplies/labels, diodes, transistors, controlled sources, adjustable
   parts, switches, logic I/O, gates, flip-flops, logic blocks, Touchstone) show a corner mark—click to place the
@@ -48,7 +48,7 @@ Measurements](rf_and_plots.md).
 | Undo / Redo | `Ctrl+Z` / `Ctrl+Y` (or `Ctrl+Shift+Z`) | — |
 | Cut / Copy / Paste / Select All | `Ctrl+X` / `Ctrl+C` / `Ctrl+V` / `Ctrl+A` | Clipboard uses portable schematic text |
 | Delete selection | `Del` or `Backspace` | Removes selected parts and wires |
-| Wire / Bus wire / Probe | `W` / `B` / `P` | Enters drawing or probing mode |
+| Wire / Bus wire / Probe / Note | `W` / `B` / `P` / `N` | Enters drawing, probing, or text note mode |
 | Place Net Label / Bus Tap | `L` / `T` | Opens naming popover immediately |
 | Part search | `Space` | Over editor canvas |
 | Fit schematic | `Home` | Fits whole circuit in view |
@@ -70,6 +70,11 @@ Measurements](rf_and_plots.md).
 - **Import & examples**: **File > Import...**, **File > Insert Example**, or dropping a `.imcsim` file onto the
   window places that circuit on the cursor without replacing the current schematic (analysis settings and probes in
   the imported file are left out).
+- **Text notes (`N`)**: Click the **Note** toolbar button, choose **Edit > Add Note**, press `N`, or right-click empty
+  canvas to place a free-form annotation snapped to the grid. Notes support multiline text and adjustable scale (0.5x
+  to 4.0x), can be selected, box-selected, dragged, copied/pasted, deleted, and undone, and are saved in `.imcsim`
+  files and included in SVG exports. Double-click a note (or select it and press `Enter`) to edit it; notes are purely
+  visual and emit nothing in the SPICE netlist or simulation.
 - **Net labels (`L`)**: Join distant points by name without drawing wires. Names take 1–32 characters (`A–Z`,
   `0–9`, `_`, `-`, `.`), case-insensitive. `0` and `GND` act as ground; `VCC` joins all VCC symbols (avoid `VCC`
   for distinct supply rails). New labels default to the last entered name; unnamed labels show `?` and connect
@@ -82,7 +87,8 @@ Measurements](rf_and_plots.md).
   - *On a part*: properties, rotate, mirror, flip, `Switch to Ideal` / `Switch to Real` (for diodes, BJTs, MOSFETs,
     and op-amps), measure current, delete.
   - *On a wire*: measure voltage, delete.
-  - *On empty canvas*: find a part, run, fit. Right-clicking an item in a selection acts on the whole group.
+  - *On a note*: edit note, delete.
+  - *On empty canvas*: find a part, add note, run, fit. Right-clicking an item in a selection acts on the whole group.
 
 ## Standard Values
 

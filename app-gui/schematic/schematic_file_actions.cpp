@@ -306,7 +306,8 @@ void SchematicFileActions::OpenFile(const std::filesystem::path &path) {
                         std::move(loaded->Wires),
                         std::move(loaded->Settings),
                         std::move(loaded->Subcircuits),
-                        std::move(loaded->Models));
+                        std::move(loaded->Models),
+                        std::move(loaded->Annotations));
     m_Schematic.RestoreMeasurements(loaded->Measurements);
     m_Schematic.MarkSaved(path);
     m_Hooks.FrameSchematic();
@@ -329,7 +330,8 @@ void SchematicFileActions::OpenExample(const Example &example) {
                         std::move(loaded->Wires),
                         std::move(loaded->Settings),
                         std::move(loaded->Subcircuits),
-                        std::move(loaded->Models));
+                        std::move(loaded->Models),
+                        std::move(loaded->Annotations));
     m_Schematic.RestoreMeasurements(loaded->Measurements);
     m_Hooks.FrameSchematic();
 }
@@ -400,7 +402,8 @@ void SchematicFileActions::SaveFile(std::filesystem::path path) {
                                                      m_Schematic.GetSimulationSettings(),
                                                      m_Schematic.SaveMeasurements(),
                                                      m_Schematic.GetSubcircuits(),
-                                                     m_Schematic.GetLibraryModels()));
+                                                     m_Schematic.GetLibraryModels(),
+                                                     m_Schematic.GetAnnotations()));
     if (!written) {
         ShowMessages("Could not save the schematic", {written.error()});
         return;
@@ -476,7 +479,8 @@ void SchematicFileActions::DrawExportPopup() {
         m_ExportDark = true;
     }
     ImGui::Separator();
-    const bool empty = m_Schematic.GetElements().empty() && m_Schematic.GetWires().empty();
+    const bool empty =
+        m_Schematic.GetElements().empty() && m_Schematic.GetWires().empty() && m_Schematic.GetAnnotations().empty();
     if (empty) {
         ImGui::TextDisabled("Place some parts to export the schematic");
     }

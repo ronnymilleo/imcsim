@@ -30,16 +30,17 @@ bool WireIntersects(const UIWire &wire, const ImVec2 min, const ImVec2 max) {
  * @return  True when there are no elements and no wires.
  */
 bool Selection::Empty() const {
-    return Elements.empty() && Wires.empty();
+    return Elements.empty() && Wires.empty() && Annotations.empty();
 }
 
 /**
- * @brief   Picks consecutive elements and wires, such as those a paste just added.
- * @param[in] elements  Indices of the elements to pick.
- * @param[in] wires     Indices of the wires to pick.
- * @return  Every index of both ranges; an empty range picks nothing of its kind.
+ * @brief   Picks consecutive elements, wires and annotations, such as those a paste just added.
+ * @param[in] elements     Indices of the elements to pick.
+ * @param[in] wires        Indices of the wires to pick.
+ * @param[in] annotations  Indices of the text annotations to pick.
+ * @return  Every index of all ranges; an empty range picks nothing of its kind.
  */
-Selection MakeRangeSelection(const IndexRange elements, const IndexRange wires) {
+Selection MakeRangeSelection(const IndexRange elements, const IndexRange wires, const IndexRange annotations) {
     Selection picked;
     for (std::size_t index = elements.First; index < elements.First + elements.Count; ++index) {
         picked.Elements.insert(index);
@@ -47,30 +48,40 @@ Selection MakeRangeSelection(const IndexRange elements, const IndexRange wires) 
     for (std::size_t index = wires.First; index < wires.First + wires.Count; ++index) {
         picked.Wires.insert(index);
     }
+    for (std::size_t index = annotations.First; index < annotations.First + annotations.Count; ++index) {
+        picked.Annotations.insert(index);
+    }
     return picked;
 }
 
 /**
- * @brief   Picks what is under a point: one element or, when there is none, one wire.
+ * @brief   Picks what is under a point: an element, else an annotation, else a wire.
  * @param[in] elements        Parts of the schematic.
  * @param[in] wires           Wires of the schematic.
  * @param[in] world_pos       Point in world units, usually the cursor.
  * @param[in] wire_tolerance  How close, in world units, the point must be to a wire.
- * @return  Elements win over wires, and the most recently added item wins because it is drawn on top. Empty when
- *          nothing is there.
+ * @param[in] annotations     Text notes on the schematic.
+ * @return  Elements win over annotations, annotations win over wires, and the most recently added item wins because it
+ *          is drawn on top. Empty when nothing is there.
  */
 Selection PickAt(const std::vector<std::unique_ptr<UIElement>> &elements,
                  const std::vector<UIWire> &wires,
                  const ImVec2 world_pos,
-                 const float wire_tolerance) {
+                 const float wire_tolerance,
+                 const std::vector<TextAnnotation> &annotations) {
     for (std::size_t index = elements.size(); index-- > 0;) {
         if (elements[index]->Contains(world_pos)) {
-            return {.Elements = {index}, .Wires = {}};
+            return {.Elements = {index}, .Wires = {}, .Annotations = {}};
+        }
+    }
+    for (std::size_t index = annotations.size(); index-- > 0;) {
+        if (AnnotationContains(annotations[index], world_pos)) {
+            return {.Elements = {}, .Wires = {}, .Annotations = {index}};
         }
     }
     for (std::size_t index = wires.size(); index-- > 0;) {
         if (wires[index].IsNear(world_pos, wire_tolerance)) {
-            return {.Elements = {}, .Wires = {index}};
+            return {.Elements = {}, .Wires = {index}, .Annotations = {}};
         }
     }
     return {};
@@ -82,12 +93,14 @@ Selection PickAt(const std::vector<std::unique_ptr<UIElement>> &elements,
  * @param[in] wires            Wires of the schematic.
  * @param[in] corner           One corner of the box, in world units.
  * @param[in] opposite_corner  The other corner, in any position relative to the first.
- * @return  Every element whose symbol bounds and every wire that overlaps the box.
+ * @param[in] annotations      Text notes on the schematic.
+ * @return  Every element, wire and annotation that overlaps the box.
  */
 Selection PickInRectangle(const std::vector<std::unique_ptr<UIElement>> &elements,
                           const std::vector<UIWire> &wires,
                           const ImVec2 corner,
-                          const ImVec2 opposite_corner) {
+                          const ImVec2 opposite_corner,
+                          const std::vector<TextAnnotation> &annotations) {
     const ImVec2 min = {std::min(corner.x, opposite_corner.x), std::min(corner.y, opposite_corner.y)};
     const ImVec2 max = {std::max(corner.x, opposite_corner.x), std::max(corner.y, opposite_corner.y)};
     Selection picked;
@@ -99,6 +112,11 @@ Selection PickInRectangle(const std::vector<std::unique_ptr<UIElement>> &element
     for (std::size_t index = 0; index < wires.size(); ++index) {
         if (WireIntersects(wires[index], min, max)) {
             picked.Wires.insert(index);
+        }
+    }
+    for (std::size_t index = 0; index < annotations.size(); ++index) {
+        if (AnnotationIntersects(annotations[index], min, max)) {
+            picked.Annotations.insert(index);
         }
     }
     return picked;
@@ -137,13 +155,18 @@ Selection PickNode(const std::vector<UIWire> &wires, const Connectivity &connect
 }
 
 /**
- * @brief   Picks every element and every wire.
- * @param[in] elements  Parts of the schematic.
- * @param[in] wires     Wires of the schematic.
+ * @brief   Picks every element, wire and annotation.
+ * @param[in] elements     Parts of the schematic.
+ * @param[in] wires        Wires of the schematic.
+ * @param[in] annotations  Text notes on the schematic.
  * @return  All of them.
  */
-Selection PickAll(const std::vector<std::unique_ptr<UIElement>> &elements, const std::vector<UIWire> &wires) {
-    return MakeRangeSelection({.First = 0, .Count = elements.size()}, {.First = 0, .Count = wires.size()});
+Selection PickAll(const std::vector<std::unique_ptr<UIElement>> &elements,
+                  const std::vector<UIWire> &wires,
+                  const std::vector<TextAnnotation> &annotations) {
+    return MakeRangeSelection({.First = 0, .Count = elements.size()},
+                              {.First = 0, .Count = wires.size()},
+                              {.First = 0, .Count = annotations.size()});
 }
 
 /**
@@ -163,6 +186,7 @@ Selection Toggled(const Selection &current, const Selection &picked) {
     };
     toggle(result.Elements, picked.Elements);
     toggle(result.Wires, picked.Wires);
+    toggle(result.Annotations, picked.Annotations);
     return result;
 }
 
@@ -176,25 +200,33 @@ Selection Joined(const Selection &current, const Selection &picked) {
     Selection result = current;
     result.Elements.insert(picked.Elements.begin(), picked.Elements.end());
     result.Wires.insert(picked.Wires.begin(), picked.Wires.end());
+    result.Annotations.insert(picked.Annotations.begin(), picked.Annotations.end());
     return result;
 }
 
 /**
- * @brief   Lists the parts and wires a selection picks.
- * @param[in] elements   Parts of the schematic.
- * @param[in] wires      Wires of the schematic.
- * @param[in] selection  What is picked, by index into both lists.
- * @return  Pointers to the picked parts and copies of the picked wires, in index order.
+ * @brief   Lists the parts, wires and annotations a selection picks.
+ * @param[in] elements     Parts of the schematic.
+ * @param[in] wires        Wires of the schematic.
+ * @param[in] selection    What is picked, by index into the lists.
+ * @param[in] annotations  Text notes on the schematic.
+ * @return  Pointers to the picked parts and copies of the picked wires and annotations, in index order.
  */
 SelectedItems CollectSelected(const std::vector<std::unique_ptr<UIElement>> &elements,
                               const std::vector<UIWire> &wires,
-                              const Selection &selection) {
+                              const Selection &selection,
+                              const std::vector<TextAnnotation> &annotations) {
     SelectedItems selected;
     for (const std::size_t index : selection.Elements) {
         selected.Elements.push_back(elements[index].get());
     }
     for (const std::size_t index : selection.Wires) {
         selected.Wires.push_back(wires[index]);
+    }
+    for (const std::size_t index : selection.Annotations) {
+        if (index < annotations.size()) {
+            selected.Annotations.push_back(annotations[index]);
+        }
     }
     return selected;
 }

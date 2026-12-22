@@ -11,6 +11,7 @@
 #include "schematic/probing.h"
 #include "schematic/schematic_drawing.h"
 #include "schematic/selection.h"
+#include "schematic/text_annotation.h"
 #include "windows/turn_keys.h"
 #include <format>
 #include <string>
@@ -216,6 +217,33 @@ std::optional<EditorMode> HandleMode([[maybe_unused]] ProbingMode &mode, const M
 }
 
 /**
+ * @brief   Note mode: a preview follows the cursor on the grid; left click places a text note, selects it and opens
+ *          its editor popover immediately. Esc or right click cancels.
+ * @param[in,out] mode   Current note mode tag.
+ * @param[in]     input  Canvas pointer, schematic, popover and editor context for this frame.
+ * @return  `SelectingMode` once a note is placed or the mode is cancelled; none while waiting for a click.
+ */
+std::optional<EditorMode> HandleMode([[maybe_unused]] NoteMode &mode, const ModeInput &input) {
+    if (WantsToLeaveMode(input)) {
+        return SelectingMode{};
+    }
+    if (!input.Pointer.IsHovered) {
+        return std::nullopt;
+    }
+    const GridPoint position = Snap(input.Pointer.GetWorldPosition());
+    const TextAnnotation preview = {.Position = position, .Text = std::string(DEFAULT_ANNOTATION_TEXT)};
+    DrawTextAnnotation(input.Canvas, input.Pointer.View, preview, GetPreviewColor());
+    if (!ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+        return std::nullopt;
+    }
+    Schematic &schematic = input.Blocks.GetShown();
+    schematic.AddAnnotation(preview);
+    schematic.SelectAnnotation(schematic.GetAnnotations().size() - 1);
+    input.NotePopover.Open();
+    return SelectingMode{};
+}
+
+/**
  * @brief   Paste mode: the pasted group follows the cursor, half see-through, R rotates it, M mirrors it left to right
  *          and Shift+M top to bottom, Esc or right click cancels, and a left click places it and selects what was
  *          placed. Parts get the next free names of the schematic.
@@ -243,6 +271,9 @@ std::optional<EditorMode> HandleMode(PastingMode &mode, const ModeInput &input) 
     }
     for (const auto &element : group.Elements) {
         element->Draw(input.Canvas, input.Pointer.View, GetPreviewColor(), input.UserPreferences.Symbols);
+    }
+    for (const TextAnnotation &annotation : group.Annotations) {
+        DrawTextAnnotation(input.Canvas, input.Pointer.View, annotation, GetPreviewColor());
     }
     if (!ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
         return std::nullopt;

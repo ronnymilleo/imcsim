@@ -29,6 +29,7 @@
 #include "schematic/shortcuts.h"
 #include "schematic/wire_editing.h"
 #include "ui_elements/ui_element.h"
+#include "windows/annotation_popover.h"
 #include "windows/app_window.h"
 #include "windows/block_navigator.h"
 #include "windows/editor_context_menu.h"
@@ -146,6 +147,7 @@ private:
     bool m_WireVerticalFirst = false; ///< Whether wires go up or down before they turn, kept from one wire to the next.
     LiveInputHandler m_Live; ///< Live runs: what the mouse does to the parts set by hand, and the push button it holds.
     PartPopover m_Popover;   ///< Properties of the selected part, over the canvas.
+    AnnotationPopover m_NotePopover; ///< Multiline editor for the selected free-form text note.
     EditorContextMenu m_ContextMenu; ///< What a right click opens.
     /// ImGui closes a popup on Esc before the frame starts, so the editor checks the last frame to leave that
     /// Esc alone.
