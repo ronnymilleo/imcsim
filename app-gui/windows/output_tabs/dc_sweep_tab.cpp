@@ -27,6 +27,73 @@ namespace GUI {
 namespace {
 
 /**
+ * @brief   Tells whether a pinned DC sweep reference has a series on the given axis.
+ * @param[in] reference  Pinned reference snapshot, or null when none is pinned.
+ * @param[in] axis       Plot axis to check.
+ * @return  True when the reference is present and carries at least one series on @p axis.
+ */
+bool HasReferenceAxis(const SinglePlotReference *const reference, const ImAxis axis) {
+    return reference != nullptr && HasReferenceOnAxis(reference->Series, axis);
+}
+
+/**
+ * @brief   Draws the explanatory note above a stepped or Monte Carlo DC sweep plot.
+ * @param[in] sweep  DC sweep being plotted.
+ */
+void DrawSteppedSweepNote(const Core::DCSweep &sweep) {
+    if (sweep.SteppedSource.empty()) {
+        return;
+    }
+    const std::string note =
+        sweep.SteppedSource == MONTE_CARLO_PARAMETER
+            ? std::string("One curve per Monte Carlo run, the nominal one first, labeled where "
+                          "the curves part most")
+            : std::format("One curve per value of {}, labeled where the curves part most", sweep.SteppedSource);
+    ImGui::TextDisabled("%s", note.c_str());
+}
+
+/**
+ * @brief   Configures the axes of the DC sweep plot and draws any pinned reference overlay.
+ * @param[in] sweep          DC sweep being plotted.
+ * @param[in] first_math     Math channels of the first curve, used to determine auxiliary axes.
+ * @param[in] show_currents  Whether measured currents use the secondary axis.
+ * @param[in] reference      Pinned reference snapshot, or null when none is pinned.
+ * @param[in] schematic      Schematic providing measured-voltage state.
+ */
+void SetupDCPlotAxes(const Core::DCSweep &sweep,
+                     const std::vector<MathTrace> &first_math,
+                     const bool show_currents,
+                     const SinglePlotReference *const reference,
+                     const Schematic &schematic) {
+    const Core::DCSweepCurve &first_curve = sweep.Curves.front();
+    const bool has_ref_y1 = HasReferenceAxis(reference, ImAxis_Y1);
+    const bool has_ref_y2 = HasReferenceAxis(reference, ImAxis_Y2);
+    const bool has_ref_y3 = HasReferenceAxis(reference, ImAxis_Y3);
+    const bool has_voltages =
+        HasMeasuredVoltage(first_curve.NodeVoltages.size(), schematic) || UsesAxis(first_math, ImAxis_Y1) || has_ref_y1;
+    const bool has_other_axes = show_currents || !first_math.empty() || has_ref_y2 || has_ref_y3;
+    ImPlot::SetupAxes(sweep.SweptSource.c_str(),
+                      "Voltage",
+                      ImPlotAxisFlags_None,
+                      VoltageAxisFlags(has_voltages, has_other_axes));
+    ImPlot::SetupAxisFormat(ImAxis_X1, FormatAxisValue, const_cast<char *>(sweep.SweptUnit.c_str()));
+    ImPlot::SetupAxisFormat(ImAxis_Y1, FormatAxisValue, const_cast<char *>("V"));
+    if (show_currents) {
+        ImPlot::SetupAxis(ImAxis_Y2, "Current", ImPlotAxisFlags_AuxDefault);
+        ImPlot::SetupAxisFormat(ImAxis_Y2, FormatAxisValue, const_cast<char *>("A"));
+    }
+    const std::string third_unit = ThirdAxisUnit(first_math);
+    SetupMathAxes(first_math, show_currents, third_unit);
+    if (reference != nullptr && !reference->Series.empty()) {
+        SetupReferenceAxes(reference->Series,
+                           show_currents || UsesAxis(first_math, ImAxis_Y2),
+                           UsesAxis(first_math, ImAxis_Y3),
+                           reference->ThirdAxisUnit);
+        PlotReferenceSeries(reference->Xs, reference->Series);
+    }
+}
+
+/**
  * @brief   The number of points a curve holds, which a streamed or stopped sweep may leave partial.
  * @param[in] curve  One curve of the sweep.
  * @return  The points of its first non-ground node voltage, or of its first current when there is no such node.
@@ -39,6 +106,38 @@ std::size_t CurvePointCount(const Core::DCSweepCurve &curve) {
         return curve.Currents.front().Values.size();
     }
     return 0;
+}
+
+/**
+ * @brief   Plots all curves of the DC sweep along with their optional currents and math channels.
+ * @param[in] sweep          DC sweep being plotted.
+ * @param[in] math           Math channels per curve.
+ * @param[in] show_currents  Whether measured currents are plotted.
+ * @param[in] schematic      Schematic providing trace selection and naming.
+ * @return  The plotted traces, for cursor readout.
+ */
+std::vector<PlottedTrace> PlotSweepCurves(const Core::DCSweep &sweep,
+                                          const std::vector<std::vector<MathTrace>> &math,
+                                          const bool show_currents,
+                                          Schematic &schematic) {
+    const bool is_stepped = !sweep.SteppedSource.empty();
+    std::vector<PlottedTrace> plotted;
+    for (std::size_t curve_index = 0; curve_index < sweep.Curves.size(); ++curve_index) {
+        const Core::DCSweepCurve &curve = sweep.Curves[curve_index];
+        // A streamed or stopped sweep carries partial curves: plot only the points the curve has, not the whole axis
+        const std::size_t points = std::min(CurvePointCount(curve), sweep.SweptValues.size());
+        const std::vector<double> xs(sweep.SweptValues.begin(),
+                                     sweep.SweptValues.begin() + static_cast<std::ptrdiff_t>(points));
+        const std::string suffix = is_stepped ? " at " + FormatStepLabel(sweep, curve) : "";
+        PlotNodes(xs, curve.NodeVoltages, schematic, "V", suffix, plotted);
+        if (show_currents) {
+            PlotCurrents(xs, curve.Currents, schematic, "A", suffix, plotted);
+        }
+        if (curve_index < math.size()) {
+            PlotMath(xs, math[curve_index], suffix, plotted);
+        }
+    }
+    return plotted;
 }
 
 /**
@@ -99,26 +198,48 @@ DCSweepTab::DCSweepTab(Schematic &schematic, const ResultStore &results) : m_Sch
 
 /**
  * @brief   Draws the tab: the curves of the sweep and their statistics.
- * @param[in] frame  The math channels of each curve, and whether any trace is measured.
+ * @param[in]     frame      The math channels of each curve, and whether any trace is measured.
+ * @param[in,out] reference  Pinned DC sweep reference snapshot owned by OutputWindow, or null when unavailable.
  */
-void DCSweepTab::Draw(const FrameResults &frame) {
+void DCSweepTab::Draw(const FrameResults &frame, std::optional<SinglePlotReference> *reference) {
     const auto &dc_sweep = m_Results.GetDCSweep();
+    const bool has_reference = reference != nullptr && reference->has_value();
     if (!dc_sweep) {
         ImGui::TextDisabled("No DC sweep for the current circuit; pick it beside Run in the editor");
+        if (has_reference) {
+            const ReferenceAction action = DrawReferenceControls(false, true);
+            ImGui::SameLine();
+            ImGui::TextDisabled("Pinned reference kept; run again to compare");
+            if (action == ReferenceAction::CLEAR) {
+                reference->reset();
+            }
+        }
         return;
     }
+    const bool is_empty = !frame.AnythingMeasured && (frame.DCSweepMath.empty() || frame.DCSweepMath.front().empty());
+    const bool can_pin = reference != nullptr && !is_empty;
+    ReferenceAction action = ReferenceAction::NONE;
     DrawWithStatistics(
         [&] {
-            const bool is_empty =
-                !frame.AnythingMeasured && (frame.DCSweepMath.empty() || frame.DCSweepMath.front().empty());
             const float right_edge = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
-            ImGui::AlignTextToFramePadding();
-            ImGui::TextDisabled("%s", is_empty ? NOTHING_MEASURED : "");
+            if (is_empty) {
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextDisabled("%s", NOTHING_MEASURED);
+                ImGui::SameLine(0.0f, ImGui::GetFontSize());
+            }
+            action = DrawReferenceControls(can_pin, has_reference);
             DrawCursorToggle(m_Cursors, right_edge);
             DrawMathErrors(frame.DCSweepErrors);
-            DrawPlot(*dc_sweep, frame.DCSweepMath);
+            DrawPlot(*dc_sweep, frame.DCSweepMath, has_reference ? &**reference : nullptr);
         },
         [&] { DrawStatistics(*dc_sweep, frame.DCSweepMath); });
+    if (reference != nullptr) {
+        if (action == ReferenceAction::CLEAR) {
+            reference->reset();
+        } else if (action == ReferenceAction::PIN) {
+            *reference = CaptureDCSweepReference(*dc_sweep, frame.DCSweepMath, m_Schematic);
+        }
+    }
 }
 
 /**
@@ -146,7 +267,9 @@ ExportFigure DCSweepTab::BuildFigure(const FrameResults &frame) const {
 /**
  * @brief   Every curve of a family plots under the same label, so a trace keeps one color and one legend entry.
  */
-void DCSweepTab::DrawPlot(const Core::DCSweep &sweep, const std::vector<std::vector<MathTrace>> &math) {
+void DCSweepTab::DrawPlot(const Core::DCSweep &sweep,
+                          const std::vector<std::vector<MathTrace>> &math,
+                          const SinglePlotReference *reference) {
     static const std::vector<MathTrace> no_math;
     const std::vector<MathTrace> &first_math = math.empty() ? no_math : math.front();
     const Core::DCSweepCurve &first_curve = sweep.Curves.front();
@@ -154,50 +277,15 @@ void DCSweepTab::DrawPlot(const Core::DCSweep &sweep, const std::vector<std::vec
                       .Currents = ListMeasuredCurrents(first_curve.Currents, m_Schematic),
                       .MathLabels = ListMathLabels(first_math)};
     const bool show_currents = !shown.Currents.empty();
+    const bool has_reference = reference != nullptr && !reference->Series.empty();
     SetNextFits(m_Fit.TakeFits(m_Results.GetDCSweepVersion(), std::move(shown)), first_math);
-    const bool stepped = !sweep.SteppedSource.empty();
-    if (stepped) {
-        const std::string note =
-            sweep.SteppedSource == MONTE_CARLO_PARAMETER
-                ? std::string("One curve per Monte Carlo run, the nominal one first, labeled where "
-                              "the curves part most")
-                : std::format("One curve per value of {}, labeled where the curves part most", sweep.SteppedSource);
-        ImGui::TextDisabled("%s", note.c_str());
-    }
-    if (!BeginTracePlot("##dc", ImVec2(-1.0f, PlotHeight(1)))) {
+    DrawSteppedSweepNote(sweep);
+    if (!BeginTracePlot("##dc", ImVec2(-1.0f, PlotHeight(1)), has_reference)) {
         return;
     }
-    const bool has_voltages =
-        HasMeasuredVoltage(first_curve.NodeVoltages.size(), m_Schematic) || UsesAxis(first_math, ImAxis_Y1);
-    ImPlot::SetupAxes(sweep.SweptSource.c_str(),
-                      "Voltage",
-                      ImPlotAxisFlags_None,
-                      VoltageAxisFlags(has_voltages, show_currents || !first_math.empty()));
-    ImPlot::SetupAxisFormat(ImAxis_X1, FormatAxisValue, const_cast<char *>(sweep.SweptUnit.c_str()));
-    ImPlot::SetupAxisFormat(ImAxis_Y1, FormatAxisValue, const_cast<char *>("V"));
-    if (show_currents) {
-        ImPlot::SetupAxis(ImAxis_Y2, "Current", ImPlotAxisFlags_AuxDefault);
-        ImPlot::SetupAxisFormat(ImAxis_Y2, FormatAxisValue, const_cast<char *>("A"));
-    }
-    const std::string third_unit = ThirdAxisUnit(first_math);
-    SetupMathAxes(first_math, show_currents, third_unit);
-    std::vector<PlottedTrace> plotted;
-    for (std::size_t curve_index = 0; curve_index < sweep.Curves.size(); ++curve_index) {
-        const Core::DCSweepCurve &curve = sweep.Curves[curve_index];
-        // A streamed or stopped sweep carries partial curves: plot only the points the curve has, not the whole axis
-        const std::size_t points = std::min(CurvePointCount(curve), sweep.SweptValues.size());
-        const std::vector<double> xs(sweep.SweptValues.begin(),
-                                     sweep.SweptValues.begin() + static_cast<std::ptrdiff_t>(points));
-        const std::string suffix = stepped ? " at " + FormatStepLabel(sweep, curve) : "";
-        PlotNodes(xs, curve.NodeVoltages, m_Schematic, "V", suffix, plotted);
-        if (show_currents) {
-            PlotCurrents(xs, curve.Currents, m_Schematic, "A", suffix, plotted);
-        }
-        if (curve_index < math.size()) {
-            PlotMath(xs, math[curve_index], suffix, plotted);
-        }
-    }
-    if (stepped) {
+    SetupDCPlotAxes(sweep, first_math, show_currents, reference, m_Schematic);
+    const std::vector<PlottedTrace> plotted = PlotSweepCurves(sweep, math, show_currents, m_Schematic);
+    if (!sweep.SteppedSource.empty()) {
         LabelCurves(sweep, m_Schematic, show_currents, math);
     }
     DrawCursors(m_Cursors, false);

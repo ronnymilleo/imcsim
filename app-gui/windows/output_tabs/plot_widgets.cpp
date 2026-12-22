@@ -26,6 +26,12 @@ namespace {
 constexpr float DASH_LENGTH = 0.5f;
 constexpr float DASH_GAP = 0.3f;
 constexpr float DASH_WEIGHT = 1.5f;
+// Reference trace dashes, slightly finer and lighter than current dashes
+constexpr float REF_DASH_LENGTH = 0.35f;
+constexpr float REF_DASH_GAP = 0.25f;
+constexpr float REF_DASH_WEIGHT = 1.25f;
+constexpr const char *PIN_REF_LABEL = "Pin ref";
+constexpr const char *CLEAR_REF_LABEL = "Clear ref";
 /// The lines that mark the poles and zeros on a Bode plot are dashed and thin, so they stay visible without hiding the
 /// traces.
 constexpr float ROOT_MARKER_ALPHA = 0.85f;
@@ -34,6 +40,51 @@ constexpr float ROOT_MARKER_GAP = 4.0f;
 constexpr float ROOT_MARKER_WEIGHT = 1.5f;
 /// Labels of the lines take turns in this many rows at the top of the plot.
 constexpr int ROOT_LABEL_ROWS = 3;
+
+void PlotDashedPolyline(const std::string &legend_label,
+                        const std::string &fit_id,
+                        const std::vector<double> &xs,
+                        const std::vector<double> &ys,
+                        const std::size_t count,
+                        const ImU32 color,
+                        const float dash_length_em,
+                        const float gap_length_em,
+                        const float weight,
+                        const bool skip_nan) {
+    if (count == 0) {
+        return;
+    }
+    ImPlotSpec legend_spec;
+    legend_spec.LineColor = ImGui::ColorConvertU32ToFloat4(color);
+    ImPlot::PlotDummy(legend_label.c_str(), legend_spec);
+    ImPlotSpec fit_spec;
+    fit_spec.LineColor = ImVec4(0.0f, 0.0f, 0.0f, 0.0f);
+    fit_spec.Flags = skip_nan ? ImPlotLineFlags_SkipNaN : ImPlotLineFlags_None;
+    ImPlot::PlotLine(fit_id.c_str(), xs.data(), ys.data(), static_cast<int>(count), fit_spec);
+
+    // Samples closer than a pixel to the last one add nothing, and long transients have many of them
+    std::vector<ImVec2> points;
+    for (std::size_t index = 0; index < count; ++index) {
+        const ImVec2 point = ImPlot::PlotToPixels(xs[index], ys[index]);
+        if (skip_nan && (!std::isfinite(point.x) || !std::isfinite(point.y))) {
+            continue;
+        }
+        if (points.empty() || std::abs(point.x - points.back().x) >= 1.0f || std::abs(point.y - points.back().y) >= 1.0f
+            || index + 1 == count) {
+            points.push_back(point);
+        }
+    }
+    const float font_size = ImGui::GetFontSize();
+    const ImVec2 plot_min = ImPlot::GetPlotPos();
+    const ImVec2 plot_max = plot_min + ImPlot::GetPlotSize();
+    ImDrawList *draw_list = ImPlot::GetPlotDrawList();
+    ImPlot::PushPlotClipRect();
+    for (const LineSegment &dash :
+         SplitIntoDashes(points, dash_length_em * font_size, gap_length_em * font_size, plot_min, plot_max)) {
+        draw_list->AddLine(dash.Start, dash.End, color, weight);
+    }
+    ImPlot::PopPlotClipRect();
+}
 
 } // namespace
 
@@ -179,32 +230,16 @@ void PlotDashedLine(const std::string &label,
                     const std::vector<double> &xs,
                     const std::vector<double> &ys,
                     const ImU32 color) {
-    ImPlotSpec legend_spec;
-    legend_spec.LineColor = ImGui::ColorConvertU32ToFloat4(color);
-    ImPlot::PlotDummy(label.c_str(), legend_spec);
-    ImPlotSpec fit_spec;
-    fit_spec.LineColor = ImVec4(0.0f, 0.0f, 0.0f, 0.0f);
-    ImPlot::PlotLine(std::format("##{}", label).c_str(), xs.data(), ys.data(), static_cast<int>(xs.size()), fit_spec);
-
-    // Samples closer than a pixel to the last one add nothing, and long transients have many of them
-    std::vector<ImVec2> points;
-    for (std::size_t index = 0; index < xs.size(); ++index) {
-        const ImVec2 point = ImPlot::PlotToPixels(xs[index], ys[index]);
-        if (points.empty() || std::abs(point.x - points.back().x) >= 1.0f || std::abs(point.y - points.back().y) >= 1.0f
-            || index + 1 == xs.size()) {
-            points.push_back(point);
-        }
-    }
-    const float font_size = ImGui::GetFontSize();
-    const ImVec2 plot_min = ImPlot::GetPlotPos();
-    const ImVec2 plot_max = plot_min + ImPlot::GetPlotSize();
-    ImDrawList *draw_list = ImPlot::GetPlotDrawList();
-    ImPlot::PushPlotClipRect();
-    for (const LineSegment &dash :
-         SplitIntoDashes(points, DASH_LENGTH * font_size, DASH_GAP * font_size, plot_min, plot_max)) {
-        draw_list->AddLine(dash.Start, dash.End, color, DASH_WEIGHT);
-    }
-    ImPlot::PopPlotClipRect();
+    PlotDashedPolyline(label,
+                       std::format("##{}", label),
+                       xs,
+                       ys,
+                       std::min(xs.size(), ys.size()),
+                       color,
+                       DASH_LENGTH,
+                       DASH_GAP,
+                       DASH_WEIGHT,
+                       false);
 }
 
 /**
@@ -398,6 +433,90 @@ void DrawMathErrors(const std::vector<std::string> &errors) {
     for (const std::string &error : errors) {
         ImGui::TextColored(GetWarningTextColor(), "%s", error.c_str());
     }
+}
+
+/**
+ * @brief   Returns the width taken by the compact Pin ref / Clear ref buttons.
+ * @return  Total width in pixels, including the gap between the two buttons.
+ */
+float GetReferenceControlsWidth() {
+    const ImGuiStyle &style = ImGui::GetStyle();
+    return ImGui::CalcTextSize(PIN_REF_LABEL).x + ImGui::CalcTextSize(CLEAR_REF_LABEL).x + style.FramePadding.x * 4.0f
+         + style.ItemSpacing.x;
+}
+
+/**
+ * @brief   Draws the compact Pin ref and Clear ref buttons inline at the cursor.
+ * @param[in] can_pin        True when the active plot has a result with measured or math traces to pin.
+ * @param[in] has_reference  True when a pinned reference snapshot exists for this tab.
+ * @return  Which action the user clicked this frame, or ReferenceAction::NONE.
+ */
+ReferenceAction DrawReferenceControls(const bool can_pin, const bool has_reference) {
+    ReferenceAction action = ReferenceAction::NONE;
+    ImGui::BeginDisabled(!can_pin);
+    if (ImGui::SmallButton(PIN_REF_LABEL)) {
+        action = ReferenceAction::PIN;
+    }
+    ImGui::EndDisabled();
+    ImGui::SetItemTooltip("Pin the current measured traces as a translucent dashed reference for comparison");
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!has_reference);
+    if (ImGui::SmallButton(CLEAR_REF_LABEL)) {
+        action = ReferenceAction::CLEAR;
+    }
+    ImGui::EndDisabled();
+    ImGui::SetItemTooltip("Clear the pinned reference traces from this plot");
+    return action;
+}
+
+/**
+ * @brief   Sets up secondary and third Y axes required solely by pinned reference series.
+ * @param[in] series              Pinned reference series for the plot.
+ * @param[in] current_axis_ready  True when ImAxis_Y2 was already configured for live traces or math.
+ * @param[in] third_axis_ready    True when ImAxis_Y3 was already configured for live math.
+ * @param[in] third_unit          Unit of the pinned third axis, which must outlive the plot.
+ */
+void SetupReferenceAxes(const std::vector<ReferenceSeries> &series,
+                        const bool current_axis_ready,
+                        const bool third_axis_ready,
+                        const std::string &third_unit) {
+    if (!current_axis_ready && HasReferenceOnAxis(series, ImAxis_Y2)) {
+        ImPlot::SetupAxis(ImAxis_Y2, "Current", ImPlotAxisFlags_AuxDefault);
+        ImPlot::SetupAxisFormat(ImAxis_Y2, FormatAxisValue, const_cast<char *>("A"));
+    }
+    if (!third_axis_ready && HasReferenceOnAxis(series, ImAxis_Y3)) {
+        ImPlot::SetupAxis(ImAxis_Y3, third_unit.empty() ? "Math" : third_unit.c_str(), ImPlotAxisFlags_AuxDefault);
+        ImPlot::SetupAxisFormat(ImAxis_Y3, FormatAxisValue, const_cast<char *>(third_unit.c_str()));
+    }
+}
+
+/**
+ * @brief   Plots pinned reference series on their matching axes with translucent dashed styling and " (ref)" legend
+ *          labels.
+ * @param[in] xs      X values of the pinned snapshot.
+ * @param[in] series  Pinned Y series with axis, color and unit metadata.
+ * @note    Call before plotting live traces so current runs remain drawn clearly on top.
+ */
+void PlotReferenceSeries(const std::vector<double> &xs, const std::vector<ReferenceSeries> &series) {
+    for (std::size_t index = 0; index < series.size(); ++index) {
+        const ReferenceSeries &entry = series[index];
+        const std::size_t count = std::min(xs.size(), entry.Values.size());
+        if (count == 0) {
+            continue;
+        }
+        ImPlot::SetAxes(ImAxis_X1, entry.Axis);
+        PlotDashedPolyline(FormatReferenceLabel(entry.Label),
+                           std::format("##ref_{}", index),
+                           xs,
+                           entry.Values,
+                           count,
+                           ScaleAlpha(entry.Color, REFERENCE_LINE_ALPHA),
+                           REF_DASH_LENGTH,
+                           REF_DASH_GAP,
+                           REF_DASH_WEIGHT,
+                           true);
+    }
+    ImPlot::SetAxes(ImAxis_X1, ImAxis_Y1);
 }
 
 /**
