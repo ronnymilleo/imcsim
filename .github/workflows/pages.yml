@@ -1,0 +1,59 @@
+name: Documentation (GitHub Pages)
+
+on:
+  push:
+    branches: [develop, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Never cancel an active Pages deployment mid-publish
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    # Same pinned Arch Linux image as CI, which ships Doxygen 1.18 matching vendor/doxygen-awesome-css
+    container: archlinux:base-20261122.0.629543
+    steps:
+      - name: Install documentation dependencies
+        run: pacman -Syu --noconfirm --needed git doxygen graphviz tar gzip
+
+      - name: Check out the repository
+        uses: actions/checkout@v7
+
+      # The checkout belongs to another user than the container's, which git refuses to operate on
+      - name: Trust the checkout
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      # Fetch only the theme submodule so Pages builds stay fast without cloning SDL, Catch2, or ngspice
+      - name: Check out doxygen-awesome-css theme
+        run: git submodule update --init --depth 1 vendor/doxygen-awesome-css
+
+      - name: Build Doxygen HTML site
+        run: |
+          VERSION=$(sed -n 's/^[[:space:]]*VERSION[[:space:]]*\([0-9.]*\).*/\1/p' CMakeLists.txt | head -n 1)
+          (cat docs/doxygen/Doxyfile; printf '\nPROJECT_NUMBER = "%s"\nHAVE_DOT = YES\n' "$VERSION") | doxygen -
+          # Prevent GitHub Pages Jekyll from ignoring files/directories starting with an underscore
+          touch out/doxygen/html/.nojekyll
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: out/doxygen/html
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
