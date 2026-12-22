@@ -21,6 +21,70 @@
 
 namespace GUI {
 
+namespace {
+
+/**
+ * @struct  BodeReferenceView
+ * @brief   Borrowed pointers into an optional pinned Bode reference snapshot.
+ */
+struct BodeReferenceView {
+    const std::vector<double> *Frequencies = nullptr;
+    const std::vector<ReferenceSeries> *Magnitudes = nullptr;
+    const std::vector<ReferenceSeries> *Phases = nullptr;
+};
+
+BodeReferenceView MakeBodeReferenceView(const BodeReference *const reference) {
+    if (reference == nullptr) {
+        return {};
+    }
+    return {.Frequencies = &reference->Frequencies, .Magnitudes = &reference->Magnitudes, .Phases = &reference->Phases};
+}
+
+bool HasReferenceAxis(const BodeReference *const reference, const ImAxis axis) {
+    return reference != nullptr && HasReferenceOnAxis(reference->Magnitudes, axis);
+}
+
+std::string ResolveBodeThirdAxisName(const ACMathTraces &math, const BodeReference *const reference) {
+    const std::string live_unit = ThirdAxisUnit(math.Magnitudes);
+    if (!live_unit.empty()) {
+        return live_unit;
+    }
+    if (reference != nullptr && !reference->ThirdAxisUnit.empty()) {
+        return reference->ThirdAxisUnit;
+    }
+    return "Math";
+}
+
+void DrawEmptyACSweep(std::optional<BodeReference> *const reference) {
+    ImGui::TextDisabled("No AC sweep for the current circuit; pick it beside Run in the editor");
+    if (reference == nullptr || !reference->has_value()) {
+        return;
+    }
+    const ReferenceAction action = DrawReferenceControls(false, true);
+    ImGui::SameLine();
+    ImGui::TextDisabled("Pinned reference kept; run again to compare");
+    if (action == ReferenceAction::CLEAR) {
+        reference->reset();
+    }
+}
+
+void ApplyBodeReferenceAction(const ReferenceAction action,
+                              const Core::ACSweep &sweep,
+                              const ACMathTraces &math,
+                              Schematic &schematic,
+                              std::optional<BodeReference> *const reference) {
+    if (reference == nullptr) {
+        return;
+    }
+    if (action == ReferenceAction::CLEAR) {
+        reference->reset();
+    } else if (action == ReferenceAction::PIN) {
+        *reference = CaptureACSweepReference(sweep, math, schematic);
+    }
+}
+
+} // namespace
+
 /**
  * @brief   Creates the tab.
  * @param[in] schematic  Schematic that keeps the measurements and the names of nets; it must outlive the tab.
@@ -37,28 +101,20 @@ ACSweepTab::ACSweepTab(Schematic &schematic, ResultStore &results) : m_Schematic
  */
 void ACSweepTab::Draw(const FrameResults &frame, PlotExporter *exporter, std::optional<BodeReference> *reference) {
     const auto &sweep = m_Results.GetACSweep();
-    const bool has_reference = reference != nullptr && reference->has_value();
     if (!sweep) {
-        ImGui::TextDisabled("No AC sweep for the current circuit; pick it beside Run in the editor");
-        if (has_reference) {
-            const ReferenceAction action = DrawReferenceControls(false, true);
-            ImGui::SameLine();
-            ImGui::TextDisabled("Pinned reference kept; run again to compare");
-            if (action == ReferenceAction::CLEAR) {
-                reference->reset();
-            }
-        }
+        DrawEmptyACSweep(reference);
         return;
     }
-    const bool can_pin = reference != nullptr && m_ViewMode == ACSweepView::BODE
-                      && (frame.AnythingMeasured || !frame.ACSweepMath.Magnitudes.empty());
+    const bool has_reference = reference != nullptr && reference->has_value();
+    const bool has_traces = frame.AnythingMeasured || !frame.ACSweepMath.Magnitudes.empty();
+    const bool can_pin = reference != nullptr && m_ViewMode == ACSweepView::BODE && has_traces;
     ReferenceAction action = ReferenceAction::NONE;
     DrawWithStatistics(
         [&] {
             const float right_edge = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
             ImGui::AlignTextToFramePadding();
             ImGui::TextDisabled("%s",
-                                frame.AnythingMeasured || !frame.ACSweepMath.Magnitudes.empty()
+                                has_traces
                                     ? "Relative to the AC magnitude of the sources: a magnitude of 1 reads as gain"
                                     : NOTHING_MEASURED);
             if (m_ViewMode == ACSweepView::BODE) {
@@ -75,13 +131,7 @@ void ACSweepTab::Draw(const FrameResults &frame, PlotExporter *exporter, std::op
             DrawSelectedView(*sweep, frame.ACSweepMath, has_reference ? &**reference : nullptr);
         },
         [&] { DrawStatistics(*sweep, frame.ACSweepMath, exporter); });
-    if (reference != nullptr) {
-        if (action == ReferenceAction::CLEAR) {
-            reference->reset();
-        } else if (action == ReferenceAction::PIN) {
-            *reference = CaptureACSweepReference(*sweep, frame.ACSweepMath, m_Schematic);
-        }
-    }
+    ApplyBodeReferenceAction(action, *sweep, frame.ACSweepMath, m_Schematic, reference);
 }
 
 /**
@@ -242,25 +292,20 @@ void ACSweepTab::DrawPlots(const Core::ACSweep &sweep, const ACMathTraces &math,
     ShownTraces shown{.Nodes = ListMeasuredNodes(sweep.NodeMagnitudesDecibels.size(), m_Schematic),
                       .Currents = ListMeasuredCurrents(sweep.CurrentMagnitudesDecibels, m_Schematic),
                       .MathLabels = ListMathLabels(math.Magnitudes)};
-    const bool has_ref = reference != nullptr;
-    const bool has_ref_y1 = has_ref && HasReferenceOnAxis(reference->Magnitudes, ImAxis_Y1);
-    const bool has_ref_y2 = has_ref && HasReferenceOnAxis(reference->Magnitudes, ImAxis_Y2);
-    const bool has_ref_y3 = has_ref && HasReferenceOnAxis(reference->Magnitudes, ImAxis_Y3);
     const bool shows_currents = !shown.Currents.empty();
     const bool has_voltages = HasMeasuredVoltage(sweep.NodeMagnitudesDecibels.size(), m_Schematic)
-                           || UsesAxis(math.Magnitudes, ImAxis_Y1) || has_ref_y1;
-    const bool has_current_axis = shows_currents || UsesAxis(math.Magnitudes, ImAxis_Y2) || has_ref_y2;
-    const bool has_third_axis = UsesAxis(math.Magnitudes, ImAxis_Y3) || has_ref_y3;
+                           || UsesAxis(math.Magnitudes, ImAxis_Y1) || HasReferenceAxis(reference, ImAxis_Y1);
+    const bool has_current_axis =
+        shows_currents || UsesAxis(math.Magnitudes, ImAxis_Y2) || HasReferenceAxis(reference, ImAxis_Y2);
+    const bool has_third_axis = UsesAxis(math.Magnitudes, ImAxis_Y3) || HasReferenceAxis(reference, ImAxis_Y3);
     const PlotFits fits{.Fits = m_Fit.TakeFits(m_Results.GetACSweepVersion(), std::move(shown)),
                         .ShowsCurrents = shows_currents,
                         .HasCurrentAxis = has_current_axis,
                         .HasThirdAxis = has_third_axis,
                         .VoltageAxisFlags = VoltageAxisFlags(has_voltages, has_current_axis || has_third_axis),
                         .Height = PlotHeight(2)};
-    const std::string live_third_unit = ThirdAxisUnit(math.Magnitudes);
-    const std::string third_unit =
-        !live_third_unit.empty() ? live_third_unit : (has_ref ? reference->ThirdAxisUnit : std::string{});
-    const std::string third_name = third_unit.empty() ? "Math" : third_unit;
+    const std::string third_name = ResolveBodeThirdAxisName(math, reference);
+    const BodeReferenceView ref_view = MakeBodeReferenceView(reference);
     DrawPlot(sweep,
              {.Id = "Magnitude##ac",
               .VoltageAxis = "Gain (dB)",
@@ -270,8 +315,8 @@ void ACSweepTab::DrawPlots(const Core::ACSweep &sweep, const ACMathTraces &math,
               .Nodes = &Core::ACSweep::NodeMagnitudesDecibels,
               .Currents = &Core::ACSweep::CurrentMagnitudesDecibels,
               .Math = &math.Magnitudes,
-              .ReferenceFrequencies = has_ref ? &reference->Frequencies : nullptr,
-              .Reference = has_ref ? &reference->Magnitudes : nullptr,
+              .ReferenceFrequencies = ref_view.Frequencies,
+              .Reference = ref_view.Magnitudes,
               .HasLabels = true},
              fits);
     DrawPlot(sweep,
@@ -283,8 +328,8 @@ void ACSweepTab::DrawPlots(const Core::ACSweep &sweep, const ACMathTraces &math,
               .Nodes = &Core::ACSweep::NodePhasesDegrees,
               .Currents = &Core::ACSweep::CurrentPhasesDegrees,
               .Math = &math.Phases,
-              .ReferenceFrequencies = has_ref ? &reference->Frequencies : nullptr,
-              .Reference = has_ref ? &reference->Phases : nullptr,
+              .ReferenceFrequencies = ref_view.Frequencies,
+              .Reference = ref_view.Phases,
               .HasLabels = false},
              fits);
 }
