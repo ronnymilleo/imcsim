@@ -26,7 +26,7 @@ R(f) = R_{\text{DC}} + R_{\text{skin}} \sqrt{\frac{f}{f_{\text{ref}}}}, \qquad G
 Z_{\text{tot}}(\omega) = R(f) + j\omega L_{\text{tot}}, \qquad Y_{\text{tot}}(\omega) = G(f) + j\omega C_{\text{tot}}, \qquad \theta(\omega) = \sqrt{Z_{\text{tot}}(\omega)\,Y_{\text{tot}}(\omega)}
 ```
 
-Plain two-port admittance matrices $`\mathbf{Y}_{2\times 2} \propto \operatorname{csch}(\theta)`$ blow up whenever $\theta = j k \pi$ ($f = 0$, half-wave, full-wave). Instead, `TransmissionLineDevice` writes the even/odd symmetric combinations of the telegrapher equations in terms of the entire functions
+Plain two-port admittance matrices $`\mathbf{Y}_{2\times 2} \propto \mathrm{csch}(\theta)`$ blow up whenever $\theta = j k \pi$ ($f = 0$, half-wave, full-wave). Instead, `TransmissionLineDevice` writes the even/odd symmetric combinations of the telegrapher equations in terms of the entire functions
 
 ```math
 c(\theta) = \frac{1 + e^{-\theta}}{2}, \qquad s(\theta) = \frac{1 - e^{-\theta}}{\theta} \quad \bigl(s(0) = 1\bigr)
@@ -48,7 +48,7 @@ c(\theta)\,(V_1 - V_2) - \frac{Z_{\text{tot}}(\omega)}{2}\,s(\theta)\,(i_1 - i_2
 
 ### 1.2 Thermal Noise (`.noise`)
 
-A passive reciprocal two-port in thermal equilibrium at temperature $T$ injects correlated port current noise with spectral covariance $`4 k_B T \operatorname{Re}\{\mathbf{Y}_{\text{port}}(\omega)\}`$ (Bosma / Twiss). Because row $b_k$ has port-voltage sign $+1$ in nodal KCL, the adjoint sensitivity to a current entering port $k$ equals $`\lambda_{\text{port},k} = \lambda_{p_k^+} - \lambda_{p_k^-}`$. Evaluating the Hermitian quadratic form directly from $`c(\theta)`$ and $`s(\theta)`$ gives exact thermal noise for resistive and dielectric losses, and identically zero noise when lossless.
+A passive reciprocal two-port in thermal equilibrium at temperature $T$ injects correlated port current noise with spectral covariance $`4 k_B T \mathrm{Re}\{\mathbf{Y}_{\text{port}}(\omega)\}`$ (Bosma / Twiss). Because row $b_k$ has port-voltage sign $+1$ in nodal KCL, the adjoint sensitivity to a current entering port $k$ equals $`\lambda_{\text{port},k} = \lambda_{p_k^+} - \lambda_{p_k^-}`$. Evaluating the Hermitian quadratic form directly from $`c(\theta)`$ and $`s(\theta)`$ gives exact thermal noise for resistive and dielectric losses, and identically zero noise when lossless.
 
 ### 1.3 Lossless Time-Domain Transient (`.tran`) — Bergeron's Method
 

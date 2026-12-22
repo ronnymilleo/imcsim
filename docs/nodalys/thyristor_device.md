@@ -48,7 +48,7 @@ A TRIAC mirrors the line about zero, and between the two thresholds, where a rea
 i = \begin{cases} (v - V_0)/R_T + V_0/R_{off} & v > V_0 \\ v / R_{off} & |v| \le V_0 \\ (v + V_0)/R_T - V_0/R_{off} & v < -V_0 \end{cases}
 ```
 
-The three pieces meet, so the line is continuous and rises with the voltage: one voltage for every current. A line mirrored by the sign of the voltage alone, $`i = (v - \operatorname{sign}(v)\,V_0)/R_T`$, jumps at zero and has a second solution there, a small voltage of one sign with a large current of the other, which Newton kept when the supply swung across zero while the gate held the device on.
+The three pieces meet, so the line is continuous and rises with the voltage: one voltage for every current. A line mirrored by the sign of the voltage alone, $`i = (v - \mathrm{sign}(v)\,V_0)/R_T`$, jumps at zero and has a second solution there, a small voltage of one sign with a large current of the other, which Newton kept when the supply swung across zero while the gate held the device on.
 
 The gate-cathode junction draws
 

@@ -89,8 +89,8 @@ The values were taken from `ngspice` 47, running each on `B1 1 0 V=<expression>`
 | `-x`, `+x` | sign | $\mp 1$ |
 | `x ^ y`, `x ** y` | power. For $x > 0$ the usual power; for $x < 0$ and an integer $y$ the usual power ($`(-2)^3 = -8`$); for $x < 0$ and a fractional $y$, **0** (a real number has none); $0^0 = 1$; $0^y = 0$ for $y > 0$; an error for $0^y$ with $y < 0$ | $y x^{y-1}$, and $x^y \ln x$ for $y$ when $x > 0$ |
 | `pow(x, y)` | as `^`, except that $x = 0$ gives 0 for every $y$ | as `^` |
-| `pwr(x, y)` | $`\operatorname{sgn}(x)\,\lvert x\rvert^y`$, so it is odd in $x$: $`\operatorname{pwr}(-2, 2) = -4`$; $`\operatorname{pwr}(0, 0) = 1`$; an error for $x = 0$, $y < 0$ | $y\lvert x\rvert^{y-1}$; 0 at $x = 0$ |
-| `abs sqrt exp` | $\lvert x\rvert$, $\sqrt x$ (an error for $x < 0$), $e^x$ clamped at $10^{99}$ | $\operatorname{sgn} x$; $`1/(2\sqrt x)`$, $10^{12}$ at 0; $e^x$, 0 past the clamp |
+| `pwr(x, y)` | $`\mathrm{sgn}(x)\,\lvert x\rvert^y`$, so it is odd in $x$: $`\mathrm{pwr}(-2, 2) = -4`$; $`\mathrm{pwr}(0, 0) = 1`$; an error for $x = 0$, $y < 0$ | $y\lvert x\rvert^{y-1}$; 0 at $x = 0$ |
+| `abs sqrt exp` | $\lvert x\rvert$, $\sqrt x$ (an error for $x < 0$), $e^x$ clamped at $10^{99}$ | $\mathrm{sgn} x$; $`1/(2\sqrt x)`$, $10^{12}$ at 0; $e^x$, 0 past the clamp |
 | `ln`, `log` | the **natural** logarithm (`log` is `ln` in `ngspice`); $\ln 0 = -10^{99}$; an error for $x < 0$ | $1/x$, $10^{12}$ at 0 |
 | `log10` | the decimal logarithm, the same rules | $`1/(x \ln 10)`$ |
 | `sin cos tan` | radians | $\cos$, $-\sin$, $1 + \tan^2$ |

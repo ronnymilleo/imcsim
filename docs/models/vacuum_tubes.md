@@ -15,7 +15,7 @@ For $V_{pk} > 0$:
 ```math
 r = \sqrt{K_{vb} + V_{pk}^2}, \qquad
 u = K_p \left(\frac{1}{\mu} + \frac{V_{gk}}{r}\right), \qquad
-E_1 = \frac{V_{pk}}{K_p}\,\operatorname{softplus}(u)
+E_1 = \frac{V_{pk}}{K_p}\,\mathrm{softplus}(u)
 ```
 
 ```math
@@ -25,7 +25,7 @@ I_p = \frac{2}{K_{g1}} E_1^{E_x} + g_{\min} V_{pk}
 For $V_{pk} \le 0$, plate current falls smoothly to $g_{\min} V_{pk}$ with $g_{\min} = 10^{-12}\text{ S}$. Grid-to-cathode conduction turns on smoothly above $V_{gk} = 0\text{ V}$ with thermal smoothing width $V_t = 0.05\text{ V}$:
 
 ```math
-I_g = \frac{V_t\,\operatorname{softplus}(V_{gk} / V_t)}{R_{gi}} + g_{\min} V_{gk}
+I_g = \frac{V_t\,\mathrm{softplus}(V_{gk} / V_t)}{R_{gi}} + g_{\min} V_{gk}
 ```
 
 Inter-electrode capacitances $C_{gp}$, $C_{gk}$, and $C_{pk}$ are stamped as linear `CapacitorDevice` elements around the core device, capturing the Miller effect in AC, transient, and harmonic balance runs.
@@ -59,7 +59,7 @@ For $V_{g2k} > 0$:
 
 ```math
 u = K_p \left(\frac{1}{\mu} + \frac{V_{g1k}}{V_{g2k}}\right), \qquad
-E_1 = \frac{V_{g2k}}{K_p}\,\operatorname{softplus}(u), \qquad
+E_1 = \frac{V_{g2k}}{K_p}\,\mathrm{softplus}(u), \qquad
 I_{g2} = \frac{2}{K_{g2}} E_1^{E_x} + g_{\min} V_{g2k}
 ```
 

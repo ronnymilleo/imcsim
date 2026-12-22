@@ -27,7 +27,7 @@ The blow level $h_b$ is a margin above the 1 that the rated current settles at, 
 While $h < h_b$ the resistance is the cold one, $R_c$. When $h$ reaches $h_b$ at $t_b$, the fuse opens, and it never closes: the resistance goes from $R_c$ to the blown value $R_b$ along
 
 ```math
-R(t) = R_c \left(\frac{R_b}{R_c}\right)^{s}, \qquad s = \operatorname{smoothstep}\!\left(\frac{t - t_b}{10^{-4}\,\tau}\right)
+R(t) = R_c \left(\frac{R_b}{R_c}\right)^{s}, \qquad s = \mathrm{smoothstep}\!\left(\frac{t - t_b}{10^{-4}\,\tau}\right)
 ```
 
 The interpolation is geometric because the resistance changes by nine decades, and the smooth step has a zero slope at both ends, so the transition is a function of time with continuous derivative. It takes $10^{-4}\tau$, the time the latch of the `ngspice` model needs to charge to the middle of its range, so its resistance crosses the geometric mean about $5 \cdot 10^{-5}\tau$ after the blow in both.

@@ -151,7 +151,7 @@ From the complex S-matrix $`\mathbf{S}(f)`$, `Nodalys` computes standard RF figu
 
 ### 1.5 Impedance and Admittance Matrices
 
-With real reference impedances, the power-wave definitions of section 1.1 give $`V = D (I + S) a`$ and $`I = D^{-1} (I - S) a`$ with $`D = \operatorname{diag}(\sqrt{Z_{0k}})`$, so for every frequency `Nodalys` also returns
+With real reference impedances, the power-wave definitions of section 1.1 give $`V = D (I + S) a`$ and $`I = D^{-1} (I - S) a`$ with $`D = \mathrm{diag}(\sqrt{Z_{0k}})`$, so for every frequency `Nodalys` also returns
 
 ```math
 \mathbf{Z} = D (I + \mathbf{S}) (I - \mathbf{S})^{-1} D, \qquad \mathbf{Y} = D^{-1} (I - \mathbf{S}) (I + \mathbf{S})^{-1} D^{-1}
