@@ -40,12 +40,6 @@ ToHarmonicBalance(const HarmonicBalanceSettings &settings, Nodalys::HarmonicBala
 [[nodiscard]] LoadPull ToLoadPull(const Nodalys::LoadPullResult &result);
 [[nodiscard]] LoopStability ToLoopStability(Nodalys::LoopStabilityResult result);
 
-// Diagnostics mapping
-void AppendNodalysDiagnostics(const Circuit &circuit,
-                              std::vector<Nodalys::DiagnosticMessage> messages,
-                              std::vector<SimulatorMessage> &out_messages);
-[[nodiscard]] std::string EnrichNodalysFailure(std::string error, const std::vector<SimulatorMessage> &messages);
-
 } // namespace Core
 
 #endif // IMCSIM_NODALYS_RESULTS_H

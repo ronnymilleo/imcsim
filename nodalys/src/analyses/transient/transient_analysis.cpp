@@ -110,14 +110,13 @@ std::expected<std::vector<double>, std::string> SolveStart(CompiledCircuit &comp
                                   : TimeContext{.IsTransientStart = true, .AppliesNodesets = !is_warm};
     std::vector<double> x = is_warm ? *initial_op : std::vector<double>(size, 0.0);
     const NewtonOutcome outcome = SolveNewton(compiled, x, initial, options);
+    const char *label = has_initial_conditions ? "initial point" : "operating point";
+    const char *reason = has_initial_conditions ? "Nodalys could not start the transient from the initial conditions"
+                                                : "Nodalys found no operating point to start the transient from";
     if (!outcome.Converged) {
-        RecordFailureDiagnostic(outcome, has_initial_conditions ? "initial point" : "operating point", messages);
-        return std::unexpected(DescribeFailure(has_initial_conditions
-                                                   ? "Nodalys could not start the transient from the initial conditions"
-                                                   : "Nodalys found no operating point to start the transient from",
-                                               outcome));
+        return std::unexpected(FailAnalysis(outcome, label, reason, messages));
     }
-    DescribeOutcome(outcome, has_initial_conditions ? "initial point" : "operating point", messages);
+    DescribeOutcome(outcome, label, messages);
     return x;
 }
 
@@ -214,10 +213,9 @@ std::optional<std::string> RetryAfterNonConvergence(CompiledCircuit &compiled,
     RejectDeviceStep(compiled);
     state.Step *= RETRY_STEP_SHRINK;
     if (state.Step < MIN_STEP) {
-        RecordFailureDiagnostic(outcome, "transient", messages);
-        return DescribeFailure(
-            std::format("Nodalys could not converge at t = {}; the time step collapsed", state.Time + state.Step),
-            outcome);
+        std::string text =
+            std::format("Nodalys could not converge at t = {}; the time step collapsed", state.Time + state.Step);
+        return FailAnalysis(outcome, "transient", std::move(text), messages);
     }
     return std::nullopt;
 }

@@ -6,7 +6,7 @@
 #ifndef IMCSIM_NODALYS_SESSION_CACHE_H
 #define IMCSIM_NODALYS_SESSION_CACHE_H
 
-#include "backends/nodalys/nodalys_results.h"
+#include "backends/nodalys/nodalys_diagnostics.h"
 #include "simulation/simulation_results.h"
 #include <cstddef>
 #include <expected>

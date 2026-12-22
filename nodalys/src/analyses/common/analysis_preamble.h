@@ -54,6 +54,10 @@ void DescribeOutcome(const NewtonOutcome &outcome, const char *analysis, std::ve
 void RecordFailureDiagnostic(const NewtonOutcome &outcome,
                              const char *analysis,
                              std::vector<DiagnosticMessage> *messages);
+[[nodiscard]] std::string FailAnalysis(const NewtonOutcome &outcome,
+                                       const char *analysis,
+                                       std::string message,
+                                       std::vector<DiagnosticMessage> *messages);
 
 // Reactive system
 MnaSystem MakeEmptySystemLike(const MnaSystem &system);

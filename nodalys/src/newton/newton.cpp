@@ -25,11 +25,11 @@
 
 #include "devices/sources/independent_sources.h"
 #include "devices/stamp_helpers.h"
+#include "newton/newton_diagnostics.h"
 #include "newton/newton_limit.h"
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
-#include <format>
 #include <string_view>
 
 namespace Nodalys {
@@ -151,55 +151,57 @@ StepWorkspace MakeStepWorkspace(const MnaSystem &sys) {
             .Scratch = std::vector<double>(size, 0.0)};
 }
 
-/**
- * @brief   Records the worst normalized residual row from a failed Newton loop if none is already captured.
- */
-void CaptureWorstResidual(const StampContext &context,
-                          const std::vector<double> &x,
-                          const ConvergenceOptions &options,
-                          const bool is_stamped,
-                          ResidualPeak &worst) {
-    if (worst.Row >= 0 && std::isfinite(worst.Norm)) {
-        return;
-    }
+int CaptureFailure(const StampContext &context,
+                   const std::vector<double> &x,
+                   const ConvergenceOptions &options,
+                   const bool is_stamped,
+                   ResidualPeak &worst) {
     if (!is_stamped) {
         StampCircuit(context, x);
     }
-    const ResidualPeak peak =
-        context.Compiled.System->ResidualWorst(x, options.VoltageAbsTol, options.CurrentAbsTol, options.RelTol);
-    if (peak.Row >= 0) {
-        worst = peak;
+    RecordWorstResidual(context.Compiled, x, options, worst);
+    return 0;
+}
+
+void ScaleIndependentSources(CompiledCircuit &compiled, const double scale) {
+    for (const std::unique_ptr<Device> &device : compiled.Devices) {
+        if (IndependentSourceDevice *source = device->AsIndependentSource()) {
+            source->SetSourceScale(scale);
+        }
     }
 }
 
-/**
- * @brief   Resolves the recorded worst residual row index to a circuit node ID, element name, and readable label.
- */
-void ResolveWorstResidual(const CompiledCircuit &compiled, NewtonOutcome &outcome) {
-    const int row = outcome.WorstResidualRow;
-    const MnaSystem &sys = *compiled.System;
-    if (row < 0 || row >= sys.GetSize()) {
-        return;
+bool TryRunStep(const StampContext &context,
+                StepWorkspace &work,
+                std::vector<double> &x,
+                const ConvergenceOptions &options,
+                const int iteration,
+                const LimitMode limiting,
+                std::string &fault,
+                bool &has_converged) {
+    MnaSystem &sys = *context.Compiled.System;
+    StampCircuit(context, x);
+    const std::string_view stamp_fault = FindFault(context.Compiled.Devices);
+    if (!stamp_fault.empty()) {
+        fault = stamp_fault;
     }
-    if (sys.IsNodeUnknown(row)) {
-        const int node = row + 1;
-        if (node < compiled.CircuitNodeCount) {
-            outcome.WorstResidualNode = node;
-            outcome.WorstResidualLabel = std::format("node {}", node);
-        } else {
-            outcome.WorstResidualLabel = std::format("internal node {}", node);
-        }
-        return;
+    if (!sys.Solve(work.Candidate)) {
+        return false;
     }
-    for (const auto &[name, device] : compiled.ElementsByName) {
-        const BranchDevice *branch_device = device->GetRoles().Branch;
-        if (branch_device != nullptr && branch_device->GetBranch() == row) {
-            outcome.WorstResidualElement = name;
-            outcome.WorstResidualLabel = std::format("I({})", name);
-            return;
-        }
+    const LimitOutcome outcome = ApplyStepLimits(context.Compiled.Devices, work, x, limiting);
+    if (outcome == LimitOutcome::FAILED) {
+        return false;
     }
-    outcome.WorstResidualLabel = std::format("branch {}", row);
+    const bool any_limited = outcome == LimitOutcome::DAMPED;
+    const bool is_traced = options.Trace != nullptr;
+    const double step_delta = is_traced ? StepDeltaNorm(sys, work.Candidate, x, options) : 0.0;
+    has_converged = iteration >= 2 && !any_limited && stamp_fault.empty()
+                 && (is_traced ? step_delta <= 1.0 : IsStepDeltaWithinTolerance(sys, work.Candidate, x, options));
+    x = work.Candidate;
+    if (is_traced) {
+        options.Trace->push_back(MeasureIteration(context, x, options, step_delta, any_limited));
+    }
+    return true;
 }
 
 int RunNewton(CompiledCircuit &compiled,
@@ -211,40 +213,18 @@ int RunNewton(CompiledCircuit &compiled,
               std::string &fault,
               ResidualPeak &worst_residual,
               const LimitMode limiting = LimitMode::PER_DEVICE) {
-    MnaSystem &sys = *compiled.System;
     const StampContext context{compiled, time, gmin, is_nodeset_pass};
-    StepWorkspace work = MakeStepWorkspace(sys);
+    StepWorkspace work = MakeStepWorkspace(*compiled.System);
     for (int iteration = 1; iteration <= options.MaxIterations; ++iteration) {
-        StampCircuit(context, x);
-        const std::string_view stamp_fault = FindFault(compiled.Devices);
-        if (!stamp_fault.empty()) {
-            fault = stamp_fault;
+        bool has_converged = false;
+        if (!TryRunStep(context, work, x, options, iteration, limiting, fault, has_converged)) {
+            return CaptureFailure(context, x, options, true, worst_residual);
         }
-        if (!sys.Solve(work.Candidate)) {
-            CaptureWorstResidual(context, x, options, true, worst_residual);
-            return 0;
-        }
-        const LimitOutcome outcome = ApplyStepLimits(compiled.Devices, work, x, limiting);
-        if (outcome == LimitOutcome::FAILED) {
-            CaptureWorstResidual(context, x, options, true, worst_residual);
-            return 0;
-        }
-        const bool any_limited = outcome == LimitOutcome::DAMPED;
-        const bool is_traced = options.Trace != nullptr;
-        const double step_delta = is_traced ? StepDeltaNorm(sys, work.Candidate, x, options) : 0.0;
-        const bool converged =
-            iteration >= 2 && !any_limited && stamp_fault.empty()
-            && (is_traced ? step_delta <= 1.0 : IsStepDeltaWithinTolerance(sys, work.Candidate, x, options));
-        x = work.Candidate;
-        if (is_traced) {
-            options.Trace->push_back(MeasureIteration(context, x, options, step_delta, any_limited));
-        }
-        if (converged && VerifyConverged(context, x, options, is_traced)) {
+        if (has_converged && VerifyConverged(context, x, options, options.Trace != nullptr)) {
             return iteration;
         }
     }
-    CaptureWorstResidual(context, x, options, false, worst_residual);
-    return 0;
+    return CaptureFailure(context, x, options, false, worst_residual);
 }
 
 /**
@@ -327,12 +307,7 @@ bool TrySourceStepping(CompiledCircuit &compiled,
     SeedOperatingPoint(compiled, x, time);
     bool has_converged = true;
     for (int step = 1; step <= SOURCE_STEPS && has_converged; ++step) {
-        const double scale = static_cast<double>(step) / static_cast<double>(SOURCE_STEPS);
-        for (const std::unique_ptr<Device> &device : compiled.Devices) {
-            if (IndependentSourceDevice *source = device->AsIndependentSource()) {
-                source->SetSourceScale(scale);
-            }
-        }
+        ScaleIndependentSources(compiled, static_cast<double>(step) / static_cast<double>(SOURCE_STEPS));
         has_converged = RunNewton(compiled,
                                   x,
                                   options,
@@ -344,11 +319,7 @@ bool TrySourceStepping(CompiledCircuit &compiled,
                                   limiting)
                      != 0;
     }
-    for (const std::unique_ptr<Device> &device : compiled.Devices) {
-        if (IndependentSourceDevice *source = device->AsIndependentSource()) {
-            source->SetSourceScale(1.0);
-        }
-    }
+    ScaleIndependentSources(compiled, 1.0);
     if (has_converged) {
         outcome.Converged = true;
         outcome.Strategy = limiting == LimitMode::PROPORTIONAL ? "damped source stepping" : "source stepping";
@@ -387,6 +358,33 @@ bool TryDampedNewton(CompiledCircuit &compiled,
     return true;
 }
 
+bool TryProportionalStrategies(CompiledCircuit &compiled,
+                               std::vector<double> &x,
+                               const std::vector<double> &start,
+                               const TimeContext &time,
+                               const bool is_nodeset_pass,
+                               const ConvergenceOptions &options,
+                               NewtonOutcome &outcome,
+                               ResidualPeak &worst_residual) {
+    return TryDampedNewton(compiled, x, start, time, is_nodeset_pass, options, outcome, worst_residual)
+        || TryGminStepping(compiled,
+                           x,
+                           time,
+                           is_nodeset_pass,
+                           options,
+                           outcome,
+                           worst_residual,
+                           LimitMode::PROPORTIONAL)
+        || TrySourceStepping(compiled,
+                             x,
+                             time,
+                             is_nodeset_pass,
+                             options,
+                             outcome,
+                             worst_residual,
+                             LimitMode::PROPORTIONAL);
+}
+
 /**
  * @brief   The strategies that find a solution: plain Newton, gmin stepping, source stepping and damped Newton.
  * @param[in] is_warm_start  Starts the plain attempt from the iterate it is given and not from the seeds of the
@@ -415,32 +413,11 @@ NewtonOutcome SolveWithStrategies(CompiledCircuit &compiled,
         return outcome;
     }
     // Mid-transient steps let RetryAfterNonConvergence shrink the time step rather than settling onto a ringing branch
-    if (IsOperatingPointSolve(time)) {
-        if (TryDampedNewton(compiled, x, start, time, is_nodeset_pass, options, outcome, worst_residual)
-            || TryGminStepping(compiled,
-                               x,
-                               time,
-                               is_nodeset_pass,
-                               options,
-                               outcome,
-                               worst_residual,
-                               LimitMode::PROPORTIONAL)
-            || TrySourceStepping(compiled,
-                                 x,
-                                 time,
-                                 is_nodeset_pass,
-                                 options,
-                                 outcome,
-                                 worst_residual,
-                                 LimitMode::PROPORTIONAL)) {
-            return outcome;
-        }
+    if (IsOperatingPointSolve(time)
+        && TryProportionalStrategies(compiled, x, start, time, is_nodeset_pass, options, outcome, worst_residual)) {
+        return outcome;
     }
-    if (worst_residual.Row >= 0) {
-        outcome.WorstResidualRow = worst_residual.Row;
-        outcome.WorstResidualNorm = worst_residual.Norm;
-        ResolveWorstResidual(compiled, outcome);
-    }
+    ResolveWorstResidual(compiled, worst_residual, outcome);
     return outcome;
 }
 
@@ -517,19 +494,7 @@ bool SolveInNodesetPasses(std::vector<double> &x,
  * @return  The message, followed by the fault when there is one.
  */
 std::string DescribeFailure(std::string message, const NewtonOutcome &outcome) {
-    if (!outcome.Fault.empty()) {
-        message += std::format("; {}", outcome.Fault);
-    }
-    if (!outcome.WorstResidualLabel.empty()) {
-        if (std::isfinite(outcome.WorstResidualNorm) && outcome.WorstResidualNorm > 0.0) {
-            message += std::format("; largest residual at {} ({:.3g}x tol)",
-                                   outcome.WorstResidualLabel,
-                                   outcome.WorstResidualNorm);
-        } else {
-            message += std::format("; largest residual at {}", outcome.WorstResidualLabel);
-        }
-    }
-    return message;
+    return FormatNewtonFailure(std::move(message), outcome);
 }
 
 } // namespace Nodalys

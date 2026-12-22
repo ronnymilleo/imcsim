@@ -114,8 +114,7 @@ std::expected<std::vector<double>, std::string> SolveOperatingPoint(CompiledCirc
     time.AppliesNodesets = !is_warm;
     const NewtonOutcome outcome = SolveNewton(compiled, x_dc, time, options);
     if (!outcome.Converged) {
-        RecordFailureDiagnostic(outcome, "operating point", messages);
-        return std::unexpected(DescribeFailure(std::string(failure_message), outcome));
+        return std::unexpected(FailAnalysis(outcome, "operating point", std::string(failure_message), messages));
     }
     DescribeOutcome(outcome, "operating point", messages);
     return x_dc;
@@ -154,6 +153,22 @@ void RecordFailureDiagnostic(const NewtonOutcome &outcome,
     const std::optional<NodeId> node =
         outcome.WorstResidualNode > 0 ? std::optional<NodeId>(outcome.WorstResidualNode) : std::nullopt;
     messages->push_back({.Text = text, .IsError = true, .Node = node, .Element = outcome.WorstResidualElement});
+}
+
+/**
+ * @brief   Records a structured failure diagnostic and returns the formatted failure message.
+ * @param[in]  outcome   Failed Newton solve outcome.
+ * @param[in]  analysis  What was solved, such as "operating point".
+ * @param[in]  message   Base failure message from the analysis.
+ * @param[out] messages  Receives the diagnostic; may be null.
+ * @return  Formatted failure message including fault and worst-residual location.
+ */
+std::string FailAnalysis(const NewtonOutcome &outcome,
+                         const char *analysis,
+                         std::string message,
+                         std::vector<DiagnosticMessage> *messages) {
+    RecordFailureDiagnostic(outcome, analysis, messages);
+    return DescribeFailure(std::move(message), outcome);
 }
 
 /**

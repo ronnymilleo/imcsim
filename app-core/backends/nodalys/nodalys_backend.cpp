@@ -7,6 +7,7 @@
 
 #include "backends/nodalys/compiler.h"
 #include "backends/nodalys/nodalys_configs.h"
+#include "backends/nodalys/nodalys_diagnostics.h"
 #include "backends/nodalys/nodalys_monitors.h"
 #include "backends/nodalys/nodalys_results.h"
 #include "backends/nodalys/nodalys_unsupported_parts.h"
