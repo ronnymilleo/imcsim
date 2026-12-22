@@ -24,6 +24,58 @@ constexpr float INPUT_WIDTH_FONT_SIZES = 22.0f;
 constexpr float INPUT_HEIGHT_FONT_SIZES = 5.5f;
 constexpr float SCALE_STEP = 0.1f;
 
+/**
+ * @struct  NoteEditResult
+ * @brief   Outcome of drawing the note text and font-scale controls for one frame.
+ */
+struct NoteEditResult {
+    bool IsChanged = false;
+    bool IsCloseRequested = false;
+};
+
+NoteEditResult DrawNoteControls(TextAnnotation &edited, const bool should_focus) {
+    NoteEditResult result;
+    const float font_size = ImGui::GetFontSize();
+    ImGui::TextUnformatted("Note text");
+    if (should_focus) {
+        ImGui::SetKeyboardFocusHere();
+    }
+    if (ImGui::InputTextMultiline("##note_text",
+                                  &edited.Text,
+                                  {font_size * INPUT_WIDTH_FONT_SIZES, font_size * INPUT_HEIGHT_FONT_SIZES},
+                                  ImGuiInputTextFlags_CtrlEnterForNewLine)) {
+        result.IsChanged = true;
+    }
+    result.IsCloseRequested = ImGui::IsKeyPressed(ImGuiKey_Enter, false) && ImGui::GetIO().KeyCtrl;
+    ImGui::SetNextItemWidth(font_size * 8.0f);
+    if (ImGui::SliderFloat("Scale",
+                           &edited.FontScale,
+                           MIN_ANNOTATION_FONT_SCALE,
+                           MAX_ANNOTATION_FONT_SCALE,
+                           "%.2fx",
+                           ImGuiSliderFlags_AlwaysClamp)) {
+        result.IsChanged = true;
+    }
+    if (ImGui::IsItemHovered() && ImGui::GetIO().MouseWheel != 0.0f) {
+        edited.FontScale =
+            ClampAnnotationFontScale(edited.FontScale + (ImGui::GetIO().MouseWheel > 0.0f ? SCALE_STEP : -SCALE_STEP));
+        result.IsChanged = true;
+    }
+    return result;
+}
+
+void HandlePopoverClose(Schematic &schematic, const bool is_close_requested) {
+    ImGui::SameLine();
+    if (PrimaryButton("Done") || is_close_requested) {
+        ImGui::CloseCurrentPopup();
+        schematic.CommitUndoStep();
+    } else if (ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+        ImGui::SetKeyOwner(ImGuiKey_Escape, ImGui::GetCurrentWindow()->ID, ImGuiInputFlags_LockThisFrame);
+        ImGui::CloseCurrentPopup();
+        schematic.CommitUndoStep();
+    }
+}
+
 } // namespace
 
 /**
@@ -77,47 +129,11 @@ void AnnotationPopover::Draw(Schematic &schematic) {
     }
     const std::size_t index = *schematic.GetSelection().Annotations.begin();
     TextAnnotation edited = *selected;
-    bool changed = false;
-
-    const float font_size = ImGui::GetFontSize();
-    ImGui::TextUnformatted("Note text");
-    if (std::exchange(m_IsFocusRequested, false)) {
-        ImGui::SetKeyboardFocusHere();
-    }
-    if (ImGui::InputTextMultiline("##note_text",
-                                  &edited.Text,
-                                  {font_size * INPUT_WIDTH_FONT_SIZES, font_size * INPUT_HEIGHT_FONT_SIZES},
-                                  ImGuiInputTextFlags_CtrlEnterForNewLine)) {
-        changed = true;
-    }
-    const bool close_requested = ImGui::IsKeyPressed(ImGuiKey_Enter, false) && ImGui::GetIO().KeyCtrl;
-    ImGui::SetNextItemWidth(font_size * 8.0f);
-    if (ImGui::SliderFloat("Scale",
-                           &edited.FontScale,
-                           MIN_ANNOTATION_FONT_SCALE,
-                           MAX_ANNOTATION_FONT_SCALE,
-                           "%.2fx",
-                           ImGuiSliderFlags_AlwaysClamp)) {
-        changed = true;
-    }
-    if (ImGui::IsItemHovered() && ImGui::GetIO().MouseWheel != 0.0f) {
-        edited.FontScale =
-            ClampAnnotationFontScale(edited.FontScale + (ImGui::GetIO().MouseWheel > 0.0f ? SCALE_STEP : -SCALE_STEP));
-        changed = true;
-    }
-    if (changed) {
+    const NoteEditResult result = DrawNoteControls(edited, std::exchange(m_IsFocusRequested, false));
+    if (result.IsChanged) {
         schematic.UpdateAnnotation(index, std::move(edited));
     }
-
-    ImGui::SameLine();
-    if (PrimaryButton("Done") || close_requested) {
-        ImGui::CloseCurrentPopup();
-        schematic.CommitUndoStep();
-    } else if (ImGui::IsKeyPressed(ImGuiKey_Escape)) {
-        ImGui::SetKeyOwner(ImGuiKey_Escape, ImGui::GetCurrentWindow()->ID, ImGuiInputFlags_LockThisFrame);
-        ImGui::CloseCurrentPopup();
-        schematic.CommitUndoStep();
-    }
+    HandlePopoverClose(schematic, result.IsCloseRequested);
     ImGui::EndPopup();
 }
 
