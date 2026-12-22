@@ -13,7 +13,8 @@ Every platform requires:
 - **C++23 compiler** (tested with GCC 16, Apple Clang 21 and Visual Studio 2026)
 - **Ninja** (or another CMake generator)
 - **Git**, for the submodules in `vendor/`: `SDL` (SDL3, compiled and linked statically so every platform carries the
-  same version), `imgui` (`docking` branch), `implot`, `json` (`nlohmann/json`), `CLI11` and `Catch2`.
+  same version), `imgui` (`docking` branch), `implot`, `json` (`nlohmann/json`), `CLI11`, `Catch2`, and
+  `doxygen-awesome-css` (HTML theme for the generated API documentation).
 
 Clone with submodules:
 
@@ -190,6 +191,12 @@ python tools/run_test_suite.py --suite all --bin-dir out/debug/bin
 - `clang-format`: when installed, the build formats project sources automatically via the `format` target.
 - `vulkan-validation-layers` (Linux): Debug builds enable Vulkan validation layers automatically when installed; on
   Windows, the Direct3D 12 debug layer is included with the system.
+- `doxygen` (plus optional `graphviz`): generates the HTML API documentation with
+  `mkdir -p out/doxygen && doxygen docs/doxygen/Doxyfile` (output written to `out/doxygen/html/index.html`).
+- Documentation checks (run with the project virtual environment):
+  - `.venv/bin/python tools/markdown_check.py`: checks Markdown math rendering rules, relative links, heading anchors,
+    and doc index coverage (add `--github-api` to verify against GitHub's GFM API using `gh`).
+  - `.venv/bin/python tools/doxygen_check.py`: checks Doxygen warnings and C++ documentation style rules.
 
 ---
 

@@ -37,9 +37,9 @@ Discrete N- and P-channel MOSFETs tie body to source (no body effect) and pair a
 
 | Group | Parameters | Notes |
 | :--- | :--- | :--- |
-| **Level-1 Channel** | `VTO`, `KP`, `LAMBDA`, `RD`, `RS`, `CGSO`, `CGDO`, `W`, `L` | Square law $I_D = \frac{1}{2} K_P \frac{W}{L}(V_{GS}-V_{TO})^2 (1 + \lambda V_{DS})$ in saturation |
+| **Level-1 Channel** | `VTO`, `KP`, `LAMBDA`, `RD`, `RS`, `CGSO`, `CGDO`, `W`, `L` | Square law $`I_D = \frac{1}{2} K_P \frac{W}{L}(V_{GS}-V_{TO})^2 (1 + \lambda V_{DS})`$ in saturation |
 | **Body Diode** | `IS`, `N`, `RB`, `CJO`/`CBD`, `VJ`/`PB`, `M`/`MJ`, `TT` | Full Shockley diode (`10 fA`, `N=1`, `VJ=0.8 V`, `M=0.5` defaults), reverse recovery $T_T I_F$, temperature law (`EG=1.11 eV`, `XTI=3`), noiseless |
-| **Power VDMOS** | `RG`, `CGS`, `CGDMIN`, `CGDMAX`, `A` | **Nodalys-only** native VDMOS (`IsVdmos`): internal `RG`, linear `CGS`, and arctan Miller $C_{GD}(V_{GD}) = C_{\text{min}} + (C_{\text{max}}-C_{\text{min}})\!\left(1 + \frac{2}{\pi}\arctan(A V_{GD})\right)$ for $V_{GD} \le 0$ |
+| **Power VDMOS** | `RG`, `CGS`, `CGDMIN`, `CGDMAX`, `A` | **Nodalys-only** native VDMOS (`IsVdmos`): internal `RG`, linear `CGS`, and arctan Miller $`C_{GD}(V_{GD}) = C_{\text{min}} + (C_{\text{max}}-C_{\text{min}})\!\left(1 + \frac{2}{\pi}\arctan(A V_{GD})\right)`$ for $V_{GD} \le 0$ |
 
 - **ngspice Caveat:** `ngspice` Level-1 omits `N`, `RB`, `TT`, and all VDMOS parameters (`RG`, `CGS`, `CGDMIN`, `CGDMAX`, `A`); when set, `ngspice` approximates the device as Level-1 (`CGSO`/`CGDO` mapped from `CGS`/`CGDMIN`) and emits a warning.
 - **Ideal Mode:** Keeps `VTO`, `KP`, `W`, `L`, and body `IS`, `VJ`, `M`; zeroes `LAMBDA`, `RD`, `RS`, `CGSO`, `CGDO`, sets `IsVdmos = false` (`RG`/`CGS`/`CGD* = 0`), sets body `N = 1`, and zeroes `RB`, `CJO`, `TT`.
@@ -56,9 +56,9 @@ Discrete N-channel (`NJF`) and P-channel (`PJF`) junction FETs use the SPICE Shi
 | `LAMBDA` | Channel-length modulation $\lambda$ (`1/V`) | Set to `0` |
 | `RD`, `RS` | Ohmic drain and source series resistances | Set to `0` |
 | `CGS`, `CGD` | Zero-bias gate-source and gate-drain depletion capacitances | Set to `0` |
-| `VDS max`, `VGS max`, `ID max`, `P max` | Datasheet ratings (peak $|V_{DS}|$, $|V_{GS}|$, $|V_{GD}|$, $|I_D|$, average power) | Suppressed in Ideal mode |
+| `VDS max`, `VGS max`, `ID max`, `P max` | Datasheet ratings (peak $`\lvert V_{DS}\rvert`$, $`\lvert V_{GS}\rvert`$, $`\lvert V_{GD}\rvert`$, $`\lvert I_D\rvert`$, average power) | Suppressed in Ideal mode |
 
-- **Sign Convention & Saturation:** For `NJF`, $v_{gs,\text{eff}} = V_{GS}$ and $v_{ds,\text{eff}} = V_{DS}$; for `PJF`, $v_{gs,\text{eff}} = V_{SG}$ and $v_{ds,\text{eff}} = V_{SD}$. Saturation current is $I_D = \beta (v_{gs,\text{eff}} - V_{TO})^2 (1 + \lambda v_{ds,\text{eff}})$. Both engines probe `J1.D`, `J1.G`, and `J1.S`.
+- **Sign Convention & Saturation:** For `NJF`, $`v_{gs,\text{eff}} = V_{GS}`$ and $`v_{ds,\text{eff}} = V_{DS}`$; for `PJF`, $`v_{gs,\text{eff}} = V_{SG}`$ and $`v_{ds,\text{eff}} = V_{SD}`$. Saturation current is $`I_D = \beta (v_{gs,\text{eff}} - V_{TO})^2 (1 + \lambda v_{ds,\text{eff}})`$. Both engines probe `J1.D`, `J1.G`, and `J1.S`.
 - **Omitted:** Gate-junction forward/reverse breakdown, subthreshold leakage, temperature coefficients (`BETATCE`, `VTOTC`), flicker noise coefficients (`KF`, `AF`), and self-heating. Compatible with OP, DC, AC, Transient, Noise, and Nodalys Harmonic Balance.
 
 ## IGBTs
@@ -67,8 +67,8 @@ Discrete N-channel (`NJF`) and P-channel (`PJF`) junction FETs use the SPICE Shi
 
 | Parameter | Meaning | Model Behavior |
 | :--- | :--- | :--- |
-| `VGE(th)`, `gfs`, `gfs at IC` | Gate threshold and transconductance | Channel $I_{ch} = \frac{K}{2} v_{ov}^2$ ($K = g_{fs}^2 / (2 I_{gfs})$) smoothly blended ($m=4$) with on-state line |
-| `V0`, `RCE` | On-state line $V_{CE(\text{sat})} = V_0 + R_{CE} I_C$ | Governs saturation when gate is driven hard on |
+| `VGE(th)`, `gfs`, `gfs at IC` | Gate threshold and transconductance | Channel $I_{ch} = \frac{K}{2} v_{ov}^2$ ($`K = g_{fs}^2 / (2 I_{gfs})`$) smoothly blended ($m=4$) with on-state line |
+| `V0`, `RCE` | On-state line $`V_{CE(\text{sat})} = V_0 + R_{CE} I_C`$ | Governs saturation when gate is driven hard on |
 | `Cies`, `Coes`, `Cres` | Constant input, output, and reverse transfer capacitances | Produces the Miller plateau during switching |
 | `Tail share`, `tail tau` | Turn-off tail amplitude fraction and decay time constant | Exponential decay carrying charge $\alpha I \tau$ in transient only |
 | `Diode VF` | Co-packaged freewheeling diode drop (`0` = disabled) | Emitter-to-collector diode included in peak `IC` rating |
@@ -82,9 +82,9 @@ Latching switches modeled natively in **Nodalys** (`ThyristorDevice`, [`thyristo
 | Part | Pins | Conduction | Triggering | Release | Engine Support |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **SCR** | `A`, `K`, `G` | Unidirectional (`V0 + RT*IT`) | Gate $I_G \ge I_{GT}$ (`VGT`, `RG`), `VBO`, `dv/dt` | $I_A < I_H$ (scaled by `IH tempco`), recovery `tq` | `Nodalys` (all); `ngspice` (`imcsim_scr` subset) |
-| **TRIAC** | `MT2`, `MT1`, `G` | Bidirectional (`±V0` deadband) | 4-quadrant gate (`IGT`), `±VBO`, `|dv/dt|` | $|I| < I_H$, bidirectional `tq` | `Nodalys` only |
+| **TRIAC** | `MT2`, `MT1`, `G` | Bidirectional (`±V0` deadband) | 4-quadrant gate (`IGT`), `±VBO`, `|dv/dt|` | $`\lvert I\rvert < I_H`$, bidirectional `tq` | `Nodalys` only |
 | **GTO** | `A`, `K`, `G` | Unidirectional | Gate $I_G \ge I_{GT}$, `VBO`, `dv/dt` | $I_A < I_H$ or negative gate $-I_G \ge I_{GQ}$ | `Nodalys` only |
-| **DIAC** | `MT2`, `MT1` | Bidirectional snapback | Symmetric breakover `|V| >= VBO` (`32 V`, `V0 = 27 V`) | $|I| < I_H$ (`1 mA`) | `Nodalys` only |
+| **DIAC** | `MT2`, `MT1` | Bidirectional snapback | Symmetric breakover `|V| >= VBO` (`32 V`, `V0 = 27 V`) | $`\lvert I\rvert < I_H`$ (`1 mA`) | `Nodalys` only |
 
 - **Shared Rules & Limits:** Every run starts blocking; `.hb` and `.pz` refuse thyristors; latching current $I_L$ is merged into $I_H$; GTO turn-off is instantaneous (no storage time or tail); no reverse recovery or self-heating. Ratings check peak `VDRM`/`VRRM`, `IT(AV)` (or `IT(RMS)` on TRIAC), peak `ITSM`, and `10 ms` $I^2 t$.
 
@@ -97,9 +97,9 @@ Five-terminal amplifiers (`OUT`, `+`, `-`, `V+`, `V-`):
 
 | Datasheet Spec | Macromodel Mapping (AN48) |
 | :--- | :--- |
-| `SR`, `GBW` | Tail current $I_{EE} = \text{SR} \cdot C_2$; load resistors $R_C = 1 / (2\pi \cdot \text{GBW} \cdot C_2)$ |
-| `IB`, `PM` | Input $\beta = I_{EE} / (2 I_B)$ (or JFET $I_S = I_B / 2$); excess-phase $C_1 = \frac{C_2}{2}\tan(90^\circ - \text{PM})$ |
-| `Avol`, `CMRR` | Second-stage gain $G_B = A_{\text{vol}} / (G_A R_2 R_{O2})$; $G_{\text{CM}} = G_A / \text{CMRR}$ |
+| `SR`, `GBW` | Tail current $I_{EE} = \text{SR} \cdot C_2$; load resistors $`R_C = 1 / (2\pi \cdot \text{GBW} \cdot C_2)`$ |
+| `IB`, `PM` | Input $`\beta = I_{EE} / (2 I_B)`$ (or JFET $I_S = I_B / 2$); excess-phase $`C_1 = \frac{C_2}{2}\tan(90^\circ - \text{PM})`$ |
+| `Avol`, `CMRR` | Second-stage gain $`G_B = A_{\text{vol}} / (G_A R_2 R_{O2})`$; $G_{\text{CM}} = G_A / \text{CMRR}$ |
 | `Rout`, `Isc`, Headrooms, `Iq`, `Vos` | `RO2`, current-limiter threshold, `V+`/`V-` swing limits, quiescent supply current, positive `Vos` source |
 
 - **Boyle Limitations:** Actual `GBW` measures ~10% low due to the second phase-margin pole; `LM358` omits crossover distortion and sinks to ~50 mV above `V-` into `10 kOhm`; omits `Ios`, temperature drift, input common-mode range limits, PSRR, >2 poles, supply-pin load return, and datasheet noise densities (noise comes from internal resistors/input transistors).
@@ -112,7 +112,7 @@ Five-terminal amplifiers (`OUT`, `+`, `-`, `V+`, `V-`):
 | **BJTs** | `2N3904`, `2N2222A`, `BC547B` (NPN); `2N3906`, `2N2907A`, `BC557B` (PNP) | onsemi `2N3904/D`, `P2N2222A/D`, `BC546/D`, `2N3906/D`, `P2N2907A/D`, `BC556B/D` |
 | **MOSFETs (Level 1)** | `2N7000`, `BS170`, `IRF540N` (NMOS); `BS250`, `IRF9540N` (PMOS) | onsemi `2N7000TA/D`, `BS170/D`; Fairchild `IRF540N`; Philips `BS250`; IR `PD-91437B` |
 | **Power VDMOS (Nodalys)** | `2N7002`, `BSS138`, `AO3400`, `IRLZ44N` (NMOS); `BSS84`, `AO3401`, `IRF9Z34N` (PMOS) | Representative logic-level & power VDMOS parameters (`RG`, `CGS`, `CGDMIN`/`CGDMAX`, `A`) |
-| **JFETs (NJF / PJF)** | `J201`, `2N5457`, `2N5458`, `BF245B` (NJF); `J175`, `2N5460` (PJF) | Representative SPICE Shichman-Hodges models with $I_{DSS} = \beta V_{TO}^2$ |
+| **JFETs (NJF / PJF)** | `J201`, `2N5457`, `2N5458`, `BF245B` (NJF); `J175`, `2N5460` (PJF) | Representative SPICE Shichman-Hodges models with $`I_{DSS} = \beta V_{TO}^2`$ |
 | **IGBTs (Nodalys)** | `600V 30A`, `1200V 40A` | Typical trench IGBT classes with co-packaged freewheeling diode |
 | **Op-Amps (Boyle)** | `uA741`, `LM358`, `TL072`, `NE5532`, `OP07`, `Custom` | Classic 741 + TI `SLOS094H` (`Vos`), `SLOS068AB`, `SLOS080W`, `SLOS075K`, `SLOS099H` |
 | **Fuses** | `100 mA`, `500 mA`, `1 A`, `5 A` Fast; `1 A` Slow-Blow | Littelfuse `217` Series (fast) and `218` Series (slow-blow) |

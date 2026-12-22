@@ -29,6 +29,7 @@ This hub indexes all guides, device model references, build instructions and eng
 | [Models Overview](models/overview.md) | How imcsim models components, Ideal vs Real fidelity levels and engine differences |
 | [Passives & Sources](models/passive_and_sources.md) | Resistors, capacitors, inductors, potentiometers, transformers, fuses and independent/controlled/behavioral sources |
 | [Semiconductors & Op-Amps](models/semiconductors_and_opamps.md) | Diodes, BJTs, MOSFETs, VDMOS, IGBTs, SCR/TRIAC/GTO/DIAC thyristors and ideal/Boyle op-amps |
+| [Vacuum Tubes](models/vacuum_tubes.md) | Norman Koren triode (`12AX7`, `12AU7`, `12AT7`, `6SN7`) and pentode (`EL34`, `6L6GC`, `EL84`, `6V6GT`) models, capacitances, noise and ratings |
 | [RF & Digital](models/rf_and_digital.md) | Transmission lines, Touchstone blocks, RF IC blocks, digital gates, flip-flops and analog/digital bridges |
 
 ## Nodalys Engine & Architecture
@@ -38,3 +39,4 @@ This hub indexes all guides, device model references, build instructions and eng
 | [Nodalys Technical Documentation](nodalys/README.md) | Clean-room C++23 solver architecture, MNA equations, device stamps and benchmark comparisons against ngspice |
 | [Architecture](architecture.md) | Include layer rules and Mermaid dependency diagrams for `nodalys`, `app-core` and `app-gui` |
 | [Nodalys Class Diagram](nodalys/class_diagram.html) | Interactive HTML class diagram generated from the `nodalys/` codebase |
+| [C++ API Reference (Doxygen)](https://ronnymilleo.github.io/imcsim/) | Generated API documentation for `nodalys`, `app-core` and `app-gui`, published to GitHub Pages |

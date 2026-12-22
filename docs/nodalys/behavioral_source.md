@@ -20,8 +20,8 @@ B3 x   0 V = -1k * i(Vsense)    * the current of a voltage source, which may be 
 
 | Element | Equation | Reported current |
 | :--- | :--- | :--- |
-| `V=` (branch unknown $j$) | $v_a - v_b = F(x)$ | $j$, into the + terminal, as for any voltage source |
-| `I=` | the current $F(x)$ leaves node $a$, goes through the source and enters node $b$ | $F(x)$, into the + terminal, as for an independent current source |
+| `V=` (branch unknown $j$) | $`v_a - v_b = F(x)`$ | $j$, into the + terminal, as for any voltage source |
+| `I=` | the current $`F(x)`$ leaves node $a$, goes through the source and enters node $b$ | $`F(x)`$, into the + terminal, as for an independent current source |
 
 A `B` element inside a `.subckt` is refused by the netlist parser, since the nodes and sources an expression names cannot be renamed for each instance; `imcsim` compiles blocks itself and does not go through that path.
 
@@ -33,11 +33,13 @@ The expression reads **voltages** (`v(n)` is the voltage of node `n`, `v(n, m)` 
 
 ### 1.3 Stamp
 
-Let $F(x)$ be the expression and $F_k = \partial F / \partial x_k$ its derivative with respect to input $k$, which reads a node voltage difference or a branch current. At the iterate $x_0$ the expression is replaced by
+Let $`F(x)`$ be the expression and $F_k = \partial F / \partial x_k$ its derivative with respect to input $k$, which reads a node voltage difference or a branch current. At the iterate $x_0$ the expression is replaced by
 
-$$F(x) \approx F(x_0) + \sum_k F_k\,(x_k - x_{0,k})$$
+```math
+F(x) \approx F(x_0) + \sum_k F_k\,(x_k - x_{0,k})
+```
 
-so the voltage source stamps, on its branch row, $v_a - v_b - \sum_k F_k x_k = F(x_0) - \sum_k F_k x_{0,k}$, and the current source stamps $+F_k$ on row $a$ and $-F_k$ on row $b$ with the constant $F(x_0) - \sum_k F_k x_{0,k}$ on the right. The Jacobian is exact, so Newton converges quadratically near the solution wherever $F$ is smooth.
+so the voltage source stamps, on its branch row, $`v_a - v_b - \sum_k F_k x_k = F(x_0) - \sum_k F_k x_{0,k}`$, and the current source stamps $+F_k$ on row $a$ and $-F_k$ on row $b$ with the constant $`F(x_0) - \sum_k F_k x_{0,k}`$ on the right. The Jacobian is exact, so Newton converges quadratically near the solution wherever $F$ is smooth.
 
 ---
 
@@ -82,24 +84,24 @@ The values were taken from `ngspice` 47, running each on `B1 1 0 V=<expression>`
 
 | Name | Meaning | $\partial/\partial x$ |
 | :--- | :--- | :--- |
-| `+ - * /` | arithmetic | $1,\ 1$; $1,\ -1$; $y,\ x$; $1/y,\ -x/y^2$ |
+| `+ - * /` | arithmetic | $`1,\ 1`$; $`1,\ -1`$; $`y,\ x`$; $`1/y,\ -x/y^2`$ |
 | `x / 0` | $x \cdot 10^{32}$, and $0/0 = 0$ | $10^{12}$ for a non-zero $x$ |
 | `-x`, `+x` | sign | $\mp 1$ |
-| `x ^ y`, `x ** y` | power. For $x > 0$ the usual power; for $x < 0$ and an integer $y$ the usual power ($(-2)^3 = -8$); for $x < 0$ and a fractional $y$, **0** (a real number has none); $0^0 = 1$; $0^y = 0$ for $y > 0$; an error for $0^y$ with $y < 0$ | $y x^{y-1}$, and $x^y \ln x$ for $y$ when $x > 0$ |
+| `x ^ y`, `x ** y` | power. For $x > 0$ the usual power; for $x < 0$ and an integer $y$ the usual power ($`(-2)^3 = -8`$); for $x < 0$ and a fractional $y$, **0** (a real number has none); $0^0 = 1$; $0^y = 0$ for $y > 0$; an error for $0^y$ with $y < 0$ | $y x^{y-1}$, and $x^y \ln x$ for $y$ when $x > 0$ |
 | `pow(x, y)` | as `^`, except that $x = 0$ gives 0 for every $y$ | as `^` |
-| `pwr(x, y)` | $\operatorname{sgn}(x)\,\lvert x\rvert^y$, so it is odd in $x$: $\operatorname{pwr}(-2, 2) = -4$; $\operatorname{pwr}(0, 0) = 1$; an error for $x = 0$, $y < 0$ | $y\lvert x\rvert^{y-1}$; 0 at $x = 0$ |
-| `abs sqrt exp` | $\lvert x\rvert$, $\sqrt x$ (an error for $x < 0$), $e^x$ clamped at $10^{99}$ | $\operatorname{sgn} x$; $1/(2\sqrt x)$, $10^{12}$ at 0; $e^x$, 0 past the clamp |
+| `pwr(x, y)` | $`\operatorname{sgn}(x)\,\lvert x\rvert^y`$, so it is odd in $x$: $`\operatorname{pwr}(-2, 2) = -4`$; $`\operatorname{pwr}(0, 0) = 1`$; an error for $x = 0$, $y < 0$ | $y\lvert x\rvert^{y-1}$; 0 at $x = 0$ |
+| `abs sqrt exp` | $\lvert x\rvert$, $\sqrt x$ (an error for $x < 0$), $e^x$ clamped at $10^{99}$ | $\operatorname{sgn} x$; $`1/(2\sqrt x)`$, $10^{12}$ at 0; $e^x$, 0 past the clamp |
 | `ln`, `log` | the **natural** logarithm (`log` is `ln` in `ngspice`); $\ln 0 = -10^{99}$; an error for $x < 0$ | $1/x$, $10^{12}$ at 0 |
-| `log10` | the decimal logarithm, the same rules | $1/(x \ln 10)$ |
+| `log10` | the decimal logarithm, the same rules | $`1/(x \ln 10)`$ |
 | `sin cos tan` | radians | $\cos$, $-\sin$, $1 + \tan^2$ |
 | `asin acos` | an error for $\lvert x\rvert > 1$ | $\pm 1/\sqrt{1 - x^2}$ |
-| `atan` | | $1/(1 + x^2)$ |
+| `atan` | | $`1/(1 + x^2)`$ |
 | `sinh cosh tanh` | | $\cosh$, $\sinh$, $1 - \tanh^2$ |
-| `asinh acosh atanh` | `acosh` is an error for $x < 1$, `atanh` for $\lvert x\rvert \ge 1$ | $1/\sqrt{x^2+1}$, $1/\sqrt{x^2-1}$, $1/(1-x^2)$ |
+| `asinh acosh atanh` | `acosh` is an error for $x < 1$, `atanh` for $\lvert x\rvert \ge 1$ | $1/\sqrt{x^2+1}$, $1/\sqrt{x^2-1}$, $`1/(1-x^2)`$ |
 | `sgn` | $-1$, 0 or 1 | 0 |
 | `u` | the unit step, 0 below 0, **0.5 at 0**, 1 above | 0 |
 | `u2` | a ramp from 0 at $x \le 0$ to 1 at $x \ge 1$ | 1 inside, 0 outside, **0.5 on the corners** |
-| `uramp` | $\max(x, 0)$ | 1 above 0, 0 below, **0.5 at 0** |
+| `uramp` | $`\max(x, 0)`$ | 1 above 0, 0 below, **0.5 at 0** |
 | `floor ceil` | | 0 |
 | `nint` | the nearest integer, a half to the even one: `nint(2.5)` is 2, `nint(3.5)` is 4 | 0 |
 | `min(x, y)`, `max(x, y)` | | the operand that wins; on a tie, $y$ |
@@ -119,7 +121,9 @@ A value past $10^{99}$, a `*` that overflows and any `inf` or `nan` are an error
 
 The program is a flat list of nodes, each an operation on earlier ones ([`expression_program.h`](../../nodalys/src/expression/expression_program.h)). The evaluation walks it once from the root and gives each node its value and its derivative with respect to **every input**, by the chain rule:
 
-$$\frac{\partial f(a, b)}{\partial x_k} = \frac{\partial f}{\partial a}\,\frac{\partial a}{\partial x_k} + \frac{\partial f}{\partial b}\,\frac{\partial b}{\partial x_k}$$
+```math
+\frac{\partial f(a, b)}{\partial x_k} = \frac{\partial f}{\partial a}\,\frac{\partial a}{\partial x_k} + \frac{\partial f}{\partial b}\,\frac{\partial b}{\partial x_k}
+```
 
 where the two partials of the operation are the right-hand column of the table above ([`expression_math.cpp`](../../nodalys/src/expression/expression_math.cpp)). An input is a leaf with derivative 1 for itself and 0 for the others.
 

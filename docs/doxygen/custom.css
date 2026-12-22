@@ -1,0 +1,44 @@
+/* Custom styling layered on top of doxygen-awesome-css for imcsim. */
+
+html {
+    --primary-color: #2563eb;
+    --primary-dark-color: #1d4ed8;
+    --primary-light-color: #60a5fa;
+}
+
+html.dark-mode {
+    --primary-color: #60a5fa;
+    --primary-dark-color: #3b82f6;
+    --primary-light-color: #93c5fd;
+}
+
+#projectlogo img {
+    max-height: 36px;
+    width: auto;
+    border-radius: 6px;
+}
+
+.imcsim-card-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 1rem;
+    margin: 1.25rem 0;
+}
+
+.imcsim-card {
+    border: 1px solid var(--separator-color);
+    border-radius: var(--border-radius-medium);
+    padding: 1rem 1.1rem;
+    background: var(--page-background-color);
+}
+
+.imcsim-card h3 {
+    margin-top: 0;
+    margin-bottom: 0.4rem;
+}
+
+.imcsim-card p {
+    margin: 0;
+    font-size: 0.92em;
+    color: var(--page-secondary-foreground-color);
+}

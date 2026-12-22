@@ -15,7 +15,7 @@ This reference documents the physical models, parameters, engine differences, an
 | **DC & Sweeps** | `.op`, `.dc`, stepped parameters and temperature | `.op`, `.dc`, stepped parameters and temperature |
 | **Small-Signal** | `.ac`, `.tf`, `.noise`, `.pz` (QZ pencil), `.sens` (DC & AC adjoint), `.sp` (1+ ports, $Z$ & $Y$ matrices) | `.ac`, `.tf` (refused with `.nodeset`), `.noise`, `.pz` (refused with digital), `.sens` (DC only), `.sp` (2+ ports, 3+ linear points) |
 | **Harmonic Balance** | Native AFT Newton-Raphson (single- & two-tone, up to 4000 unknowns) | Not supported |
-| **Native-Only Parts** | Power `VDMOS`, `IGBT`, `TRIAC`, `GTO`, `DIAC`, `Triode`, `TL`, `SNP`, `RF`, `LAPLACE`/`ZDOMAIN`, `TriStateBuffer`, `OPEN_DRAIN` | Refused with reason (except `OPEN_DRAIN`, which runs as push-pull `dac_bridge`) |
+| **Native-Only Parts** | Power `VDMOS`, `IGBT`, `TRIAC`, `GTO`, `DIAC`, `Triode`, `Pentode`, `TL`, `SNP`, `RF`, `LAPLACE`/`ZDOMAIN`, `TriStateBuffer`, `OPEN_DRAIN` | Refused with reason (except `OPEN_DRAIN`, which runs as push-pull `dac_bridge`) |
 
 ### Cross-Analysis Behavior & Caveats
 
@@ -24,7 +24,7 @@ This reference documents the physical models, parameters, engine differences, an
 - **Transfer Function (`.tf`):** Linearizes at the DC operating point to report DC gain, input impedance, and output impedance (matching `.ac` at `0 Hz`). Refused on `ngspice` if `.nodeset` is present.
 - **Sensitivity (`.sens`):** DC `.sens` differentiates one node voltage with respect to component values (potentiometer halves are summed; subcircuits report their most influential element; multi-element/switching parts are omitted; logic parts are refused on `ngspice`). AC `.sens` runs on **Nodalys** only via per-frequency complex adjoint solves including bias-point nonlinear modulation.
 - **Pole-Zero (`.pz`):** Reports linearized roots in `rad/s`, omitting `0 V` current probes and cancelling pairs within $10^{-3}$. `ngspice` root-finding can stall or return spurious roots on some circuits and refuses digital parts; `Nodalys` uses a generalized QZ pencil and refuses switching/digital/distributed parts.
-- **S-Parameters (`.sp`):** Ports terminate into their reference impedance $Z_0$ during `.sp` only (power-wave definition). Port numbers must be contiguous without gaps or repeats and $Z_0 > 0$. `Nodalys` supports single-port networks and computes $Z$/$Y$ matrices where finite.
+- **S-Parameters (`.sp`):** Ports terminate into their reference impedance $Z_0$ during `.sp` only (power-wave definition). Port numbers must be contiguous without gaps or repeats and $Z_0 > 0$. `Nodalys` supports single-port networks and computes $Z$/$`Y`$ matrices where finite.
 - **Truth Table & Schematic Power:** Truth table runs one DC operating point per input vector (stateful latches report `X`). Displayed schematic power is $\sum V_k I_k$ into terminals (positive dissipates); op-amps exclude supply-rail currents.
 
 ## Component Fidelity (`Ideal` vs `Real`)
@@ -54,7 +54,7 @@ Configure tolerances, integration method, and nominal extraction temperature in 
 
 - **Hierarchical & SPICE-Text Blocks:** Schematic blocks emit parameterized `.subckt` definitions with block-scoped `.model` names (`imcsim_<BLOCK>_...`); node `0` inside any block maps to global ground. Imported SPICE-text blocks run verbatim in `ngspice` and via Nodalys's native subcircuit expander ([`subcircuit_text.md`](../nodalys/subcircuit_text.md)), which supports `R, C, L, V, I, E, G, H, F, B, D, Q, M, S, T`, `.param`, `.model`, and nested `.subckt`, refusing unsupported syntax (such as `JFET`, `.func`, or MOSFET `LEVEL != 1`) with the exact line number.
 - **Imported `.model` Cards:** Emitted once with a `LIB_` prefix. Imported MOSFETs use `W`/`L` from the `.model` card (or SPICE defaults) rather than schematic custom fields; imported LEDs glow warm white.
-- **SOA Ratings Scope:** After `.op` and `.tran`, **imcsim** checks `Real`, non-library `Diode`, `BJT`, `MOSFET`, `IGBT`, `Triode`, and `Thyristor` (`SCR`/`TRIAC`/`GTO`) parts against datasheet limits—peak voltage/current for transistors and surge limits, run-averaged forward current/power for diodes (Zeners checked on power alone; thyristor `I2t` checked over any `10 ms` window).
+- **SOA Ratings Scope:** After `.op` and `.tran`, **imcsim** checks `Real`, non-library `Diode`, `BJT`, `MOSFET`, `JFET`, `IGBT`, `Triode`, `Pentode`, and `Thyristor` (`SCR`/`TRIAC`/`GTO`) parts against datasheet limits—peak voltage/current for transistors, tubes and surge limits, run-averaged forward current/power for diodes (Zeners checked on power alone; thyristor `I2t` checked over any `10 ms` window; tubes checked on peak plate/screen voltages, peak plate current, and average plate/screen dissipation).
 
 ## Model References
 
