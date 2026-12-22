@@ -222,6 +222,7 @@ jobs:
 
       - name: Build Doxygen HTML documentation
         run: |
+          mkdir -p out/doxygen
           doxygen docs/doxygen/Doxyfile
           test -f out/doxygen/html/index.html
           test -f out/doxygen/html/class_diagram.html

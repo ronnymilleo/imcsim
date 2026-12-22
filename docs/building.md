@@ -191,8 +191,8 @@ python tools/run_test_suite.py --suite all --bin-dir out/debug/bin
 - `clang-format`: when installed, the build formats project sources automatically via the `format` target.
 - `vulkan-validation-layers` (Linux): Debug builds enable Vulkan validation layers automatically when installed; on
   Windows, the Direct3D 12 debug layer is included with the system.
-- `doxygen` (plus optional `graphviz`): generates the HTML API documentation with `doxygen docs/doxygen/Doxyfile`
-  (output written to `out/doxygen/html/index.html`).
+- `doxygen` (plus optional `graphviz`): generates the HTML API documentation with
+  `mkdir -p out/doxygen && doxygen docs/doxygen/Doxyfile` (output written to `out/doxygen/html/index.html`).
 - Documentation checks (run with the project virtual environment):
   - `.venv/bin/python tools/markdown_check.py`: checks Markdown math rendering rules, relative links, heading anchors,
     and doc index coverage (add `--github-api` to verify against GitHub's GFM API using `gh`).

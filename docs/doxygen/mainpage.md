@@ -42,7 +42,7 @@ themes, and built-in example circuits.</p>
 ## Building Locally
 
 ```sh
-doxygen docs/doxygen/Doxyfile
+mkdir -p out/doxygen && doxygen docs/doxygen/Doxyfile
 ```
 
 The generated site is written to `out/doxygen/html/index.html`.
