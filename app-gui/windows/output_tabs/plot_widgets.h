@@ -11,6 +11,7 @@
 #include "implot.h"
 #include "plots/math_channels.h"
 #include "plots/plot_types.h"
+#include "plots/reference_traces.h"
 #include "plots/statistics_table.h"
 #include "plots/trace_fit_state.h"
 #include "results/playback.h"
@@ -33,6 +34,16 @@ inline constexpr float MATH_LINE_WEIGHT = 2.0f;
 /// A new result starts with empty plots until the user picks what to measure.
 inline constexpr const char *NOTHING_MEASURED =
     "Nothing is measured yet: pick nodes and parts with Probe in the editor, or check traces in the list";
+
+/**
+ * @enum    ReferenceAction
+ * @brief   Action triggered by the compact Pin ref / Clear ref buttons on a plot header.
+ */
+enum class ReferenceAction {
+    NONE,
+    PIN,
+    CLEAR
+};
 
 /**
  * @struct  PlottedTrace
@@ -94,6 +105,15 @@ void PlotMath(const std::vector<double> &xs,
               std::vector<PlottedTrace> &plotted,
               const char *readout_unit = nullptr);
 void DrawMathErrors(const std::vector<std::string> &errors);
+
+// Reference traces
+float GetReferenceControlsWidth();
+ReferenceAction DrawReferenceControls(bool can_pin, bool has_reference);
+void SetupReferenceAxes(const std::vector<ReferenceSeries> &series,
+                        bool current_axis_ready,
+                        bool third_axis_ready,
+                        const std::string &third_unit);
+void PlotReferenceSeries(const std::vector<double> &xs, const std::vector<ReferenceSeries> &series);
 
 // Poles and zeros
 ImVec4 GetPoleZeroColor(bool is_pole, bool is_right_half_plane);

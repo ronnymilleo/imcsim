@@ -12,6 +12,7 @@
 #include "plots/math_channels.h"
 #include "plots/plot_export.h"
 #include "plots/plot_exporter.h"
+#include "plots/reference_traces.h"
 #include "results/playback.h"
 #include "results/result_store.h"
 #include "schematic/preferences.h"
@@ -82,6 +83,7 @@ public:
     void ShowTab(PlotTab tab, bool may_come_to_front = true);
     void UpdateAudio();
     void StopAudio();
+    const PinnedReferenceTraces &GetReferences() const;
 
 private:
     Schematic &m_Schematic;
@@ -121,9 +123,13 @@ private:
 
     PlotExporter m_Exporter;
     WavExportControl m_WavExport;
+    PinnedReferenceTraces m_References;
+    /// Document version matching m_References; replacing the schematic clears pinned traces.
+    std::size_t m_ReferenceDocumentVersion = 0;
 
     // Frame
     void Draw() override;
+    void SyncReferenceDocument();
     const std::vector<Core::ComponentTrace> &GetListedCurrents() const;
     std::size_t GetListedNodeCount() const;
     void UpdateFullMath();

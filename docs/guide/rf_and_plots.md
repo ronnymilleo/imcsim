@@ -14,6 +14,11 @@ See also [Editor](editor.md) for SVG/CSV/Touchstone exports and [RF & Digital Mo
   export.
 - **Dual cursors**: Enable **Cursors** above Transient, AC sweep, or DC sweep plots to place two draggable vertical
   lines; statistics read between the cursors (or across the visible range when off).
+- **Pin reference**: Click **Pin ref** above Transient, AC sweep (Bode), or DC sweep plots to snapshot the currently
+  measured traces and math channels as translucent dashed ` (ref)` curves on their matching axes (including voltage,
+  current, third math axis, and Bode magnitude/phase). Pinned references persist across circuit edits and re-runs for
+  before/after comparison; click **Clear ref** to remove them, or open a new schematic or example to clear them
+  automatically.
 
 | Analysis | Plot Axes & Styles | Cursor / Span Readouts |
 |---|---|---|

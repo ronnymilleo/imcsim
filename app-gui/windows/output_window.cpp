@@ -83,7 +83,7 @@ OutputWindow::OutputWindow(Schematic &schematic,
       m_PoleZeroTab(schematic, results), m_SParameterTab(schematic, results),
       m_HarmonicBalanceTab(schematic, results, preferences), m_PowerSweepTab(schematic, results),
       m_LoadPullTab(results), m_LoopStabilityTab(results), m_MeasurementsTab(schematic, results),
-      m_MonteCarloTab(schematic, results) {
+      m_MonteCarloTab(schematic, results), m_ReferenceDocumentVersion(schematic.GetDocumentVersion()) {
     SetInitialSize(INITIAL_SIZE);
 }
 
@@ -104,6 +104,7 @@ PlotTab OutputWindow::GetShownTab() const {
  *          with a dot instead, until it is shown.
  */
 void OutputWindow::ShowTab(const PlotTab tab, const bool may_come_to_front) {
+    SyncReferenceDocument();
     m_TabToShow = tab;
     if (m_Preferences.BringOutputToFront && may_come_to_front) {
         SetOpen(true);
@@ -128,7 +129,16 @@ void OutputWindow::StopAudio() {
     m_TransientTab.StopAudio();
 }
 
+/**
+ * @brief   Returns the pinned reference snapshots owned by the Output window.
+ * @return  Const reference to the current PinnedReferenceTraces.
+ */
+const PinnedReferenceTraces &OutputWindow::GetReferences() const {
+    return m_References;
+}
+
 void OutputWindow::Draw() {
+    SyncReferenceDocument();
     // Drawn means shown, so the new result is seen; a window that just appeared behind another tab may be drawn
     // once before it is hidden
     if (!ImGui::IsWindowAppearing()) {
@@ -173,6 +183,17 @@ void OutputWindow::Draw() {
     DrawOtherAnalyses(more_width);
     DrawExportButton(tab_row, tab_row_width, export_width, frame);
     ImGui::EndChild();
+}
+
+/**
+ * @brief   Clears pinned references whenever a new document or example replaces the schematic.
+ */
+void OutputWindow::SyncReferenceDocument() {
+    const std::size_t document_version = m_Schematic.GetDocumentVersion();
+    if (document_version != m_ReferenceDocumentVersion) {
+        m_ReferenceDocumentVersion = document_version;
+        ClearAllReferences(m_References);
+    }
 }
 
 /**
@@ -496,17 +517,17 @@ void OutputWindow::DrawTab(const PlotTab tab, const FrameResults &frame) {
 void OutputWindow::DrawPlotTab(const PlotTab tab, const FrameResults &frame) {
     switch (tab) {
     case PlotTab::TRANSIENT:
-        m_TransientTab.Draw(frame, &m_Exporter);
+        m_TransientTab.Draw(frame, &m_Exporter, &m_References.Transient);
         break;
     case PlotTab::SPECTRUM:
         // The spectrum goes over the stretch the transient statistics measure
         m_SpectrumTab.Draw(frame, m_TransientTab.GetClippedMeasuredSpan());
         break;
     case PlotTab::AC_SWEEP:
-        m_ACSweepTab.Draw(frame, &m_Exporter);
+        m_ACSweepTab.Draw(frame, &m_Exporter, &m_References.ACSweep);
         break;
     case PlotTab::DC_SWEEP:
-        m_DCSweepTab.Draw(frame);
+        m_DCSweepTab.Draw(frame, &m_References.DCSweep);
         break;
     case PlotTab::NOISE:
         m_NoiseTab.Draw();

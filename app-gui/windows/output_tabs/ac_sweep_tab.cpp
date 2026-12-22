@@ -31,15 +31,28 @@ ACSweepTab::ACSweepTab(Schematic &schematic, ResultStore &results) : m_Schematic
 
 /**
  * @brief   Draws the tab: the step picker of a stepped run, both Bode plots and the response of every shown trace.
- * @param[in]     frame     Whether any trace is measured, and the math channels over the sweep with their errors.
- * @param[in,out] exporter  Plot exporter used by the stepped-run CSV export button, or null when unavailable.
+ * @param[in]     frame      Whether any trace is measured, and the math channels over the sweep with their errors.
+ * @param[in,out] exporter   Plot exporter used by the stepped-run CSV export button, or null when unavailable.
+ * @param[in,out] reference  Pinned AC sweep Bode snapshot owned by OutputWindow, or null when unavailable.
  */
-void ACSweepTab::Draw(const FrameResults &frame, PlotExporter *exporter) {
+void ACSweepTab::Draw(const FrameResults &frame, PlotExporter *exporter, std::optional<BodeReference> *reference) {
     const auto &sweep = m_Results.GetACSweep();
+    const bool has_reference = reference != nullptr && reference->has_value();
     if (!sweep) {
         ImGui::TextDisabled("No AC sweep for the current circuit; pick it beside Run in the editor");
+        if (has_reference) {
+            const ReferenceAction action = DrawReferenceControls(false, true);
+            ImGui::SameLine();
+            ImGui::TextDisabled("Pinned reference kept; run again to compare");
+            if (action == ReferenceAction::CLEAR) {
+                reference->reset();
+            }
+        }
         return;
     }
+    const bool can_pin = reference != nullptr && m_ViewMode == ACSweepView::BODE
+                      && (frame.AnythingMeasured || !frame.ACSweepMath.Magnitudes.empty());
+    ReferenceAction action = ReferenceAction::NONE;
     DrawWithStatistics(
         [&] {
             const float right_edge = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
@@ -54,10 +67,21 @@ void ACSweepTab::Draw(const FrameResults &frame, PlotExporter *exporter) {
             DrawMathErrors(frame.ACSweepErrors);
             DrawViewChoices();
             DrawViewOptions();
+            if (m_ViewMode == ACSweepView::BODE || has_reference) {
+                ImGui::SameLine(0.0f, ImGui::GetFontSize());
+                action = DrawReferenceControls(can_pin, has_reference);
+            }
             DrawStepSelectors();
-            DrawSelectedView(*sweep, frame.ACSweepMath);
+            DrawSelectedView(*sweep, frame.ACSweepMath, has_reference ? &**reference : nullptr);
         },
         [&] { DrawStatistics(*sweep, frame.ACSweepMath, exporter); });
+    if (reference != nullptr) {
+        if (action == ReferenceAction::CLEAR) {
+            reference->reset();
+        } else if (action == ReferenceAction::PIN) {
+            *reference = CaptureACSweepReference(*sweep, frame.ACSweepMath, m_Schematic);
+        }
+    }
 }
 
 /**
@@ -104,15 +128,18 @@ void ACSweepTab::DrawStepSelectors() {
 
 /**
  * @brief   Draws the selected view, falling back to Bode when the heat map has no stepped sweep to color.
- * @param[in] sweep  The sweep of the selected step.
- * @param[in] math   The math channels over the sweep.
+ * @param[in] sweep      The sweep of the selected step.
+ * @param[in] math       The math channels over the sweep.
+ * @param[in] reference  Pinned Bode reference snapshot, or null when none is pinned.
  */
-void ACSweepTab::DrawSelectedView(const Core::ACSweep &sweep, const ACMathTraces &math) {
+void ACSweepTab::DrawSelectedView(const Core::ACSweep &sweep,
+                                  const ACMathTraces &math,
+                                  const BodeReference *reference) {
     if (m_ViewMode == ACSweepView::HEATMAP && !m_Results.GetACSweepSteps()) {
         m_ViewMode = ACSweepView::BODE;
     }
     if (m_ViewMode == ACSweepView::BODE) {
-        DrawPlots(sweep, math);
+        DrawPlots(sweep, math, reference);
     } else if (m_ViewMode == ACSweepView::HEATMAP) {
         DrawACSweepHeatmap(m_Results, m_Heatmap);
     } else {
@@ -211,21 +238,28 @@ void ACSweepTab::DrawComplexView(const Core::ACSweep &sweep, const ACMathTraces 
  *          share those axes; any other unit, such as the ohms of an impedance, goes on a third.
  * @details Both plots share their frequency range and cursors, so zooming one zooms the other.
  */
-void ACSweepTab::DrawPlots(const Core::ACSweep &sweep, const ACMathTraces &math) {
+void ACSweepTab::DrawPlots(const Core::ACSweep &sweep, const ACMathTraces &math, const BodeReference *reference) {
     ShownTraces shown{.Nodes = ListMeasuredNodes(sweep.NodeMagnitudesDecibels.size(), m_Schematic),
                       .Currents = ListMeasuredCurrents(sweep.CurrentMagnitudesDecibels, m_Schematic),
                       .MathLabels = ListMathLabels(math.Magnitudes)};
+    const bool has_ref = reference != nullptr;
+    const bool has_ref_y1 = has_ref && HasReferenceOnAxis(reference->Magnitudes, ImAxis_Y1);
+    const bool has_ref_y2 = has_ref && HasReferenceOnAxis(reference->Magnitudes, ImAxis_Y2);
+    const bool has_ref_y3 = has_ref && HasReferenceOnAxis(reference->Magnitudes, ImAxis_Y3);
     const bool shows_currents = !shown.Currents.empty();
-    const bool has_voltages =
-        HasMeasuredVoltage(sweep.NodeMagnitudesDecibels.size(), m_Schematic) || UsesAxis(math.Magnitudes, ImAxis_Y1);
-    const bool has_current_axis = shows_currents || UsesAxis(math.Magnitudes, ImAxis_Y2);
+    const bool has_voltages = HasMeasuredVoltage(sweep.NodeMagnitudesDecibels.size(), m_Schematic)
+                           || UsesAxis(math.Magnitudes, ImAxis_Y1) || has_ref_y1;
+    const bool has_current_axis = shows_currents || UsesAxis(math.Magnitudes, ImAxis_Y2) || has_ref_y2;
+    const bool has_third_axis = UsesAxis(math.Magnitudes, ImAxis_Y3) || has_ref_y3;
     const PlotFits fits{.Fits = m_Fit.TakeFits(m_Results.GetACSweepVersion(), std::move(shown)),
                         .ShowsCurrents = shows_currents,
                         .HasCurrentAxis = has_current_axis,
-                        .VoltageAxisFlags =
-                            VoltageAxisFlags(has_voltages, has_current_axis || UsesAxis(math.Magnitudes, ImAxis_Y3)),
+                        .HasThirdAxis = has_third_axis,
+                        .VoltageAxisFlags = VoltageAxisFlags(has_voltages, has_current_axis || has_third_axis),
                         .Height = PlotHeight(2)};
-    const std::string third_unit = ThirdAxisUnit(math.Magnitudes);
+    const std::string live_third_unit = ThirdAxisUnit(math.Magnitudes);
+    const std::string third_unit =
+        !live_third_unit.empty() ? live_third_unit : (has_ref ? reference->ThirdAxisUnit : std::string{});
     const std::string third_name = third_unit.empty() ? "Math" : third_unit;
     DrawPlot(sweep,
              {.Id = "Magnitude##ac",
@@ -236,6 +270,8 @@ void ACSweepTab::DrawPlots(const Core::ACSweep &sweep, const ACMathTraces &math)
               .Nodes = &Core::ACSweep::NodeMagnitudesDecibels,
               .Currents = &Core::ACSweep::CurrentMagnitudesDecibels,
               .Math = &math.Magnitudes,
+              .ReferenceFrequencies = has_ref ? &reference->Frequencies : nullptr,
+              .Reference = has_ref ? &reference->Magnitudes : nullptr,
               .HasLabels = true},
              fits);
     DrawPlot(sweep,
@@ -247,17 +283,21 @@ void ACSweepTab::DrawPlots(const Core::ACSweep &sweep, const ACMathTraces &math)
               .Nodes = &Core::ACSweep::NodePhasesDegrees,
               .Currents = &Core::ACSweep::CurrentPhasesDegrees,
               .Math = &math.Phases,
+              .ReferenceFrequencies = has_ref ? &reference->Frequencies : nullptr,
+              .Reference = has_ref ? &reference->Phases : nullptr,
               .HasLabels = false},
              fits);
 }
 
 /**
- * @brief   One of the two plots: the other steps faint, the measured traces, the math channels, the poles and zeros
- *          and the cursors, on a logarithmic frequency axis.
+ * @brief   One of the two plots: the pinned reference and other steps faint, the measured traces, the math channels,
+ *          the poles and zeros and the cursors, on a logarithmic frequency axis.
  */
 void ACSweepTab::DrawPlot(const Core::ACSweep &sweep, const BodePlot &plot, const PlotFits &fits) {
     SetNextFits(fits.Fits, *plot.Math);
-    if (!BeginTracePlot(plot.Id, ImVec2(-1.0f, fits.Height))) {
+    const bool has_reference =
+        plot.Reference != nullptr && plot.ReferenceFrequencies != nullptr && !plot.Reference->empty();
+    if (!BeginTracePlot(plot.Id, ImVec2(-1.0f, fits.Height), has_reference)) {
         return;
     }
     ImPlot::SetupAxes("Frequency", plot.VoltageAxis, ImPlotAxisFlags_None, fits.VoltageAxisFlags);
@@ -265,8 +305,11 @@ void ACSweepTab::DrawPlot(const Core::ACSweep &sweep, const BodePlot &plot, cons
     if (fits.HasCurrentAxis) {
         ImPlot::SetupAxis(ImAxis_Y2, plot.CurrentAxis, ImPlotAxisFlags_AuxDefault);
     }
-    if (UsesAxis(*plot.Math, ImAxis_Y3)) {
+    if (fits.HasThirdAxis) {
         ImPlot::SetupAxis(ImAxis_Y3, plot.ThirdAxis.c_str(), ImPlotAxisFlags_AuxDefault);
+    }
+    if (has_reference) {
+        PlotReferenceSeries(*plot.ReferenceFrequencies, *plot.Reference);
     }
     const auto &steps = m_Results.GetACSweepSteps();
     std::vector<StepTraces> step_traces;
