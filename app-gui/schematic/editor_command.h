@@ -49,6 +49,7 @@ enum class EditorCommand {
     START_WIRING,
     START_BUS_WIRING,
     START_PROBING,
+    ADD_NOTE,
     PLACE_NET_LABEL,
     PLACE_BUS_TAP,
     // View

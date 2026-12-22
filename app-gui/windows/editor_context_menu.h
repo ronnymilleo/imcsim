@@ -13,6 +13,7 @@
 #include "schematic/probing.h"
 #include "schematic/schematic.h"
 #include "schematic/simulation_settings.h"
+#include "windows/annotation_popover.h"
 #include "windows/canvas_pointer.h"
 #include "windows/part_picker.h"
 #include "windows/part_popover.h"
@@ -30,6 +31,7 @@ struct ContextMenuServices {
     AnalysisControls &Controls;
     PartPicker &Picker;
     PartPopover &Popover;
+    AnnotationPopover &NotePopover;
 };
 
 /**

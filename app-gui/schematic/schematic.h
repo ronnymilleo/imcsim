@@ -15,6 +15,7 @@
 #include "schematic/schematic_file.h"
 #include "schematic/selection.h"
 #include "schematic/simulation_settings.h"
+#include "schematic/text_annotation.h"
 #include "schematic/undo_history.h"
 #include "simulation/live_change.h"
 #include "simulation/simulator.h"
@@ -73,6 +74,9 @@ public:
     const std::vector<std::unique_ptr<UIElement>> &GetElements() const;
     UIElement &GetElement(std::size_t index);
     const std::vector<UIWire> &GetWires() const;
+    const std::vector<TextAnnotation> &GetAnnotations() const;
+    const TextAnnotation &GetAnnotation(std::size_t index) const;
+    TextAnnotation &GetAnnotation(std::size_t index);
     const std::vector<SavedSubcircuit> &GetSubcircuits() const;
     const std::vector<Core::LibraryModel> &GetLibraryModels() const;
     bool IsTerminal(GridPoint point) const;
@@ -83,6 +87,9 @@ public:
     void AddWire(GridPoint start, GridPoint end, WireKind kind = WireKind::SIGNAL);
     void SetWires(std::vector<UIWire> wires);
     void SimplifyAllWires();
+    void AddAnnotation(TextAnnotation annotation);
+    void UpdateAnnotation(std::size_t index, TextAnnotation annotation);
+    void DeleteAnnotation(std::size_t index);
     void DeleteSelection();
     std::expected<void, std::string> RenameElement(std::size_t index, const std::string &name);
     void Clear();
@@ -90,7 +97,8 @@ public:
                  std::vector<UIWire> wires,
                  SimulationSettings settings,
                  std::vector<SavedSubcircuit> subcircuits = {},
-                 std::vector<Core::LibraryModel> models = {});
+                 std::vector<Core::LibraryModel> models = {},
+                 std::vector<TextAnnotation> annotations = {});
 
     // Blocks
     std::expected<std::vector<SubcircuitPinCandidate>, std::string> GetSubcircuitPinCandidates() const;
@@ -122,13 +130,16 @@ public:
     // Selection
     void SelectElement(std::size_t index);
     void SelectWire(std::size_t index);
+    void SelectAnnotation(std::size_t index);
     void SetSelection(Selection selection);
     void ClearSelection();
     bool IsElementSelected(std::size_t index) const;
     bool IsWireSelected(std::size_t index) const;
+    bool IsAnnotationSelected(std::size_t index) const;
     const Selection &GetSelection() const;
     bool HasSelection() const;
     UIElement *GetSelectedElement();
+    TextAnnotation *GetSelectedAnnotation();
     std::size_t GetSelectionVersion() const;
 
     // Measurements
@@ -146,6 +157,7 @@ public:
     // Document state
     bool IsModified() const;
     void MarkModified();
+    void MarkAnnotationModified();
     const std::optional<std::filesystem::path> &GetFilePath() const;
     void MarkSaved(std::filesystem::path path);
 
@@ -176,6 +188,7 @@ private:
     // Content
     std::vector<std::unique_ptr<UIElement>> m_Elements;
     std::vector<UIWire> m_Wires;
+    std::vector<TextAnnotation> m_Annotations;
     BlockLibrary m_Blocks;
 
     // Selection

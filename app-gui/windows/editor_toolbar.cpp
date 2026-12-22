@@ -194,6 +194,12 @@ std::optional<EditorMode> DrawToolButtons(const EditorMode &mode) {
              .Tooltip = NameWithShortcut("Probe", EditorCommand::START_PROBING) + ": pick what the plots measure"})) {
         picked = ProbingMode{};
     }
+    if (row.Draw({.Id = "##note",
+                  .Icon = ToolIcon::NOTE,
+                  .IsActive = std::holds_alternative<NoteMode>(mode),
+                  .Tooltip = NameWithShortcut("Note", EditorCommand::ADD_NOTE) + ": place a free-form text note"})) {
+        picked = NoteMode{};
+    }
     return picked;
 }
 

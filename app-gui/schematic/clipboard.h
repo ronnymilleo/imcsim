@@ -9,6 +9,7 @@
 #include "base/helpers.h"
 #include "schematic/schematic_file.h"
 #include "schematic/selection.h"
+#include "schematic/text_annotation.h"
 #include "schematic/wire_editing.h"
 #include "ui_elements/ui_element.h"
 #include "ui_elements/ui_wire.h"
@@ -32,6 +33,7 @@ namespace GUI {
 struct PastedGroup {
     std::vector<std::unique_ptr<UIElement>> Elements;
     std::vector<UIWire> Wires;
+    std::vector<TextAnnotation> Annotations;
     std::vector<SavedSubcircuit> Subcircuits;
     std::vector<Core::LibraryModel> Models;
     GridPoint Pivot;
@@ -42,7 +44,8 @@ std::string CopySelection(const std::vector<std::unique_ptr<UIElement>> &element
                           const std::vector<UIWire> &wires,
                           const Selection &selection,
                           std::span<const SavedSubcircuit> subcircuits = {},
-                          std::span<const Core::LibraryModel> models = {});
+                          std::span<const Core::LibraryModel> models = {},
+                          const std::vector<TextAnnotation> &annotations = {});
 bool LooksLikeCopiedSchematic(std::string_view text);
 std::expected<PastedGroup, std::string> ParseCopiedSchematic(std::string_view text);
 std::expected<PastedGroup, std::string> MakePastedGroup(LoadedSchematic loaded);

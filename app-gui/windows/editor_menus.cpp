@@ -78,6 +78,8 @@ std::optional<EditorCommand> DrawEditItems(Schematic &schematic) {
     items.Draw("Select All", EditorCommand::SELECT_ALL);
     items.Draw("Delete", EditorCommand::DELETE_SELECTION, schematic.HasSelection());
     ImGui::Separator();
+    items.Draw("Add Note", EditorCommand::ADD_NOTE);
+    ImGui::Separator();
     return items.GetPicked();
 }
 

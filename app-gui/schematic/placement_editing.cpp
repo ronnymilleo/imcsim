@@ -124,16 +124,21 @@ std::optional<std::string> PlacePastedGroup(Schematic &root, BlockSession &block
     Schematic &schematic = blocks.GetShown();
     const std::size_t first_element = schematic.GetElements().size();
     const std::size_t first_wire = schematic.GetWires().size();
+    const std::size_t first_annotation = schematic.GetAnnotations().size();
     for (auto &element : group.Elements) {
         schematic.AddElement(std::move(element));
     }
     for (const UIWire &wire : group.Wires) {
         schematic.AddWire(wire.GetStart(), wire.GetEnd(), wire.GetKind());
     }
+    for (TextAnnotation &annotation : group.Annotations) {
+        schematic.AddAnnotation(std::move(annotation));
+    }
     // A wire of no length is not added, so the wires added are counted rather than taken from the group
     schematic.SetSelection(
         MakeRangeSelection({.First = first_element, .Count = schematic.GetElements().size() - first_element},
-                           {.First = first_wire, .Count = schematic.GetWires().size() - first_wire}));
+                           {.First = first_wire, .Count = schematic.GetWires().size() - first_wire},
+                           {.First = first_annotation, .Count = schematic.GetAnnotations().size() - first_annotation}));
     return std::nullopt;
 }
 

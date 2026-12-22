@@ -21,7 +21,10 @@ namespace GUI {
 namespace {
 
 GridPoint FindGroupPivot(const PastedGroup &group) {
-    return FindPivot(group.Elements, group.Wires, PickAll(group.Elements, group.Wires));
+    return FindPivot(group.Elements,
+                     group.Wires,
+                     PickAll(group.Elements, group.Wires, group.Annotations),
+                     group.Annotations);
 }
 
 /**
@@ -87,13 +90,14 @@ std::vector<Core::LibraryModel> CopyNeededModels(const std::span<const Core::Lib
 } // namespace
 
 /**
- * @brief   Writes the selected parts and wires as text for the clipboard.
+ * @brief   Writes the selected parts, wires and notes as text for the clipboard.
  * @param[in] elements     Parts of the schematic.
  * @param[in] wires        Wires of the schematic.
  * @param[in] selection    What to copy.
  * @param[in] subcircuits  Block definitions of the schematic; those the copied instances use go with them, with the
  *                         blocks inside them.
  * @param[in] models       Library models of the schematic; those the copied parts use go with them.
+ * @param[in] annotations  Text notes of the schematic.
  * @return  A schematic of just those items, in the format of the files, so it pastes into another copy of the program
  *          as well as this one.
  */
@@ -101,12 +105,13 @@ std::string CopySelection(const std::vector<std::unique_ptr<UIElement>> &element
                           const std::vector<UIWire> &wires,
                           const Selection &selection,
                           const std::span<const SavedSubcircuit> subcircuits,
-                          const std::span<const Core::LibraryModel> models) {
-    const SelectedItems selected = CollectSelected(elements, wires, selection);
+                          const std::span<const Core::LibraryModel> models,
+                          const std::vector<TextAnnotation> &annotations) {
+    const SelectedItems selected = CollectSelected(elements, wires, selection, annotations);
     std::vector<SavedSubcircuit> copied_definitions = CopyNeededDefinitions(subcircuits, selected.Elements);
     const std::vector<Core::LibraryModel> copied_models =
         CopyNeededModels(models, selected.Elements, copied_definitions);
-    return SaveParts(selected.Elements, selected.Wires, copied_definitions, copied_models);
+    return SaveParts(selected.Elements, selected.Wires, copied_definitions, copied_models, selected.Annotations);
 }
 
 /**
@@ -140,12 +145,13 @@ std::expected<PastedGroup, std::string> ParseCopiedSchematic(const std::string_v
  *          settings and measurements are dropped, and the warnings of the loader go with the group.
  */
 std::expected<PastedGroup, std::string> MakePastedGroup(LoadedSchematic loaded) {
-    if (loaded.Elements.empty() && loaded.Wires.empty()) {
-        return std::unexpected("The schematic has no parts or wires");
+    if (loaded.Elements.empty() && loaded.Wires.empty() && loaded.Annotations.empty()) {
+        return std::unexpected("The schematic has no parts, wires or notes");
     }
     PastedGroup group;
     group.Elements = std::move(loaded.Elements);
     group.Wires = std::move(loaded.Wires);
+    group.Annotations = std::move(loaded.Annotations);
     group.Subcircuits = std::move(loaded.Subcircuits);
     group.Models = std::move(loaded.Models);
     group.Warnings = std::move(loaded.Warnings);
@@ -167,7 +173,10 @@ void MovePivotTo(PastedGroup &group, const GridPoint target) {
         element->SetPosition(element->GetPosition() + delta);
     }
     for (UIWire &wire : group.Wires) {
-        wire = UIWire(wire.GetStart() + delta, wire.GetEnd() + delta);
+        wire = UIWire(wire.GetStart() + delta, wire.GetEnd() + delta, wire.GetKind());
+    }
+    for (TextAnnotation &annotation : group.Annotations) {
+        annotation.Position = annotation.Position + delta;
     }
     group.Pivot = target;
 }
@@ -184,7 +193,10 @@ void TransformGroup(PastedGroup &group, const PointTransform &transform) {
         TransformElement(*element, about_pivot);
     }
     for (UIWire &wire : group.Wires) {
-        wire = UIWire(about_pivot.Apply(wire.GetStart()), about_pivot.Apply(wire.GetEnd()));
+        wire = UIWire(about_pivot.Apply(wire.GetStart()), about_pivot.Apply(wire.GetEnd()), wire.GetKind());
+    }
+    for (TextAnnotation &annotation : group.Annotations) {
+        annotation.Position = about_pivot.Apply(annotation.Position);
     }
 }
 
