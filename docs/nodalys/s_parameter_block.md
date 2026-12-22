@@ -50,14 +50,14 @@ filters come close to a through in their pass band, where an admittance stamp wo
 | between two points | each entry interpolated linearly in magnitude and in phase, the phase taking the shorter way around (unwrapped) |
 | below the first point (in AC, S-parameters, noise, HB harmonics) | the first matrix, held |
 | above the last point | the last matrix, held |
-| DC (operating point, DC sweep, `.tf`, `.sens`, HB DC term) | $`\operatorname{Re} S(f_1)`$, the real part of the first matrix |
+| DC (operating point, DC sweep, `.tf`, `.sens`, HB DC term) | $`\mathrm{Re} S(f_1)`$, the real part of the first matrix |
 
 Magnitude and phase interpolation keeps the magnitude of a delay-like entry between points, which interpolating real
 and imaginary parts would shrink. Holding the edges keeps harmonic balance usable when harmonics pass the end of the
 table. A real DC matrix is required by the real DC solve; the real part is the measured DC when the table starts at
 0 Hz, and otherwise the nearest real network (a series capacitor's $S_{21}$ near $90^\circ$ falls toward zero).
 
-The DC stamp uses $`\operatorname{Re} S(f_1)`$; `StampFrequencyDelta()` adds $`-(S(\omega) - S_{\text{DC}})`$ on the
+The DC stamp uses $`\mathrm{Re} S(f_1)`$; `StampFrequencyDelta()` adds $`-(S(\omega) - S_{\text{DC}})`$ on the
 voltage columns and $`-Z_0 (S(\omega) - S_{\text{DC}})`$ on the branch columns, so `.ac`, `.sp`, `.noise`, `.sens ... ac`
 and `.hb` all see the exact interpolated matrix at their frequency.
 

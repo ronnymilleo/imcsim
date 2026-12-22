@@ -29,7 +29,7 @@ Measured linear one-port or two-port networks (`SNP`, **Nodalys-only**; [`s_para
 - **Touchstone v1 Format:** Reads `# <unit> S <MA|DB|RI> R <Z0>` (defaults `# GHz S MA R 50`), `!` comments, up to `100,000` strictly increasing frequencies (`S11 S21 S12 S22` for `.s2p`). Trailing noise columns are skipped; `Y`/`Z`/`H`/`G` parameters and Touchstone 2.0 (`[...]`) keywords are refused.
 - **Interpolation & Edge Clamping:** Linearly interpolates each S-parameter in **magnitude and unwrapped phase** (preserving delay magnitude) and holds the first/last matrix outside the file span (keeps `.hb` harmonics working above the sweep, though out-of-band values are extrapolated constants).
 - **Analysis & Noise Rules:**
-  - **DC (`.op`, `.dc`, `.tf`, `.sens`):** Uses $`\operatorname{Re} S(f_1)`$ (exact DC when starting at `0 Hz`).
+  - **DC (`.op`, `.dc`, `.tf`, `.sens`):** Uses $`\mathrm{Re} S(f_1)`$ (exact DC when starting at `0 Hz`).
   - **Frequency (`.ac`, `.sp`, `.noise`, `.sens ac`, `.hb`):** Stamps $`(I - S)v - Z_0(I + S)i = 0`$ (regular even for ideal throughs, shorts, or opens) with passive Bosma noise $`k_B T(I - S S^H)`$ (zero if active).
   - **Refused:** `.tran` and `.pz` refuse Touchstone blocks before the run.
 

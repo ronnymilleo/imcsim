@@ -98,6 +98,21 @@ class MarkdownCheckTests(unittest.TestCase):
             self.assertTrue(any("docs/models/tubes.md" in m and "docs/README.md" in m for m in messages))
             self.assertTrue(any("docs/orphan.md" in m and "not linked" in m for m in messages))
 
+    def test_checks_github_mathjax_macros(self) -> None:
+        bad_inline = r"Softplus $`\operatorname{softplus}(u)`$ and $`\newcommand{\x}{1}`$"
+        bad_fence = "```math\nE_1 = \\operatorname{softplus}(u)\n```\n"
+        glued_macro = r"| Col |" + "\n| --- |\n" + r"| $`\left\lvertI_D\right\rvert`$ |" + "\n"
+        good = "```math\nE_1 = \\mathrm{softplus}(u)\n```\n\n" + r"| $`\left\lvert I_D\right\rvert`$ |" + "\n"
+
+        inline_msgs = "\n".join(i.message for i in mc.check_file_text("doc.md", bad_inline))
+        self.assertIn("\\operatorname", inline_msgs)
+        self.assertIn("\\newcommand", inline_msgs)
+        fence_msgs = "\n".join(i.message for i in mc.check_file_text("doc.md", bad_fence))
+        self.assertIn("\\operatorname", fence_msgs)
+        glued_msgs = "\n".join(i.message for i in mc.check_file_text("doc.md", glued_macro))
+        self.assertIn("\\lvertI", glued_msgs)
+        self.assertEqual(mc.check_file_text("doc.md", good), [])
+
 
 if __name__ == "__main__":
     unittest.main()
