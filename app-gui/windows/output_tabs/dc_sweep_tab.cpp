@@ -328,6 +328,66 @@ void LabelCurves(const Core::DCSweep &sweep,
     ImPlot::SetAxes(ImAxis_X1, ImAxis_Y1);
 }
 
+void DrawEmptyDCSweepState(std::optional<SinglePlotReference> *reference) {
+    ImGui::TextDisabled("No DC sweep for the current circuit; pick it beside Run in the editor");
+    if (reference == nullptr || !reference->has_value()) {
+        return;
+    }
+    const ReferenceAction action = DrawReferenceControls(false, true);
+    ImGui::SameLine();
+    ImGui::TextDisabled("Pinned reference kept; run again to compare");
+    if (action == ReferenceAction::CLEAR) {
+        reference->reset();
+    }
+}
+
+struct DCSweepHeaderState {
+    bool IsEmpty = false;
+    bool CanPin = false;
+    bool HasReference = false;
+    bool IsXY = false;
+};
+
+ReferenceAction DrawDCSweepHeader(XAxisSelection &selection,
+                                  const std::vector<XAxisOption> &options,
+                                  const DCSweepHeaderState &state,
+                                  PlotCursors &cursors) {
+    const float right_edge = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
+    if (state.IsEmpty) {
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextDisabled("%s", NOTHING_MEASURED);
+        ImGui::SameLine(0.0f, ImGui::GetFontSize());
+    }
+    DrawXAxisCombo(selection, options);
+    const float gap = ImGui::GetFontSize();
+    if (ImGui::GetCursorPosX() + gap + GetReferenceControlsWidth() <= right_edge) {
+        ImGui::SameLine(0.0f, gap);
+    } else {
+        ImGui::NewLine();
+    }
+    const ReferenceAction action = DrawReferenceControls(state.CanPin, state.HasReference);
+    if (!state.IsXY) {
+        DrawCursorToggle(cursors, right_edge);
+    }
+    return action;
+}
+
+void ApplyDCSweepReferenceAction(const ReferenceAction action,
+                                 const bool is_xy,
+                                 const Core::DCSweep &dc_sweep,
+                                 const std::vector<std::vector<MathTrace>> &math,
+                                 Schematic &schematic,
+                                 std::optional<SinglePlotReference> *reference) {
+    if (reference == nullptr) {
+        return;
+    }
+    if (action == ReferenceAction::CLEAR) {
+        reference->reset();
+    } else if (!is_xy && action == ReferenceAction::PIN) {
+        *reference = CaptureDCSweepReference(dc_sweep, math, schematic);
+    }
+}
+
 } // namespace
 
 /**
@@ -347,15 +407,7 @@ void DCSweepTab::Draw(const FrameResults &frame, std::optional<SinglePlotReferen
     const auto &dc_sweep = m_Results.GetDCSweep();
     const bool has_reference = reference != nullptr && reference->has_value();
     if (!dc_sweep) {
-        ImGui::TextDisabled("No DC sweep for the current circuit; pick it beside Run in the editor");
-        if (has_reference) {
-            const ReferenceAction action = DrawReferenceControls(false, true);
-            ImGui::SameLine();
-            ImGui::TextDisabled("Pinned reference kept; run again to compare");
-            if (action == ReferenceAction::CLEAR) {
-                reference->reset();
-            }
-        }
+        DrawEmptyDCSweepState(reference);
         return;
     }
     const std::vector<XYMeasuredNode> xy_nodes = ListXYNodes(*dc_sweep, m_Schematic);
@@ -365,40 +417,22 @@ void DCSweepTab::Draw(const FrameResults &frame, std::optional<SinglePlotReferen
     m_XAxis = ResolveXAxisSelection(m_XAxis, x_options);
     const bool is_xy = !IsDefaultXAxis(m_XAxis);
     const bool is_empty = !frame.AnythingMeasured && (frame.DCSweepMath.empty() || frame.DCSweepMath.front().empty());
-    const bool can_pin = reference != nullptr && !is_empty && !is_xy;
+    const DCSweepHeaderState header_state{
+        .IsEmpty = is_empty,
+        .CanPin = reference != nullptr && !is_empty && !is_xy,
+        .HasReference = has_reference,
+        .IsXY = is_xy,
+    };
+    const SinglePlotReference *shown_reference = has_reference && !is_xy ? &**reference : nullptr;
     ReferenceAction action = ReferenceAction::NONE;
     DrawWithStatistics(
         [&] {
-            const float right_edge = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
-            if (is_empty) {
-                ImGui::AlignTextToFramePadding();
-                ImGui::TextDisabled("%s", NOTHING_MEASURED);
-                ImGui::SameLine(0.0f, ImGui::GetFontSize());
-            }
-            DrawXAxisCombo(m_XAxis, x_options);
-            const float gap = ImGui::GetFontSize();
-            if (ImGui::GetCursorPosX() + gap + GetReferenceControlsWidth() <= right_edge) {
-                ImGui::SameLine(0.0f, gap);
-            } else {
-                ImGui::NewLine();
-            }
-            action = DrawReferenceControls(can_pin, has_reference);
-            if (!is_xy) {
-                DrawCursorToggle(m_Cursors, right_edge);
-            }
+            action = DrawDCSweepHeader(m_XAxis, x_options, header_state, m_Cursors);
             DrawMathErrors(frame.DCSweepErrors);
-            DrawPlot(*dc_sweep, frame.DCSweepMath, has_reference && !is_xy ? &**reference : nullptr);
+            DrawPlot(*dc_sweep, frame.DCSweepMath, shown_reference);
         },
         [&] { DrawStatistics(*dc_sweep, frame.DCSweepMath); });
-    if (reference != nullptr && !is_xy) {
-        if (action == ReferenceAction::CLEAR) {
-            reference->reset();
-        } else if (action == ReferenceAction::PIN) {
-            *reference = CaptureDCSweepReference(*dc_sweep, frame.DCSweepMath, m_Schematic);
-        }
-    } else if (reference != nullptr && action == ReferenceAction::CLEAR) {
-        reference->reset();
-    }
+    ApplyDCSweepReferenceAction(action, is_xy, *dc_sweep, frame.DCSweepMath, m_Schematic, reference);
 }
 
 /**
