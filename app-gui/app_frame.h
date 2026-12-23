@@ -16,6 +16,7 @@
 #include "schematic/examples.h"
 #include "schematic/preferences.h"
 #include "schematic/schematic.h"
+#include "windows/bom_window.h"
 #include "windows/editor_window.h"
 #include "windows/explain_window.h"
 #include "windows/link_budget_window.h"
@@ -112,6 +113,7 @@ private:
     PreferencesWindow m_PreferencesWindow{m_Preferences};
     LinkBudgetWindow m_LinkBudgetWindow{&m_Schematic};
     ExplainWindow m_ExplainWindow{m_Schematic, m_Results};
+    BomWindow m_BomWindow{m_Schematic};
 
     // Preferences
     void ApplyPreferences();

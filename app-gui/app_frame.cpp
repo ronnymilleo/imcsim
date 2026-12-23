@@ -103,6 +103,7 @@ void AppFrame::Update() {
     m_PreferencesWindow.Render();
     m_LinkBudgetWindow.Render();
     m_ExplainWindow.Render();
+    m_BomWindow.Render();
     ApplyPreferences();
     RerunAfterEdits();
     // A held mouse button or a focused text field is an interaction in progress, which becomes one undo step
@@ -468,18 +469,15 @@ void AppFrame::DrawToolsMenu() {
     if (!ImGui::BeginMenu("Tools")) {
         return;
     }
-    bool is_open = m_LinkBudgetWindow.IsOpen();
-    if (ImGui::MenuItem(m_LinkBudgetWindow.GetWindowTitle().c_str(), nullptr, &is_open)) {
-        m_LinkBudgetWindow.SetOpen(is_open);
-        if (is_open) {
-            m_LinkBudgetWindow.Focus();
-        }
-    }
-    bool is_explain_open = m_ExplainWindow.IsOpen();
-    if (ImGui::MenuItem(m_ExplainWindow.GetWindowTitle().c_str(), nullptr, &is_explain_open)) {
-        m_ExplainWindow.SetOpen(is_explain_open);
-        if (is_explain_open) {
-            m_ExplainWindow.Focus();
+    for (AppWindow *window : {static_cast<AppWindow *>(&m_LinkBudgetWindow),
+                              static_cast<AppWindow *>(&m_ExplainWindow),
+                              static_cast<AppWindow *>(&m_BomWindow)}) {
+        bool is_open = window->IsOpen();
+        if (ImGui::MenuItem(window->GetWindowTitle().c_str(), nullptr, &is_open)) {
+            window->SetOpen(is_open);
+            if (is_open) {
+                window->Focus();
+            }
         }
     }
     ImGui::EndMenu();
