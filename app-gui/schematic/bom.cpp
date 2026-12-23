@@ -40,6 +40,7 @@
 #include "ui_elements/ui_source.h"
 #include <algorithm>
 #include <cctype>
+#include <compare>
 #include <format>
 #include <map>
 #include <optional>
@@ -302,40 +303,49 @@ std::string FormatValueOrModel(const Core::Component &component) {
     }
 }
 
+std::size_t AdvanceDigits(const std::string_view text, std::size_t index) {
+    while (index < text.size() && IsDigit(text[index])) {
+        ++index;
+    }
+    return index;
+}
+
+std::string_view SignificantDigits(const std::string_view text, std::size_t start, const std::size_t end) {
+    // Strip leading zeros so "02" and "2" compare equal numerically without risking integer overflow
+    while (start < end && text[start] == '0') {
+        ++start;
+    }
+    return text.substr(start, end - start);
+}
+
+std::strong_ordering CompareNumericRun(const std::string_view first,
+                                       std::size_t &first_index,
+                                       const std::string_view second,
+                                       std::size_t &second_index) {
+    const std::size_t first_end = AdvanceDigits(first, first_index);
+    const std::size_t second_end = AdvanceDigits(second, second_index);
+    const std::string_view first_digits = SignificantDigits(first, first_index, first_end);
+    const std::string_view second_digits = SignificantDigits(second, second_index, second_end);
+    if (first_digits.size() != second_digits.size()) {
+        return first_digits.size() <=> second_digits.size();
+    }
+    if (first_digits != second_digits) {
+        return first_digits <=> second_digits;
+    }
+    first_index = first_end;
+    second_index = second_end;
+    return std::strong_ordering::equal;
+}
+
 bool CompareDesignators(const std::string_view first, const std::string_view second) {
     std::size_t first_index = 0;
     std::size_t second_index = 0;
     while (first_index < first.size() && second_index < second.size()) {
         if (IsDigit(first[first_index]) && IsDigit(second[second_index])) {
-            std::size_t first_end = first_index;
-            while (first_end < first.size() && IsDigit(first[first_end])) {
-                ++first_end;
+            const std::strong_ordering order = CompareNumericRun(first, first_index, second, second_index);
+            if (order != std::strong_ordering::equal) {
+                return order == std::strong_ordering::less;
             }
-            std::size_t second_end = second_index;
-            while (second_end < second.size() && IsDigit(second[second_end])) {
-                ++second_end;
-            }
-            // Strip leading zeros so "02" and "2" compare equal numerically without risking integer overflow
-            std::size_t first_sig = first_index;
-            while (first_sig < first_end && first[first_sig] == '0') {
-                ++first_sig;
-            }
-            std::size_t second_sig = second_index;
-            while (second_sig < second_end && second[second_sig] == '0') {
-                ++second_sig;
-            }
-            const std::size_t first_len = first_end - first_sig;
-            const std::size_t second_len = second_end - second_sig;
-            if (first_len != second_len) {
-                return first_len < second_len;
-            }
-            const std::string_view first_digits = first.substr(first_sig, first_len);
-            const std::string_view second_digits = second.substr(second_sig, second_len);
-            if (first_digits != second_digits) {
-                return first_digits < second_digits;
-            }
-            first_index = first_end;
-            second_index = second_end;
             continue;
         }
         const auto first_char =
