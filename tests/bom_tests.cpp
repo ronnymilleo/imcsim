@@ -18,6 +18,7 @@
 #include "schematic/examples.h"
 #include "schematic/schematic.h"
 #include "schematic/text_annotation.h"
+#include "simulation/simulation_backend.h"
 #include "windows/bom_window.h"
 #include <algorithm>
 #include <array>
@@ -43,6 +44,21 @@ static std::ostream &operator<<(std::ostream &stream, const BomRow &row) {
 } // namespace GUI
 
 namespace {
+
+/**
+ * @class   BackendRestorer
+ * @brief   Puts the default backend of the tests back when it goes, since AppFrame::Update() switches the global
+ *          backend to the one its preferences name.
+ */
+class BackendRestorer {
+public:
+    BackendRestorer() = default;
+
+    ~BackendRestorer() { Core::SetBackend(nullptr); }
+
+    BackendRestorer(const BackendRestorer &) = delete;
+    BackendRestorer &operator=(const BackendRestorer &) = delete;
+};
 
 constexpr int HEADLESS_FRAMES = 3;
 
@@ -262,6 +278,7 @@ TEST_CASE("BomWindow starts closed and updates live when the schematic changes",
 }
 
 TEST_CASE("AppFrame keeps the Bill of Materials window closed on startup and updates cleanly", "[bom]") {
+    const BackendRestorer restore_backend;
     TestSupport::HeadlessImGui gui;
     GUI::GlowRenderer glow;
     GUI::AppFrame frame(glow);
