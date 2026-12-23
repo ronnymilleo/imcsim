@@ -8,6 +8,7 @@
 #include "base/theme.h"
 #include "base/value_field.h"
 #include "implot.h"
+#include "plots/plot_export_heatmap.h"
 #include "results/parameter_step.h"
 #include "spice/spice_value.h"
 #include <algorithm>
@@ -15,7 +16,9 @@
 #include <cstdio>
 #include <format>
 #include <limits>
+#include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace GUI {
@@ -147,15 +150,84 @@ struct SliceAxis {
  *          FREQUENCY_INNER, the frequencies for OUTER_INNER.
  */
 SliceAxis SliceAxisOf(const HeatmapPlane plane, const StepFamily2D<Core::ACSweep> &grid) {
+    const std::size_t selected = std::min(grid.Selected, grid.Families.size() - 1);
     switch (plane) {
     case HeatmapPlane::FREQUENCY_OUTER:
-        return {.Parameter = grid.Families[grid.Selected].Parameter, .Unit = grid.Families[grid.Selected].Unit};
+        return {.Parameter = grid.Families[selected].Parameter, .Unit = grid.Families[selected].Unit};
     case HeatmapPlane::FREQUENCY_INNER:
         return {.Parameter = grid.Parameter, .Unit = grid.Unit};
     case HeatmapPlane::OUTER_INNER:
     default:
         return {.Parameter = "Frequency", .Unit = "Hz"};
     }
+}
+
+std::string
+ResolveSliceLabel(const StepFamily2D<Core::ACSweep> &grid, const HeatmapPlane plane, const std::size_t slice) {
+    const std::vector<double> values = SliceValues(plane, grid);
+    if (values.empty()) {
+        return "";
+    }
+    const std::size_t clamped = std::min(slice, values.size() - 1);
+    const SliceAxis axis = SliceAxisOf(plane, grid);
+    return FormatStepValue(axis.Parameter, values[clamped], axis.Unit);
+}
+
+/**
+ * @struct  ResolvedHeatmapContext
+ * @brief   Validated stepped AC sweep, optional 2-D grid, and available heatmap traces.
+ */
+struct ResolvedHeatmapContext {
+    const StepFamily<Core::ACSweep> *Steps = nullptr;
+    const StepFamily2D<Core::ACSweep> *Grid = nullptr;
+    std::vector<HeatmapTrace> Traces;
+};
+
+/**
+ * @struct  ResolvedHeatmapGrid
+ * @brief   Resolved trace, sliced grid, and optional 3-D slice label ready for rendering or export.
+ */
+struct ResolvedHeatmapGrid {
+    HeatmapTrace Trace;
+    HeatmapGrid Grid;
+    std::string SliceLabel;
+};
+
+std::optional<ResolvedHeatmapContext> ResolveHeatmapContext(const ResultStore &results) {
+    const std::optional<StepFamily<Core::ACSweep>> &steps = results.GetACSweepSteps();
+    if (!steps || steps->Results.empty()) {
+        return std::nullopt;
+    }
+    std::vector<HeatmapTrace> traces = ListHeatmapTraces(steps->Results.front());
+    if (traces.empty()) {
+        return std::nullopt;
+    }
+    const std::optional<StepFamily2D<Core::ACSweep>> &grid = results.GetACSweepGrid();
+    return ResolvedHeatmapContext{
+        .Steps = &*steps,
+        .Grid = grid && !grid->Families.empty() ? &*grid : nullptr,
+        .Traces = std::move(traces),
+    };
+}
+
+ResolvedHeatmapGrid BuildResolvedHeatmapGrid(const ResolvedHeatmapContext &context, const HeatmapViewState &state) {
+    const std::size_t trace_index =
+        static_cast<std::size_t>(std::clamp(state.Trace, 0, static_cast<int>(context.Traces.size()) - 1));
+    const HeatmapTrace trace = context.Traces[trace_index];
+    if (context.Grid != nullptr) {
+        return {.Trace = trace,
+                .Grid = MakeGridHeatmap(*context.Grid, trace, state.Quantity, state.Plane, state.Slice),
+                .SliceLabel = ResolveSliceLabel(*context.Grid, state.Plane, state.Slice)};
+    }
+    return {.Trace = trace, .Grid = MakeStepHeatmap(*context.Steps, trace, state.Quantity), .SliceLabel = ""};
+}
+
+std::optional<ResolvedHeatmapGrid> ResolveHeatmapForExport(const ResultStore &results, const HeatmapViewState &state) {
+    const std::optional<ResolvedHeatmapContext> context = ResolveHeatmapContext(results);
+    if (!context) {
+        return std::nullopt;
+    }
+    return BuildResolvedHeatmapGrid(*context, state);
 }
 
 /**
@@ -246,31 +318,49 @@ void DrawCells(const HeatmapGrid &heatmap, const HeatmapQuantity quantity) {
  * @param[in,out] state    What the view shows, which the pickers change and the next frame keeps.
  */
 void DrawACSweepHeatmap(const ResultStore &results, HeatmapViewState &state) {
-    const std::optional<StepFamily<Core::ACSweep>> &steps = results.GetACSweepSteps();
-    if (!steps || steps->Results.empty()) {
-        ImGui::TextDisabled("Run a stepped AC sweep to see the heat map");
+    const std::optional<ResolvedHeatmapContext> context = ResolveHeatmapContext(results);
+    if (!context) {
+        const std::optional<StepFamily<Core::ACSweep>> &steps = results.GetACSweepSteps();
+        ImGui::TextDisabled("%s",
+                            !steps || steps->Results.empty() ? "Run a stepped AC sweep to see the heat map"
+                                                             : "The sweep holds no trace to color");
         return;
     }
-    const std::vector<HeatmapTrace> traces = ListHeatmapTraces(steps->Results.front());
-    if (traces.empty()) {
-        ImGui::TextDisabled("The sweep holds no trace to color");
-        return;
+    DrawTracePicker(context->Traces, state);
+    if (context->Grid != nullptr) {
+        DrawPlanePicker(*context->Grid, state);
     }
-    DrawTracePicker(traces, state);
-    const HeatmapTrace &trace = traces[static_cast<std::size_t>(state.Trace)];
-    const std::optional<StepFamily2D<Core::ACSweep>> &grid = results.GetACSweepGrid();
-    HeatmapGrid heatmap;
-    if (grid && !grid->Families.empty()) {
-        DrawPlanePicker(*grid, state);
-        heatmap = MakeGridHeatmap(*grid, trace, state.Quantity, state.Plane, state.Slice);
-    } else {
-        heatmap = MakeStepHeatmap(*steps, trace, state.Quantity);
-    }
-    if (heatmap.Cells.empty()) {
+    const ResolvedHeatmapGrid resolved = BuildResolvedHeatmapGrid(*context, state);
+    if (resolved.Grid.Cells.empty()) {
         ImGui::TextDisabled("The selected plane holds no cells");
         return;
     }
-    DrawCells(heatmap, state.Quantity);
+    DrawCells(resolved.Grid, state.Quantity);
+}
+
+/**
+ * @brief   Tells whether the AC heat map view currently holds a non-empty grid to export.
+ * @param[in] results  Results holding the stepped AC sweep, or none.
+ * @param[in] state    Selected trace, quantity, plane, and slice.
+ * @return  True when a stepped AC sweep has at least one trace and non-empty heat map cells.
+ */
+bool CanExportACSweepHeatmap(const ResultStore &results, const HeatmapViewState &state) {
+    const std::optional<ResolvedHeatmapGrid> resolved = ResolveHeatmapForExport(results, state);
+    return resolved.has_value() && !resolved->Grid.Cells.empty();
+}
+
+/**
+ * @brief   Builds an ExportFigure of the currently selected AC heat map view (2-D step or 3-D slice).
+ * @param[in] results  Results holding the stepped AC sweep, or none.
+ * @param[in] state    Selected trace, quantity, plane, and slice.
+ * @return  The heat map export figure, or an empty figure when no stepped heat map is available.
+ */
+ExportFigure BuildACSweepHeatmapFigure(const ResultStore &results, const HeatmapViewState &state) {
+    const std::optional<ResolvedHeatmapGrid> resolved = ResolveHeatmapForExport(results, state);
+    if (!resolved || resolved->Grid.Cells.empty()) {
+        return {};
+    }
+    return BuildHeatmapExportFigure(resolved->Grid, resolved->Trace.Name, state.Quantity, resolved->SliceLabel);
 }
 
 } // namespace GUI

@@ -133,6 +133,33 @@ std::string RenderComplexPlaneCsv(const ExportComplexPlane &plane) {
     return text;
 }
 
+/**
+ * @brief   The table of a heat map: one column per column value and one row per row value, leaving NaN cells empty.
+ */
+std::string RenderHeatmapCsv(const ExportHeatmap &heatmap) {
+    const std::string row_label =
+        heatmap.RowUnit.empty() ? heatmap.RowParameter : std::format("{} ({})", heatmap.RowParameter, heatmap.RowUnit);
+    const std::string col_label =
+        heatmap.ColUnit.empty() ? heatmap.ColParameter : std::format("{} ({})", heatmap.ColParameter, heatmap.ColUnit);
+    std::string text = QuoteCsvField(std::format("{} \\ {}", row_label, col_label));
+    for (const double col_value : heatmap.ColValues) {
+        text += "," + QuoteCsvField(FormatCsvNumber(col_value));
+    }
+    text += "\n";
+    const std::size_t cols = heatmap.ColValues.size();
+    for (std::size_t row = 0; row < heatmap.RowValues.size(); ++row) {
+        text += QuoteCsvField(FormatCsvNumber(heatmap.RowValues[row]));
+        for (std::size_t col = 0; col < cols; ++col) {
+            const std::size_t cell_index = row * cols + col;
+            const std::string cell =
+                cell_index < heatmap.Cells.size() ? FormatCsvNumber(heatmap.Cells[cell_index]) : "";
+            text += "," + cell;
+        }
+        text += "\n";
+    }
+    return text;
+}
+
 std::string CsvSeriesHeader(const ExportFigure &figure, const ExportPanel &panel, const ExportSeries &series) {
     const std::string name =
         figure.Panels.size() > 1 && !panel.Title.empty() ? std::format("{} {}", panel.Title, series.Name) : series.Name;
@@ -226,6 +253,9 @@ std::string RenderCsv(const ExportFigure &figure) {
     }
     if (figure.ComplexPlane) {
         return RenderComplexPlaneCsv(*figure.ComplexPlane);
+    }
+    if (figure.Heatmap) {
+        return RenderHeatmapCsv(*figure.Heatmap);
     }
     const bool has_series_xs = figure.Xs.empty() && std::ranges::any_of(figure.Panels, [](const ExportPanel &panel) {
                                    return std::ranges::any_of(panel.Series, [](const ExportSeries &series) {

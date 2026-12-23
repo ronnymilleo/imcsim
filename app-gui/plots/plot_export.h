@@ -222,6 +222,24 @@ struct ExportComplexPlane {
 };
 
 /**
+ * @struct  ExportHeatmap
+ * @brief   A two-dimensional scalar heat map on row and column axes with a Viridis color scale.
+ */
+struct ExportHeatmap {
+    std::string Title;
+    std::string ColParameter;
+    std::string ColUnit;
+    std::vector<double> ColValues;
+    std::string RowParameter;
+    std::string RowUnit;
+    std::vector<double> RowValues;
+    std::string ValueLabel; ///< Such as "Gain (dB)" or "Phase (deg)".
+    std::string ValueUnit;  ///< Such as "dB" or "deg".
+    /// RowValues.size() rows of ColValues.size() values, row-major; NaN renders as missing/empty.
+    std::vector<double> Cells;
+};
+
+/**
  * @struct  ExportFigure
  * @brief   Panels stacked top to bottom that share one X axis and its samples.
  */
@@ -237,6 +255,9 @@ struct ExportFigure {
     /// A Polar or Nyquist plot in place of the panels: when set, renders on equal complex-plane axes and exports
     /// real and imaginary columns to CSV.
     std::optional<ExportComplexPlane> ComplexPlane;
+    /// A heat map in place of the panels: when set, renders the colored cell grid and scale bar, and exports a 2-D
+    /// CSV table.
+    std::optional<ExportHeatmap> Heatmap;
 };
 
 /**
