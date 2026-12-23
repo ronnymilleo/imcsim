@@ -7,6 +7,7 @@
 
 #include "backends/nodalys/compiler.h"
 #include "backends/nodalys/nodalys_configs.h"
+#include "backends/nodalys/nodalys_diagnostics.h"
 #include "backends/nodalys/nodalys_monitors.h"
 #include "backends/nodalys/nodalys_results.h"
 #include "backends/nodalys/nodalys_unsupported_parts.h"
@@ -93,11 +94,9 @@ Run RunOnNodalys(const Circuit &circuit,
     ApplyRunTemperature(*compiled, circuit, temperature_celsius);
     std::vector<Nodalys::DiagnosticMessage> messages;
     auto result = compute(*compiled, &messages);
-    for (Nodalys::DiagnosticMessage &message : messages) {
-        run.Messages.push_back({std::move(message.Text), message.IsError});
-    }
+    AppendNodalysDiagnostics(circuit, std::move(messages), run.Messages);
     if (!result) {
-        run.Result = std::unexpected(std::move(result.error()));
+        run.Result = std::unexpected(EnrichNodalysFailure(std::move(result.error()), run.Messages));
         return run;
     }
     run.Result = convert(std::move(*result));

@@ -55,25 +55,31 @@ float MeasureTextWidth(const std::string_view text) {
 /**
  * @brief   The report of the last run, with the ngspice output, in the popup a click on the run state opens.
  */
-void DrawRunReportPopup(const AnalysisControls &controls) {
+std::optional<DiagnosticFocusTarget> DrawRunReportPopup(const AnalysisControls &controls) {
     if (!ImGui::BeginPopup("run_report")) {
-        return;
+        return std::nullopt;
     }
+    std::optional<DiagnosticFocusTarget> clicked;
     if (const std::optional<Analysis> last_run = controls.GetLastRun()) {
-        DrawRunReport(controls, *last_run);
+        clicked = DrawRunReport(controls, *last_run);
     }
     ImGui::EndPopup();
+    return clicked;
 }
 
 /**
  * @brief   "Transient done", in the warning color when something needs a look and in the error color after a failure,
  *          followed by the reason; a click opens the report of the run, with the ngspice output.
- * @param[in] line       State of the run, from DescribeRunStatus().
- * @param[in] controls   Runs, whose report a click opens.
- * @param[in] max_right  Where the state must end, shortened at a word to fit.
+ * @param[in]  line       State of the run, from DescribeRunStatus().
+ * @param[in]  controls   Runs, whose report a click opens.
+ * @param[in]  max_right  Where the state must end, shortened at a word to fit.
+ * @param[out] clicked    Receives the diagnostic target clicked in the report popup, when any.
  * @return  Where the state ends, or where the line starts when there is none.
  */
-float DrawRunStatus(const RunStatusLine &line, const AnalysisControls &controls, const float max_right) {
+float DrawRunStatus(const RunStatusLine &line,
+                    const AnalysisControls &controls,
+                    const float max_right,
+                    std::optional<DiagnosticFocusTarget> &clicked) {
     const ImVec2 line_start = ImGui::GetCursorScreenPos();
     if (line.Text.empty()) {
         return line_start.x;
@@ -102,7 +108,7 @@ float DrawRunStatus(const RunStatusLine &line, const AnalysisControls &controls,
                            ImGui::GetColorU32(ImGuiCol_TextDisabled),
                            detail.c_str());
     }
-    DrawRunReportPopup(controls);
+    clicked = DrawRunReportPopup(controls);
     return line_start.x + width;
 }
 
@@ -135,32 +141,36 @@ float DrawCursorPosition(const ViewTransform &view, const ImVec2 line_start, con
  * @param[in]     transient  The transient of the results on show, which a run status counts the steps of.
  * @param[in]     view       Pan and zoom of the canvas, to read the grid point under the cursor.
  * @param[in]     hovered    Whether the cursor is over the canvas, which shows its position.
+ * @return  The diagnostic target clicked in the status popup, or no value when none was clicked.
  */
-void DrawStatusBar(const EditorMode &mode,
-                   Schematic &schematic,
-                   const AnalysisControls &controls,
-                   const std::optional<Core::Transient> &transient,
-                   const ViewTransform &view,
-                   const bool hovered) {
+std::optional<DiagnosticFocusTarget> DrawStatusBar(const EditorMode &mode,
+                                                   Schematic &schematic,
+                                                   const AnalysisControls &controls,
+                                                   const std::optional<Core::Transient> &transient,
+                                                   const ViewTransform &view,
+                                                   const bool hovered) {
     const ImVec2 line_start = ImGui::GetCursorScreenPos();
     float right_edge = line_start.x + ImGui::GetContentRegionAvail().x;
     if (hovered) {
         right_edge = DrawCursorPosition(view, line_start, right_edge);
     }
     ImGui::SetCursorScreenPos(line_start);
+    std::optional<DiagnosticFocusTarget> clicked;
     // The reason of a failure is worth more than the hint, so it takes the whole line
     const RunStatusLine line = DescribeRunStatus(controls, transient);
     if (line.TakesWholeLine) {
-        DrawRunStatus(line, controls, right_edge);
-        return;
+        DrawRunStatus(line, controls, right_edge, clicked);
+        return clicked;
     }
-    float hint_start = DrawRunStatus(line, controls, line_start.x + (right_edge - line_start.x) * MAX_RUN_STATUS_SHARE);
+    float hint_start =
+        DrawRunStatus(line, controls, line_start.x + (right_edge - line_start.x) * MAX_RUN_STATUS_SHARE, clicked);
     if (hint_start > line_start.x) {
         hint_start += GetStatusGap();
     }
     const std::string hint = DescribeEditorHint(mode, schematic, controls.IsLive());
     ImGui::SetCursorScreenPos({hint_start, line_start.y});
     ImGui::TextDisabled("%s", ShortenToWidth(hint, right_edge - hint_start, MeasureTextWidth).c_str());
+    return clicked;
 }
 
 } // namespace GUI

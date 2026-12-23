@@ -86,8 +86,9 @@ RunOutcome RunReport::GetOutcome(const Analysis analysis,
     if (analysis == Analysis::TRANSIENT && results.GetTransient() && !results.GetTransient()->IsComplete) {
         return RunOutcome::STOPPED;
     }
-    return status.HasNgspiceWarnings() || !result_warnings.empty() ? RunOutcome::SUCCEEDED_WITH_WARNINGS
-                                                                   : RunOutcome::SUCCEEDED;
+    return status.HasNgspiceWarnings() || !status.Diagnostics.empty() || !result_warnings.empty()
+             ? RunOutcome::SUCCEEDED_WITH_WARNINGS
+             : RunOutcome::SUCCEEDED;
 }
 
 /**

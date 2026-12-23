@@ -25,6 +25,7 @@
 #include "simulation/parallel_runs.h"
 #include "simulation/simulation_backend.h"
 #include "simulation/stepped_circuit.h"
+#include "simulation/structural_diagnostics.h"
 #include <algorithm>
 #include <format>
 #include <utility>
@@ -69,6 +70,12 @@ FindProblem(const Circuit &circuit, const std::optional<std::string> &settings_e
         return reason;
     }
     return settings_error;
+}
+
+template <typename Run>
+Run AttachStructuralDiagnostics(Run run, const Circuit &circuit) {
+    run.Diagnostics = DiagnoseCircuitStructure(circuit);
+    return run;
 }
 
 /**
@@ -213,7 +220,9 @@ OperatingPointRun RunOperatingPoint(const Circuit &circuit,
     if (!applied) {
         return {std::unexpected(applied.error()), {}};
     }
-    return GetBackend().RunOperatingPoint(applied->Simulated, applied->Temperature, allow_warm_restart);
+    return AttachStructuralDiagnostics(
+        GetBackend().RunOperatingPoint(applied->Simulated, applied->Temperature, allow_warm_restart),
+        applied->Simulated);
 }
 
 /**
@@ -256,7 +265,9 @@ TransientRun RunTransient(const Circuit &circuit,
     if (!applied) {
         return {std::unexpected(applied.error()), {}};
     }
-    return GetBackend().RunTransient(applied->Simulated, settings, applied->Temperature, monitor, allow_warm_restart);
+    return AttachStructuralDiagnostics(
+        GetBackend().RunTransient(applied->Simulated, settings, applied->Temperature, monitor, allow_warm_restart),
+        applied->Simulated);
 }
 
 /**
@@ -292,7 +303,9 @@ ACSweepRun RunACSweep(const Circuit &circuit,
     if (!applied) {
         return {std::unexpected(applied.error()), {}};
     }
-    return GetBackend().RunACSweep(applied->Simulated, settings, applied->Temperature, monitor, allow_warm_restart);
+    return AttachStructuralDiagnostics(
+        GetBackend().RunACSweep(applied->Simulated, settings, applied->Temperature, monitor, allow_warm_restart),
+        applied->Simulated);
 }
 
 /**
@@ -329,7 +342,9 @@ DCSweepRun RunDCSweep(const Circuit &circuit,
     if (!applied) {
         return {std::unexpected(applied.error()), {}};
     }
-    return GetBackend().RunDCSweep(applied->Simulated, settings, applied->Temperature, monitor, allow_warm_restart);
+    return AttachStructuralDiagnostics(
+        GetBackend().RunDCSweep(applied->Simulated, settings, applied->Temperature, monitor, allow_warm_restart),
+        applied->Simulated);
 }
 
 /**
@@ -348,7 +363,7 @@ NoiseRun RunNoise(const Circuit &circuit, const NoiseSettings &settings) {
             FindProblem(circuit, CheckNoiseSettings(circuit, settings), AnalysisKind::NOISE)) {
         return {std::unexpected(*error), {}};
     }
-    return GetBackend().RunNoise(circuit, settings);
+    return AttachStructuralDiagnostics(GetBackend().RunNoise(circuit, settings), circuit);
 }
 
 /**
@@ -368,7 +383,7 @@ TransferFunctionRun RunTransferFunction(const Circuit &circuit, const TransferFu
             FindProblem(circuit, CheckTransferFunctionSettings(circuit, settings), AnalysisKind::TRANSFER_FUNCTION)) {
         return {std::unexpected(*error), {}};
     }
-    return GetBackend().RunTransferFunction(circuit, settings);
+    return AttachStructuralDiagnostics(GetBackend().RunTransferFunction(circuit, settings), circuit);
 }
 
 /**
@@ -386,7 +401,7 @@ SensitivityRun RunSensitivity(const Circuit &circuit, const SensitivitySettings 
             FindProblem(circuit, CheckSensitivitySettings(circuit, settings), AnalysisKind::SENSITIVITY)) {
         return {std::unexpected(*error), {}};
     }
-    return GetBackend().RunSensitivity(circuit, settings);
+    return AttachStructuralDiagnostics(GetBackend().RunSensitivity(circuit, settings), circuit);
 }
 
 /**
@@ -404,7 +419,7 @@ ACSensitivityRun RunACSensitivity(const Circuit &circuit, const ACSensitivitySet
             FindProblem(circuit, CheckACSensitivitySettings(circuit, settings), AnalysisKind::AC_SENSITIVITY)) {
         return {std::unexpected(*error), {}};
     }
-    return GetBackend().RunACSensitivity(circuit, settings);
+    return AttachStructuralDiagnostics(GetBackend().RunACSensitivity(circuit, settings), circuit);
 }
 
 /**
@@ -422,7 +437,7 @@ PoleZeroRun RunPoleZero(const Circuit &circuit, const PoleZeroSettings &settings
             FindProblem(circuit, CheckPoleZeroSettings(circuit, settings), AnalysisKind::POLE_ZERO)) {
         return {std::unexpected(*error), {}};
     }
-    return GetBackend().RunPoleZero(circuit, settings);
+    return AttachStructuralDiagnostics(GetBackend().RunPoleZero(circuit, settings), circuit);
 }
 
 /**
@@ -445,7 +460,7 @@ SParametersRun RunSParameters(const Circuit &circuit, const SParameterSettings &
                         AnalysisKind::S_PARAMETERS)) {
         return {std::unexpected(*error), {}};
     }
-    return GetBackend().RunSParameters(circuit, settings);
+    return AttachStructuralDiagnostics(GetBackend().RunSParameters(circuit, settings), circuit);
 }
 
 /**
@@ -498,7 +513,7 @@ TruthTableRun RunTruthTable(const Circuit &circuit, const TruthTableSettings &se
         }
         table.Rows.push_back(std::move(outcome.Row));
     }
-    return ConcludeTable(std::move(table), std::move(run), std::move(failure));
+    return AttachStructuralDiagnostics(ConcludeTable(std::move(table), std::move(run), std::move(failure)), circuit);
 }
 
 /**
@@ -517,7 +532,7 @@ RunHarmonicBalance(const Circuit &circuit, const HarmonicBalanceSettings &settin
             FindProblem(circuit, CheckHarmonicBalanceSettings(circuit, settings), AnalysisKind::HARMONIC_BALANCE)) {
         return {std::unexpected(*error), {}};
     }
-    return GetBackend().RunHarmonicBalance(circuit, settings, control);
+    return AttachStructuralDiagnostics(GetBackend().RunHarmonicBalance(circuit, settings, control), circuit);
 }
 
 /**
@@ -537,7 +552,7 @@ PowerSweepRun RunHarmonicBalancePowerSweep(const Circuit &circuit,
             FindProblem(circuit, CheckPowerSweepSettings(circuit, settings), AnalysisKind::HARMONIC_BALANCE)) {
         return {std::unexpected(*error), {}};
     }
-    return GetBackend().RunHarmonicBalancePowerSweep(circuit, settings, monitor);
+    return AttachStructuralDiagnostics(GetBackend().RunHarmonicBalancePowerSweep(circuit, settings, monitor), circuit);
 }
 
 /**
@@ -557,7 +572,7 @@ LoadPullRun RunHarmonicBalanceLoadPull(const Circuit &circuit,
             FindProblem(circuit, CheckLoadPullSettings(circuit, settings), AnalysisKind::HARMONIC_BALANCE)) {
         return {std::unexpected(*error), {}};
     }
-    return GetBackend().RunHarmonicBalanceLoadPull(circuit, settings, monitor);
+    return AttachStructuralDiagnostics(GetBackend().RunHarmonicBalanceLoadPull(circuit, settings, monitor), circuit);
 }
 
 /**
@@ -572,7 +587,7 @@ LoopStabilityRun RunLoopStability(const Circuit &circuit, const LoopStabilitySet
             FindProblem(circuit, CheckLoopStabilitySettings(circuit, settings), AnalysisKind::LOOP_STABILITY)) {
         return {std::unexpected(*error), {}};
     }
-    return GetBackend().RunLoopStability(circuit, settings);
+    return AttachStructuralDiagnostics(GetBackend().RunLoopStability(circuit, settings), circuit);
 }
 
 } // namespace Core

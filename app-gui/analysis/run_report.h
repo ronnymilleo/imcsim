@@ -39,6 +39,8 @@ enum class RunOutcome {
 struct RunStatus {
     std::optional<std::string> Error;
     std::vector<Core::SimulatorMessage> Messages;
+    /// Pre-solve structural diagnostics pointing at floating nodes, missing DC paths, or voltage-source loops.
+    std::vector<Core::StructuralDiagnostic> Diagnostics;
     /// Wall time from Run to the result, none for a live run, which keeps pace with the clock, and for a run refused
     /// before it started.
     std::optional<double> Seconds;

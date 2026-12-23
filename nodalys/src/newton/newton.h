@@ -39,6 +39,15 @@ struct NewtonOutcome {
     /// Why a device could not be stamped at some iterate, such as a behavioral source whose expression has no value
     /// there; empty when none ever failed. It is the likely cause when the solve did not converge.
     std::string Fault;
+    /// Zero-based MNA unknown index with the largest normalized residual on failure, or -1 when unavailable.
+    int WorstResidualRow = -1;
+    double WorstResidualNorm = 0.0; ///< Largest normalized residual recorded on failure, or 0 when unavailable.
+    /// Top-level 1-based circuit node ID when `WorstResidualRow` is a circuit node unknown, or -1 otherwise.
+    int WorstResidualNode = -1;
+    /// Element name owning `WorstResidualRow` when it is a branch current unknown; empty otherwise.
+    std::string WorstResidualElement;
+    /// Human-readable label for `WorstResidualRow` (such as "node 3" or "I(v1)"); empty when unavailable.
+    std::string WorstResidualLabel;
 };
 
 // Clamps and nonlinear solve

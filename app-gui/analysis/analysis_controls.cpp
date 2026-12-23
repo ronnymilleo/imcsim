@@ -383,7 +383,9 @@ void AnalysisControls::StartRun(const Analysis analysis, Core::Job job) {
  */
 void AnalysisControls::Refuse(const Analysis analysis, std::string message) {
     m_Results.Clear(analysis);
-    m_Report.Record(analysis, {.Error = std::move(message), .Messages = {}, .Seconds = std::nullopt});
+    m_Results.SetDiagnosticMarkers({});
+    m_Report.Record(analysis,
+                    {.Error = std::move(message), .Messages = {}, .Diagnostics = {}, .Seconds = std::nullopt});
 }
 
 /**
@@ -438,11 +440,31 @@ void AnalysisControls::StartAnalysis(const Analysis analysis, const Core::Circui
  */
 void AnalysisControls::RecordRunOutcome(const Analysis analysis,
                                         std::optional<std::string> error,
-                                        std::vector<Core::SimulatorMessage> messages) {
+                                        std::vector<Core::SimulatorMessage> messages,
+                                        std::vector<Core::StructuralDiagnostic> diagnostics) {
+    std::vector<DiagnosticMarker> markers;
+    for (const Core::SimulatorMessage &message : messages) {
+        if (message.FromErrorStream && (message.Node.has_value() || !message.ComponentNames.empty())) {
+            markers.push_back({.Message = message.Text,
+                               .IsError = true,
+                               .Node = message.Node,
+                               .ComponentNames = message.ComponentNames});
+        }
+    }
+    for (const Core::StructuralDiagnostic &diagnostic : diagnostics) {
+        if (diagnostic.Node.has_value() || !diagnostic.ComponentNames.empty()) {
+            markers.push_back({.Message = diagnostic.Message,
+                               .IsError = false,
+                               .Node = diagnostic.Node,
+                               .ComponentNames = diagnostic.ComponentNames});
+        }
+    }
+    m_Results.SetDiagnosticMarkers(std::move(markers));
     const std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - m_RunStart;
     m_Report.Record(analysis,
                     {.Error = std::move(error),
                      .Messages = std::move(messages),
+                     .Diagnostics = std::move(diagnostics),
                      .Seconds = m_IsLiveRun ? std::nullopt : std::optional(elapsed.count())});
 }
 } // namespace GUI

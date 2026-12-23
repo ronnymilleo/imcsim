@@ -7,6 +7,7 @@
 #define IMCSIM_SIMULATION_RESULTS_H
 
 #include "circuit/components/component.h"
+#include "simulation/structural_diagnostics.h"
 #include <complex>
 #include <cstddef>
 #include <expected>
@@ -26,6 +27,10 @@ namespace Core {
 struct SimulatorMessage {
     std::string Text;
     bool FromErrorStream = false;
+    /// Optional schematic node this diagnostic points at, for highlighting and click-to-focus.
+    std::optional<int> Node;
+    /// Optional schematic component names this diagnostic points at, for highlighting and click-to-focus.
+    std::vector<std::string> ComponentNames;
 };
 
 /**
@@ -552,6 +557,8 @@ template <typename Data>
 struct SimulationRun {
     std::expected<Data, std::string> Result;
     std::vector<SimulatorMessage> Messages;
+    /// Pre-solve structural diagnostics pointing at floating nodes, missing DC paths, or voltage-source loops.
+    std::vector<StructuralDiagnostic> Diagnostics;
 };
 
 /// Outcome of a DC operating-point run.

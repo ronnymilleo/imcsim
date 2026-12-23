@@ -93,7 +93,8 @@ void AnalysisControls::StartSingleDCSweep(const Core::Circuit &circuit, const Co
                      RecordRunOutcome(Analysis::DC_SWEEP,
                                       StoreResult(std::move(run.Result),
                                                   [this](auto result) { m_Results.SetDCSweep(std::move(result)); }),
-                                      std::move(run.Messages));
+                                      std::move(run.Messages),
+                                      std::move(run.Diagnostics));
                  }));
 }
 

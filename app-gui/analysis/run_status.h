@@ -13,6 +13,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace GUI {
 
@@ -42,6 +43,15 @@ struct RunStatusLine {
     bool TakesWholeLine = false;
 };
 
+/**
+ * @struct  DiagnosticFocusTarget
+ * @brief   Schematic node and/or component names to center the camera on when a diagnostic row is clicked.
+ */
+struct DiagnosticFocusTarget {
+    std::optional<int> Node;
+    std::vector<std::string> ComponentNames;
+};
+
 // Texts
 std::string FormatRunProgress(std::string_view analysis_name, bool is_stopping, double progress);
 std::string FormatLiveTime(double seconds);
@@ -54,7 +64,7 @@ std::string GetRunButtonLabel(RunAction action);
 RunStatusLine DescribeRunStatus(const AnalysisControls &controls, const std::optional<Core::Transient> &transient);
 
 // Report
-void DrawRunReport(const AnalysisControls &controls, Analysis analysis);
+std::optional<DiagnosticFocusTarget> DrawRunReport(const AnalysisControls &controls, Analysis analysis);
 
 } // namespace GUI
 
