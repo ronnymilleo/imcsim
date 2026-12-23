@@ -34,6 +34,7 @@ void ResultStore::OnCircuitChanged() {
     m_Transient.reset();
     m_TransientSteps.reset();
     m_TransientGrid.reset();
+    m_DiagnosticMarkers.clear();
     OnLiveChanged();
 }
 
@@ -971,6 +972,23 @@ std::vector<std::string> ResultStore::GetWarnings(const Analysis analysis) const
     default:
         return {};
     }
+}
+
+/**
+ * @brief   Stores diagnostic markers for the current circuit so schematic overlays can highlight offending nodes and
+ *          components.
+ * @param[in] markers  Active diagnostic highlights from the latest run.
+ */
+void ResultStore::SetDiagnosticMarkers(std::vector<DiagnosticMarker> markers) {
+    m_DiagnosticMarkers = std::move(markers);
+}
+
+/**
+ * @brief   Returns the diagnostic markers active for the current circuit.
+ * @return  The list of markers, empty before any run with targets or after a circuit edit.
+ */
+const std::vector<DiagnosticMarker> &ResultStore::GetDiagnosticMarkers() const {
+    return m_DiagnosticMarkers;
 }
 
 /**

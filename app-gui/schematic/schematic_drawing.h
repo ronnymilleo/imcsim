@@ -22,6 +22,11 @@ inline constexpr float MEASUREMENT_MARKER_RADIUS = 4.0f;
 inline constexpr float SCREEN_TERMINAL_RING_SCALE = 0.2f;
 
 // Static annotations
+void DrawTextAnnotation(SchematicCanvas &canvas,
+                        const ViewTransform &view,
+                        const TextAnnotation &annotation,
+                        ImU32 color);
+void DrawTextAnnotations(SchematicCanvas &canvas, const ViewTransform &view, const Schematic &schematic, ImU32 color);
 void DrawMeasurementMarkers(SchematicCanvas &canvas, const ViewTransform &view, Schematic &schematic);
 void DrawTerminalNumbers(SchematicCanvas &canvas,
                          const ViewTransform &view,

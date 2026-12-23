@@ -8,6 +8,7 @@
 
 #include "base/helpers.h"
 #include "schematic/selection.h"
+#include "schematic/text_annotation.h"
 #include "schematic/wire_editing.h"
 #include "ui_elements/ui_element.h"
 #include "ui_elements/ui_wire.h"
@@ -19,7 +20,8 @@ namespace GUI {
 void TransformElement(UIElement &element, const PointTransform &transform);
 GridPoint FindPivot(const std::vector<std::unique_ptr<UIElement>> &elements,
                     const std::vector<UIWire> &wires,
-                    const Selection &selection);
+                    const Selection &selection,
+                    const std::vector<TextAnnotation> &annotations = {});
 
 } // namespace GUI
 

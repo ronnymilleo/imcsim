@@ -40,6 +40,18 @@ void CanvasView::RequestDefaultFrame() {
 }
 
 /**
+ * @brief   Asks the next frame to center and frame a world bounding box (for example, a diagnostic target).
+ * @param[in] min  Minimum world corner in grid units.
+ * @param[in] max  Maximum world corner in grid units.
+ */
+void CanvasView::RequestFocus(const ImVec2 min, const ImVec2 max) {
+    constexpr float FOCUS_PADDING = 3.0f;
+    m_FocusArea = FocusArea{.Min = {min.x - FOCUS_PADDING, min.y - FOCUS_PADDING},
+                            .Max = {max.x + FOCUS_PADDING, max.y + FOCUS_PADDING}};
+    m_FrameMaxZoom.reset();
+}
+
+/**
  * @brief   Shows the whole schematic centered, labels included, when a framing was requested; a small circuit is not
  *          blown up past the zoom of the request.
  * @param[in] schematic         Schematic to frame.
@@ -51,6 +63,12 @@ void CanvasView::FrameIfRequested(Schematic &schematic,
                                   const ImVec2 canvas_size,
                                   const SymbolStyle style,
                                   const bool terminal_numbers) {
+    if (const std::optional<FocusArea> focus = std::exchange(m_FocusArea, std::nullopt)) {
+        const ViewFrame frame = FrameBounds(focus->Min, focus->Max, canvas_size, MIN_ZOOM, FIT_MAX_ZOOM);
+        m_Pan = frame.Pan;
+        m_Zoom = frame.Zoom;
+        return;
+    }
     const std::optional<float> max_zoom = std::exchange(m_FrameMaxZoom, std::nullopt);
     if (!max_zoom) {
         return;

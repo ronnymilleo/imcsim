@@ -1,4 +1,4 @@
-# Transfer-Function Sources (`LAPLACE` $H(s)$ and `ZDOMAIN` $H(z)$)
+# Transfer-Function Sources (`LAPLACE` $`H(s)`$ and `ZDOMAIN` $`H(z)`$)
 
 **Implementation files:**
 - [`nodalys/include/nodalys/types.h`](../../nodalys/include/nodalys/types.h) (`LaplaceSourceParameters`, `ZDomainSourceParameters`)
@@ -13,25 +13,29 @@
 
 ---
 
-## 1. Continuous-Time Laplace Sources $H(s)$
+## 1. Continuous-Time Laplace Sources $`H(s)`$
 
 A Laplace transfer-function source implements a linear voltage-controlled voltage (`E`) or current (`G`) source governed by a proper rational transfer function in ascending powers of $s$:
 
-$$H(s) = \frac{\sum_{k=0}^{m} b_k s^k}{\sum_{k=0}^{n} a_k s^k}, \qquad m \le n, \; a_n \ne 0.$$
+```math
+H(s) = \frac{\sum_{k=0}^{m} b_k s^k}{\sum_{k=0}^{n} a_k s^k}, \qquad m \le n, \; a_n \ne 0.
+```
 
 At compile time (`CircuitCompiler::Lower`), trailing exact zeros are stripped from the denominator, improper transfer functions ($m > n$) are refused with a clear diagnostic, and the monic normalized form separates the direct feedthrough $d = b_n / a_n$:
 
-$$H(s) = d + \frac{\sum_{k=0}^{n-1} c_k s^k}{s^n + \sum_{k=0}^{n-1} \tilde{a}_k s^k}, \qquad c_k = \frac{b_k}{a_n} - d\,\tilde{a}_k.$$
+```math
+H(s) = d + \frac{\sum_{k=0}^{n-1} c_k s^k}{s^n + \sum_{k=0}^{n-1} \tilde{a}_k s^k}, \qquad c_k = \frac{b_k}{a_n} - d\,\tilde{a}_k.
+```
 
 ### Controllable Canonical MNA State-Space Realization
 
-For $n \ge 1$, the device allocates $n$ internal MNA state unknowns $x_0, \dots, x_{n-1}$:
+For $n \ge 1$, the device allocates $n$ internal MNA state unknowns $`x_0, \dots, x_{n-1}`$:
 
-- **State derivative rows ($k = 0, \dots, n-2$):** $\dot{x}_k - x_{k+1} = 0$
-- **Input row ($k = n - 1$):** $\dot{x}_{n-1} + \sum_{k=0}^{n-1} \tilde{a}_k x_k - (v_{\text{ctrl+}} - v_{\text{ctrl-}}) = 0$
-- **Output:** $y = d (v_{\text{ctrl+}} - v_{\text{ctrl-}}) + \sum_{k=0}^{n-1} c_k x_k$
+- **State derivative rows ($`k = 0, \dots, n-2`$):** $`\dot{x}_k - x_{k+1} = 0`$
+- **Input row ($k = n - 1$):** $`\dot{x}_{n-1} + \sum_{k=0}^{n-1} \tilde{a}_k x_k - (v_{\text{ctrl+}} - v_{\text{ctrl-}}) = 0`$
+- **Output:** $`y = d (v_{\text{ctrl+}} - v_{\text{ctrl-}}) + \sum_{k=0}^{n-1} c_k x_k`$
 
-Because each $\dot{x}_k$ stamps directly via `MakeCompanion` / `AdvanceHistory` in `.tran` (supporting Backward Euler, Trapezoidal, and Gear-2 with step rollback) and stamps `1.0` on `(state_unknown[k], state_unknown[k])` in `StampAc`, `LaplaceSourceDevice` is exact in **DC**, **AC**, **S-Parameters**, **Noise**, **Pole-Zero** (placing exact complex poles and zeros), **Harmonic Balance**, and **Transient**. Closed-loop integrators ($a_0 = 0$) solve DC cleanly whenever embedded in feedback.
+Because each $`\dot{x}_k`$ stamps directly via `MakeCompanion` / `AdvanceHistory` in `.tran` (supporting Backward Euler, Trapezoidal, and Gear-2 with step rollback) and stamps `1.0` on `(state_unknown[k], state_unknown[k])` in `StampAc`, `LaplaceSourceDevice` is exact in **DC**, **AC**, **S-Parameters**, **Noise**, **Pole-Zero** (placing exact complex poles and zeros), **Harmonic Balance**, and **Transient**. Closed-loop integrators ($a_0 = 0$) solve DC cleanly whenever embedded in feedback.
 
 ### SPICE Netlist & Subcircuit Syntax
 
@@ -45,14 +49,16 @@ G1 out+ out- in+ in- LAPLACE {1m / (1 + s/10k)}
 
 ---
 
-## 2. Discrete-Time Z-Domain Sources $H(z)$
+## 2. Discrete-Time Z-Domain Sources $`H(z)`$
 
 A Z-domain source implements a discrete-time rational transfer function sampled at uniform rate $f_s = 1 / T_s$ with zero-order hold (ZOH):
 
-$$H(z) = \frac{\sum_{k=0}^{m} b_k z^{-k}}{\sum_{k=0}^{n} a_k z^{-k}}, \qquad a_0 \ne 0.$$
+```math
+H(z) = \frac{\sum_{k=0}^{m} b_k z^{-k}}{\sum_{k=0}^{n} a_k z^{-k}}, \qquad a_0 \ne 0.
+```
 
-- **DC:** Evaluates $H(1) = \sum b_k / \sum a_k$ (or uses the un-divided branch relation when $\sum a_k = 0$, allowing closed-loop discrete accumulators to solve DC while open-loop accumulators fail cleanly).
-- **Frequency Domain (AC, SP, Noise, HB):** `StampFrequencyDelta` stamps $H(e^{j\omega T_s}) - H(1)$ with $z^{-1} = e^{-j\omega T_s}$ (including exact Nyquist behavior at $f = f_s / 2$).
+- **DC:** Evaluates $`H(1) = \sum b_k / \sum a_k`$ (or uses the un-divided branch relation when $\sum a_k = 0$, allowing closed-loop discrete accumulators to solve DC while open-loop accumulators fail cleanly).
+- **Frequency Domain (AC, SP, Noise, HB):** `StampFrequencyDelta` stamps $`H(e^{j\omega T_s}) - H(1)`$ with $z^{-1} = e^{-j\omega T_s}$ (including exact Nyquist behavior at $f = f_s / 2$).
 - **Transient:** Schedules exact breakpoints at sample instants $t_k = k T_s$, evaluates a Direct Form II Transposed difference equation at each sample instant, holds the output with zero-order hold between samples, and commits/rolls back state only via `AcceptStep` / `RejectStep` so rejected Newton or adaptive LTE steps never corrupt filter history.
 - **Pole-Zero:** `SupportsPoleZero()` returns `false` because discrete-time $z$-plane systems have no finite $s$-plane eigenvalue pencil.
 

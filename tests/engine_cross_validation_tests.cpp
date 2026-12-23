@@ -1284,6 +1284,15 @@ TEST_CASE("Every example gives the same results on ngspice and on Nodalys", "[cr
                          .Schematic = schematic,
                          .NodeCount = circuit.GetNodeCount()};
 
+    if (circuit.HasInitialConditions()) {
+        // Examples with capacitor/inductor initial conditions run with uic (skipping OP), such as an astable
+        // oscillator with no stable DC equilibrium where ngspice falls back to transient OP while Nodalys refuses
+        WARN(std::format("Skipped operating point and small-signal comparisons of {}: it sets initial conditions "
+                         "for uic transient startup",
+                         example.FileName));
+        ExamineSavedAnalysis(run);
+        return;
+    }
     // The operating point is what every analysis starts from, so it is compared for every example
     ExamineOperatingPoint(run);
     ExamineSavedAnalysis(run);

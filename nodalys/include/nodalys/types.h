@@ -132,6 +132,10 @@ struct CircuitPort {
 struct DiagnosticMessage {
     std::string Text;
     bool IsError = false;
+    /// Optional 1-based circuit node ID this diagnostic points at, or none when not tied to a schematic node.
+    std::optional<NodeId> Node;
+    /// Optional element name this diagnostic points at (such as a branch current unknown), empty when none.
+    std::string Element;
 };
 
 /**

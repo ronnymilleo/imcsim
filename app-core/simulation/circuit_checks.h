@@ -15,6 +15,8 @@ namespace Core {
 
 std::optional<std::string> CheckCircuit(const Circuit &circuit);
 std::optional<std::string> CheckBehavioralExpression(const Circuit &circuit, const Component &source);
+bool IsDigitalOnly(const Circuit &circuit);
+std::string DescribeCircuitNode(const Circuit &circuit, int node);
 
 } // namespace Core
 

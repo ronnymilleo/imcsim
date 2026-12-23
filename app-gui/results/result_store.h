@@ -19,6 +19,23 @@
 namespace GUI {
 
 /**
+ * @struct  DiagnosticMarker
+ * @brief   A diagnostic highlight tied to a schematic node and/or component names, cleared when the circuit changes.
+ */
+struct DiagnosticMarker {
+    std::string Message;
+    bool IsError = false;
+    std::optional<int> Node;
+    std::vector<std::string> ComponentNames;
+
+    /**
+     * @brief   Compares two diagnostic markers for equality.
+     * @return  True when every field matches.
+     */
+    bool operator==(const DiagnosticMarker &) const = default;
+};
+
+/**
  * @class   ResultStore
  * @brief   The last result of each analysis of the circuit being edited, which no longer matches it once it changes.
  * @details The store is a CircuitListener of the Schematic: a change of the circuit drops every result at once, and a
@@ -132,6 +149,10 @@ public:
     const std::optional<Core::LoopStability> &GetLoopStability() const;
     std::size_t GetLoopStabilityVersion() const;
 
+    // Diagnostics
+    void SetDiagnosticMarkers(std::vector<DiagnosticMarker> markers);
+    const std::vector<DiagnosticMarker> &GetDiagnosticMarkers() const;
+
     // Result of any analysis
     bool HasResult(Analysis analysis) const;
     void Clear(Analysis analysis);
@@ -189,6 +210,9 @@ private:
     std::size_t m_PowerSweepVersion = 0; ///< Also counts the points added to a sweep that is still being made.
     std::size_t m_LoadPullVersion = 0;   ///< Also counts the loads added to a load-pull that is still being made.
     std::size_t m_LoopStabilityVersion = 0;
+
+    /// Highlights of structural warnings and solver failures for the current circuit; cleared on edit.
+    std::vector<DiagnosticMarker> m_DiagnosticMarkers;
 
     void ClearMonteCarlo();
 };

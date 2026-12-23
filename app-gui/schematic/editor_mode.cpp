@@ -59,19 +59,25 @@ std::optional<std::string> DescribeMode(const EditorMode &mode) {
     if (std::holds_alternative<ProbingMode>(mode)) {
         return "Probe: click a wire for its voltage or a part for its current, Esc or right click to stop";
     }
+    if (std::holds_alternative<NoteMode>(mode)) {
+        return "Note: click to place a text note, Esc or right click to stop";
+    }
     return std::nullopt;
 }
 
 /**
  * @brief   What the clicks and keys of the selecting mode do now, for the status bar.
- * @param[in] is_live         Whether a live run goes on, during which a click sets parts instead.
- * @param[in] selected_part   Name of the one part selected alone, or no value.
- * @param[in] selected_count  How many parts and wires are selected.
- * @return  The hint for a live run, for one part, for one wire, for several items, or for an empty selection.
+ * @param[in] is_live                  Whether a live run goes on, during which a click sets parts instead.
+ * @param[in] selected_part            Name of the one part selected alone, or no value.
+ * @param[in] selected_count           How many parts, wires and notes are selected.
+ * @param[in] has_selected_annotation  Whether a single text note is selected alone.
+ * @return  The hint for a live run, for one part, for one note, for one wire, for several items, or for an empty
+ *          selection.
  */
 std::string DescribeSelecting(const bool is_live,
                               const std::optional<std::string> &selected_part,
-                              const std::size_t selected_count) {
+                              const std::size_t selected_count,
+                              const bool has_selected_annotation) {
     if (is_live) {
         return "Live: click a switch or logic input to flip it, hold a push button down, turn a potentiometer with the "
                "wheel; any other edit ends the run";
@@ -81,6 +87,9 @@ std::string DescribeSelecting(const bool is_live,
             "{} selected: Enter or double click to edit, type a value, drag to move, R rotate, M mirror, "
             "Alt keeps the wires, Del delete, right click for more",
             *selected_part);
+    }
+    if (has_selected_annotation) {
+        return "Note selected: Enter or double click to edit, drag to move, Del delete, Esc deselect";
     }
     if (selected_count == 1) {
         return "Wire selected: drag to slide it, double click for its whole node, Del delete, Esc deselect";
@@ -92,7 +101,7 @@ std::string DescribeSelecting(const bool is_live,
             selected_count);
     }
     return "Click a part or wire to select it, drag to select an area, middle drag to pan, wheel to zoom, Space find a "
-           "part, W wire, P probe";
+           "part, W wire, P probe, N note";
 }
 
 /**
@@ -113,8 +122,9 @@ std::string DescribeEditorHint(const EditorMode &mode, Schematic &schematic, con
         selected_part =
             component.GetName().empty() ? std::string(GetPartName(component.GetType())) : component.GetName();
     }
-    const std::size_t count = schematic.GetSelection().Elements.size() + schematic.GetSelection().Wires.size();
-    return DescribeSelecting(is_live, selected_part, count);
+    const Selection &selection = schematic.GetSelection();
+    const std::size_t count = selection.Elements.size() + selection.Wires.size() + selection.Annotations.size();
+    return DescribeSelecting(is_live, selected_part, count, schematic.GetSelectedAnnotation() != nullptr);
 }
 
 /**

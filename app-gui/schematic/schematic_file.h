@@ -14,6 +14,7 @@
 #include "schematic/math_channel_definition.h"
 #include "schematic/reading_definition.h"
 #include "schematic/simulation_settings.h"
+#include "schematic/text_annotation.h"
 #include "ui_elements/ui_element.h"
 #include "ui_elements/ui_wire.h"
 #include <expected>
@@ -106,6 +107,7 @@ struct SavedSubcircuit {
 struct LoadedSchematic {
     std::vector<std::unique_ptr<UIElement>> Elements;
     std::vector<UIWire> Wires;
+    std::vector<TextAnnotation> Annotations;
     std::vector<SavedSubcircuit> Subcircuits;
     std::vector<Core::LibraryModel> Models;
     SimulationSettings Settings;
@@ -120,11 +122,13 @@ std::string SaveSchematic(const std::vector<std::unique_ptr<UIElement>> &element
                           const SimulationSettings &settings,
                           const SavedMeasurements &measurements,
                           std::span<const SavedSubcircuit> subcircuits = {},
-                          std::span<const Core::LibraryModel> models = {});
+                          std::span<const Core::LibraryModel> models = {},
+                          const std::vector<TextAnnotation> &annotations = {});
 std::string SaveParts(std::span<const UIElement *const> elements,
                       const std::vector<UIWire> &wires,
                       std::span<const SavedSubcircuit> subcircuits = {},
-                      std::span<const Core::LibraryModel> models = {});
+                      std::span<const Core::LibraryModel> models = {},
+                      const std::vector<TextAnnotation> &annotations = {});
 std::expected<LoadedSchematic, std::string> LoadSchematic(std::string_view text);
 std::expected<std::string, std::string> ReadTextFile(const std::filesystem::path &path);
 std::expected<void, std::string> WriteTextFile(const std::filesystem::path &path, std::string_view text);

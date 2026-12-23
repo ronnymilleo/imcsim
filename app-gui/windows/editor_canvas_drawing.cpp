@@ -20,6 +20,9 @@ namespace {
 /// Space between the edge of the canvas and the instant it shows, in font sizes.
 constexpr float INSTANT_MARGIN = 0.5f;
 constexpr ImU32 SELECTION_BOX_FILL_ALPHA = 40;
+constexpr ImU32 ANNOTATION_HOVER_ALPHA = 90;
+constexpr ImU32 ANNOTATION_SELECTED_FILL_ALPHA = 24;
+constexpr float ANNOTATION_OUTLINE_ROUNDING = 3.0f;
 
 } // namespace
 
@@ -50,6 +53,45 @@ void DrawGrid(ImDrawList *draw_list,
             const ImVec2 dot =
                 view.ToScreen({static_cast<float>(column) * step_size, static_cast<float>(row) * step_size});
             draw_list->AddRectFilled(dot - dot_half_size, dot + dot_half_size, GetPalette().GridDot);
+        }
+    }
+}
+
+/**
+ * @brief   Draws subtle hover and selection outlines around text notes on the editor canvas.
+ * @param[in] draw_list           Where to draw.
+ * @param[in] view                Pan and zoom of the canvas.
+ * @param[in] schematic           Schematic whose annotations and selection are read.
+ * @param[in] hovered_annotation  Index of the hovered annotation while selecting, or none.
+ */
+void DrawAnnotationOutlines(ImDrawList *draw_list,
+                            const ViewTransform &view,
+                            const Schematic &schematic,
+                            const std::optional<std::size_t> hovered_annotation) {
+    const auto &annotations = schematic.GetAnnotations();
+    const ImU32 selected_color = GetPalette().Selected;
+    for (std::size_t index = 0; index < annotations.size(); ++index) {
+        const bool is_selected = schematic.IsAnnotationSelected(index);
+        const bool is_hovered = hovered_annotation && *hovered_annotation == index;
+        if (!is_selected && !is_hovered) {
+            continue;
+        }
+        const AnnotationBounds bounds = MeasureAnnotationBounds(annotations[index]);
+        const ImVec2 min = view.ToScreen(bounds.Min);
+        const ImVec2 max = view.ToScreen(bounds.Max);
+        if (is_selected) {
+            draw_list->AddRectFilled(min,
+                                     max,
+                                     ReplaceAlpha(selected_color, ANNOTATION_SELECTED_FILL_ALPHA),
+                                     ANNOTATION_OUTLINE_ROUNDING);
+            draw_list->AddRect(min, max, selected_color, ANNOTATION_OUTLINE_ROUNDING, 0, 1.0f);
+        } else {
+            draw_list->AddRect(min,
+                               max,
+                               ReplaceAlpha(selected_color, ANNOTATION_HOVER_ALPHA),
+                               ANNOTATION_OUTLINE_ROUNDING,
+                               0,
+                               1.0f);
         }
     }
 }

@@ -16,9 +16,9 @@ Measurements](rf_and_plots.md).
 | **Transfer function** | DC small-signal gain, $R_{\text{in}}$, and $R_{\text{out}}$ | Nodalys, ngspice (no NS) | Single run |
 | **Sensitivity** | DC node sensitivity or AC gain/phase sensitivity per part | DC: both; AC: Nodalys | Single run |
 | **Poles and zeros** | $s$-plane poles/zeros, $f_0$, $Q$, damping (Bode overlay) | Nodalys (recommended), ngspice | Single run |
-| **S-parameters** | Multi-port $S$, $Z$, $Y$ matrices, Smith chart, stability, NF | Both ($Z$/$Y$/NF/1-port: Nodalys) | Single run |
+| **S-parameters** | Multi-port $S$, $Z$, $Y$ matrices, Smith chart, stability, NF | Both ($Z$/$`Y`$/NF/1-port: Nodalys) | Single run |
 | **Harmonic balance** | Periodic steady state (1-tone, 2-tone, power sweep, load-pull) | Nodalys only | Power / Load-pull sweeps |
-| **Loop stability** | Bidirectional `.stb` open-loop $T(j\omega)$, PM, GM, verdict | Nodalys only | Single run |
+| **Loop stability** | Bidirectional `.stb` open-loop $`T(j\omega)`$, PM, GM, verdict | Nodalys only | Single run |
 | **Truth table** | Combinational DC logic table across up to 10 `Logic input`s | Nodalys, ngspice | Single run |
 
 ## Operating Point & Transient
@@ -60,8 +60,8 @@ Evaluates circuit spread across **2–1000** runs (plus a **Nominal** baseline) 
    scaled by each part's own tolerance.
 3. **Distribution, sampling & seed**: Pick **Gaussian** ($3\sigma$ clipped) or **Uniform**, **Random** or **Latin
    hypercube** (stratified per dimension for faster tail coverage), and a reproducible **Seed**.
-4. **Nodalys model reuse**: Circuits containing only passives, sources, switches, and logic inputs reuse one
-   compiled model per worker thread instead of recompiling each draw.
+4. **Nodalys model reuse**: Worker threads reuse one compiled `LiveSession` model per thread across draws (including
+   full semiconductor circuits, not only passives), starting each draw cold from the nominal netlist.
 5. **Results & Yield**: The **Monte Carlo** tab plots a histogram (nominal marker, mean, $\sigma$, min, max, 1%/99%
    percentiles), a sortable table of draws (click a row to inspect that run—curves are kept for the first 100
    runs), and **Export runs...** (CSV). Enable **Yield** with **Min**/**Max** bounds on any measurement to track
@@ -69,9 +69,9 @@ Evaluates circuit spread across **2–1000** runs (plus a **Nominal** baseline) 
 
 ## Small-Signal & Digital Analyses
 
-- **Noise (`.noise`)**: Plots output noise density ($\text{V}/\sqrt{\text{Hz}}$), input-referred noise, integrated
+- **Noise (`.noise`)**: Plots output noise density ($`\text{V}/\sqrt{\text{Hz}}`$), input-referred noise, integrated
   RMS noise, and each component's percentage noise share. *(Separate from transient **Noise** / **Random** sources,
-  which inject white, $1/f$, telegraph, or distributed noise in the time domain; see [Passive &
+  which inject white, $`1/f`$, telegraph, or distributed noise in the time domain; see [Passive &
   Sources](../models/passive_and_sources.md).)*
 - **Transfer function (`.tf`)**: Reports DC small-signal gain (`V/V` or `V/A`), input resistance, and output
   resistance from an input source to an output node. (ngspice refuses circuits with `Nodeset` markers.)
@@ -80,16 +80,16 @@ Evaluates circuit spread across **2–1000** runs (plus a **Nominal** baseline) 
     tick **Color the schematic** to shade parts by influence.
   - *AC kind (Nodalys only)*: Plots `1 %` gain (dB) and phase (deg) sensitivity across frequency with a draggable
     marker (starts at `-3 dB`, **Go to the -3 dB point**) and schematic part coloring.
-- **Poles and zeros (`.pz`)**: Plots poles (`×`) and zeros (`○`) on a symmetric log or linear $s$-plane with
-  natural frequency, $Q$, and damping ratio. Right-half-plane roots are flagged in warning color. Check **Show
+- **Poles and zeros (`.pz`)**: Plots poles (`×`) and zeros (`○`) on a symmetric log or linear $`s`$-plane with
+  natural frequency, $`Q`$, and damping ratio. Right-half-plane roots are flagged in warning color. Check **Show
   poles and zeros** on an AC sweep tab to overlay their natural frequencies on the Bode plot. Nodalys is
   recommended over ngspice for reliable root finding.
 - **Loop stability (`.stb`, Nodalys only)**: Place a **Loop probe** (`0 V` series probe preserving DC bias and
   impedance loading in all other analyses) in series with the feedback loop, pick it in **Analysis Settings**, and
   run **Loop stability**. Displays a **Stable / Marginally stable / Unstable** verdict, phase margin (PM), gain
   margin (GM), crossover frequencies, and switches between **Bode** (`|T|`, phase, `0 dB` / `-180°` guides) and
-  **Nyquist** ($T(j\omega)$ vs `-1 + j0` critical point) with SVG/CSV export.
-- **Truth table**: Sweeps up to 10 checked `Logic input` parts across all $2^N$ combinations via independent
+  **Nyquist** ($`T(j\omega)`$ vs `-1 + j0` critical point) with SVG/CSV export.
+- **Truth table**: Sweeps up to 10 checked `Logic input` parts across all $`2^N`$ combinations via independent
   operating points and displays probed outputs as `0`, `1`, or `X` with **Copy as Markdown** (combinational
   circuits; sequential latches read `X` on state-holding rows).
 
@@ -100,5 +100,4 @@ Evaluates circuit spread across **2–1000** runs (plus a **Nominal** baseline) 
   convergence line, marking iterations limited by device damping.
 - **Explain Mode (`Tools > Explain the solve`, Nodalys only)**: Inspects the last operating point's Newton
   iteration table, compiles the current circuit (up to 40 unknowns) to display the assembled MNA matrix and
-  individual per-part stamps, and lists first-step Backward Euler capacitor companion models ($G_{\text{eq}} =
-  C/h$, $I_{\text{eq}} = -C v_0 / h$) for a chosen **First step (s)**.
+  individual per-part stamps, and lists first-step Backward Euler capacitor companion models ($`G_{\text{eq}} = C/h`$, $`I_{\text{eq}} = -C v_0 / h`$) for a chosen **First step (s)**.

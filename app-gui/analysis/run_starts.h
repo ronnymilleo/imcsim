@@ -30,7 +30,10 @@ template <typename Work, typename Store>
 void AnalysisControls::StartSingleRun(const Analysis analysis, const Core::Circuit &circuit, Work work, Store store) {
     using Run = std::invoke_result_t<const Work &, const Core::Circuit &, Core::RunControl &>;
     StartRun(analysis, MakeJob<Run>(circuit, std::move(work), [this, analysis, store = std::move(store)](Run run) {
-                 RecordRunOutcome(analysis, StoreResult(std::move(run.Result), store), std::move(run.Messages));
+                 RecordRunOutcome(analysis,
+                                  StoreResult(std::move(run.Result), store),
+                                  std::move(run.Messages),
+                                  std::move(run.Diagnostics));
              }));
 }
 

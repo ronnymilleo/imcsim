@@ -92,6 +92,7 @@ void DrawCanvasItems(const ContextMenuServices &services,
     if (ImGui::MenuItem("Find a Part...", "Space")) {
         services.Picker.RequestOpen();
     }
+    items.Draw("Add Note", EditorCommand::ADD_NOTE);
     if (!is_editing_block) {
         DrawRunItems(services.Controls, selected_analysis);
     }
@@ -116,9 +117,12 @@ void EditorContextMenu::HandleRightClick(Schematic &schematic,
     }
     const ImVec2 cursor_world = pointer.GetWorldPosition();
     // Right click keeps a group when it lands on one of its items; anywhere else it selects what is under the cursor
-    const Selection picked =
-        PickAt(schematic.GetElements(), schematic.GetWires(), cursor_world, pointer.GetPickTolerance());
-    const Selection current = {schematic.GetSelection().Elements, schematic.GetSelection().Wires};
+    const Selection picked = PickAt(schematic.GetElements(),
+                                    schematic.GetWires(),
+                                    cursor_world,
+                                    pointer.GetPickTolerance(),
+                                    schematic.GetAnnotations());
+    const Selection current = schematic.GetSelection();
     if (picked.Empty() || Joined(current, picked) != current) {
         ApplySelection(schematic, mode, picked);
     }
@@ -147,23 +151,28 @@ std::optional<EditorCommand> EditorContextMenu::Draw(const ContextMenuServices &
         return std::nullopt;
     }
     Schematic &schematic = services.Shown;
-    const bool on_element = !schematic.GetSelection().Elements.empty();
-    const bool on_wire = !schematic.GetSelection().Wires.empty();
-    const bool single = schematic.GetSelection().Elements.size() + schematic.GetSelection().Wires.size() == 1;
+    const Selection &selection = schematic.GetSelection();
+    const bool on_element = !selection.Elements.empty();
+    const bool on_wire = !selection.Wires.empty();
+    const bool on_annotation = !selection.Annotations.empty();
+    const bool single = selection.Elements.size() + selection.Wires.size() + selection.Annotations.size() == 1;
     CommandItems items;
     if (schematic.GetSelectedElement() != nullptr) {
         DrawPartItems(services, items);
     }
+    if (schematic.GetSelectedAnnotation() != nullptr && ImGui::MenuItem("Edit Note...", "Enter")) {
+        services.NotePopover.Open();
+    }
     if (on_element) {
         DrawTurnItems(items, true);
     }
-    if (single && m_Target) {
+    if (single && !on_annotation && m_Target) {
         if (on_element) {
             ImGui::Separator();
         }
         DrawMeasureItem(schematic, *m_Target);
     }
-    if (on_element || on_wire) {
+    if (on_element || on_wire || on_annotation) {
         ImGui::Separator();
         items.Draw("Delete", EditorCommand::DELETE_SELECTION);
     } else {

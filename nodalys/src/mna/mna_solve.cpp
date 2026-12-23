@@ -401,20 +401,47 @@ double SparseResidualNorm(SparseMatrix &matrix,
                           const double voltage_abstol,
                           const double current_abstol,
                           const double reltol) {
+    return SparseResidualWorst(matrix, rhs, is_node_unknown, x, voltage_abstol, current_abstol, reltol).Norm;
+}
+
+/**
+ * @brief   Finds the equation row with the largest normalized KCL/branch residual \f$|A x - \text{rhs}|\f$.
+ * @param[in,out] matrix           System sparse matrix (assembled if still carrying buffered triplets).
+ * @param[in]     rhs              Right-hand side vector.
+ * @param[in]     is_node_unknown  Flags distinguishing KCL node rows (`true`) from branch voltage rows (`false`).
+ * @param[in]     x                Candidate solution vector.
+ * @param[in]     voltage_abstol   Absolute tolerance for branch equations in Volts.
+ * @param[in]     current_abstol   Absolute tolerance for node KCL equations in Amperes.
+ * @param[in]     reltol           Relative tolerance applied to the largest row term magnitude or RHS entry.
+ * @return  The worst normalized mismatch and its zero-based row index (-1 when the matrix is empty).
+ */
+ResidualPeak SparseResidualWorst(SparseMatrix &matrix,
+                                 const std::vector<double> &rhs,
+                                 const std::vector<bool> &is_node_unknown,
+                                 const std::vector<double> &x,
+                                 const double voltage_abstol,
+                                 const double current_abstol,
+                                 const double reltol) {
     matrix.Assemble();
     const int size = matrix.Size();
     std::vector<double> sum(static_cast<std::size_t>(size), 0.0);
     std::vector<double> sum_abs(static_cast<std::size_t>(size), 0.0);
     AccumulateRowResidualBounds(matrix, x, sum, sum_abs);
-    double worst = 0.0;
+    ResidualPeak peak;
     for (int row = 0; row < size; ++row) {
         const std::size_t r = static_cast<std::size_t>(row);
         const double rhs_val = rhs[r];
         const double abstol = is_node_unknown[r] ? current_abstol : voltage_abstol;
         const double tol = abstol + reltol * std::max(sum_abs[r], std::fabs(rhs_val));
-        worst = std::max(worst, std::fabs(sum[r] - rhs_val) / tol);
+        const double normalized = std::fabs(sum[r] - rhs_val) / tol;
+        if (peak.Row < 0 || !std::isfinite(normalized) || normalized > peak.Norm) {
+            peak = {.Norm = normalized, .Row = row};
+            if (!std::isfinite(normalized)) {
+                break;
+            }
+        }
     }
-    return worst;
+    return peak;
 }
 
 /**

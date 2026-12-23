@@ -43,6 +43,15 @@ class BasicDenseMatrix;
 using DenseMatrix = BasicDenseMatrix<double>;
 
 /**
+ * @struct  ResidualPeak
+ * @brief   Largest normalized KCL/branch equation residual and the MNA row index where it occurred.
+ */
+struct ResidualPeak {
+    double Norm = 0.0; ///< Worst normalized residual; 1 or less means every row is within its tolerance.
+    int Row = -1;      ///< Zero-based MNA row index of the worst residual, or -1 when the system is empty.
+};
+
+/**
  * @struct  ComplexStamper
  * @brief   Sink receiving complex MNA matrix entries `(row, col, delta)` at angular frequency \f$\omega\f$, ignoring
  *          negative indices (ground) like `MnaSystem::AddA()`.
@@ -194,6 +203,8 @@ public:
     bool CheckResidual(const std::vector<double> &x, double voltage_abstol, double current_abstol, double reltol) const;
     [[nodiscard]] double
     ResidualNorm(const std::vector<double> &x, double voltage_abstol, double current_abstol, double reltol) const;
+    [[nodiscard]] ResidualPeak
+    ResidualWorst(const std::vector<double> &x, double voltage_abstol, double current_abstol, double reltol) const;
 
 private:
     struct Storage;

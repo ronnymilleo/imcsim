@@ -48,6 +48,9 @@ CircuitCopy::CircuitCopy(const Circuit &circuit) {
     for (const auto &[net, node] : circuit.GetNets()) {
         m_Circuit.NameNet(net, node);
     }
+    for (const int node : circuit.GetObservedNodes()) {
+        m_Circuit.MarkObservedNode(node);
+    }
 }
 
 /**

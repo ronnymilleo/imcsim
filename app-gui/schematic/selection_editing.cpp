@@ -54,6 +54,13 @@ void MoveDraggedElements(Schematic &schematic, const GroupDrag &drag, const Grid
     }
 }
 
+void MoveDraggedAnnotations(Schematic &schematic, const GroupDrag &drag, const GridPoint delta) {
+    std::size_t position_index = 0;
+    for (const std::size_t index : drag.Annotations) {
+        schematic.GetAnnotation(index).Position = drag.StartAnnotationPositions[position_index++] + delta;
+    }
+}
+
 } // namespace
 
 /**
@@ -80,14 +87,19 @@ GroupDrag MakeDrag(const Schematic &schematic, const GridPoint cursor, std::opti
     drag.StartCursor = cursor;
     drag.Elements = schematic.GetSelection().Elements;
     drag.Wires = schematic.GetSelection().Wires;
+    drag.Annotations = schematic.GetSelection().Annotations;
     drag.StartWires = schematic.GetWires();
     drag.CollapseTo = std::move(collapse_to);
     const auto &elements = schematic.GetElements();
     for (const std::size_t index : drag.Elements) {
         drag.StartPositions.push_back(elements[index]->GetPosition());
     }
+    const auto &annotations = schematic.GetAnnotations();
+    for (const std::size_t index : drag.Annotations) {
+        drag.StartAnnotationPositions.push_back(annotations[index].Position);
+    }
     drag.StartTerminals = StartTerminalMove(elements, drag.Elements);
-    if (drag.Elements.empty() && drag.Wires.size() == 1) {
+    if (drag.Elements.empty() && drag.Annotations.empty() && drag.Wires.size() == 1) {
         const UIWire &wire = drag.StartWires[*drag.Wires.begin()];
         drag.SlidesVertically = wire.GetStart().Y == wire.GetEnd().Y;
     }
@@ -124,12 +136,18 @@ void UpdateDrag(Schematic &schematic, EditorMode &mode, const GridPoint cursor) 
     }
 
     MoveDraggedElements(schematic, drag, delta);
+    MoveDraggedAnnotations(schematic, drag, delta);
+    if (drag.Elements.empty() && drag.Wires.empty()) {
+        schematic.MarkAnnotationModified();
+        return;
+    }
     TerminalMove terminals = drag.StartTerminals;
     terminals.New = ListTerminals(schematic.GetElements(), drag.Elements);
     const PointTransform translation = {.Type = PointTransform::Kind::TRANSLATE, .Delta = delta, .Pivot = {}};
     MovedWires moved = MoveGroup(drag.StartWires, drag.Wires, terminals, translation);
     schematic.SetWires(std::move(moved.Wires));
-    schematic.SetSelection({.Elements = drag.Elements, .Wires = std::move(moved.Selected)});
+    schematic.SetSelection(
+        {.Elements = drag.Elements, .Wires = std::move(moved.Selected), .Annotations = drag.Annotations});
     schematic.MarkModified();
 }
 
@@ -188,7 +206,7 @@ void SelectAll(Schematic &schematic, EditorMode &mode) {
     if (!IsSelecting(mode)) {
         return;
     }
-    ApplySelection(schematic, mode, PickAll(schematic.GetElements(), schematic.GetWires()));
+    ApplySelection(schematic, mode, PickAll(schematic.GetElements(), schematic.GetWires(), schematic.GetAnnotations()));
 }
 
 /**
@@ -214,9 +232,10 @@ void TransformSelection(Schematic &schematic,
 
     const auto &elements = schematic.GetElements();
     const Selection selected = schematic.GetSelection();
-    const PointTransform transform = {.Type = kind,
-                                      .Delta = {},
-                                      .Pivot = FindPivot(elements, schematic.GetWires(), selected)};
+    const PointTransform transform = {
+        .Type = kind,
+        .Delta = {},
+        .Pivot = FindPivot(elements, schematic.GetWires(), selected, schematic.GetAnnotations())};
 
     TerminalMove terminals = StartTerminalMove(elements, selected.Elements);
     for (const std::size_t index : selected.Elements) {
@@ -226,7 +245,8 @@ void TransformSelection(Schematic &schematic,
     if (!keep_wires) {
         MovedWires moved = MoveGroup(schematic.GetWires(), selected.Wires, terminals, transform);
         schematic.SetWires(std::move(moved.Wires));
-        schematic.SetSelection({.Elements = selected.Elements, .Wires = std::move(moved.Selected)});
+        schematic.SetSelection(
+            {.Elements = selected.Elements, .Wires = std::move(moved.Selected), .Annotations = selected.Annotations});
     }
     schematic.MarkModified();
     if (drag_cursor) {

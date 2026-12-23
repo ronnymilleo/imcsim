@@ -9,6 +9,7 @@
 #include "plots/ac_complex_view.h"
 #include "plots/plot_export.h"
 #include "plots/plot_types.h"
+#include "plots/reference_traces.h"
 #include "plots/trace_fit_state.h"
 #include "results/result_store.h"
 #include "schematic/schematic.h"
@@ -17,6 +18,7 @@
 #include "windows/output_tabs/complex_plane_plot.h"
 #include "windows/output_tabs/frame_results.h"
 #include "windows/output_tabs/step_measure_widgets.h"
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -34,7 +36,9 @@ class ACSweepTab {
 public:
     ACSweepTab(Schematic &schematic, ResultStore &results);
 
-    void Draw(const FrameResults &frame, PlotExporter *exporter = nullptr);
+    void Draw(const FrameResults &frame,
+              PlotExporter *exporter = nullptr,
+              std::optional<BodeReference> *reference = nullptr);
 
     // Export
     bool CanExport(const FrameResults &frame) const;
@@ -54,6 +58,9 @@ private:
         std::vector<std::vector<double>> Core::ACSweep::*Nodes;
         std::vector<Core::ComponentTrace> Core::ACSweep::*Currents;
         const std::vector<MathTrace> *Math;
+        /// Pinned frequency grid and reference series for this Bode panel, or null when none is pinned.
+        const std::vector<double> *ReferenceFrequencies = nullptr;
+        const std::vector<ReferenceSeries> *Reference = nullptr;
         /// The magnitude plot labels the steps and the poles and zeros; the phase plot only marks them.
         bool HasLabels;
     };
@@ -66,6 +73,7 @@ private:
         TraceFits Fits;
         bool ShowsCurrents;
         bool HasCurrentAxis;
+        bool HasThirdAxis;
         ImPlotAxisFlags VoltageAxisFlags;
         float Height;
     };
@@ -88,9 +96,9 @@ private:
     void DrawViewChoices();
     void DrawViewOptions();
     void DrawStepSelectors();
-    void DrawSelectedView(const Core::ACSweep &sweep, const ACMathTraces &math);
+    void DrawSelectedView(const Core::ACSweep &sweep, const ACMathTraces &math, const BodeReference *reference);
     void DrawComplexView(const Core::ACSweep &sweep, const ACMathTraces &math);
-    void DrawPlots(const Core::ACSweep &sweep, const ACMathTraces &math);
+    void DrawPlots(const Core::ACSweep &sweep, const ACMathTraces &math, const BodeReference *reference);
     void DrawPlot(const Core::ACSweep &sweep, const BodePlot &plot, const PlotFits &fits);
     void DrawRoots(bool has_labels);
     void DrawStatistics(const Core::ACSweep &sweep, const ACMathTraces &math, PlotExporter *exporter);

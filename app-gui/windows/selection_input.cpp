@@ -23,8 +23,11 @@ namespace {
 void HandleClick(const SelectionInput &input, SelectingMode &selecting, const ImVec2 cursor_world) {
     Schematic &schematic = input.Shown;
     const bool shift = ImGui::GetIO().KeyShift;
-    const Selection picked =
-        PickAt(schematic.GetElements(), schematic.GetWires(), cursor_world, input.Pointer.GetPickTolerance());
+    const Selection picked = PickAt(schematic.GetElements(),
+                                    schematic.GetWires(),
+                                    cursor_world,
+                                    input.Pointer.GetPickTolerance(),
+                                    schematic.GetAnnotations());
     const Selection current = schematic.GetSelection();
     if (picked.Empty()) {
         // Empty canvas starts a box; with Shift it adds to what is selected, otherwise it starts over
@@ -56,7 +59,11 @@ std::optional<EditorCommand> HandleDoubleClick(const SelectionInput &input) {
             return EditorCommand::EDIT_BLOCK;
         }
         input.Popover.Open();
-    } else if (schematic.GetSelection().Elements.empty() && schematic.GetSelection().Wires.size() == 1) {
+    } else if (schematic.GetSelectedAnnotation() != nullptr) {
+        EndDrag(schematic, input.Mode);
+        input.NotePopover.Open();
+    } else if (schematic.GetSelection().Elements.empty() && schematic.GetSelection().Annotations.empty()
+               && schematic.GetSelection().Wires.size() == 1) {
         const Selection node =
             PickNode(schematic.GetWires(), schematic.GetConnectivity(), *schematic.GetSelection().Wires.begin());
         EndDrag(schematic, input.Mode);
@@ -73,8 +80,11 @@ void UpdateSelectionBox(const SelectionInput &input, SelectingMode &selecting, c
         return;
     }
     if (ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
-        const Selection inside =
-            PickInRectangle(input.Shown.GetElements(), input.Shown.GetWires(), selecting.Box->Start, cursor_world);
+        const Selection inside = PickInRectangle(input.Shown.GetElements(),
+                                                 input.Shown.GetWires(),
+                                                 selecting.Box->Start,
+                                                 cursor_world,
+                                                 input.Shown.GetAnnotations());
         ApplySelection(input.Shown, input.Mode, Joined(selecting.Box->Base, inside));
     } else {
         selecting.Box.reset();
@@ -110,8 +120,12 @@ std::vector<EditorCommand> HandleKeys(const SelectionInput &input) {
         }
     }
     const bool enter = ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false);
-    if (enter && input.Shown.GetSelectedElement() != nullptr && !ImGui::IsAnyItemActive()) {
-        input.Popover.Open();
+    if (enter && !ImGui::IsAnyItemActive()) {
+        if (input.Shown.GetSelectedElement() != nullptr) {
+            input.Popover.Open();
+        } else if (input.Shown.GetSelectedAnnotation() != nullptr) {
+            input.NotePopover.Open();
+        }
     }
     // On macOS compact keyboards the key labeled Delete sends Backspace
     if (ImGui::IsKeyPressed(ImGuiKey_Delete) || ImGui::IsKeyPressed(ImGuiKey_Backspace)) {

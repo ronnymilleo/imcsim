@@ -213,6 +213,20 @@ jobs:
       - name: Check Doxygen warnings and documentation rules
         run: python tools/doxygen_check.py
 
+      - name: Check Markdown documentation and math rendering
+        run: python tools/markdown_check.py
+
+      # Fetch only the lightweight CSS theme submodule so the architecture job avoids cloning SDL/Catch2/ngspice
+      - name: Check out doxygen-awesome-css theme
+        run: git submodule update --init --depth 1 vendor/doxygen-awesome-css
+
+      - name: Build Doxygen HTML documentation
+        run: |
+          mkdir -p out/doxygen
+          doxygen docs/doxygen/Doxyfile
+          test -f out/doxygen/html/index.html
+          test -f out/doxygen/html/class_diagram.html
+
   # clang-tidy only needs compile_commands.json and CMake-configured headers, so configuring without building skips a
   # redundant full compilation and sharding keeps full-repo coverage fast across runners
   linux-naming:

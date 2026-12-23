@@ -48,6 +48,8 @@ public:
                       std::optional<std::size_t> lit_live_part) const;
     void DrawGlows(ImDrawList *draw_list, const ViewTransform &view, const Schematic &schematic, float zoom) const;
     void DrawNodeVoltages(ImDrawList *draw_list, const ViewTransform &view, Schematic &schematic, float zoom) const;
+    void
+    DrawDiagnosticHighlights(ImDrawList *draw_list, const ViewTransform &view, Schematic &schematic, float zoom) const;
     void DrawHoveredValue(const MeasurementTarget &target, Schematic &schematic) const;
     void DrawColorLegend(ImDrawList *draw_list, ImVec2 origin, ImVec2 size, Schematic &schematic) const;
 

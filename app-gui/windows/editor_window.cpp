@@ -261,6 +261,7 @@ EditorWindow::CanvasFrame EditorWindow::BeginCanvas() {
     const ImVec2 origin = ImGui::GetCursorScreenPos();
     const ImVec2 size = GetCanvasSize();
     m_Popover.SetCanvas({origin.x + size.x / 2.0f, origin.y + size.y / 2.0f}, origin.y);
+    m_NotePopover.SetCanvas({origin.x + size.x / 2.0f, origin.y + size.y / 2.0f}, origin.y);
     m_View.FollowCanvasSize(size);
     m_View.FrameIfRequested(m_Navigator.GetShown(), size, m_Preferences.Symbols, m_Preferences.ShowTerminalNumbers);
 
@@ -313,6 +314,7 @@ void EditorWindow::HandleCanvasInput(const CanvasFrame &frame) {
         .Shown = m_Navigator.GetShown(),
         .Mode = m_Mode,
         .Popover = m_Popover,
+        .NotePopover = m_NotePopover,
         .Pointer = {.View = frame.View, .Zoom = m_View.GetZoom(), .IsHovered = frame.IsHovered && !took_mouse},
         .WasPopupOpenLastFrame = m_PopupOpenLastFrame};
     for (const EditorCommand command : HandleSelectionInput(selection)) {
@@ -362,10 +364,25 @@ void EditorWindow::DrawSchematicLayers(const CanvasFrame &frame, SchematicCanvas
                             held_button ? held_button : hovered_part);
     // Over the symbols, so a lit LED looks lit through its own lines
     m_Overlays.DrawGlows(draw_list, view, shown, zoom);
+    DrawTextAnnotations(canvas, view, shown, GetPalette().CanvasText);
+    std::optional<std::size_t> hovered_annotation;
+    if (frame.IsHovered && IsSelecting(m_Mode) && !IsDragging(m_Mode)) {
+        const CanvasPointer pointer = {.View = view, .Zoom = zoom, .IsHovered = true};
+        const Selection hovered = PickAt(shown.GetElements(),
+                                         shown.GetWires(),
+                                         pointer.GetWorldPosition(),
+                                         pointer.GetPickTolerance(),
+                                         shown.GetAnnotations());
+        if (hovered.Annotations.size() == 1) {
+            hovered_annotation = *hovered.Annotations.begin();
+        }
+    }
+    DrawAnnotationOutlines(draw_list, view, shown, hovered_annotation);
     if (m_Preferences.ShowTerminalNumbers) {
         DrawTerminalNumbers(canvas, view, shown, SCREEN_TERMINAL_RING_SCALE);
     }
     m_Overlays.DrawNodeVoltages(draw_list, view, shown, zoom);
+    m_Overlays.DrawDiagnosticHighlights(draw_list, view, shown, zoom);
     DrawMeasurementMarkers(canvas, view, shown);
     DrawSelectionBox(draw_list, view, m_Mode);
 }
@@ -380,6 +397,7 @@ void EditorWindow::HandleModeInput(const CanvasFrame &frame, SchematicCanvas &ca
                              .Overlays = m_Overlays,
                              .Part = m_PartEditor,
                              .Popover = m_Popover,
+                             .NotePopover = m_NotePopover,
                              .Files = m_Files,
                              .UserPreferences = m_Preferences,
                              .Canvas = canvas,
@@ -398,16 +416,52 @@ void EditorWindow::HandleModeInput(const CanvasFrame &frame, SchematicCanvas &ca
  */
 void EditorWindow::DrawCanvasOverlays(const CanvasFrame &frame) {
     m_Navigator.DrawWayBack(frame.Origin);
-    DrawStatusBar(m_Mode,
-                  m_Navigator.GetShown(),
-                  m_Controls,
-                  GetShownResults().GetTransient(),
-                  frame.View,
-                  frame.IsHovered);
+    const std::optional<DiagnosticFocusTarget> focus = DrawStatusBar(m_Mode,
+                                                                     m_Navigator.GetShown(),
+                                                                     m_Controls,
+                                                                     GetShownResults().GetTransient(),
+                                                                     frame.View,
+                                                                     frame.IsHovered);
+    if (focus && !m_Navigator.IsEditingBlock()) {
+        Schematic &shown = m_Navigator.GetShown();
+        bool has_bounds = false;
+        ImVec2 min_world;
+        ImVec2 max_world;
+        const auto include_point = [&](const ImVec2 point) {
+            if (!has_bounds) {
+                min_world = point;
+                max_world = point;
+                has_bounds = true;
+                return;
+            }
+            min_world.x = std::min(min_world.x, point.x);
+            min_world.y = std::min(min_world.y, point.y);
+            max_world.x = std::max(max_world.x, point.x);
+            max_world.y = std::max(max_world.y, point.y);
+        };
+        if (focus->Node && *focus->Node > 0) {
+            for (const GridPoint point : shown.GetConnectivity().GetPointsOfNode(*focus->Node)) {
+                include_point(ToVec2(point));
+            }
+        }
+        for (const std::string &name : focus->ComponentNames) {
+            for (const auto &element : shown.GetElements()) {
+                if (element->GetComponent().GetName() == name) {
+                    const WorldBounds bounds = element->GetWorldBounds();
+                    include_point(bounds.Min);
+                    include_point(bounds.Max);
+                }
+            }
+        }
+        if (has_bounds) {
+            m_View.RequestFocus(min_world, max_world);
+        }
+    }
     const ContextMenuServices services = {.Shown = m_Navigator.GetShown(),
                                           .Controls = m_Controls,
                                           .Picker = m_PartPicker,
-                                          .Popover = m_Popover};
+                                          .Popover = m_Popover,
+                                          .NotePopover = m_NotePopover};
     if (const std::optional<EditorCommand> command =
             m_ContextMenu.Draw(services,
                                m_RootSchematic.GetSimulationSettings().Selected,
@@ -415,6 +469,7 @@ void EditorWindow::DrawCanvasOverlays(const CanvasFrame &frame) {
         RunCommand(*command);
     }
     m_Popover.Draw(m_PartEditor, m_Navigator.GetShown());
+    m_NotePopover.Draw(m_Navigator.GetShown());
     m_PopupOpenLastFrame = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
 }
 
@@ -623,6 +678,9 @@ bool EditorWindow::RunModeCommand(const EditorCommand command) {
         return true;
     case EditorCommand::START_PROBING:
         SetMode(ProbingMode{});
+        return true;
+    case EditorCommand::ADD_NOTE:
+        SetMode(NoteMode{});
         return true;
     case EditorCommand::PLACE_NET_LABEL:
         SetMode(PlacingMode{.Type = Core::ComponentType::NET_LABEL});

@@ -67,7 +67,8 @@ void DrawWholeSchematic(SvgCanvas &canvas,
                         const bool terminal_numbers,
                         const ImU32 element_color,
                         const ImU32 wire_color,
-                        const ImU32 bus_color) {
+                        const ImU32 bus_color,
+                        const ImU32 text_color) {
     const ViewTransform view({0.0f, 0.0f}, {0.0f, 0.0f}, EXPORT_ZOOM);
     for (const UIWire &wire : schematic.GetWires()) {
         wire.Draw(canvas, view, wire.IsBus() ? bus_color : wire_color);
@@ -81,6 +82,7 @@ void DrawWholeSchematic(SvgCanvas &canvas,
     for (const auto &element : schematic.GetElements()) {
         element->Draw(canvas, view, element_color, style);
     }
+    DrawTextAnnotations(canvas, view, schematic, text_color);
     if (terminal_numbers) {
         DrawTerminalNumbers(canvas, view, schematic, EXPORT_TERMINAL_RING_SCALE);
     }
@@ -139,6 +141,48 @@ void DrawMarkerLabel(SchematicCanvas &canvas,
 }
 
 } // namespace
+
+/**
+ * @brief   Draws a single free-form text note, line by line, at its grid position.
+ * @param[in,out] canvas      Where the note is drawn: the editor window or an exported SVG.
+ * @param[in]     view        Transform from world units to the canvas.
+ * @param[in]     annotation  Note to draw.
+ * @param[in]     color       Text color.
+ */
+void DrawTextAnnotation(SchematicCanvas &canvas,
+                        const ViewTransform &view,
+                        const TextAnnotation &annotation,
+                        const ImU32 color) {
+    const float font_size =
+        std::max(GetZoom(view) * LABEL_SCALE * ClampAnnotationFontScale(annotation.FontScale), MIN_LABEL_SIZE);
+    ImFont *font = ImGui::GetFont();
+    const ImVec2 origin = view.ToScreen(ToVec2(annotation.Position));
+    const std::vector<std::string_view> lines = SplitAnnotationLines(annotation.Text);
+    for (std::size_t index = 0; index < lines.size(); ++index) {
+        if (lines[index].empty()) {
+            continue;
+        }
+        const std::string line(lines[index]);
+        const ImVec2 line_pos = {origin.x, origin.y + static_cast<float>(index) * font_size};
+        canvas.AddText(font, font_size, line_pos, color, line.c_str());
+    }
+}
+
+/**
+ * @brief   Draws every free-form text note of a schematic.
+ * @param[in,out] canvas     Where the notes are drawn: the editor window or an exported SVG.
+ * @param[in]     view       Transform from world units to the canvas.
+ * @param[in]     schematic  Schematic whose notes are drawn.
+ * @param[in]     color      Text color.
+ */
+void DrawTextAnnotations(SchematicCanvas &canvas,
+                         const ViewTransform &view,
+                         const Schematic &schematic,
+                         const ImU32 color) {
+    for (const TextAnnotation &annotation : schematic.GetAnnotations()) {
+        DrawTextAnnotation(canvas, view, annotation, color);
+    }
+}
 
 /**
  * @brief   Marks what the plots measure: a dot on the first wire of each measured node and, for each measured
@@ -255,18 +299,25 @@ void DrawTerminalNumbers(SchematicCanvas &canvas,
  */
 std::optional<SchematicBounds>
 MeasureSchematic(Schematic &schematic, const SymbolStyle style, const bool terminal_numbers) {
-    if (schematic.GetElements().empty() && schematic.GetWires().empty()) {
+    if (schematic.GetElements().empty() && schematic.GetWires().empty() && schematic.GetAnnotations().empty()) {
         return std::nullopt;
     }
     SvgWriter svg;
     SvgCanvas canvas(svg, false);
-    DrawWholeSchematic(canvas, schematic, style, terminal_numbers, IM_COL32_WHITE, IM_COL32_WHITE, IM_COL32_WHITE);
+    DrawWholeSchematic(canvas,
+                       schematic,
+                       style,
+                       terminal_numbers,
+                       IM_COL32_WHITE,
+                       IM_COL32_WHITE,
+                       IM_COL32_WHITE,
+                       IM_COL32_WHITE);
     return SchematicBounds{.Min = canvas.GetMin() / EXPORT_ZOOM, .Max = canvas.GetMax() / EXPORT_ZOOM};
 }
 
 /**
  * @brief   Draws the schematic as an SVG image, to go next to its exported plots.
- * @param[in] schematic Schematic to draw: parts with their names and values, wires, junctions and probes.
+ * @param[in] schematic Schematic to draw: parts with their names and values, wires, junctions, notes and probes.
  * @param[in] style     Drawing standard of the symbols, as the editor shows them.
  * @param[in] terminal_numbers  Numbers the terminals of each part, as the editor does when asked.
  * @param[in] dark      Uses the colors of the editor in the current theme; otherwise black on white for print, with the
@@ -277,7 +328,7 @@ MeasureSchematic(Schematic &schematic, const SymbolStyle style, const bool termi
  */
 std::expected<std::string, std::string>
 RenderSchematicSvg(Schematic &schematic, const SymbolStyle style, const bool terminal_numbers, const bool dark) {
-    if (schematic.GetElements().empty() && schematic.GetWires().empty()) {
+    if (schematic.GetElements().empty() && schematic.GetWires().empty() && schematic.GetAnnotations().empty()) {
         return std::unexpected("The schematic is empty");
     }
     const ThemePalette &palette = GetPalette();
@@ -289,7 +340,8 @@ RenderSchematicSvg(Schematic &schematic, const SymbolStyle style, const bool ter
                        terminal_numbers,
                        dark ? palette.Element : PRINT_LINE_COLOR,
                        dark ? palette.Wire : PRINT_LINE_COLOR,
-                       dark ? palette.Bus : PRINT_LINE_COLOR);
+                       dark ? palette.Bus : PRINT_LINE_COLOR,
+                       dark ? palette.CanvasText : PRINT_LINE_COLOR);
 
     const ImVec2 min = canvas.GetMin() - ImVec2(EXPORT_MARGIN, EXPORT_MARGIN);
     const ImVec2 max = canvas.GetMax() + ImVec2(EXPORT_MARGIN, EXPORT_MARGIN);

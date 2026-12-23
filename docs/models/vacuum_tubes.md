@@ -12,27 +12,27 @@ Terminals in component order: **Plate (`P`)**, **Grid (`G`)**, **Cathode (`K`)**
 
 For $V_{pk} > 0$:
 
-$$
+```math
 r = \sqrt{K_{vb} + V_{pk}^2}, \qquad
 u = K_p \left(\frac{1}{\mu} + \frac{V_{gk}}{r}\right), \qquad
-E_1 = \frac{V_{pk}}{K_p}\,\operatorname{softplus}(u)
-$$
+E_1 = \frac{V_{pk}}{K_p}\,\mathrm{softplus}(u)
+```
 
-$$
+```math
 I_p = \frac{2}{K_{g1}} E_1^{E_x} + g_{\min} V_{pk}
-$$
+```
 
 For $V_{pk} \le 0$, plate current falls smoothly to $g_{\min} V_{pk}$ with $g_{\min} = 10^{-12}\text{ S}$. Grid-to-cathode conduction turns on smoothly above $V_{gk} = 0\text{ V}$ with thermal smoothing width $V_t = 0.05\text{ V}$:
 
-$$
-I_g = \frac{V_t\,\operatorname{softplus}(V_{gk} / V_t)}{R_{gi}} + g_{\min} V_{gk}
-$$
+```math
+I_g = \frac{V_t\,\mathrm{softplus}(V_{gk} / V_t)}{R_{gi}} + g_{\min} V_{gk}
+```
 
 Inter-electrode capacitances $C_{gp}$, $C_{gk}$, and $C_{pk}$ are stamped as linear `CapacitorDevice` elements around the core device, capturing the Miller effect in AC, transient, and harmonic balance runs.
 
 ### Noise Model
 
-In `.noise` analyses, the triode adds Van der Ziel equivalent plate shot noise ($4 k_B T \cdot 2.5\,g_m$) and thermal noise from the differential grid conductance ($4 k_B T\,g_{gk}$).
+In `.noise` analyses, the triode adds Van der Ziel equivalent plate shot noise ($`4 k_B T \cdot 2.5\,g_m`$) and thermal noise from the differential grid conductance ($`4 k_B T\,g_{gk}`$).
 
 ### Built-In Models
 
@@ -57,17 +57,17 @@ Terminals in component order: **Plate (`P`)**, **Control Grid (`G1`)**, **Screen
 
 For $V_{g2k} > 0$:
 
-$$
+```math
 u = K_p \left(\frac{1}{\mu} + \frac{V_{g1k}}{V_{g2k}}\right), \qquad
-E_1 = \frac{V_{g2k}}{K_p}\,\operatorname{softplus}(u), \qquad
+E_1 = \frac{V_{g2k}}{K_p}\,\mathrm{softplus}(u), \qquad
 I_{g2} = \frac{2}{K_{g2}} E_1^{E_x} + g_{\min} V_{g2k}
-$$
+```
 
-For $V_{pk} > 0$, plate current adds the smooth pentode knee factor $\arctan(V_{pk} / K_{vb})$:
+For $V_{pk} > 0$, plate current adds the smooth pentode knee factor $`\arctan(V_{pk} / K_{vb})`$:
 
-$$
+```math
 I_p = \frac{2}{K_{g1}} E_1^{E_x} \arctan\!\left(\frac{V_{pk}}{K_{vb}}\right) + g_{\min} V_{pk}
-$$
+```
 
 For $V_{pk} \le 0$, plate current falls back to $g_{\min} V_{pk}$. For $V_{g2k} \le 0$, both screen and plate collapse to leakage ($g_{\min} V_{g2k}$ and $g_{\min} V_{pk}$). Control-grid conduction between `G1` and `K` uses the same smooth softplus law as the triode.
 
@@ -75,7 +75,7 @@ Inter-electrode capacitances $C_{g1p}$, $C_{g1k}$, $C_{pk}$, and $C_{g2k}$ are s
 
 ### Noise Model
 
-In `.noise` analyses, the pentode adds Van der Ziel equivalent plate shot noise ($4 k_B T \cdot 2.5\,g_m$), screen thermal/partition noise ($4 k_B T\,g_{22}$), and control-grid thermal noise ($4 k_B T\,g_{g1k}$).
+In `.noise` analyses, the pentode adds Van der Ziel equivalent plate shot noise ($`4 k_B T \cdot 2.5\,g_m`$), screen thermal/partition noise ($`4 k_B T\,g_{22}`$), and control-grid thermal noise ($`4 k_B T\,g_{g1k}`$).
 
 ### Built-In Models
 

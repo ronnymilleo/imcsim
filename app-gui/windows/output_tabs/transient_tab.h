@@ -9,6 +9,7 @@
 #include "analysis/analysis_controls.h"
 #include "plots/plot_export.h"
 #include "plots/plot_types.h"
+#include "plots/reference_traces.h"
 #include "plots/trace_fit_state.h"
 #include "results/logic_bus.h"
 #include "results/logic_trace.h"
@@ -76,7 +77,9 @@ class TransientTab {
 public:
     TransientTab(Schematic &schematic, ResultStore &results, AnalysisControls &controls, TransientPlayback &playback);
 
-    void Draw(const FrameResults &frame, PlotExporter *exporter = nullptr);
+    void Draw(const FrameResults &frame,
+              PlotExporter *exporter = nullptr,
+              std::optional<SinglePlotReference> *reference = nullptr);
     PlotSpan GetClippedMeasuredSpan() const;
 
     // Audio
@@ -116,27 +119,39 @@ private:
     void DrawPlaybackAndAudioControls(const Core::Transient &shown, const FrameResults &frame);
     void DrawRunControls(const Core::Transient &transient);
     void DrawLiveRunControls(const Core::Transient &transient);
-    void DrawWindowControls(const Core::Transient &shown);
-    void DrawWindowHeaderRow(const Core::Transient &shown, bool has_size, float width);
+    ReferenceAction DrawWindowControls(const Core::Transient &shown, bool can_pin, bool has_reference);
+    ReferenceAction
+    DrawWindowHeaderRow(const Core::Transient &shown, bool has_size, bool can_pin, bool has_reference, float width);
     void DrawWindowScrollbar(float width);
     void DrawWindowSize();
 
     // Plots
-    void DrawPlots(const Core::Transient &transient,
-                   const std::vector<MathTrace> &math,
-                   const std::optional<StepFamily<Core::Transient>> &steps,
-                   const LaneLayout &layout);
+    ReferenceAction DrawPlots(const Core::Transient &transient,
+                              const std::vector<MathTrace> &math,
+                              const std::optional<StepFamily<Core::Transient>> &steps,
+                              const LaneLayout &layout,
+                              bool can_pin,
+                              const SinglePlotReference *reference);
     TraceFits TakeAnalogFits(const Core::Transient &transient, ShownTraces shown);
     void DrawAnalog(const Core::Transient &transient,
                     const std::vector<MathTrace> &math,
                     const std::optional<StepFamily<Core::Transient>> &steps,
                     const AnalogPlan &plan,
+                    const SinglePlotReference *reference,
                     float height);
-    void SetupAnalogAxes(const std::vector<MathTrace> &math, const AnalogPlan &plan, const std::string &third_unit);
+    void SetupAnalogAxes(const std::vector<MathTrace> &math,
+                         const AnalogPlan &plan,
+                         const SinglePlotReference *reference,
+                         const std::string &third_unit);
     std::vector<PlottedTrace> PlotAnalogTraces(const Core::Transient &transient,
                                                const std::vector<MathTrace> &math,
                                                const std::optional<StepFamily<Core::Transient>> &steps,
-                                               const AnalogPlan &plan);
+                                               const AnalogPlan &plan,
+                                               const SinglePlotReference *reference);
+    void HandleReferenceAction(ReferenceAction action,
+                               const FrameResults &frame,
+                               const LaneLayout &layout,
+                               std::optional<SinglePlotReference> *reference);
     void DrawLogicLanes(const Core::Transient &transient, const LaneLayout &layout, float height);
     void DrawTimeMarkers(const Core::Transient &transient, const std::vector<PlottedTrace> &plotted);
     void KeepVisibleTime();

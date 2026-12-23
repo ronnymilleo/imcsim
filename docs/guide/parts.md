@@ -65,8 +65,8 @@ datasheets.
   `BF245B` (`NJF`) plus `J175` and `2N5460` (`PJF`), supports custom Shichman-Hodges parameters and **Ideal** / **Real**
   fidelity on both Nodalys and ngspice, and probes `J1.D`, `J1.G`, and `J1.S`.
 - **IGBT**: Collector (`1`), Gate (`2`), Emitter (`3`). Includes `600V 30A` and `1200V 40A` presets (with
-  co-packaged diode) or custom datasheet values ($V_{GE(\text{th})}$, $g_{fs}$, $V_0 + R_{CE} I_C$, capacitances,
-  tail share/$\tau$, diode $V_F$).
+  co-packaged diode) or custom datasheet values ($`V_{GE(\text{th})}`$, $g_{fs}$, $V_0 + R_{CE} I_C$, capacitances,
+  tail share/$`\tau`$, diode $V_F$).
 - **Vacuum tube triode (`VT`)**: Plate (`1`), Grid (`2`), Cathode (`3`). Uses the Norman Koren model natively on
   Nodalys with `12AX7`, `12AU7`, `12AT7`, and `6SN7` presets or custom parameters ($\mu$, $E_x$, $K_{g1}$, $K_p$,
   $K_{vb}$, $R_{gi}$, $C_{gp}$, $C_{gk}$, $C_{pk}$), smooth positive-grid conduction, warm filament glow overlay, and
@@ -123,3 +123,12 @@ datasheets.
 - **Groundless digital circuits**: Circuits built solely from logic gates, flip-flops, logic blocks, clocks, logic
   inputs/outputs, 7-segment displays, and `VCC` simulate without a Ground symbol or output load; add Ground once
   any analog part is present. See [RF & Digital](../models/rf_and_digital.md).
+
+## Ready Analog Blocks
+
+- **555 timer (`TIMER_555`)**: 8-pin NE555 analog macromodel with `VCC` (top), `GND` (bottom), `TRIG`, `THRES`,
+  `CTRL`, `RESET` (left), `OUT`, and `DISCH` (right). Inside, a 3 x 5 kOhm divider sets the 2/3 and 1/3 supply
+  thresholds relative to the `GND` pin, two smooth comparators drive an SR latch with active-low `RESET` override
+  (threshold 0.7 V above `GND`), and smooth behavioral switches implement the push-pull `OUT` and open-drain `DISCH`
+  stages (10 Ohm on, 100 MOhm off). Runs cleanly on both Nodalys and ngspice. In astable circuits, set the timing
+  capacitor's **Initial** voltage to `0` so transient runs start cleanly with `uic`.

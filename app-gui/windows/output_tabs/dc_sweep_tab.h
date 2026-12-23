@@ -9,11 +9,13 @@
 #include "plots/math_channels.h"
 #include "plots/plot_export.h"
 #include "plots/plot_types.h"
+#include "plots/reference_traces.h"
 #include "plots/trace_fit_state.h"
 #include "results/result_store.h"
 #include "schematic/schematic.h"
 #include "simulation/simulation_results.h"
 #include "windows/output_tabs/frame_results.h"
+#include <optional>
 #include <vector>
 
 namespace GUI {
@@ -27,7 +29,7 @@ class DCSweepTab {
 public:
     DCSweepTab(Schematic &schematic, const ResultStore &results);
 
-    void Draw(const FrameResults &frame);
+    void Draw(const FrameResults &frame, std::optional<SinglePlotReference> *reference = nullptr);
 
     // Export
     bool CanExport(const FrameResults &frame) const;
@@ -41,7 +43,9 @@ private:
     PlotCursors m_Cursors;
     PlotSpan m_View; ///< The visible range of the swept source, which the statistics measure.
 
-    void DrawPlot(const Core::DCSweep &sweep, const std::vector<std::vector<MathTrace>> &math);
+    void DrawPlot(const Core::DCSweep &sweep,
+                  const std::vector<std::vector<MathTrace>> &math,
+                  const SinglePlotReference *reference);
     void DrawStatistics(const Core::DCSweep &sweep, const std::vector<std::vector<MathTrace>> &math);
 };
 

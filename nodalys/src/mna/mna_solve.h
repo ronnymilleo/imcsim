@@ -103,6 +103,13 @@ void AssembleAcSparseMatrix(const SparseMatrix &dc_matrix,
                                         double voltage_abstol,
                                         double current_abstol,
                                         double reltol);
+[[nodiscard]] ResidualPeak SparseResidualWorst(SparseMatrix &matrix,
+                                               const std::vector<double> &rhs,
+                                               const std::vector<bool> &is_node_unknown,
+                                               const std::vector<double> &x,
+                                               double voltage_abstol,
+                                               double current_abstol,
+                                               double reltol);
 [[nodiscard]] bool CheckSparseResidual(SparseMatrix &matrix,
                                        const std::vector<double> &rhs,
                                        const std::vector<bool> &is_node_unknown,

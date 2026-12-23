@@ -23,7 +23,8 @@ std::optional<std::string> WriteSelectionText(const Schematic &schematic) {
                          schematic.GetWires(),
                          schematic.GetSelection(),
                          schematic.GetSubcircuits(),
-                         schematic.GetLibraryModels());
+                         schematic.GetLibraryModels(),
+                         schematic.GetAnnotations());
 }
 
 /**

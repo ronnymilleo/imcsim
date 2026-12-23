@@ -60,3 +60,5 @@ The GPU driver and the graphics API (the Vulkan loader on Linux, Direct3D 12 on 
 bundled; they come from the system.
 
 Catch2, in `vendor/Catch2`, only builds the tests and is not part of any binary.
+`doxygen-awesome-css` (MIT), in `vendor/doxygen-awesome-css`, only styles the generated HTML API documentation and is not
+part of any binary.

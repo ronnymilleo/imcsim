@@ -131,7 +131,10 @@ TEST_CASE("A circuit with no operating point is refused with the message of the 
 
     REQUIRE_FALSE(x_dc.has_value());
     CHECK(x_dc.error().starts_with("No operating point for the test"));
-    CHECK(messages.empty());
+    CHECK(x_dc.error().contains("largest residual at"));
+    REQUIRE(messages.size() == 1);
+    CHECK(messages.front().IsError);
+    CHECK((messages.front().Node.has_value() || !messages.front().Element.empty()));
 }
 
 TEST_CASE("An empty system made like another has its unknowns and no stamps", "[nodalys][analysis_preamble]") {

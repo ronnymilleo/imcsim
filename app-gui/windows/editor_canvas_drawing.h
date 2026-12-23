@@ -10,6 +10,7 @@
 #include "base/helpers.h"
 #include "imgui.h"
 #include "schematic/editor_mode.h"
+#include "schematic/schematic.h"
 #include <optional>
 
 namespace GUI {
@@ -18,6 +19,10 @@ namespace GUI {
 void DrawGrid(ImDrawList *draw_list, const ViewTransform &view, ImVec2 origin, ImVec2 size, float zoom);
 
 // Overlays
+void DrawAnnotationOutlines(ImDrawList *draw_list,
+                            const ViewTransform &view,
+                            const Schematic &schematic,
+                            std::optional<std::size_t> hovered_annotation);
 void DrawSelectionBox(ImDrawList *draw_list, const ViewTransform &view, const EditorMode &mode);
 void DrawShownInstant(ImDrawList *draw_list, ImVec2 origin, std::optional<double> time);
 

@@ -8,6 +8,7 @@
 
 #include "imgui.h"
 #include "schematic/connectivity.h"
+#include "schematic/text_annotation.h"
 #include "ui_elements/ui_element.h"
 #include "ui_elements/ui_wire.h"
 #include <cstddef>
@@ -27,6 +28,7 @@ inline constexpr float WIRE_PICK_DISTANCE = 5.0f;
 struct Selection {
     std::set<std::size_t> Elements;
     std::set<std::size_t> Wires;
+    std::set<std::size_t> Annotations;
 
     bool Empty() const;
     /**
@@ -52,26 +54,32 @@ struct IndexRange {
 struct SelectedItems {
     std::vector<const UIElement *> Elements; ///< Parts of the schematic, which stay owned by it.
     std::vector<UIWire> Wires;
+    std::vector<TextAnnotation> Annotations;
 };
 
-Selection MakeRangeSelection(IndexRange elements, IndexRange wires);
+Selection MakeRangeSelection(IndexRange elements, IndexRange wires, IndexRange annotations = {});
 Selection PickAt(const std::vector<std::unique_ptr<UIElement>> &elements,
                  const std::vector<UIWire> &wires,
                  ImVec2 world_pos,
-                 float wire_tolerance);
+                 float wire_tolerance,
+                 const std::vector<TextAnnotation> &annotations = {});
 Selection PickInRectangle(const std::vector<std::unique_ptr<UIElement>> &elements,
                           const std::vector<UIWire> &wires,
                           ImVec2 corner,
-                          ImVec2 opposite_corner);
+                          ImVec2 opposite_corner,
+                          const std::vector<TextAnnotation> &annotations = {});
 Selection PickNode(const std::vector<UIWire> &wires, const Connectivity &connectivity, std::size_t wire_index);
-Selection PickAll(const std::vector<std::unique_ptr<UIElement>> &elements, const std::vector<UIWire> &wires);
+Selection PickAll(const std::vector<std::unique_ptr<UIElement>> &elements,
+                  const std::vector<UIWire> &wires,
+                  const std::vector<TextAnnotation> &annotations = {});
 Selection Toggled(const Selection &current, const Selection &picked);
 Selection Joined(const Selection &current, const Selection &picked);
 
 // Selected items
 SelectedItems CollectSelected(const std::vector<std::unique_ptr<UIElement>> &elements,
                               const std::vector<UIWire> &wires,
-                              const Selection &selection);
+                              const Selection &selection,
+                              const std::vector<TextAnnotation> &annotations = {});
 
 } // namespace GUI
 

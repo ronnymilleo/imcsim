@@ -24,8 +24,8 @@ flowchart TD
     app_gui[app-gui]
     app_core[app-core]
     nodalys[nodalys]
-    app_core -->|13| nodalys
-    app_gui -->|444| app_core
+    app_core -->|14| nodalys
+    app_gui -->|445| app_core
     app_gui -->|1| nodalys
 ```
 
@@ -37,11 +37,11 @@ flowchart TD
     app_core_circuit[circuit]
     app_core_simulation[simulation]
     app_core_backends[backends]
-    app_core_backends -->|109| app_core_circuit
-    app_core_backends -->|59| app_core_simulation
+    app_core_backends -->|111| app_core_circuit
+    app_core_backends -->|60| app_core_simulation
     app_core_backends -->|4| app_core_spice
     app_core_circuit -->|16| app_core_spice
-    app_core_simulation -->|97| app_core_circuit
+    app_core_simulation -->|100| app_core_circuit
     app_core_simulation -->|9| app_core_spice
 ```
 
@@ -76,9 +76,9 @@ flowchart TD
     app_gui_overlays -->|25| app_gui_results
     app_gui_overlays -->|14| app_gui_schematic
     app_gui_overlays -->|12| app_gui_ui_elements
-    app_gui_plots -->|19| app_gui_base
-    app_gui_plots -->|22| app_gui_results
-    app_gui_plots -->|10| app_gui_schematic
+    app_gui_plots -->|20| app_gui_base
+    app_gui_plots -->|23| app_gui_results
+    app_gui_plots -->|12| app_gui_schematic
     app_gui_results -->|6| app_gui_base
     app_gui_results -->|16| app_gui_schematic
     app_gui_results -->|5| app_gui_ui_elements
@@ -88,18 +88,18 @@ flowchart TD
     app_gui_root -->|2| app_gui_results
     app_gui_root -->|6| app_gui_schematic
     app_gui_root -->|11| app_gui_windows
-    app_gui_schematic -->|25| app_gui_base
+    app_gui_schematic -->|26| app_gui_base
     app_gui_schematic -->|1| app_gui_canvas
     app_gui_schematic -->|81| app_gui_ui_elements
     app_gui_ui_elements -->|7| app_gui_base
     app_gui_ui_elements -->|2| app_gui_canvas
-    app_gui_windows -->|15| app_gui_analysis
-    app_gui_windows -->|89| app_gui_base
+    app_gui_windows -->|16| app_gui_analysis
+    app_gui_windows -->|90| app_gui_base
     app_gui_windows -->|4| app_gui_canvas
     app_gui_windows -->|4| app_gui_overlays
-    app_gui_windows -->|99| app_gui_plots
+    app_gui_windows -->|104| app_gui_plots
     app_gui_windows -->|81| app_gui_results
-    app_gui_windows -->|153| app_gui_schematic
+    app_gui_windows -->|157| app_gui_schematic
     app_gui_windows -->|3| app_gui_ui_elements
 ```
 

@@ -84,16 +84,32 @@ TransientTab::TransientTab(Schematic &schematic,
 
 /**
  * @brief   Draws the tab: the step picker of a stepped run, the plots and the statistics.
- * @param[in]     frame     The window of the transient and its math channels, worked out for this frame.
- * @param[in,out] exporter  Plot exporter used by the stepped-run CSV export button, or null when unavailable.
+ * @param[in]     frame      The window of the transient and its math channels, worked out for this frame.
+ * @param[in,out] exporter   Plot exporter used by the stepped-run CSV export button, or null when unavailable.
+ * @param[in,out] reference  Pinned Transient reference snapshot owned by OutputWindow, or null when unavailable.
  */
-void TransientTab::Draw(const FrameResults &frame, PlotExporter *exporter) {
+void TransientTab::Draw(const FrameResults &frame,
+                        PlotExporter *exporter,
+                        std::optional<SinglePlotReference> *reference) {
+    const bool has_reference = reference != nullptr && reference->has_value();
     if (!frame.TransientWindow) {
         ImGui::TextDisabled("No transient for the current circuit; pick it beside Run in the editor");
+        if (has_reference) {
+            const ReferenceAction action = DrawReferenceControls(false, true);
+            ImGui::SameLine();
+            ImGui::TextDisabled("Pinned reference kept; run again to compare");
+            if (action == ReferenceAction::CLEAR) {
+                reference->reset();
+            }
+        }
         return;
     }
     // One build of the circuit serves the plots and the statistics of the frame
     const LaneLayout layout = FindLaneLayout(m_Schematic, frame.TransientWindow->NodeVoltages.size(), m_ShowLogicLanes);
+    const auto &full_transient = m_Results.GetTransient();
+    const bool can_pin = reference != nullptr && full_transient && !full_transient->Times.empty()
+                      && (frame.AnythingMeasured || !frame.TransientMath.empty());
+    ReferenceAction action = ReferenceAction::NONE;
     DrawWithStatistics(
         [&] {
             DrawStepSelectors();
@@ -106,7 +122,8 @@ void TransientTab::Draw(const FrameResults &frame, PlotExporter *exporter) {
             const bool has_playback = !shown.Times.empty();
             const float controls_height = has_playback ? ImGui::GetFrameHeightWithSpacing() * 3.0f : 0.0f;
             if (ImGui::BeginChild("transient_plots", ImVec2(0.0f, -controls_height))) {
-                DrawPlots(shown, frame.TransientMath, frame.StepWindows, layout);
+                const SinglePlotReference *active_ref = has_reference ? &**reference : nullptr;
+                action = DrawPlots(shown, frame.TransientMath, frame.StepWindows, layout, can_pin, active_ref);
             }
             ImGui::EndChild();
             if (has_playback) {
@@ -114,6 +131,7 @@ void TransientTab::Draw(const FrameResults &frame, PlotExporter *exporter) {
             }
         },
         [&] { DrawStatistics(*frame.TransientWindow, frame.TransientMath, layout, exporter); });
+    HandleReferenceAction(action, frame, layout, reference);
 }
 
 /**
@@ -303,26 +321,32 @@ void TransientTab::DrawLiveRunControls(const Core::Transient &transient) {
  *          width of the plot moves along the run, with a handle as large as the share of the run in view.
  * @details While the run goes on, the window can follow its newest points. The schematic plays the same window.
  */
-void TransientTab::DrawWindowControls(const Core::Transient &shown) {
+ReferenceAction
+TransientTab::DrawWindowControls(const Core::Transient &shown, const bool can_pin, const bool has_reference) {
     if (shown.Times.empty()) {
-        return;
+        return ReferenceAction::NONE;
     }
     const TransientWindow &window = m_Playback.Window;
     const WindowAvailability availability =
         GetWindowAvailability(window.GetTotalPoints(), window.GetSpan().has_value(), window.GetWindow().Count);
     const float width = ImGui::GetContentRegionAvail().x;
-    DrawWindowHeaderRow(shown, availability.HasSize, width);
+    const ReferenceAction action = DrawWindowHeaderRow(shown, availability.HasSize, can_pin, has_reference, width);
     if (availability.HasScrollbar) {
         DrawWindowScrollbar(width);
     }
+    return action;
 }
 
 /**
- * @brief   The row over the plot: Follow while the run goes on, the range shown, and at the right end the cursor toggle
- *          and the size of the window; in a narrow window those go one after the other on rows of their own rather
- *          than over the range.
+ * @brief   The row over the plot: Follow while the run goes on, the range shown, Pin/Clear ref controls, and at the
+ *          right end the cursor toggle and the size of the window; in a narrow window those go one after the other on
+ *          rows of their own rather than over the range.
  */
-void TransientTab::DrawWindowHeaderRow(const Core::Transient &shown, const bool has_size, const float width) {
+ReferenceAction TransientTab::DrawWindowHeaderRow(const Core::Transient &shown,
+                                                  const bool has_size,
+                                                  const bool can_pin,
+                                                  const bool has_reference,
+                                                  const float width) {
     const ImVec2 row_start = ImGui::GetCursorPos();
     if (m_Controls.IsRunning()) {
         TransientWindow &window = m_Playback.Window;
@@ -341,27 +365,36 @@ void TransientTab::DrawWindowHeaderRow(const Core::Transient &shown, const bool 
     ImGui::TextUnformatted(
         std::format("{}s to {}s", Core::FormatValue(shown.Times.front()), Core::FormatValue(shown.Times.back()))
             .c_str());
-    const float size_width = has_size ? GetWindowSizeWidth() + ImGui::GetFontSize() : 0.0f;
-    ImGui::SameLine();
+    const float gap = ImGui::GetFontSize();
     const float right_edge = row_start.x + width;
-    if (ImGui::GetCursorPosX() + ImGui::GetFontSize() + GetCursorToggleWidth() + size_width <= right_edge) {
+    ReferenceAction action = ReferenceAction::NONE;
+    if (ImGui::GetCursorPosX() + gap + GetReferenceControlsWidth() <= right_edge) {
+        ImGui::SameLine(0.0f, gap);
+    } else {
+        ImGui::NewLine();
+    }
+    action = DrawReferenceControls(can_pin, has_reference);
+    const float size_width = has_size ? GetWindowSizeWidth() + gap : 0.0f;
+    ImGui::SameLine();
+    if (ImGui::GetCursorPosX() + gap + GetCursorToggleWidth() + size_width <= right_edge) {
         DrawCursorToggle(m_Cursors, right_edge - size_width);
         if (has_size) {
             ImGui::SameLine();
             ImGui::SetCursorPosX(right_edge - GetWindowSizeWidth());
             DrawWindowSize();
         }
-        return;
+        return action;
     }
     ImGui::NewLine();
     DrawCursorCheckbox(m_Cursors);
     if (has_size) {
-        ImGui::SameLine(0.0f, ImGui::GetFontSize());
+        ImGui::SameLine(0.0f, gap);
         if (ImGui::GetCursorPosX() + GetWindowSizeWidth() > right_edge) {
             ImGui::NewLine();
         }
         DrawWindowSize();
     }
+    return action;
 }
 
 /**
@@ -418,26 +451,31 @@ void TransientTab::DrawWindowSize() {
  * @details The analog plot is left out when it would be empty, so a circuit measured only at logic nodes shows the
  *          lanes alone.
  */
-void TransientTab::DrawPlots(const Core::Transient &transient,
-                             const std::vector<MathTrace> &math,
-                             const std::optional<StepFamily<Core::Transient>> &steps,
-                             const LaneLayout &layout) {
+ReferenceAction TransientTab::DrawPlots(const Core::Transient &transient,
+                                        const std::vector<MathTrace> &math,
+                                        const std::optional<StepFamily<Core::Transient>> &steps,
+                                        const LaneLayout &layout,
+                                        const bool can_pin,
+                                        const SinglePlotReference *reference) {
     if (!transient.IsComplete) {
         DrawRunControls(transient);
     }
-    DrawWindowControls(transient);
+    const ReferenceAction action = DrawWindowControls(transient, can_pin, reference != nullptr);
     const std::size_t lane_count = layout.GetCount();
     std::vector<int> lane_nodes = ListNodes(layout.Signals);
     ShownTraces shown{.Nodes = ListMeasuredNodes(transient.NodeVoltages.size(), m_Schematic, lane_nodes),
                       .Currents = ListMeasuredCurrents(transient.Currents, m_Schematic),
                       .MathLabels = ListMathLabels(math)};
-    const AnalogPlan plan = PlanAnalog(shown, math, std::move(lane_nodes), lane_count > 0);
+    AnalogPlan plan = PlanAnalog(shown, math, std::move(lane_nodes), lane_count > 0);
+    if (reference != nullptr && !reference->Series.empty()) {
+        plan.IsShown = true;
+    }
     const TraceFits fits = TakeAnalogFits(transient, std::move(shown));
     // The fits go to the next plot, which is the plot of lanes when the analog one is left out
     SetNextFits(fits, math);
     const PlotHeights heights = GetPlotHeights(lane_count, plan.IsShown);
     if (plan.IsShown) {
-        DrawAnalog(transient, math, steps, plan, heights.Analog);
+        DrawAnalog(transient, math, steps, plan, reference, heights.Analog);
     }
     if (lane_count > 0) {
         if (fits.IsNewResult) {
@@ -445,6 +483,7 @@ void TransientTab::DrawPlots(const Core::Transient &transient,
         }
         DrawLogicLanes(transient, layout, heights.Lanes);
     }
+    return action;
 }
 
 /**
@@ -475,32 +514,41 @@ void TransientTab::DrawAnalog(const Core::Transient &transient,
                               const std::vector<MathTrace> &math,
                               const std::optional<StepFamily<Core::Transient>> &steps,
                               const AnalogPlan &plan,
+                              const SinglePlotReference *reference,
                               const float height) {
-    if (!BeginTracePlot("##transient", ImVec2(-1.0f, height))) {
+    const bool has_reference = reference != nullptr && !reference->Series.empty();
+    if (!BeginTracePlot("##transient", ImVec2(-1.0f, height), has_reference)) {
         return;
     }
     const std::string third_unit = ThirdAxisUnit(math);
-    SetupAnalogAxes(math, plan, third_unit);
-    const std::vector<PlottedTrace> plotted = PlotAnalogTraces(transient, math, steps, plan);
+    SetupAnalogAxes(math, plan, reference, third_unit);
+    const std::vector<PlottedTrace> plotted = PlotAnalogTraces(transient, math, steps, plan, reference);
     DrawTimeMarkers(transient, plotted);
     KeepVisibleTime();
     ImPlot::EndPlot();
 }
 
 /**
- * @brief   Time, voltage, the current axis when a current is shown, and the axes of the math channels.
+ * @brief   Time, voltage, the current axis when a current is shown, and the axes of the math channels and pinned
+ *          reference traces.
  * @param[in] math        The math channels of the plot.
  * @param[in] plan        What the plot shows.
+ * @param[in] reference   Pinned reference snapshot, or null when none is pinned.
  * @param[in] third_unit  Unit of the third axis, which must outlive the plot because ImPlot formats the ticks when it
  *                        ends.
  */
 void TransientTab::SetupAnalogAxes(const std::vector<MathTrace> &math,
                                    const AnalogPlan &plan,
+                                   const SinglePlotReference *reference,
                                    const std::string &third_unit) {
+    const bool has_ref_y1 = reference != nullptr && HasReferenceOnAxis(reference->Series, ImAxis_Y1);
+    const bool has_ref_y2 = reference != nullptr && HasReferenceOnAxis(reference->Series, ImAxis_Y2);
+    const bool has_ref_y3 = reference != nullptr && HasReferenceOnAxis(reference->Series, ImAxis_Y3);
     ImPlot::SetupAxes("Time",
                       "Voltage",
                       ImPlotAxisFlags_None,
-                      VoltageAxisFlags(plan.HasVoltages, plan.ShowsCurrents || !math.empty()));
+                      VoltageAxisFlags(plan.HasVoltages || has_ref_y1,
+                                       plan.ShowsCurrents || !math.empty() || has_ref_y2 || has_ref_y3));
     // The plot of the lanes below shares the time axis
     if (plan.HasLanes) {
         ImPlot::SetupAxisLinks(ImAxis_X1, &m_View.From, &m_View.To);
@@ -512,16 +560,27 @@ void TransientTab::SetupAnalogAxes(const std::vector<MathTrace> &math,
         ImPlot::SetupAxisFormat(ImAxis_Y2, FormatAxisValue, const_cast<char *>("A"));
     }
     SetupMathAxes(math, plan.ShowsCurrents, third_unit);
+    if (reference != nullptr) {
+        SetupReferenceAxes(reference->Series,
+                           plan.ShowsCurrents || UsesAxis(math, ImAxis_Y2),
+                           UsesAxis(math, ImAxis_Y3),
+                           reference->ThirdAxisUnit);
+    }
 }
 
 /**
- * @brief   Plots the other steps faint under the measured traces and the math channels, and labels the steps.
+ * @brief   Plots the pinned reference and other steps faint under the measured traces and the math channels, and labels
+ *          the steps.
  * @return  The traces drawn, for the cursor readout.
  */
 std::vector<PlottedTrace> TransientTab::PlotAnalogTraces(const Core::Transient &transient,
                                                          const std::vector<MathTrace> &math,
                                                          const std::optional<StepFamily<Core::Transient>> &steps,
-                                                         const AnalogPlan &plan) {
+                                                         const AnalogPlan &plan,
+                                                         const SinglePlotReference *reference) {
+    if (reference != nullptr) {
+        PlotReferenceSeries(reference->Xs, reference->Series);
+    }
     std::vector<StepTraces> step_traces;
     if (steps) {
         step_traces = MakeStepTraces(steps->Results,
@@ -545,6 +604,24 @@ std::vector<PlottedTrace> TransientTab::PlotAnalogTraces(const Core::Transient &
                    plan.LaneNodes);
     }
     return plotted;
+}
+
+void TransientTab::HandleReferenceAction(const ReferenceAction action,
+                                         const FrameResults &frame,
+                                         const LaneLayout &layout,
+                                         std::optional<SinglePlotReference> *reference) {
+    if (reference == nullptr) {
+        return;
+    }
+    if (action == ReferenceAction::CLEAR) {
+        reference->reset();
+    } else if (action == ReferenceAction::PIN) {
+        if (const auto &full_transient = m_Results.GetTransient()) {
+            static const std::vector<MathTrace> no_math;
+            const std::vector<MathTrace> &math = frame.WholeRunMath != nullptr ? frame.WholeRunMath->Traces : no_math;
+            *reference = CaptureTransientReference(*full_transient, math, m_Schematic, ListNodes(layout.Signals));
+        }
+    }
 }
 
 /**
@@ -578,7 +655,9 @@ void TransientTab::DrawLogicLanes(const Core::Transient &transient, const LaneLa
  */
 void TransientTab::DrawTimeMarkers(const Core::Transient &transient, const std::vector<PlottedTrace> &plotted) {
     DrawCursors(m_Cursors, false);
-    DrawPlayhead(m_Playback, transient.Times.front(), transient.Times.back());
+    if (!transient.Times.empty()) {
+        DrawPlayhead(m_Playback, transient.Times.front(), transient.Times.back());
+    }
     DrawCursorReadout(transient.Times, "s", false, plotted);
 }
 

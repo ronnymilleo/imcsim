@@ -80,6 +80,20 @@ void DrawProbeIcon(const IconPlacement &icon) {
     icon.DrawList->AddLine(icon.Point(0.3f, -0.3f), icon.Point(0.45f, -0.45f), icon.Color, LINE_THICKNESS);
 }
 
+void DrawNoteIcon(const IconPlacement &icon) {
+    const std::array<ImVec2, 4> box = {icon.Point(-0.35f, -0.35f),
+                                       icon.Point(0.35f, -0.35f),
+                                       icon.Point(0.35f, 0.35f),
+                                       icon.Point(-0.35f, 0.35f)};
+    icon.DrawList->AddPolyline(box.data(),
+                               static_cast<int>(box.size()),
+                               icon.Color,
+                               ImDrawFlags_Closed,
+                               LINE_THICKNESS);
+    icon.DrawList->AddLine(icon.Point(-0.18f, -0.1f), icon.Point(0.18f, -0.1f), icon.Color, LINE_THICKNESS);
+    icon.DrawList->AddLine(icon.Point(-0.18f, 0.12f), icon.Point(0.08f, 0.12f), icon.Color, LINE_THICKNESS);
+}
+
 /**
  * @brief   Four corners of a frame.
  */
@@ -194,6 +208,9 @@ void DrawToolIcon(ImDrawList *draw_list,
         break;
     case ToolIcon::PROBE:
         DrawProbeIcon(placement);
+        break;
+    case ToolIcon::NOTE:
+        DrawNoteIcon(placement);
         break;
     case ToolIcon::FIT:
         DrawFitIcon(placement);

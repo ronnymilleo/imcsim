@@ -164,8 +164,10 @@ private:
     void RunLoopStabilityAnalysis(const Core::Circuit &circuit);
 
     // Outcomes
-    void
-    RecordRunOutcome(Analysis analysis, std::optional<std::string> error, std::vector<Core::SimulatorMessage> messages);
+    void RecordRunOutcome(Analysis analysis,
+                          std::optional<std::string> error,
+                          std::vector<Core::SimulatorMessage> messages,
+                          std::vector<Core::StructuralDiagnostic> diagnostics = {});
 };
 
 } // namespace GUI
