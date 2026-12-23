@@ -11,6 +11,7 @@
 #include "plots/plot_types.h"
 #include "plots/reference_traces.h"
 #include "plots/trace_fit_state.h"
+#include "plots/xy_plot.h"
 #include "results/logic_bus.h"
 #include "results/logic_trace.h"
 #include "results/playback.h"
@@ -106,6 +107,9 @@ private:
     std::size_t m_DrawnDataVersion = 0;
     /// The window the plot drew last frame, so a window that moved or changed size fits the axes.
     PointWindow m_DrawnWindow;
+    XAxisSelection m_XAxis;      ///< Active X axis selection (DefaultXAxis for Time, or a trace for XY mode).
+    XAxisSelection m_DrawnXAxis; ///< X axis drawn last frame, so switching modes or X traces fits all axes.
+    PlotSpan m_XYView;           ///< Visible X range when plotting in XY mode, used to crop SVG exports.
 
     // Logic lanes
     /// Whether the signals of logic parts get a lane each, in a plot of their own under the analog one.
@@ -119,9 +123,18 @@ private:
     void DrawPlaybackAndAudioControls(const Core::Transient &shown, const FrameResults &frame);
     void DrawRunControls(const Core::Transient &transient);
     void DrawLiveRunControls(const Core::Transient &transient);
-    ReferenceAction DrawWindowControls(const Core::Transient &shown, bool can_pin, bool has_reference);
-    ReferenceAction
-    DrawWindowHeaderRow(const Core::Transient &shown, bool has_size, bool can_pin, bool has_reference, float width);
+    ReferenceAction DrawWindowControls(const Core::Transient &shown,
+                                       const std::vector<XAxisOption> &x_options,
+                                       bool is_xy,
+                                       bool can_pin,
+                                       bool has_reference);
+    ReferenceAction DrawWindowHeaderRow(const Core::Transient &shown,
+                                        const std::vector<XAxisOption> &x_options,
+                                        bool is_xy,
+                                        bool has_size,
+                                        bool can_pin,
+                                        bool has_reference,
+                                        float width);
     void DrawWindowScrollbar(float width);
     void DrawWindowSize();
 
@@ -132,7 +145,7 @@ private:
                               const LaneLayout &layout,
                               bool can_pin,
                               const SinglePlotReference *reference);
-    TraceFits TakeAnalogFits(const Core::Transient &transient, ShownTraces shown);
+    TraceFits TakeAnalogFits(const Core::Transient &transient, ShownTraces shown, bool must_fit_all = false);
     void DrawAnalog(const Core::Transient &transient,
                     const std::vector<MathTrace> &math,
                     const std::optional<StepFamily<Core::Transient>> &steps,
@@ -148,6 +161,7 @@ private:
                                                const std::optional<StepFamily<Core::Transient>> &steps,
                                                const AnalogPlan &plan,
                                                const SinglePlotReference *reference);
+    void DrawXYPlot(const XYPlotData &xy_data, float height);
     void HandleReferenceAction(ReferenceAction action,
                                const FrameResults &frame,
                                const LaneLayout &layout,
@@ -161,6 +175,7 @@ private:
                         const std::vector<MathTrace> &math,
                         const LaneLayout &layout,
                         PlotExporter *exporter);
+    void DrawXYStatistics(const XYPlotData &xy_data) const;
 };
 
 // Window

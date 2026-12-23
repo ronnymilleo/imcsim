@@ -50,6 +50,21 @@ struct Frame {
 
 // region Drawing
 
+bool IsNearXRange(const std::vector<double> &xs,
+                  const std::size_t index,
+                  const std::size_t count,
+                  const ValueRange &x_range) {
+    const auto in_range = [&](const std::size_t sample) {
+        return xs[sample] >= x_range.Low && xs[sample] <= x_range.High;
+    };
+    return in_range(index) || (index > 0 && in_range(index - 1)) || (index + 1 < count && in_range(index + 1));
+}
+
+bool IsPointTooClose(const std::vector<SvgPoint> &run, const SvgPoint &point, const bool is_last) {
+    return run.size() >= 2 && !is_last && std::abs(point.X - run.back().X) < MIN_POINT_DISTANCE
+        && std::abs(point.Y - run.back().Y) < MIN_POINT_DISTANCE;
+}
+
 /**
  * @brief   The visible part of a series in pixels, split where samples are missing; samples just outside the X range
  *          are kept so the line reaches the edge of the plot.
@@ -57,17 +72,13 @@ struct Frame {
 std::vector<std::vector<SvgPoint>>
 BuildRuns(const ExportFigure &figure, const ExportSeries &series, const Frame &frame, const YAxisLayout &y_axis) {
     std::vector<std::vector<SvgPoint>> runs(1);
-    const std::size_t count = std::min(series.Values.size(), figure.Xs.size());
-    const auto in_range = [&](const std::size_t index) {
-        const double x = figure.Xs[index];
-        return x >= frame.X.Low && x <= frame.X.High;
-    };
+    const std::vector<double> &xs = series.Xs.empty() ? figure.Xs : series.Xs;
+    const std::size_t count = std::min(series.Values.size(), xs.size());
     for (std::size_t index = 0; index < count; ++index) {
-        const double x = figure.Xs[index];
+        const double x = xs[index];
         const double y = series.Values[index];
-        const bool near_range =
-            in_range(index) || (index > 0 && in_range(index - 1)) || (index + 1 < count && in_range(index + 1));
-        if (!near_range || !IsShownOnAxis(x, figure.XLogarithmic) || !IsShownOnAxis(y, y_axis.Logarithmic)) {
+        if (!IsNearXRange(xs, index, count, frame.X) || !IsShownOnAxis(x, figure.XLogarithmic)
+            || !IsShownOnAxis(y, y_axis.Logarithmic)) {
             if (!runs.back().empty()) {
                 runs.emplace_back();
             }
@@ -75,12 +86,9 @@ BuildRuns(const ExportFigure &figure, const ExportSeries &series, const Frame &f
         }
         const SvgPoint point = {frame.ToPixelX(x), frame.ToPixelY(y, y_axis)};
         std::vector<SvgPoint> &run = runs.back();
-        const bool is_last = index + 1 == count;
-        if (run.size() >= 2 && !is_last && std::abs(point.X - run.back().X) < MIN_POINT_DISTANCE
-            && std::abs(point.Y - run.back().Y) < MIN_POINT_DISTANCE) {
-            continue;
+        if (!IsPointTooClose(run, point, index + 1 == count)) {
+            run.push_back(point);
         }
-        run.push_back(point);
     }
     std::erase_if(runs, [](const auto &run) { return run.size() < 2; });
     return runs;
@@ -374,7 +382,10 @@ std::expected<std::string, std::string> RenderSvg(const ExportFigure &figure, co
     if (figure.ComplexPlane) {
         return RenderComplexPlane(*figure.ComplexPlane, style);
     }
-    if (figure.Panels.empty() || figure.Xs.empty()) {
+    const bool has_xs = !figure.Xs.empty() || std::ranges::any_of(figure.Panels, [](const ExportPanel &panel) {
+        return std::ranges::any_of(panel.Series, [](const ExportSeries &series) { return !series.Xs.empty(); });
+    });
+    if (figure.Panels.empty() || !has_xs) {
         return std::unexpected("There is nothing to export");
     }
     const FigureLayout layout = LayOutFigure(figure, style);
