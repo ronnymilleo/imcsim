@@ -151,6 +151,11 @@ private:
     void DrawOtherAnalyses(float width);
 
     // Export
+    void DrawCopyForAiButton(ImVec2 tab_row,
+                             float tab_row_width,
+                             float export_width,
+                             float copy_ai_width,
+                             float spacing) const;
     void DrawExportButton(ImVec2 tab_row, float tab_row_width, float export_width, const FrameResults &frame);
     bool CanExport(const FrameResults &frame) const;
     bool HasLongerRun() const;

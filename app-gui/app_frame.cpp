@@ -10,6 +10,7 @@
 #include "base/theme.h"
 #include "imgui.h"
 #include "imgui_internal.h"
+#include "results/ai_summary.h"
 #include "schematic/schematic_file.h"
 #include "schematic/shortcuts.h"
 #include "simulation/simulation_backend.h"
@@ -384,6 +385,10 @@ void AppFrame::DrawEditMenu() {
         return;
     }
     m_EditorWindow.DrawEditMenuItems();
+    if (ImGui::MenuItem("Copy Circuit & Results for AI")) {
+        ImGui::SetClipboardText(BuildAiSummary(m_Schematic, m_Results).c_str());
+    }
+    ImGui::SetItemTooltip("Copy the netlist, analysis settings, and result summary as Markdown for an AI");
     ImGui::Separator();
     if (ImGui::MenuItem("Preferences...", IMCSIM_SHORTCUT ",")) {
         OpenPreferences();

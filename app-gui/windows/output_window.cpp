@@ -11,6 +11,7 @@
 #include "imgui_internal.h"
 #include "implot.h"
 #include "plots/plot_figures.h"
+#include "results/ai_summary.h"
 #include "schematic/probing.h"
 #include "windows/output_tabs/plot_widgets.h"
 #include "windows/output_tabs/result_tables.h"
@@ -31,6 +32,7 @@ constexpr ImVec2 INITIAL_SIZE = {65.0f, 35.0f};
 constexpr ImVec2 FIT_PADDING = {0.0f, 0.4f};
 /// The button that lists the analyses without a result.
 constexpr const char *MORE_LABEL = "More analyses";
+constexpr const char *COPY_AI_LABEL = "Copy for AI";
 constexpr const char *EXPORT_LABEL = "Export...";
 
 /**
@@ -158,14 +160,16 @@ void OutputWindow::Draw() {
         ImGui::EndChild();
         return;
     }
-    // The Export button goes on the right of the tab row, drawn once the tabs are done
+    // The Export and Copy for AI buttons go on the right of the tab row, drawn once the tabs are done
     const ImVec2 tab_row = ImGui::GetCursorScreenPos();
     const float tab_row_width = ImGui::GetContentRegionAvail().x;
     const float export_width = ImGui::CalcTextSize(EXPORT_LABEL).x + ImGui::GetStyle().FramePadding.x * 2.0f;
+    const float copy_ai_width = ImGui::CalcTextSize(COPY_AI_LABEL).x + ImGui::GetStyle().FramePadding.x * 2.0f;
     const float more_width = ImGui::CalcTextSize(MORE_LABEL).x + ImGui::GetStyle().FramePadding.x * 2.0f;
     const float spacing = ImGui::GetStyle().ItemSpacing.x;
-    // More and Export sit after the tabs, outside the bar, so the tabs with results keep the rest of the row
-    if (!BeginTabBarBefore("plots", more_width + export_width + spacing * 2.0f)) {
+    // More, Copy for AI and Export sit after the tabs, outside the bar, so the tabs with results keep the rest of
+    // the row
+    if (!BeginTabBarBefore("plots", more_width + copy_ai_width + export_width + spacing * 3.0f)) {
         ImGui::EndChild();
         return;
     }
@@ -179,8 +183,10 @@ void OutputWindow::Draw() {
     if (!has_tabs) {
         ImGui::TextDisabled("Run an analysis (F5) to see its results here; pick it beside Run in the editor");
     }
-    ImGui::SetCursorScreenPos({tab_row.x + tab_row_width - export_width - spacing - more_width, tab_row.y});
+    ImGui::SetCursorScreenPos(
+        {tab_row.x + tab_row_width - export_width - copy_ai_width - more_width - spacing * 2.0f, tab_row.y});
     DrawOtherAnalyses(more_width);
+    DrawCopyForAiButton(tab_row, tab_row_width, export_width, copy_ai_width, spacing);
     DrawExportButton(tab_row, tab_row_width, export_width, frame);
     ImGui::EndChild();
 }
@@ -632,6 +638,21 @@ void OutputWindow::DrawOtherAnalyses(const float width) {
         }
         ImGui::EndPopup();
     }
+}
+
+/**
+ * @brief   Copies the netlist, analysis settings, and summary of the shown tab's results to the clipboard for an AI.
+ */
+void OutputWindow::DrawCopyForAiButton(const ImVec2 tab_row,
+                                       const float tab_row_width,
+                                       const float export_width,
+                                       const float copy_ai_width,
+                                       const float spacing) const {
+    ImGui::SetCursorScreenPos({tab_row.x + tab_row_width - export_width - spacing - copy_ai_width, tab_row.y});
+    if (ImGui::Button(COPY_AI_LABEL)) {
+        ImGui::SetClipboardText(BuildAiSummary(m_Schematic, m_Results, GetTabAnalysis(m_ShownTab)).c_str());
+    }
+    ImGui::SetItemTooltip("Copy the netlist, analysis settings, and summary of this tab's results for an AI");
 }
 
 /**
