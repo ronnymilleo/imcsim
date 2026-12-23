@@ -9,6 +9,8 @@
 #include "nodalys_in_use.h"
 #include "schematic/examples.h"
 #include "schematic/schematic.h"
+#include "simulation/run_control.h"
+#include "simulation/simulator.h"
 #include "test_printers.h"
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
@@ -208,10 +210,37 @@ TEST_CASE("The Nodalys DC sweep streams partial results into the store and ends 
 TEST_CASE("Stopping the Nodalys DC sweep before its first point keeps an empty partial curve", "[sweep_run]") {
     TestSupport::NodalysInUse nodalys;
     GUI::Schematic schematic;
+    OpenRCFilter(schematic);
+    SelectDenseDcSweep(schematic);
+    // Cancel before the sweep starts so checking point 0 does not race the worker thread
+    Core::RunControl control;
+    control.Cancel();
+
+    const Core::DCSweepRun run = Core::RunDCSweep(schematic.GetCircuit(),
+                                                  {.Swept = schematic.GetSimulationSettings().SweptRange},
+                                                  std::nullopt,
+                                                  {.Control = &control},
+                                                  true);
+    REQUIRE(run.Result.has_value());
+    CHECK_FALSE(run.Result->IsComplete);
+    REQUIRE_FALSE(run.Result->Curves.empty());
+    REQUIRE(run.Result->Curves.front().NodeVoltages.size() >= 2);
+    CHECK(run.Result->Curves.front().NodeVoltages[1].empty());
+}
+
+TEST_CASE("Stopping a Nodalys DC sweep right away keeps a partial curve", "[sweep_run]") {
+    TestSupport::NodalysInUse nodalys;
+    GUI::Schematic schematic;
     GUI::ResultStore results;
     schematic.SetListener(&results);
     OpenRCFilter(schematic);
-    SelectDenseDcSweep(schematic);
+    GUI::SimulationSettings settings = schematic.GetSimulationSettings();
+    settings.Selected = GUI::Analysis::DC_SWEEP;
+    settings.SweptRange = {.Source = "Vin1", .Start = 0.0, .Stop = 10000.0, .Step = 0.5};
+    settings.StepSource = false;
+    settings.ParameterStep.Enabled = false;
+    settings.MonteCarlo.Enabled = false;
+    schematic.SetSimulationSettings(settings);
     GUI::AnalysisControls controls(schematic, results);
 
     controls.RunSelected();
@@ -219,5 +248,5 @@ TEST_CASE("Stopping the Nodalys DC sweep before its first point keeps an empty p
     REQUIRE(UpdateUntilIdle(controls));
     REQUIRE(results.GetDCSweep().has_value());
     CHECK_FALSE(results.GetDCSweep()->IsComplete);
-    CHECK(DcPoints(results) == 0);
+    CHECK(DcPoints(results) < 20'001);
 }
