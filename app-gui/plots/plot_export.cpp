@@ -57,13 +57,14 @@ struct Frame {
 std::vector<std::vector<SvgPoint>>
 BuildRuns(const ExportFigure &figure, const ExportSeries &series, const Frame &frame, const YAxisLayout &y_axis) {
     std::vector<std::vector<SvgPoint>> runs(1);
-    const std::size_t count = std::min(series.Values.size(), figure.Xs.size());
+    const std::vector<double> &xs = series.Xs.empty() ? figure.Xs : series.Xs;
+    const std::size_t count = std::min(series.Values.size(), xs.size());
     const auto in_range = [&](const std::size_t index) {
-        const double x = figure.Xs[index];
+        const double x = xs[index];
         return x >= frame.X.Low && x <= frame.X.High;
     };
     for (std::size_t index = 0; index < count; ++index) {
-        const double x = figure.Xs[index];
+        const double x = xs[index];
         const double y = series.Values[index];
         const bool near_range =
             in_range(index) || (index > 0 && in_range(index - 1)) || (index + 1 < count && in_range(index + 1));
@@ -374,7 +375,10 @@ std::expected<std::string, std::string> RenderSvg(const ExportFigure &figure, co
     if (figure.ComplexPlane) {
         return RenderComplexPlane(*figure.ComplexPlane, style);
     }
-    if (figure.Panels.empty() || figure.Xs.empty()) {
+    const bool has_xs = !figure.Xs.empty() || std::ranges::any_of(figure.Panels, [](const ExportPanel &panel) {
+        return std::ranges::any_of(panel.Series, [](const ExportSeries &series) { return !series.Xs.empty(); });
+    });
+    if (figure.Panels.empty() || !has_xs) {
         return std::unexpected("There is nothing to export");
     }
     const FigureLayout layout = LayOutFigure(figure, style);

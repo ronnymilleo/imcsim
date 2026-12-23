@@ -6,8 +6,10 @@
 #include "windows/output_tabs/transient_tab.h"
 
 #include "analysis/run_status.h"
+#include "base/export_color.h"
 #include "base/node_colors.h"
 #include "base/theme.h"
+#include "base/value_field.h"
 #include "imgui_internal.h"
 #include "implot.h"
 #include "plots/plot_figures.h"
@@ -49,6 +51,8 @@ float GetWindowSizeWidth() {
 
 /// How many points a pixel of dragging adds to the size of the window.
 constexpr float WINDOW_SIZE_DRAG_SPEED = 20.0f;
+/// Width of the X-axis selector combo box, in font sizes.
+constexpr float X_AXIS_COMBO_WIDTH = 10.0f;
 /// The instant of the transient shown on the schematic.
 constexpr ImU32 PLAYHEAD_COLOR = IM_COL32(255, 96, 96, 255);
 
@@ -63,6 +67,120 @@ void DrawPlayhead(TransientPlayback &playback, const double from, const double t
         playback.Time = std::clamp(time, from, to);
         playback.Playing = false;
     }
+}
+
+XYValueAxis ToXYValueAxis(const ImAxis axis) {
+    switch (axis) {
+    case ImAxis_Y1:
+        return XYValueAxis::Y1;
+    case ImAxis_Y2:
+        return XYValueAxis::Y2;
+    default:
+        return XYValueAxis::Y3;
+    }
+}
+
+ImAxis ToImAxis(const XYValueAxis axis) {
+    switch (axis) {
+    case XYValueAxis::Y1:
+        return ImAxis_Y1;
+    case XYValueAxis::Y2:
+        return ImAxis_Y2;
+    case XYValueAxis::Y3:
+    default:
+        return ImAxis_Y3;
+    }
+}
+
+std::vector<XYMeasuredNode> ListXYNodes(const std::size_t node_count, Schematic &schematic) {
+    std::vector<XYMeasuredNode> nodes;
+    for (const int node : ListMeasuredNodes(node_count, schematic)) {
+        nodes.push_back({.Node = node,
+                         .Label = GetVoltageLabel(schematic.GetConnectivity(), node),
+                         .Color = ToExportColor(GetNodeColor(node))});
+    }
+    return nodes;
+}
+
+std::vector<XYMeasuredCurrent> ListXYCurrents(const std::vector<Core::ComponentTrace> &currents,
+                                              const Schematic &schematic) {
+    std::vector<XYMeasuredCurrent> measured;
+    for (std::size_t index = 0; index < currents.size(); ++index) {
+        const std::string &name = currents[index].Name;
+        if (schematic.GetMeasurements().IsCurrentMeasured(name)) {
+            measured.push_back(
+                {.Name = name, .Label = std::format("I({})", name), .Color = ToExportColor(GetCurrentColor(index))});
+        }
+    }
+    return measured;
+}
+
+std::vector<XYMathTrace> ToXYMathTraces(const std::vector<MathTrace> &math) {
+    std::vector<XYMathTrace> traces;
+    traces.reserve(math.size());
+    for (const MathTrace &trace : math) {
+        traces.push_back({.Label = trace.Label,
+                          .Unit = trace.Unit,
+                          .Axis = ToXYValueAxis(trace.Axis),
+                          .Color = ToExportColor(trace.Color),
+                          .Values = trace.Values});
+    }
+    return traces;
+}
+
+ShownTraces BuildXYShownTraces(const std::vector<XYMeasuredNode> &nodes,
+                               const std::vector<XYMeasuredCurrent> &currents,
+                               const std::vector<MathTrace> &math,
+                               const XAxisSelection &resolved,
+                               std::vector<MathTrace> &remaining_math) {
+    ShownTraces shown;
+    const auto *x_node = std::get_if<NodeVoltageXAxis>(&resolved);
+    for (const XYMeasuredNode &node : nodes) {
+        if (x_node == nullptr || x_node->Node != node.Node) {
+            shown.Nodes.push_back(node.Node);
+        }
+    }
+    const auto *x_current = std::get_if<ComponentCurrentXAxis>(&resolved);
+    for (const XYMeasuredCurrent &current : currents) {
+        if (x_current == nullptr || x_current->Name != current.Name) {
+            shown.Currents.push_back(current.Name);
+        }
+    }
+    const auto *x_math = std::get_if<MathChannelXAxis>(&resolved);
+    remaining_math.clear();
+    for (const MathTrace &trace : math) {
+        if (x_math == nullptr || x_math->Label != trace.Label) {
+            remaining_math.push_back(trace);
+            shown.MathLabels.push_back(trace.Label + trace.Unit);
+        }
+    }
+    return shown;
+}
+
+float GetXAxisComboTotalWidth() {
+    return ImGui::CalcTextSize("X axis").x + ImGui::GetStyle().ItemSpacing.x
+         + ImGui::GetFontSize() * X_AXIS_COMBO_WIDTH;
+}
+
+void DrawXAxisCombo(XAxisSelection &selection, const std::vector<XAxisOption> &options) {
+    const XAxisOption current = FindXAxisOption(selection, options);
+    DrawFieldLabel("X axis");
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * X_AXIS_COMBO_WIDTH);
+    if (ImGui::BeginCombo("##x_axis", current.Label.c_str())) {
+        for (std::size_t index = 0; index < options.size(); ++index) {
+            ImGui::PushID(static_cast<int>(index));
+            const bool is_selected = options[index].Selection == selection;
+            if (ImGui::Selectable(options[index].Label.c_str(), is_selected)) {
+                selection = options[index].Selection;
+            }
+            if (is_selected) {
+                ImGui::SetItemDefaultFocus();
+            }
+            ImGui::PopID();
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::SetItemTooltip("Choose Time for waveform plots, or a trace to plot XY / Lissajous figures");
 }
 
 } // namespace
@@ -179,7 +297,20 @@ const CabinetIrState &TransientTab::GetCabinetIr() const {
  * @return  True with a transient and a measured trace or a math channel.
  */
 bool TransientTab::CanExport(const FrameResults &frame) const {
-    return frame.TransientWindow && (frame.AnythingMeasured || !frame.TransientMath.empty());
+    if (!frame.TransientWindow) {
+        return false;
+    }
+    if (!IsDefaultXAxis(m_XAxis)) {
+        const std::vector<XYMeasuredNode> nodes = ListXYNodes(frame.TransientWindow->NodeVoltages.size(), m_Schematic);
+        const std::vector<XYMeasuredCurrent> currents = ListXYCurrents(frame.TransientWindow->Currents, m_Schematic);
+        const std::vector<XYMathTrace> math = ToXYMathTraces(frame.TransientMath);
+        const std::vector<XAxisOption> options = ListXAxisOptions("Time", "s", nodes, currents, math);
+        const XAxisSelection resolved = ResolveXAxisSelection(m_XAxis, options);
+        if (!IsDefaultXAxis(resolved)) {
+            return !BuildXYPlotData(*frame.TransientWindow, resolved, nodes, currents, math).Series.empty();
+        }
+    }
+    return frame.AnythingMeasured || !frame.TransientMath.empty();
 }
 
 /**
@@ -190,11 +321,23 @@ bool TransientTab::CanExport(const FrameResults &frame) const {
  * @return  The figure, or an empty one without a transient.
  */
 ExportFigure TransientTab::BuildFigure(const FrameResults &frame, const bool is_whole_run) const {
+    static const std::vector<MathTrace> no_math;
     if (const auto &transient = m_Results.GetTransient(); is_whole_run && transient) {
-        static const std::vector<MathTrace> no_math;
+        const std::vector<MathTrace> &math_traces =
+            frame.WholeRunMath != nullptr ? frame.WholeRunMath->Traces : no_math;
+        if (!IsDefaultXAxis(m_XAxis)) {
+            const std::vector<XYMeasuredNode> nodes = ListXYNodes(transient->NodeVoltages.size(), m_Schematic);
+            const std::vector<XYMeasuredCurrent> currents = ListXYCurrents(transient->Currents, m_Schematic);
+            const std::vector<XYMathTrace> xy_math = ToXYMathTraces(math_traces);
+            const std::vector<XAxisOption> options = ListXAxisOptions("Time", "s", nodes, currents, xy_math);
+            const XAxisSelection resolved = ResolveXAxisSelection(m_XAxis, options);
+            if (!IsDefaultXAxis(resolved)) {
+                return BuildXYExportFigure(BuildXYPlotData(*transient, resolved, nodes, currents, xy_math));
+            }
+        }
         const LaneLayout layout = FindLaneLayout(m_Schematic, transient->NodeVoltages.size(), m_ShowLogicLanes);
         return BuildTransientFigure(*transient,
-                                    frame.WholeRunMath != nullptr ? frame.WholeRunMath->Traces : no_math,
+                                    math_traces,
                                     layout.Signals,
                                     layout.Buses,
                                     m_Schematic,
@@ -202,6 +345,21 @@ ExportFigure TransientTab::BuildFigure(const FrameResults &frame, const bool is_
                                     {.From = transient->Times.front(), .To = transient->Times.back()});
     }
     if (frame.TransientWindow) {
+        if (!IsDefaultXAxis(m_XAxis)) {
+            const std::vector<XYMeasuredNode> nodes =
+                ListXYNodes(frame.TransientWindow->NodeVoltages.size(), m_Schematic);
+            const std::vector<XYMeasuredCurrent> currents =
+                ListXYCurrents(frame.TransientWindow->Currents, m_Schematic);
+            const std::vector<XYMathTrace> xy_math = ToXYMathTraces(frame.TransientMath);
+            const std::vector<XAxisOption> options = ListXAxisOptions("Time", "s", nodes, currents, xy_math);
+            const XAxisSelection resolved = ResolveXAxisSelection(m_XAxis, options);
+            if (!IsDefaultXAxis(resolved)) {
+                const std::optional<ExportRange> x_range =
+                    m_XYView.To > m_XYView.From ? std::optional(ExportRange{m_XYView.From, m_XYView.To}) : std::nullopt;
+                return BuildXYExportFigure(BuildXYPlotData(*frame.TransientWindow, resolved, nodes, currents, xy_math),
+                                           x_range);
+            }
+        }
         const LaneLayout layout =
             FindLaneLayout(m_Schematic, frame.TransientWindow->NodeVoltages.size(), m_ShowLogicLanes);
         return BuildTransientFigure(*frame.TransientWindow,
@@ -321,8 +479,11 @@ void TransientTab::DrawLiveRunControls(const Core::Transient &transient) {
  *          width of the plot moves along the run, with a handle as large as the share of the run in view.
  * @details While the run goes on, the window can follow its newest points. The schematic plays the same window.
  */
-ReferenceAction
-TransientTab::DrawWindowControls(const Core::Transient &shown, const bool can_pin, const bool has_reference) {
+ReferenceAction TransientTab::DrawWindowControls(const Core::Transient &shown,
+                                                 const std::vector<XAxisOption> &x_options,
+                                                 const bool is_xy,
+                                                 const bool can_pin,
+                                                 const bool has_reference) {
     if (shown.Times.empty()) {
         return ReferenceAction::NONE;
     }
@@ -330,7 +491,8 @@ TransientTab::DrawWindowControls(const Core::Transient &shown, const bool can_pi
     const WindowAvailability availability =
         GetWindowAvailability(window.GetTotalPoints(), window.GetSpan().has_value(), window.GetWindow().Count);
     const float width = ImGui::GetContentRegionAvail().x;
-    const ReferenceAction action = DrawWindowHeaderRow(shown, availability.HasSize, can_pin, has_reference, width);
+    const ReferenceAction action =
+        DrawWindowHeaderRow(shown, x_options, is_xy, availability.HasSize, can_pin, has_reference, width);
     if (availability.HasScrollbar) {
         DrawWindowScrollbar(width);
     }
@@ -338,11 +500,13 @@ TransientTab::DrawWindowControls(const Core::Transient &shown, const bool can_pi
 }
 
 /**
- * @brief   The row over the plot: Follow while the run goes on, the range shown, Pin/Clear ref controls, and at the
- *          right end the cursor toggle and the size of the window; in a narrow window those go one after the other on
- *          rows of their own rather than over the range.
+ * @brief   The row over the plot: Follow while the run goes on, the range shown, X-axis picker, Pin/Clear ref
+ *          controls, and at the right end the cursor toggle (in Time mode) and the size of the window; in a narrow
+ *          window those go one after the other on rows of their own rather than over the range.
  */
 ReferenceAction TransientTab::DrawWindowHeaderRow(const Core::Transient &shown,
+                                                  const std::vector<XAxisOption> &x_options,
+                                                  const bool is_xy,
                                                   const bool has_size,
                                                   const bool can_pin,
                                                   const bool has_reference,
@@ -367,6 +531,12 @@ ReferenceAction TransientTab::DrawWindowHeaderRow(const Core::Transient &shown,
             .c_str());
     const float gap = ImGui::GetFontSize();
     const float right_edge = row_start.x + width;
+    if (ImGui::GetCursorPosX() + gap + GetXAxisComboTotalWidth() <= right_edge) {
+        ImGui::SameLine(0.0f, gap);
+    } else {
+        ImGui::NewLine();
+    }
+    DrawXAxisCombo(m_XAxis, x_options);
     ReferenceAction action = ReferenceAction::NONE;
     if (ImGui::GetCursorPosX() + gap + GetReferenceControlsWidth() <= right_edge) {
         ImGui::SameLine(0.0f, gap);
@@ -375,6 +545,19 @@ ReferenceAction TransientTab::DrawWindowHeaderRow(const Core::Transient &shown,
     }
     action = DrawReferenceControls(can_pin, has_reference);
     const float size_width = has_size ? GetWindowSizeWidth() + gap : 0.0f;
+    if (is_xy) {
+        if (has_size) {
+            ImGui::SameLine();
+            if (ImGui::GetCursorPosX() + gap + GetWindowSizeWidth() <= right_edge) {
+                ImGui::SetCursorPosX(right_edge - GetWindowSizeWidth());
+                DrawWindowSize();
+            } else {
+                ImGui::NewLine();
+                DrawWindowSize();
+            }
+        }
+        return action;
+    }
     ImGui::SameLine();
     if (ImGui::GetCursorPosX() + gap + GetCursorToggleWidth() + size_width <= right_edge) {
         DrawCursorToggle(m_Cursors, right_edge - size_width);
@@ -460,7 +643,30 @@ ReferenceAction TransientTab::DrawPlots(const Core::Transient &transient,
     if (!transient.IsComplete) {
         DrawRunControls(transient);
     }
-    const ReferenceAction action = DrawWindowControls(transient, can_pin, reference != nullptr);
+    const std::vector<XYMeasuredNode> xy_nodes = ListXYNodes(transient.NodeVoltages.size(), m_Schematic);
+    const std::vector<XYMeasuredCurrent> xy_currents = ListXYCurrents(transient.Currents, m_Schematic);
+    const std::vector<XYMathTrace> xy_math = ToXYMathTraces(math);
+    const std::vector<XAxisOption> x_options = ListXAxisOptions("Time", "s", xy_nodes, xy_currents, xy_math);
+    m_XAxis = ResolveXAxisSelection(m_XAxis, x_options);
+    const bool is_xy = !IsDefaultXAxis(m_XAxis);
+    const ReferenceAction action =
+        DrawWindowControls(transient, x_options, is_xy, can_pin && !is_xy, reference != nullptr);
+    const bool x_changed = m_DrawnXAxis != m_XAxis;
+    m_DrawnXAxis = m_XAxis;
+
+    if (is_xy) {
+        const XYPlotData xy_data = BuildXYPlotData(transient, m_XAxis, xy_nodes, xy_currents, xy_math);
+        std::vector<MathTrace> remaining_math;
+        ShownTraces shown = BuildXYShownTraces(xy_nodes, xy_currents, math, m_XAxis, remaining_math);
+        const TraceFits fits = TakeAnalogFits(transient, std::move(shown), x_changed);
+        SetNextFits(fits, remaining_math);
+        if (xy_data.Series.empty()) {
+            ImGui::TextDisabled("Measure at least one other trace to plot against %s", xy_data.XAxis.Label.c_str());
+        }
+        DrawXYPlot(xy_data, PlotHeight(1));
+        return action;
+    }
+
     const std::size_t lane_count = layout.GetCount();
     std::vector<int> lane_nodes = ListNodes(layout.Signals);
     ShownTraces shown{.Nodes = ListMeasuredNodes(transient.NodeVoltages.size(), m_Schematic, lane_nodes),
@@ -470,7 +676,7 @@ ReferenceAction TransientTab::DrawPlots(const Core::Transient &transient,
     if (reference != nullptr && !reference->Series.empty()) {
         plan.IsShown = true;
     }
-    const TraceFits fits = TakeAnalogFits(transient, std::move(shown));
+    const TraceFits fits = TakeAnalogFits(transient, std::move(shown), x_changed);
     // The fits go to the next plot, which is the plot of lanes when the analog one is left out
     SetNextFits(fits, math);
     const PlotHeights heights = GetPlotHeights(lane_count, plan.IsShown);
@@ -488,13 +694,14 @@ ReferenceAction TransientTab::DrawPlots(const Core::Transient &transient,
 
 /**
  * @brief   Tells which axes of the analog plot fit this frame, and keeps what it drew for the next one.
- * @details Every axis fits for a new result, for a run that is still being made and has grown, and for a window that
- *          moved or changed size.
- * @param[in] transient  The window of the transient shown.
- * @param[in] shown      The traces the plot shows this frame.
+ * @details Every axis fits for a new result, for a run that is still being made and has grown, for a window that
+ *          moved or changed size, and when switching between Time and XY modes.
+ * @param[in] transient     The window of the transient shown.
+ * @param[in] shown         The traces the plot shows this frame.
+ * @param[in] must_fit_all  True when the X-axis mode or selection changed this frame.
  * @return  The axes that fit.
  */
-TraceFits TransientTab::TakeAnalogFits(const Core::Transient &transient, ShownTraces shown) {
+TraceFits TransientTab::TakeAnalogFits(const Core::Transient &transient, ShownTraces shown, const bool must_fit_all) {
     // A transient that is still being made fits its axes as the chunks arrive, so the plot follows the run; once the
     // run ends, whether whole or stopped, the axes are the user's again
     const std::size_t data_version = m_Results.GetTransientDataVersion();
@@ -503,7 +710,7 @@ TraceFits TransientTab::TakeAnalogFits(const Core::Transient &transient, ShownTr
     const PointWindow window = m_Playback.Window.GetWindow();
     const PointWindow previous = std::exchange(m_DrawnWindow, window);
     const bool has_moved = previous.First != window.First || previous.Count != window.Count;
-    return m_Fit.TakeFits(m_Results.GetTransientVersion(), std::move(shown), has_grown || has_moved);
+    return m_Fit.TakeFits(m_Results.GetTransientVersion(), std::move(shown), has_grown || has_moved || must_fit_all);
 }
 
 /**
@@ -606,6 +813,58 @@ std::vector<PlottedTrace> TransientTab::PlotAnalogTraces(const Core::Transient &
     return plotted;
 }
 
+/**
+ * @brief   Plots the transient in XY / Lissajous mode with the selected trace on X and all other traces on Y axes.
+ */
+void TransientTab::DrawXYPlot(const XYPlotData &xy_data, const float height) {
+    if (!BeginTracePlot("##transient_xy", ImVec2(-1.0f, height), false)) {
+        return;
+    }
+    ImPlot::SetupAxes(xy_data.XAxis.Label.c_str(),
+                      "Voltage",
+                      ImPlotAxisFlags_None,
+                      VoltageAxisFlags(xy_data.HasY1, xy_data.HasY2 || xy_data.HasY3));
+    ImPlot::SetupAxisFormat(ImAxis_X1, FormatAxisValue, const_cast<char *>(xy_data.XAxis.Unit.c_str()));
+    ImPlot::SetupAxisFormat(ImAxis_Y1, FormatAxisValue, const_cast<char *>("V"));
+    if (xy_data.HasY2) {
+        ImPlot::SetupAxis(ImAxis_Y2, "Current", ImPlotAxisFlags_AuxDefault);
+        ImPlot::SetupAxisFormat(ImAxis_Y2, FormatAxisValue, const_cast<char *>("A"));
+    }
+    if (xy_data.HasY3) {
+        ImPlot::SetupAxis(ImAxis_Y3,
+                          xy_data.ThirdAxisUnit.empty() ? "Math" : xy_data.ThirdAxisUnit.c_str(),
+                          ImPlotAxisFlags_AuxDefault);
+        ImPlot::SetupAxisFormat(ImAxis_Y3, FormatAxisValue, const_cast<char *>(xy_data.ThirdAxisUnit.c_str()));
+    }
+    for (const XYSeries &series : xy_data.Series) {
+        const std::size_t count = std::min(series.Xs.size(), series.Values.size());
+        if (count == 0) {
+            continue;
+        }
+        ImPlot::SetAxes(ImAxis_X1, ToImAxis(series.Axis));
+        const ImU32 color = IM_COL32(series.Color.Red, series.Color.Green, series.Color.Blue, 255);
+        if (series.Dashed) {
+            PlotDashedLine(series.Label, series.Xs, series.Values, color);
+        } else {
+            ImPlotSpec spec;
+            spec.LineColor = ImGui::ColorConvertU32ToFloat4(color);
+            if (series.Heavy) {
+                spec.LineWeight = MATH_LINE_WEIGHT;
+            }
+            spec.Flags = ImPlotLineFlags_SkipNaN;
+            ImPlot::PlotLine(series.Label.c_str(),
+                             series.Xs.data(),
+                             series.Values.data(),
+                             static_cast<int>(count),
+                             spec);
+        }
+    }
+    ImPlot::SetAxes(ImAxis_X1, ImAxis_Y1);
+    const ImPlotRange view = ImPlot::GetPlotLimits().X;
+    m_XYView = {.From = view.Min, .To = view.Max};
+    ImPlot::EndPlot();
+}
+
 void TransientTab::HandleReferenceAction(const ReferenceAction action,
                                          const FrameResults &frame,
                                          const LaneLayout &layout,
@@ -678,6 +937,22 @@ void TransientTab::DrawStatistics(const Core::Transient &transient,
                                   const std::vector<MathTrace> &math,
                                   const LaneLayout &layout,
                                   PlotExporter *exporter) {
+    const std::vector<XYMeasuredNode> xy_nodes = ListXYNodes(transient.NodeVoltages.size(), m_Schematic);
+    const std::vector<XYMeasuredCurrent> xy_currents = ListXYCurrents(transient.Currents, m_Schematic);
+    const std::vector<XYMathTrace> xy_math = ToXYMathTraces(math);
+    const std::vector<XAxisOption> x_options = ListXAxisOptions("Time", "s", xy_nodes, xy_currents, xy_math);
+    const XAxisSelection resolved = ResolveXAxisSelection(m_XAxis, x_options);
+    if (!IsDefaultXAxis(resolved)) {
+        DrawXYStatistics(BuildXYPlotData(transient, resolved, xy_nodes, xy_currents, xy_math));
+        if (const auto &steps = m_Results.GetTransientSteps()) {
+            if (const std::optional<std::size_t> picked =
+                    m_StepMeasures.DrawTransient(*steps, m_Results.GetTransientVersion(), m_Schematic, exporter)) {
+                m_Results.SelectTransientStep(*picked);
+            }
+        }
+        return;
+    }
+
     const PlotCursors &cursors = m_Cursors;
     const CursorReadings cursor_readings =
         ReadCursors(cursors, "s", {ReadCursorDifference(cursors, "s"), ReadCursorFrequency(cursors)});
@@ -716,6 +991,25 @@ void TransientTab::DrawStatistics(const Core::Transient &transient,
             m_Results.SelectTransientStep(*picked);
         }
     }
+}
+
+/**
+ * @brief   Shows a clean min/max readout for the X trace and every Y trace in XY mode.
+ */
+void TransientTab::DrawXYStatistics(const XYPlotData &xy_data) const {
+    const std::string header = std::format("XY range (X: {})", xy_data.XAxis.Label);
+    DrawStatisticsHeader(header.c_str());
+    const std::vector<XYTraceRange> ranges = ListXYTraceRanges(xy_data);
+    std::vector<PlottedTrace> columns;
+    StatisticsRow min_row{.Name = "Min", .Cells = {}};
+    StatisticsRow max_row{.Name = "Max", .Cells = {}};
+    for (const XYTraceRange &range : ranges) {
+        const ImU32 color = IM_COL32(range.Color.Red, range.Color.Green, range.Color.Blue, 255);
+        columns.push_back({range.Label, nullptr, range.Unit.c_str(), color});
+        min_row.Cells.push_back({.Text = FormatXYBound(range.Min, range.Unit), .Tooltip = {}});
+        max_row.Cells.push_back({.Text = FormatXYBound(range.Max, range.Unit), .Tooltip = {}});
+    }
+    DrawTraceTable("xy_statistics", columns, {std::move(min_row), std::move(max_row)}, {});
 }
 
 /**
