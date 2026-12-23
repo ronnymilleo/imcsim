@@ -233,18 +233,19 @@ void ApplyPresetPWL(Core::Source &source, SourceFields &fields, Schematic &schem
                    "Generated preset is not a valid increasing PWL table");
 }
 
-/**
- * @brief   Draws the PWL points field (or a compact summary for large imported tables) and CSV/WAV/preset controls.
- */
-void DrawPWL(Core::Source &source, SourceFields &fields, Schematic &schematic) {
-    if (const std::optional<std::optional<std::filesystem::path>> chosen = fields.PWLImportDialog.TakeResult()) {
-        const bool same_selection = fields.PendingImportSelection == schematic.GetSelectionVersion();
-        fields.PendingImportSelection.reset();
-        if (same_selection && *chosen) {
-            ApplyImportedPWL(source, fields, schematic, **chosen);
-        }
+void ConsumePWLImportDialog(Core::Source &source, SourceFields &fields, Schematic &schematic) {
+    const std::optional<std::optional<std::filesystem::path>> chosen = fields.PWLImportDialog.TakeResult();
+    if (!chosen) {
+        return;
     }
+    const bool same_selection = fields.PendingImportSelection == schematic.GetSelectionVersion();
+    fields.PendingImportSelection.reset();
+    if (same_selection && *chosen) {
+        ApplyImportedPWL(source, fields, schematic, **chosen);
+    }
+}
 
+void DrawPWLPointsEditor(Core::Source &source, SourceFields &fields, Schematic &schematic) {
     const std::vector<Core::PWLPoint> &current_points = source.GetPWL().Points;
     if (current_points.size() <= MAX_INLINE_PWL_POINTS) {
         DrawFieldLabel("Points");
@@ -260,31 +261,29 @@ void DrawPWL(Core::Source &source, SourceFields &fields, Schematic &schematic) {
         } else {
             ImGui::TextDisabled("For example: 0 0, 1m 5, 2m 0");
         }
-    } else {
-        const auto [min_it, max_it] =
-            std::ranges::minmax_element(current_points, [](const Core::PWLPoint &left, const Core::PWLPoint &right) {
-                return left.Value < right.Value;
-            });
-        ImGui::TextDisabled("%s",
-                            std::format("{} points (0 to {}s, {} to {}{})",
-                                        current_points.size(),
-                                        Core::FormatValue(current_points.back().Time),
-                                        Core::FormatValue(min_it->Value),
-                                        Core::FormatValue(max_it->Value),
-                                        source.GetUnit())
-                                .c_str());
-        if (ImGui::Button("Reset points")) {
-            source.SetPWL({});
-            schematic.MarkModified();
-            LoadSourceFields(fields, source);
-        }
+        return;
     }
 
-    if (const std::optional<double> peak = fields.WavPeak.Draw("Peak", source.GetUnit(), IsPositiveAmplitude)) {
-        fields.WavPeakValue = *peak;
+    const auto [min_it, max_it] =
+        std::ranges::minmax_element(current_points, [](const Core::PWLPoint &left, const Core::PWLPoint &right) {
+            return left.Value < right.Value;
+        });
+    ImGui::TextDisabled("%s",
+                        std::format("{} points (0 to {}s, {} to {}{})",
+                                    current_points.size(),
+                                    Core::FormatValue(current_points.back().Time),
+                                    Core::FormatValue(min_it->Value),
+                                    Core::FormatValue(max_it->Value),
+                                    source.GetUnit())
+                            .c_str());
+    if (ImGui::Button("Reset points")) {
+        source.SetPWL({});
+        schematic.MarkModified();
+        LoadSourceFields(fields, source);
     }
-    ImGui::SetItemTooltip("Peak amplitude applied to WAV imports and built-in PWL presets");
+}
 
+void DrawPWLImportControls(Core::Source &source, SourceFields &fields, Schematic &schematic) {
     const auto &file_path = schematic.GetFilePath();
     const std::string start_location = file_path ? file_path->parent_path().string() : "";
     ImGui::BeginDisabled(fields.PWLImportDialog.IsPending());
@@ -319,6 +318,21 @@ void DrawPWL(Core::Source &source, SourceFields &fields, Schematic &schematic) {
         }
         ImGui::EndPopup();
     }
+}
+
+/**
+ * @brief   Draws the PWL points field (or a compact summary for large imported tables) and CSV/WAV/preset controls.
+ */
+void DrawPWL(Core::Source &source, SourceFields &fields, Schematic &schematic) {
+    ConsumePWLImportDialog(source, fields, schematic);
+    DrawPWLPointsEditor(source, fields, schematic);
+
+    if (const std::optional<double> peak = fields.WavPeak.Draw("Peak", source.GetUnit(), IsPositiveAmplitude)) {
+        fields.WavPeakValue = *peak;
+    }
+    ImGui::SetItemTooltip("Peak amplitude applied to WAV imports and built-in PWL presets");
+
+    DrawPWLImportControls(source, fields, schematic);
 
     if (!fields.PWLImportError.empty()) {
         ImGui::TextColored(GetErrorTextColor(), "%s", fields.PWLImportError.c_str());
