@@ -78,8 +78,8 @@ void AppendNodalysDiagnostics(const Circuit &circuit,
         std::vector<std::string> component_names;
         std::optional<int> node;
         if (message.Node && *message.Node > 0 && *message.Node < circuit.GetNodeCount()) {
-            node = *message.Node;
-            component_names = FindComponentsOnNode(circuit, *node);
+            node = message.Node;
+            component_names = FindComponentsOnNode(circuit, *message.Node);
         }
         if (!message.Element.empty()) {
             AddUniqueName(component_names, FindCanonicalComponentName(circuit, message.Element));
