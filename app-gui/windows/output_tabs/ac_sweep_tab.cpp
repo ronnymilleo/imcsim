@@ -200,21 +200,23 @@ void ACSweepTab::DrawSelectedView(const Core::ACSweep &sweep,
 /**
  * @brief   Tells whether the tab has something to export.
  * @param[in] frame  Whether any trace is measured, and the math channels over the sweep.
- * @return  True with an AC sweep and a measured trace or a math channel.
+ * @return  True when the active view (Bode, Nyquist, Polar, or Heat map) has data to export.
  */
 bool ACSweepTab::CanExport(const FrameResults &frame) const {
-    return m_ViewMode != ACSweepView::HEATMAP && m_Results.GetACSweep()
-        && (frame.AnythingMeasured || !frame.ACSweepMath.Magnitudes.empty());
+    if (m_ViewMode == ACSweepView::HEATMAP) {
+        return CanExportACSweepHeatmap(m_Results, m_Heatmap);
+    }
+    return m_Results.GetACSweep() && (frame.AnythingMeasured || !frame.ACSweepMath.Magnitudes.empty());
 }
 
 /**
- * @brief   The figure of the active AC sweep view (Bode, Nyquist or Polar) for the export.
+ * @brief   The figure of the active AC sweep view (Bode, Nyquist, Polar, or Heat map) for the export.
  * @param[in] frame  The math channels over the sweep.
  * @return  The figure, or an empty one without an AC sweep.
  */
 ExportFigure ACSweepTab::BuildFigure(const FrameResults &frame) const {
     if (m_ViewMode == ACSweepView::HEATMAP) {
-        return {};
+        return BuildACSweepHeatmapFigure(m_Results, m_Heatmap);
     }
     if (const std::optional<Core::ACSweep> &sweep = m_Results.GetACSweep()) {
         if (m_ViewMode == ACSweepView::BODE) {

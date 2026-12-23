@@ -8,6 +8,7 @@
 #include "plots/plot_export.h"
 
 #include "plots/plot_export_complex.h"
+#include "plots/plot_export_heatmap.h"
 #include "plots/plot_export_layout.h"
 #include "plots/plot_export_smith.h"
 #include "plots/plot_export_style.h"
@@ -381,6 +382,9 @@ std::expected<std::string, std::string> RenderSvg(const ExportFigure &figure, co
     }
     if (figure.ComplexPlane) {
         return RenderComplexPlane(*figure.ComplexPlane, style);
+    }
+    if (figure.Heatmap) {
+        return RenderHeatmap(*figure.Heatmap, style);
     }
     const bool has_xs = !figure.Xs.empty() || std::ranges::any_of(figure.Panels, [](const ExportPanel &panel) {
         return std::ranges::any_of(panel.Series, [](const ExportSeries &series) { return !series.Xs.empty(); });
