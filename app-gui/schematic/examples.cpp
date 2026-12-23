@@ -807,6 +807,16 @@ constexpr auto EXAMPLES = std::to_array<Example>({
             "warm filament glow and audio output across the 8 Ohm speaker.",
         .FileName = "tube_guitar_amplifier.imcsim",
     },
+    {
+        .Title = "Guitar tone stacks (Fender, Marshall, Vox)",
+        .Group = "Audio",
+        .Description =
+            "Compares three classic passive guitar tone stacks — Fender Blackface TMB, Marshall Plexi/JCM800 TMB, "
+            "and Vox AC30 Top Boost — driven through 38 kOhm source resistors into 1 MOhm loads. Run the AC sweep "
+            "from 20 Hz to 20 kHz to see each mid-scoop and treble voicing on OUT_FENDER, OUT_MARSHALL, and OUT_VOX, "
+            "or open any block to tweak its potentiometer wipers.",
+        .FileName = "guitar_tone_stacks.imcsim",
+    },
 });
 
 } // namespace

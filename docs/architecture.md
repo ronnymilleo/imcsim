@@ -25,7 +25,7 @@ flowchart TD
     app_core[app-core]
     nodalys[nodalys]
     app_core -->|14| nodalys
-    app_gui -->|445| app_core
+    app_gui -->|446| app_core
     app_gui -->|1| nodalys
 ```
 

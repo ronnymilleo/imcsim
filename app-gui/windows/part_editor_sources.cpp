@@ -7,6 +7,7 @@
 
 #include "base/theme.h"
 #include "circuit/pwl_import.h"
+#include "circuit/pwl_presets.h"
 #include "misc/cpp/imgui_stdlib.h"
 #include "spice/spice_value.h"
 #include "windows/part_fields.h"
@@ -195,20 +196,18 @@ bool IsPositiveAmplitude(const double value) {
     return std::isfinite(value) && value > 0.0;
 }
 
-void ApplyImportedPWL(Core::Source &source,
-                      SourceFields &fields,
-                      Schematic &schematic,
-                      const std::filesystem::path &path) {
-    const auto loaded = fields.PendingImportKind == SourceFields::ImportKind::WAV
-                          ? Core::LoadPWLWAVFile(path, fields.WavPeakValue)
-                          : Core::LoadPWLCSVFile(path);
-    if (!loaded) {
-        fields.PWLImportError = loaded.error();
+void ApplyPWLPoints(Core::Source &source,
+                    SourceFields &fields,
+                    Schematic &schematic,
+                    const std::expected<std::vector<Core::PWLPoint>, std::string> &points,
+                    const char *invalid_message) {
+    if (!points) {
+        fields.PWLImportError = points.error();
         return;
     }
-    const Core::PWLParameters candidate{.Points = *loaded};
+    const Core::PWLParameters candidate{.Points = *points};
     if (!source.IsValidPWL(candidate)) {
-        fields.PWLImportError = "Imported points are not a valid increasing PWL table";
+        fields.PWLImportError = invalid_message;
         return;
     }
     source.SetPWL(candidate);
@@ -216,8 +215,26 @@ void ApplyImportedPWL(Core::Source &source,
     LoadSourceFields(fields, source);
 }
 
+void ApplyImportedPWL(Core::Source &source,
+                      SourceFields &fields,
+                      Schematic &schematic,
+                      const std::filesystem::path &path) {
+    const auto loaded = fields.PendingImportKind == SourceFields::ImportKind::WAV
+                          ? Core::LoadPWLWAVFile(path, fields.WavPeakValue)
+                          : Core::LoadPWLCSVFile(path);
+    ApplyPWLPoints(source, fields, schematic, loaded, "Imported points are not a valid increasing PWL table");
+}
+
+void ApplyPresetPWL(Core::Source &source, SourceFields &fields, Schematic &schematic, const Core::PwlPresetKind kind) {
+    ApplyPWLPoints(source,
+                   fields,
+                   schematic,
+                   Core::GeneratePwlPreset(kind, fields.WavPeakValue),
+                   "Generated preset is not a valid increasing PWL table");
+}
+
 /**
- * @brief   Draws the PWL points field (or a compact summary for large imported tables) and CSV/WAV import controls.
+ * @brief   Draws the PWL points field (or a compact summary for large imported tables) and CSV/WAV/preset controls.
  */
 void DrawPWL(Core::Source &source, SourceFields &fields, Schematic &schematic) {
     if (const std::optional<std::optional<std::filesystem::path>> chosen = fields.PWLImportDialog.TakeResult()) {
@@ -263,9 +280,10 @@ void DrawPWL(Core::Source &source, SourceFields &fields, Schematic &schematic) {
         }
     }
 
-    if (const std::optional<double> peak = fields.WavPeak.Draw("WAV peak", source.GetUnit(), IsPositiveAmplitude)) {
+    if (const std::optional<double> peak = fields.WavPeak.Draw("Peak", source.GetUnit(), IsPositiveAmplitude)) {
         fields.WavPeakValue = *peak;
     }
+    ImGui::SetItemTooltip("Peak amplitude applied to WAV imports and built-in PWL presets");
 
     const auto &file_path = schematic.GetFilePath();
     const std::string start_location = file_path ? file_path->parent_path().string() : "";
@@ -284,6 +302,23 @@ void DrawPWL(Core::Source &source, SourceFields &fields, Schematic &schematic) {
         fields.PWLImportDialog.ShowOpen(WAV_FILTERS, start_location);
     }
     ImGui::EndDisabled();
+    ImGui::SameLine();
+    if (ImGui::Button("Load preset...")) {
+        fields.PWLImportError.clear();
+        ImGui::OpenPopup("pwl_preset_popup");
+    }
+    if (ImGui::BeginPopup("pwl_preset_popup")) {
+        for (const Core::PwlPresetInfo &preset : Core::GetPwlPresets()) {
+            const std::string name(preset.Name);
+            if (ImGui::Selectable(name.c_str())) {
+                ApplyPresetPWL(source, fields, schematic, preset.Kind);
+            }
+            if (!preset.Description.empty()) {
+                ImGui::SetItemTooltip("%.*s", static_cast<int>(preset.Description.size()), preset.Description.data());
+            }
+        }
+        ImGui::EndPopup();
+    }
 
     if (!fields.PWLImportError.empty()) {
         ImGui::TextColored(GetErrorTextColor(), "%s", fields.PWLImportError.c_str());
