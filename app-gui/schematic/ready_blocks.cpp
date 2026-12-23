@@ -122,6 +122,14 @@ constexpr auto READY_BLOCKS = std::to_array<ReadyBlock>({
                        "SRC and 100 kOhm gate pull-ups (Nodalys).",
         .FileName = "mosfet_array_pmos_4ch.imcsim",
     },
+    {
+        .Title = "555 timer (NE555)",
+        .Name = "TIMER_555",
+        .Description = "Analog NE555 timer macromodel: 3 x 5 kOhm divider (VCC to CTRL to 1/3 VCC to GND), threshold "
+                       "and trigger comparators, SR latch with active-low RESET override, push-pull OUT, and "
+                       "open-drain DISCH. Runs on both Nodalys and ngspice.",
+        .FileName = "timer_555.imcsim",
+    },
 });
 
 } // namespace

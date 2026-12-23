@@ -274,6 +274,10 @@ TEST_CASE("Every ready block reads as one instance of its definition, with input
         {"ULN2803 8-channel Darlington driver", {"OUT0", "OUT1", "OUT2", "OUT3", "OUT4", "OUT5", "OUT6", "OUT7"}},
         {"Octal NMOS VDMOS array", {"D0", "D1", "D2", "D3", "D4", "D5", "D6", "D7"}},
         {"Quad PMOS VDMOS array", {"D0", "D1", "D2", "D3"}},
+        {"555 timer (NE555)", {"OUT", "DISCH"}},
+    };
+    const std::map<std::string, std::map<std::string, Core::PinSide, std::less<>>, std::less<>> special_sides = {
+        {"555 timer (NE555)", {{"VCC", Core::PinSide::TOP}, {"GND", Core::PinSide::BOTTOM}}},
     };
     REQUIRE(GUI::GetReadyBlocks().size() == outputs.size());
     for (const GUI::ReadyBlock &block : GUI::GetReadyBlocks()) {
@@ -288,10 +292,17 @@ TEST_CASE("Every ready block reads as one instance of its definition, with input
         CHECK(instance.GetPins().size() == group->Subcircuits[0].Pins.size());
         const auto block_outputs = outputs.find(block.Title);
         REQUIRE(block_outputs != outputs.end());
+        const auto block_special = special_sides.find(block.Title);
         for (const std::string &pin : instance.GetPins()) {
             CAPTURE(pin);
-            const bool is_output = block_outputs->second.contains(pin);
-            CHECK(instance.GetPinSide(pin) == (is_output ? Core::PinSide::RIGHT : Core::PinSide::LEFT));
+            Core::PinSide expected = block_outputs->second.contains(pin) ? Core::PinSide::RIGHT : Core::PinSide::LEFT;
+            if (block_special != special_sides.end()) {
+                const auto side = block_special->second.find(pin);
+                if (side != block_special->second.end()) {
+                    expected = side->second;
+                }
+            }
+            CHECK(instance.GetPinSide(pin) == expected);
         }
     }
 }
@@ -315,6 +326,9 @@ TEST_CASE("The part search finds the ready blocks by their titles", "[ready_bloc
     CHECK(GUI::FindReadyBlocks("half bridge").size() == 1);
     CHECK(GUI::FindReadyBlocks("uln2803").size() == 1);
     CHECK(GUI::FindReadyBlocks("vdmos array").size() == 2);
+    CHECK(GUI::FindReadyBlocks("555").size() == 1);
+    CHECK(GUI::FindReadyBlocks("ne555").size() == 1);
+    CHECK(GUI::FindReadyBlocks("timer").size() == 1);
     CHECK(GUI::FindReadyBlocks("resistor").empty());
 }
 

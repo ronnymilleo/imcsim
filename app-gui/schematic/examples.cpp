@@ -787,6 +787,17 @@ constexpr auto EXAMPLES = std::to_array<Example>({
         .FileName = "led_cube_driver_slice.imcsim",
     },
     {
+        .Title = "555 timer astable oscillator",
+        .Group = "Blocks",
+        .Description =
+            "The 555 timer (NE555) analog macromodel wired as a classic astable oscillator on 9 V with RA = 10 kOhm, "
+            "RB = 10 kOhm and C1 = 100 nF (Initial = 0 V, so transient starts cleanly with uic), giving "
+            "f = 1.44 / ((RA + 2 RB) C) = 480 Hz and a 66.7% duty cycle. C2 (10 nF) bypasses CTRL to ground and R3 "
+            "loads OUT. Run the transient on Nodalys or ngspice to watch VC ramp between 3 V (1/3 VCC) and 6 V "
+            "(2/3 VCC) as OUT switches between 0 V and 9 V.",
+        .FileName = "timer_555_astable.imcsim",
+    },
+    {
         .Title = "Single-ended Class-A tube guitar amplifier",
         .Group = "Audio",
         .Description =
