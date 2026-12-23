@@ -1,6 +1,6 @@
 # **Nodalys** Technical Documentation
 
-[Documentation Hub](../README.md) · **Release 0.25.0**
+[Documentation Hub](../README.md) · **Release 0.26.0**
 
 **Nodalys** (a contraction of ***nodal** ana**lys**is*) is the clean-room C++23 circuit simulation engine of `imcsim`. It is structured as an autonomous, self-contained library (`nodalys/`) with zero external dependencies, accompanied by a standalone CLI executable (`nodalys`) and an integration bridge connecting it directly into `imcsim` (`app-core/backends/nodalys/`).
 
@@ -349,9 +349,9 @@ Measured on one development machine with `./out/release/bin/imcsim-tests "[.benc
 
 ### 5. Roadmap
 
-`Nodalys` is the default simulation backend of `imcsim`. Through Release `0.25.0`, core SPICE parity, sparse LU solving, RF/large-signal analyses, classroom introspection, and live kept-model transients have shipped; the sections below separate shipped milestones from remaining future work.
+`Nodalys` is the default simulation backend of `imcsim`. Through Release `0.26.0`, core SPICE parity, sparse LU solving, RF/large-signal analyses, classroom introspection, and live kept-model transients have shipped; the sections below separate shipped milestones from remaining future work.
 
-#### Done (through 0.25.0)
+#### Done (through 0.26.0)
 
 | Milestone | Scope | Notes |
 | :--- | :--- | :--- |
@@ -361,6 +361,7 @@ Measured on one development machine with `./out/release/bin/imcsim-tests "[.benc
 | **0.23.0 Sweeps, Monte Carlo & Introspection** | 2-D/3-D sweeps & AC heat map, Advanced Monte Carlo, Convergence View, Explain Mode | Stepped parameter grids with AC heat map slices; Monte Carlo match groups, Latin hypercube sampling & yield; logarithmic `NewtonTrace` plot; `explain.h` matrix stamps and capacitor companions. |
 | **0.24.0 Transient Precision, Reuse & Fidelity** | Exact events, cubic dense output, `LiveSession::ComputeTransient`, netlist-complete cold reuse, Ideal/Real fidelity | `EventDevice` + Anderson-Björck root finding (`transient_events.*`); cubic dense output (`dense_output.*`); kept-model live transient & potentiometer reuse; `ComponentFidelity::IDEAL` / `REAL`; event-driven `DigitalEngineDevice` (`src/digital/`). |
 | **0.25.0 Audio Workflow, Pedal Parts & Vacuum Tubes** | `imcsim` JFET parts, potentiometer tapers & wiper stepping, `SPDT`/`DPDT` switches, WAV export & SDL3 audition, cabinet IR convolution, Norman Koren triodes & pentodes | Leverages `JfetDevice` and in-place live editable resistor/switch updates across the guitar distortion pedal example; adds cabinet/amp IR convolution and native `TriodeDevice` / `PentodeDevice` vacuum tubes with a single-ended Class-A tube guitar amplifier example. |
+| **0.26.0 Diagnostics, Usability & Docs Site** | Pre-solve structural diagnostics, Newton worst-residual & step diagnostics, 555 timer macromodel, pinned reference traces, schematic text annotations, Doxygen API site | Adds schematic-pointing structural and convergence diagnostics (`newton_diagnostics.*`, `structural_diagnostics.*`), a behavioral 555 timer ready block, Output reference trace overlays, canvas text notes, Markdown math CI checks, and a modern GitHub Pages Doxygen site. |
 
 #### Planned / Future
 
