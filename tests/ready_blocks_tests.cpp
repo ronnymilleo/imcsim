@@ -275,9 +275,15 @@ TEST_CASE("Every ready block reads as one instance of its definition, with input
         {"Octal NMOS VDMOS array", {"D0", "D1", "D2", "D3", "D4", "D5", "D6", "D7"}},
         {"Quad PMOS VDMOS array", {"D0", "D1", "D2", "D3"}},
         {"555 timer (NE555)", {"OUT", "DISCH"}},
+        {"Fender Blackface tone stack", {"OUT"}},
+        {"Marshall Plexi/JCM800 tone stack", {"OUT"}},
+        {"Vox AC30 Top Boost tone stack", {"OUT"}},
     };
     const std::map<std::string, std::map<std::string, Core::PinSide, std::less<>>, std::less<>> special_sides = {
         {"555 timer (NE555)", {{"VCC", Core::PinSide::TOP}, {"GND", Core::PinSide::BOTTOM}}},
+        {"Fender Blackface tone stack", {{"GND", Core::PinSide::BOTTOM}}},
+        {"Marshall Plexi/JCM800 tone stack", {{"GND", Core::PinSide::BOTTOM}}},
+        {"Vox AC30 Top Boost tone stack", {{"GND", Core::PinSide::BOTTOM}}},
     };
     REQUIRE(GUI::GetReadyBlocks().size() == outputs.size());
     for (const GUI::ReadyBlock &block : GUI::GetReadyBlocks()) {
@@ -329,6 +335,10 @@ TEST_CASE("The part search finds the ready blocks by their titles", "[ready_bloc
     CHECK(GUI::FindReadyBlocks("555").size() == 1);
     CHECK(GUI::FindReadyBlocks("ne555").size() == 1);
     CHECK(GUI::FindReadyBlocks("timer").size() == 1);
+    CHECK(GUI::FindReadyBlocks("tone stack").size() == 3);
+    CHECK(GUI::FindReadyBlocks("fender").size() == 1);
+    CHECK(GUI::FindReadyBlocks("marshall").size() == 1);
+    CHECK(GUI::FindReadyBlocks("vox").size() == 1);
     CHECK(GUI::FindReadyBlocks("resistor").empty());
 }
 

@@ -11,6 +11,7 @@
 #include "plots/plot_types.h"
 #include "plots/reference_traces.h"
 #include "plots/trace_fit_state.h"
+#include "plots/xy_plot.h"
 #include "results/result_store.h"
 #include "schematic/schematic.h"
 #include "simulation/simulation_results.h"
@@ -41,12 +42,17 @@ private:
     /// What the plot showed last frame, so its axes fit for a new result and when its traces change.
     TraceFitState m_Fit;
     PlotCursors m_Cursors;
-    PlotSpan m_View; ///< The visible range of the swept source, which the statistics measure.
+    PlotSpan m_View;             ///< The visible range of the swept source, which the statistics measure.
+    XAxisSelection m_XAxis;      ///< Active X axis selection (DefaultXAxis for swept source, or a trace for XY mode).
+    XAxisSelection m_DrawnXAxis; ///< X axis drawn last frame, so switching modes or X traces fits all axes.
+    PlotSpan m_XYView;           ///< Visible X range when plotting in XY mode, used to crop SVG exports.
 
     void DrawPlot(const Core::DCSweep &sweep,
                   const std::vector<std::vector<MathTrace>> &math,
                   const SinglePlotReference *reference);
+    void DrawXYPlot(const XYPlotData &xy_data);
     void DrawStatistics(const Core::DCSweep &sweep, const std::vector<std::vector<MathTrace>> &math);
+    void DrawXYStatistics(const XYPlotData &xy_data) const;
 };
 
 } // namespace GUI

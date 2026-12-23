@@ -133,6 +133,77 @@ std::string RenderComplexPlaneCsv(const ExportComplexPlane &plane) {
     return text;
 }
 
+std::string CsvSeriesHeader(const ExportFigure &figure, const ExportPanel &panel, const ExportSeries &series) {
+    const std::string name =
+        figure.Panels.size() > 1 && !panel.Title.empty() ? std::format("{} {}", panel.Title, series.Name) : series.Name;
+    const std::string unit =
+        series.TableUnit.value_or(series.Axis < panel.YAxes.size() ? panel.YAxes[series.Axis].Unit : "");
+    return CsvHeader(name, unit);
+}
+
+struct MultiXCsvColumn {
+    std::string Header;
+    const std::vector<double> *Values = nullptr;
+};
+
+struct MultiXCsvTable {
+    std::vector<MultiXCsvColumn> Columns;
+    std::size_t MaxRows = 0;
+};
+
+MultiXCsvTable CollectMultiXCsvColumns(const ExportFigure &figure) {
+    MultiXCsvTable table;
+    const std::vector<double> *last_xs = nullptr;
+    std::string last_x_name;
+    for (const ExportPanel &panel : figure.Panels) {
+        for (const ExportSeries &series : panel.Series) {
+            if (!series.InTable) {
+                continue;
+            }
+            const std::vector<double> &xs = series.Xs.empty() ? figure.Xs : series.Xs;
+            const std::string &x_name = series.XName.empty() ? figure.XAxis.Name : series.XName;
+            if (!xs.empty() && (last_xs == nullptr || x_name != last_x_name || xs != *last_xs)) {
+                table.Columns.push_back({CsvHeader(x_name, figure.XAxis.Unit), &xs});
+                table.MaxRows = std::max(table.MaxRows, xs.size());
+                last_xs = &xs;
+                last_x_name = x_name;
+            }
+            const std::vector<double> &samples = series.Samples.empty() ? series.Values : series.Samples;
+            table.Columns.push_back({CsvSeriesHeader(figure, panel, series), &samples});
+            table.MaxRows = std::max(table.MaxRows, samples.size());
+        }
+    }
+    return table;
+}
+
+std::string FormatMultiXCsvTable(const MultiXCsvTable &table) {
+    std::string text;
+    for (std::size_t col = 0; col < table.Columns.size(); ++col) {
+        text += (col == 0 ? "" : ",") + table.Columns[col].Header;
+    }
+    text += "\n";
+    for (std::size_t row = 0; row < table.MaxRows; ++row) {
+        for (std::size_t col = 0; col < table.Columns.size(); ++col) {
+            if (col > 0) {
+                text += ",";
+            }
+            const std::vector<double> &values = *table.Columns[col].Values;
+            if (row < values.size()) {
+                text += FormatCsvNumber(values[row]);
+            }
+        }
+        text += "\n";
+    }
+    return text;
+}
+
+/**
+ * @brief   Writes a cartesian figure whose series carry per-series X vectors (such as multi-step XY sweeps).
+ */
+std::string RenderMultiXCsv(const ExportFigure &figure) {
+    return FormatMultiXCsvTable(CollectMultiXCsvColumns(figure));
+}
+
 } // namespace
 
 /**
@@ -156,6 +227,14 @@ std::string RenderCsv(const ExportFigure &figure) {
     if (figure.ComplexPlane) {
         return RenderComplexPlaneCsv(*figure.ComplexPlane);
     }
+    const bool has_series_xs = figure.Xs.empty() && std::ranges::any_of(figure.Panels, [](const ExportPanel &panel) {
+                                   return std::ranges::any_of(panel.Series, [](const ExportSeries &series) {
+                                       return series.InTable && !series.Xs.empty();
+                                   });
+                               });
+    if (has_series_xs) {
+        return RenderMultiXCsv(figure);
+    }
     std::vector<const ExportSeries *> columns;
     std::string text = CsvHeader(figure.XAxis.Name, figure.XAxis.Unit);
     for (const ExportPanel &panel : figure.Panels) {
@@ -163,12 +242,7 @@ std::string RenderCsv(const ExportFigure &figure) {
             if (!series.InTable) {
                 continue;
             }
-            const std::string name = figure.Panels.size() > 1 && !panel.Title.empty()
-                                       ? std::format("{} {}", panel.Title, series.Name)
-                                       : series.Name;
-            const std::string unit =
-                series.TableUnit.value_or(series.Axis < panel.YAxes.size() ? panel.YAxes[series.Axis].Unit : "");
-            text += "," + CsvHeader(name, unit);
+            text += "," + CsvSeriesHeader(figure, panel, series);
             columns.push_back(&series);
         }
     }

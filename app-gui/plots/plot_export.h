@@ -75,6 +75,8 @@ struct ExportSeries {
     bool InTable = true;
     /// The unit its CSV column names in place of the one of its axis, as for the values of a bus, which are numbers.
     std::optional<std::string> TableUnit;
+    std::vector<double> Xs; ///< Per-series X samples when series do not share figure.Xs, as in multi-step XY sweeps.
+    std::string XName;      ///< CSV header name for Xs when Xs is set; defaults to figure.XAxis.Name when empty.
 };
 
 /**
