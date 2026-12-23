@@ -130,6 +130,27 @@ constexpr auto READY_BLOCKS = std::to_array<ReadyBlock>({
                        "open-drain DISCH. Runs on both Nodalys and ngspice.",
         .FileName = "timer_555.imcsim",
     },
+    {
+        .Title = "Fender Blackface tone stack",
+        .Name = "TONE_STACK_FENDER",
+        .Description = "Passive Fender Blackface TMB tone stack (100k slope, 250p treble, 100n bass, 47n mid, 250kA "
+                       "treble/bass and 10kB mid potentiometers). Pins: IN, OUT, GND.",
+        .FileName = "tone_stack_fender.imcsim",
+    },
+    {
+        .Title = "Marshall Plexi/JCM800 tone stack",
+        .Name = "TONE_STACK_MARSHALL",
+        .Description = "Passive Marshall Plexi/JCM800 TMB tone stack (33k slope, 470p treble, 22n bass/mid, 250kB "
+                       "treble, 1MA bass and 25kB mid potentiometers). Pins: IN, OUT, GND.",
+        .FileName = "tone_stack_marshall.imcsim",
+    },
+    {
+        .Title = "Vox AC30 Top Boost tone stack",
+        .Name = "TONE_STACK_VOX",
+        .Description = "Passive Vox AC30 Top Boost tone stack (100k slope, 50p treble, 22n bass/mid, 1MA treble/bass "
+                       "potentiometers and 10k tail resistor). Pins: IN, OUT, GND.",
+        .FileName = "tone_stack_vox.imcsim",
+    },
 });
 
 } // namespace

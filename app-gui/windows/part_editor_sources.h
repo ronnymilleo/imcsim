@@ -41,7 +41,7 @@ struct SourceFields {
     std::array<ValueField, 8> Noise;
     std::array<ValueField, 4> Random;
     std::string PWLText; ///< The "time value" points of a PWL source being typed, as long as the user wants them.
-    ValueField WavPeak;  ///< Full-scale amplitude used when importing a normalized WAV recording into PWL points.
+    ValueField WavPeak;  ///< Full-scale amplitude used for WAV imports and built-in PWL presets.
     double WavPeakValue = 1.0;
     FileDialog PWLImportDialog;
     ImportKind PendingImportKind = ImportKind::CSV;

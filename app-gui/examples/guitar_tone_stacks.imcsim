@@ -1,0 +1,331 @@
+{
+  "format": "imcsim-schematic",
+  "version": 1,
+  "elements": [
+    {
+      "ac_magnitude": 1.0,
+      "amplitude": 1.0,
+      "frequency": 1000.0,
+      "name": "Vin1",
+      "offset": 0.0,
+      "rotation": 90,
+      "source": "AC",
+      "type": "VoltageSource",
+      "value": 0.0,
+      "x": 4,
+      "y": 14
+    },
+    {
+      "rotation": 0,
+      "type": "Ground",
+      "x": 4,
+      "y": 16
+    },
+    {
+      "net": "IN",
+      "rotation": 0,
+      "type": "NetLabel",
+      "x": 7,
+      "y": 12
+    },
+    {
+      "name": "R1",
+      "rotation": 0,
+      "type": "Resistor",
+      "value": 38000.0,
+      "x": 11,
+      "y": 4
+    },
+    {
+      "definition": "TONE_STACK_FENDER",
+      "name": "X1",
+      "rotation": 0,
+      "type": "Subcircuit",
+      "x": 18,
+      "y": 4
+    },
+    {
+      "rotation": 0,
+      "type": "Ground",
+      "x": 18,
+      "y": 7
+    },
+    {
+      "net": "OUT_FENDER",
+      "rotation": 0,
+      "type": "NetLabel",
+      "x": 23,
+      "y": 4
+    },
+    {
+      "name": "R4",
+      "rotation": 90,
+      "type": "Resistor",
+      "value": 1000000.0,
+      "x": 25,
+      "y": 6
+    },
+    {
+      "rotation": 0,
+      "type": "Ground",
+      "x": 25,
+      "y": 8
+    },
+    {
+      "name": "R2",
+      "rotation": 0,
+      "type": "Resistor",
+      "value": 38000.0,
+      "x": 11,
+      "y": 14
+    },
+    {
+      "definition": "TONE_STACK_MARSHALL",
+      "name": "X2",
+      "rotation": 0,
+      "type": "Subcircuit",
+      "x": 18,
+      "y": 14
+    },
+    {
+      "rotation": 0,
+      "type": "Ground",
+      "x": 18,
+      "y": 17
+    },
+    {
+      "net": "OUT_MARSHALL",
+      "rotation": 0,
+      "type": "NetLabel",
+      "x": 23,
+      "y": 14
+    },
+    {
+      "name": "R5",
+      "rotation": 90,
+      "type": "Resistor",
+      "value": 1000000.0,
+      "x": 25,
+      "y": 16
+    },
+    {
+      "rotation": 0,
+      "type": "Ground",
+      "x": 25,
+      "y": 18
+    },
+    {
+      "name": "R3",
+      "rotation": 0,
+      "type": "Resistor",
+      "value": 38000.0,
+      "x": 11,
+      "y": 24
+    },
+    {
+      "definition": "TONE_STACK_VOX",
+      "name": "X3",
+      "rotation": 0,
+      "type": "Subcircuit",
+      "x": 18,
+      "y": 24
+    },
+    {
+      "rotation": 0,
+      "type": "Ground",
+      "x": 18,
+      "y": 27
+    },
+    {
+      "net": "OUT_VOX",
+      "rotation": 0,
+      "type": "NetLabel",
+      "x": 23,
+      "y": 24
+    },
+    {
+      "name": "R6",
+      "rotation": 90,
+      "type": "Resistor",
+      "value": 1000000.0,
+      "x": 25,
+      "y": 26
+    },
+    {
+      "rotation": 0,
+      "type": "Ground",
+      "x": 25,
+      "y": 28
+    }
+  ],
+  "wires": [
+    {"start": [4, 12], "end": [7, 12]},
+    {"start": [7, 4], "end": [7, 24]},
+    {"start": [7, 4], "end": [9, 4]},
+    {"start": [13, 4], "end": [15, 4]},
+    {"start": [21, 4], "end": [25, 4]},
+    {"start": [7, 14], "end": [9, 14]},
+    {"start": [13, 14], "end": [15, 14]},
+    {"start": [21, 14], "end": [25, 14]},
+    {"start": [7, 24], "end": [9, 24]},
+    {"start": [13, 24], "end": [15, 24]},
+    {"start": [21, 24], "end": [25, 24]}
+  ],
+  "subcircuits": [
+    {
+      "name": "TONE_STACK_FENDER",
+      "parameters": [],
+      "pins": [
+        {"name": "IN", "point": [0, 0]},
+        {"name": "OUT", "point": [18, -2]},
+        {"name": "GND", "point": [14, 12]}
+      ],
+      "elements": [
+        {"type": "Pin", "name": "", "x": 0, "y": 0, "rotation": 0, "net": "IN"},
+        {"type": "Pin", "name": "", "x": 18, "y": -2, "rotation": 180, "net": "OUT"},
+        {"type": "Pin", "name": "", "x": 14, "y": 12, "rotation": 270, "net": "GND"},
+        {"type": "Resistor", "name": "R1", "x": 2, "y": 0, "rotation": 0, "value": 100000.0},
+        {"type": "Capacitor", "name": "C1", "x": 4, "y": -6, "rotation": 0, "value": 2.5e-10},
+        {"type": "Capacitor", "name": "C2", "x": 8, "y": 0, "rotation": 0, "value": 1e-07},
+        {"type": "Capacitor", "name": "C3", "x": 8, "y": 6, "rotation": 0, "value": 4.7e-08},
+        {"type": "Potentiometer", "name": "RV1", "x": 14, "y": -2, "rotation": 90, "mirrored": true, "value": 250000.0, "wiper": 0.5, "taper": "log"},
+        {"type": "Potentiometer", "name": "RV2", "x": 14, "y": 3, "rotation": 90, "value": 250000.0, "wiper": 0.5, "taper": "log"},
+        {"type": "Potentiometer", "name": "RV3", "x": 14, "y": 9, "rotation": 90, "value": 10000.0, "wiper": 0.5, "taper": "linear"}
+      ],
+      "wires": [
+        {"start": [0, 0], "end": [0, -6]},
+        {"start": [0, -6], "end": [2, -6]},
+        {"start": [6, -6], "end": [14, -6]},
+        {"start": [14, -6], "end": [14, -4]},
+        {"start": [4, 0], "end": [6, 0]},
+        {"start": [4, 0], "end": [4, 6]},
+        {"start": [4, 6], "end": [6, 6]},
+        {"start": [10, 0], "end": [14, 0]},
+        {"start": [14, 0], "end": [14, 1]},
+        {"start": [16, -2], "end": [18, -2]},
+        {"start": [10, 6], "end": [14, 6]},
+        {"start": [14, 5], "end": [14, 6]},
+        {"start": [16, 3], "end": [16, 6]},
+        {"start": [16, 6], "end": [14, 6]},
+        {"start": [14, 6], "end": [14, 7]},
+        {"start": [14, 11], "end": [14, 12]},
+        {"start": [16, 9], "end": [16, 12]},
+        {"start": [16, 12], "end": [14, 12]}
+      ]
+    },
+    {
+      "name": "TONE_STACK_MARSHALL",
+      "parameters": [],
+      "pins": [
+        {"name": "IN", "point": [0, 0]},
+        {"name": "OUT", "point": [18, -2]},
+        {"name": "GND", "point": [14, 12]}
+      ],
+      "elements": [
+        {"type": "Pin", "name": "", "x": 0, "y": 0, "rotation": 0, "net": "IN"},
+        {"type": "Pin", "name": "", "x": 18, "y": -2, "rotation": 180, "net": "OUT"},
+        {"type": "Pin", "name": "", "x": 14, "y": 12, "rotation": 270, "net": "GND"},
+        {"type": "Resistor", "name": "R1", "x": 2, "y": 0, "rotation": 0, "value": 33000.0},
+        {"type": "Capacitor", "name": "C1", "x": 4, "y": -6, "rotation": 0, "value": 4.7e-10},
+        {"type": "Capacitor", "name": "C2", "x": 8, "y": 0, "rotation": 0, "value": 2.2e-08},
+        {"type": "Capacitor", "name": "C3", "x": 8, "y": 6, "rotation": 0, "value": 2.2e-08},
+        {"type": "Potentiometer", "name": "RV1", "x": 14, "y": -2, "rotation": 90, "mirrored": true, "value": 250000.0, "wiper": 0.5, "taper": "linear"},
+        {"type": "Potentiometer", "name": "RV2", "x": 14, "y": 3, "rotation": 90, "value": 1000000.0, "wiper": 0.5, "taper": "log"},
+        {"type": "Potentiometer", "name": "RV3", "x": 14, "y": 9, "rotation": 90, "value": 25000.0, "wiper": 0.5, "taper": "linear"}
+      ],
+      "wires": [
+        {"start": [0, 0], "end": [0, -6]},
+        {"start": [0, -6], "end": [2, -6]},
+        {"start": [6, -6], "end": [14, -6]},
+        {"start": [14, -6], "end": [14, -4]},
+        {"start": [4, 0], "end": [6, 0]},
+        {"start": [4, 0], "end": [4, 6]},
+        {"start": [4, 6], "end": [6, 6]},
+        {"start": [10, 0], "end": [14, 0]},
+        {"start": [14, 0], "end": [14, 1]},
+        {"start": [16, -2], "end": [18, -2]},
+        {"start": [10, 6], "end": [14, 6]},
+        {"start": [14, 5], "end": [14, 6]},
+        {"start": [16, 3], "end": [16, 6]},
+        {"start": [16, 6], "end": [14, 6]},
+        {"start": [14, 6], "end": [14, 7]},
+        {"start": [14, 11], "end": [14, 12]},
+        {"start": [16, 9], "end": [16, 12]},
+        {"start": [16, 12], "end": [14, 12]}
+      ]
+    },
+    {
+      "name": "TONE_STACK_VOX",
+      "parameters": [],
+      "pins": [
+        {"name": "IN", "point": [0, 0]},
+        {"name": "OUT", "point": [18, -2]},
+        {"name": "GND", "point": [12, 12]}
+      ],
+      "elements": [
+        {"type": "Pin", "name": "", "x": 0, "y": 0, "rotation": 0, "net": "IN"},
+        {"type": "Pin", "name": "", "x": 18, "y": -2, "rotation": 180, "net": "OUT"},
+        {"type": "Pin", "name": "", "x": 12, "y": 12, "rotation": 270, "net": "GND"},
+        {"type": "Resistor", "name": "R1", "x": 2, "y": 0, "rotation": 0, "value": 100000.0},
+        {"type": "Capacitor", "name": "C1", "x": 4, "y": -6, "rotation": 0, "value": 5e-11},
+        {"type": "Capacitor", "name": "C2", "x": 8, "y": 0, "rotation": 0, "value": 2.2e-08},
+        {"type": "Capacitor", "name": "C3", "x": 8, "y": 6, "rotation": 0, "value": 2.2e-08},
+        {"type": "Potentiometer", "name": "RV1", "x": 14, "y": -2, "rotation": 90, "mirrored": true, "value": 1000000.0, "wiper": 0.5, "taper": "log"},
+        {"type": "Potentiometer", "name": "RV2", "x": 12, "y": 3, "rotation": 90, "mirrored": true, "value": 1000000.0, "wiper": 0.5, "taper": "log"},
+        {"type": "Resistor", "name": "R2", "x": 12, "y": 9, "rotation": 90, "value": 10000.0}
+      ],
+      "wires": [
+        {"start": [0, 0], "end": [0, -6]},
+        {"start": [0, -6], "end": [2, -6]},
+        {"start": [6, -6], "end": [14, -6]},
+        {"start": [14, -6], "end": [14, -4]},
+        {"start": [4, 0], "end": [6, 0]},
+        {"start": [4, 0], "end": [4, 6]},
+        {"start": [4, 6], "end": [6, 6]},
+        {"start": [10, 0], "end": [12, 0]},
+        {"start": [12, 0], "end": [12, 1]},
+        {"start": [14, 0], "end": [14, 3]},
+        {"start": [16, -2], "end": [18, -2]},
+        {"start": [10, 6], "end": [12, 6]},
+        {"start": [12, 5], "end": [12, 6]},
+        {"start": [12, 6], "end": [12, 7]},
+        {"start": [12, 11], "end": [12, 12]}
+      ]
+    }
+  ],
+  "simulation": {
+    "ac_sweep": {
+      "points_per_decade": 40,
+      "start": 20.0,
+      "stop": 20000.0
+    },
+    "analysis": "ac_sweep",
+    "dc_sweep": {
+      "step_source": false,
+      "stepped": {
+        "source": "",
+        "start": 0.0,
+        "step": 1.0,
+        "stop": 5.0
+      },
+      "swept": {
+        "source": "",
+        "start": 0.0,
+        "step": 0.1,
+        "stop": 5.0
+      }
+    },
+    "transient": {
+      "step": 5e-05,
+      "stop": 0.01
+    }
+  },
+  "measurements": {
+    "currents": [],
+    "voltages": [
+      [21, 4],
+      [21, 14],
+      [21, 24]
+    ]
+  }
+}
