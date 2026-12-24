@@ -82,6 +82,8 @@ public:
               PlotExporter *exporter = nullptr,
               std::optional<SinglePlotReference> *reference = nullptr);
     PlotSpan GetClippedMeasuredSpan() const;
+    void SetCursors(double cursor_a, double cursor_b);
+    void SetXAxis(XAxisSelection selection);
 
     // Audio
     void UpdateAudio();

@@ -67,6 +67,7 @@ public:
     void SaveAs();
     void Import();
     void ImportSpiceLibrary();
+    void ImportSpiceFile(const std::filesystem::path &path);
     void OpenExportPopup();
 
     // Messages
@@ -124,7 +125,6 @@ private:
     void OpenFile(const std::filesystem::path &path);
     void OpenExample(const Example &example);
     void ImportFile(const std::filesystem::path &path);
-    void ImportSpiceFile(const std::filesystem::path &path);
     void InsertExample(const Example &example);
     void SaveFile(std::filesystem::path path);
     void ShowFileDialog(FileAction action);

@@ -139,6 +139,30 @@ const PinnedReferenceTraces &OutputWindow::GetReferences() const {
     return m_References;
 }
 
+/**
+ * @brief   Opens the Export popup on the next frame, as clicking Export... in the tab bar does.
+ */
+void OutputWindow::OpenExportPopup() {
+    m_IsExportPopupRequested = true;
+}
+
+/**
+ * @brief   Places and shows the two vertical measurement cursors of the Transient tab at the given times.
+ * @param[in] cursor_a  Time of cursor A in seconds.
+ * @param[in] cursor_b  Time of cursor B in seconds.
+ */
+void OutputWindow::SetTransientCursors(const double cursor_a, const double cursor_b) {
+    m_TransientTab.SetCursors(cursor_a, cursor_b);
+}
+
+/**
+ * @brief   Selects the Transient tab X axis (Time or a trace for XY / Lissajous plotting).
+ * @param[in] selection  Target XAxisSelection.
+ */
+void OutputWindow::SetTransientXAxis(XAxisSelection selection) {
+    m_TransientTab.SetXAxis(std::move(selection));
+}
+
 void OutputWindow::Draw() {
     SyncReferenceDocument();
     // Drawn means shown, so the new result is seen; a window that just appeared behind another tab may be drawn
@@ -664,7 +688,7 @@ void OutputWindow::DrawExportButton(const ImVec2 tab_row,
                                     const float export_width,
                                     const FrameResults &frame) {
     ImGui::SetCursorScreenPos({tab_row.x + tab_row_width - export_width, tab_row.y});
-    if (ImGui::Button(EXPORT_LABEL)) {
+    if (ImGui::Button(EXPORT_LABEL) || std::exchange(m_IsExportPopupRequested, false)) {
         m_Exporter.OpenPopup();
     }
     ImGui::SetItemTooltip("Save the plot of this tab as an SVG image, a CSV table, or WAV audio");

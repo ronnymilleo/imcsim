@@ -29,6 +29,7 @@
 
 #include <cstddef>
 #include <filesystem>
+#include <functional>
 #include <string>
 
 namespace GUI {
@@ -53,6 +54,7 @@ public:
     std::string GetWindowTitle() const;
     bool IsQuitConfirmed() const;
     void Update();
+    void Update(const std::function<void()> &overlay);
     void StopAudio();
 
     // Preferences
@@ -68,9 +70,14 @@ public:
     // State
     AnalysisControls &GetAnalysisControls();
     const AnalysisControls &GetAnalysisControls() const;
+    EditorWindow &GetEditorWindow();
+    const EditorWindow &GetEditorWindow() const;
+    OutputWindow &GetOutputWindow();
     const OutputWindow &GetOutputWindow() const;
+    TransientPlayback &GetPlayback();
     const ResultStore &GetResults() const;
     Schematic &GetSchematic();
+    void SetToolWindowOpen(std::string_view title, bool is_open);
 
 private:
     // Frame state

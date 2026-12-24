@@ -99,6 +99,17 @@ public:
     void DrawEditMenuItems();
     void DrawViewMenuItems();
 
+    // Inspection and scripted actions
+    std::optional<ViewTransform> GetLastCanvasView() const;
+    ImVec2 GetLastCanvasOrigin() const;
+    ImVec2 GetLastCanvasSize() const;
+    const Schematic &GetShownSchematic() const;
+    Schematic &GetShownSchematic();
+    void RequestEditorCommand(EditorCommand command);
+    void OpenPartSearch();
+    void OpenSpiceLibraryFile(const std::filesystem::path &path);
+    bool SetSpiceImportPinSide(std::string_view pin_name, Core::PinSide side);
+
 private:
     /**
      * @struct  TimeSpan
@@ -154,6 +165,9 @@ private:
     bool m_PopupOpenLastFrame = false;
 
     std::optional<EditorCommand> m_RequestedCommand; ///< Menu command waiting for the next Update().
+    std::optional<ViewTransform> m_LastCanvasView;   ///< Transform of the most recently drawn canvas frame, or none.
+    ImVec2 m_LastCanvasOrigin{0.0f, 0.0f};           ///< Screen origin of the most recently drawn canvas frame.
+    ImVec2 m_LastCanvasSize{0.0f, 0.0f};             ///< Screen size of the most recently drawn canvas frame.
 
     // Frame
     void Draw() override;
