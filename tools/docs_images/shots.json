@@ -1,0 +1,906 @@
+{
+  "base_dir": ".",
+  "output_dir": "../../docs/images",
+  "shots": [
+    {
+      "name": "screenshot",
+      "output": "screenshot.png",
+      "width": 1920,
+      "height": 1080,
+      "theme": "Graphite",
+      "engine": "Nodalys",
+      "live_effects": ["Heat Glow", "LED Glow", "Fuse"],
+      "steps": [
+        { "action": "open_example", "name": "tube_guitar_amplifier" },
+        { "action": "zoom_canvas", "steps": 1, "rel_x": 0.5, "rel_y": 0.55 },
+        { "action": "run" },
+        { "action": "set_playhead", "fraction": 0.62 },
+        { "action": "park_pointer" }
+      ]
+    },
+    {
+      "name": "guitar_tone_stacks",
+      "output": "guitar_tone_stacks.png",
+      "width": 1920,
+      "height": 1080,
+      "theme": "Graphite",
+      "engine": "Nodalys",
+      "steps": [
+        { "action": "open_example", "name": "guitar_tone_stacks" },
+        { "action": "run" },
+        { "action": "park_pointer" }
+      ]
+    },
+    {
+      "name": "load_pull",
+      "output": "load_pull.png",
+      "width": 1920,
+      "height": 1080,
+      "theme": "Graphite",
+      "engine": "Nodalys",
+      "steps": [
+        { "action": "open_example", "name": "hb_load_pull_amplifier" },
+        { "action": "zoom_canvas", "steps": 1 },
+        { "action": "run" },
+        { "action": "park_pointer" }
+      ]
+    },
+    {
+      "name": "bode",
+      "output": "bode.png",
+      "width": 1920,
+      "height": 1080,
+      "theme": "Graphite",
+      "engine": "Nodalys",
+      "steps": [
+        { "action": "open_example", "name": "hybrid_pi_model" },
+        { "action": "select_analysis", "analysis": "AC sweep" },
+        { "action": "run" },
+        { "action": "park_pointer" }
+      ]
+    },
+    {
+      "name": "dc_sweep",
+      "output": "dc_sweep.png",
+      "width": 1920,
+      "height": 1080,
+      "theme": "Graphite",
+      "engine": "Nodalys",
+      "steps": [
+        { "action": "open_example", "name": "bjt_output_characteristics" },
+        { "action": "select_analysis", "analysis": "DC sweep" },
+        { "action": "run" },
+        { "action": "park_pointer" }
+      ]
+    },
+    {
+      "name": "tutorial_build",
+      "output": "tutorial_build.png",
+      "width": 1920,
+      "height": 1080,
+      "theme": "Graphite",
+      "steps": [
+        { "action": "open_file", "path": "fixtures/tutorial_rc.imcsim" },
+        { "action": "zoom_canvas", "steps": 2 },
+        { "action": "park_pointer" }
+      ],
+      "annotations": [
+        {
+          "type": "box",
+          "from": { "pixel": [26, 148] },
+          "to": { "pixel": [78, 1020] },
+          "padding": 0,
+          "filled": true
+        },
+        {
+          "type": "callout",
+          "at": { "pixel": [96, 214] },
+          "number": 1,
+          "label": "Part rail"
+        },
+        {
+          "type": "box",
+          "from": { "pixel": [60, 43] },
+          "to": { "pixel": [101, 83] },
+          "padding": 2,
+          "filled": true
+        },
+        {
+          "type": "arrow",
+          "from": { "pixel": [126, 142] },
+          "to": { "pixel": [86, 87] },
+          "tip_gap": 4
+        },
+        {
+          "type": "callout",
+          "at": { "pixel": [140, 142] },
+          "number": 2,
+          "label": "Wire tool (W)"
+        },
+        {
+          "type": "arrow",
+          "from": { "grid": [13.8, 12.2] },
+          "to": { "grid": [10.0, 10.0] },
+          "tip_gap": 8
+        },
+        {
+          "type": "callout",
+          "at": { "grid": [14.1, 12.2] },
+          "number": 3,
+          "label": "Junction dot"
+        }
+      ]
+    },
+    {
+      "name": "tutorial_properties",
+      "output": "tutorial_properties.png",
+      "width": 1920,
+      "height": 1080,
+      "theme": "Graphite",
+      "steps": [
+        { "action": "open_file", "path": "fixtures/rectifier.imcsim" },
+        { "action": "zoom_canvas", "steps": 2 },
+        { "action": "double_click_component", "component": "Vin1" },
+        { "action": "park_pointer" }
+      ],
+      "annotations": [
+        {
+          "type": "arrow",
+          "from": { "window": "Schematic", "rel": [0.76, 0.158] },
+          "to": { "window": "Schematic", "rel": [0.56, 0.158] },
+          "tip_gap": 4
+        },
+        {
+          "type": "callout",
+          "at": { "window": "Schematic", "rel": [0.775, 0.158] },
+          "number": 1,
+          "label": "Switch Vin1 to Pulse"
+        },
+        {
+          "type": "arrow",
+          "from": { "window": "Schematic", "rel": [0.76, 0.49] },
+          "to": { "window": "Schematic", "rel": [0.64, 0.49] },
+          "tip_gap": 4
+        },
+        {
+          "type": "callout",
+          "at": { "window": "Schematic", "rel": [0.775, 0.49] },
+          "number": 2,
+          "label": "0-5 V, 500 us / 1 ms"
+        }
+      ]
+    },
+    {
+      "name": "tutorial_probe",
+      "output": "tutorial_probe.png",
+      "width": 1920,
+      "height": 1080,
+      "theme": "Graphite",
+      "steps": [
+        { "action": "open_file", "path": "fixtures/rectifier_probed.imcsim" },
+        { "action": "zoom_canvas", "steps": 2 },
+        { "action": "editor_command", "command": "START_PROBING" },
+        { "action": "park_pointer" }
+      ],
+      "annotations": [
+        {
+          "type": "box",
+          "from": { "pixel": [150, 43] },
+          "to": { "pixel": [191, 83] },
+          "padding": 2,
+          "filled": true
+        },
+        {
+          "type": "callout",
+          "at": { "pixel": [170, 103] },
+          "number": 1,
+          "label": "Probe tool (P)"
+        },
+        {
+          "type": "circle",
+          "at": { "component": "D1" },
+          "padding": 8,
+          "filled": true
+        },
+        {
+          "type": "callout",
+          "at": { "component": "D1", "rel": [0.5, 0.0], "offset": [-64, -46] },
+          "number": 2,
+          "label": "Click part for I(D1)"
+        },
+        {
+          "type": "arrow",
+          "from": { "grid": [16.4, 2.2] },
+          "to": { "grid": [12.5, 4.0] },
+          "tip_gap": 10
+        },
+        {
+          "type": "callout",
+          "at": { "grid": [16.7, 2.2] },
+          "number": 3,
+          "label": "Click wire for V(2)"
+        }
+      ]
+    },
+    {
+      "name": "tutorial_run",
+      "output": "tutorial_run.png",
+      "width": 1920,
+      "height": 1080,
+      "theme": "Graphite",
+      "engine": "Nodalys",
+      "steps": [
+        { "action": "open_file", "path": "fixtures/rectifier_probed.imcsim" },
+        { "action": "zoom_canvas", "steps": 2 },
+        { "action": "run" },
+        { "action": "park_pointer" }
+      ],
+      "annotations": [
+        {
+          "type": "box",
+          "from": { "pixel": [1609, 43] },
+          "to": { "pixel": [1903, 83] },
+          "padding": 3,
+          "filled": true
+        },
+        {
+          "type": "callout",
+          "at": { "pixel": [1395, 63] },
+          "number": 1,
+          "label": "Transient + Run (F5)"
+        },
+        {
+          "type": "arrow",
+          "from": { "window": "Output", "rel": [0.68, 0.22] },
+          "to": { "window": "Output", "rel": [0.57, 0.30] },
+          "tip_gap": 6
+        },
+        {
+          "type": "callout",
+          "at": { "window": "Output", "rel": [0.695, 0.22] },
+          "number": 2,
+          "label": "Ripple & recharge spikes"
+        }
+      ]
+    },
+    {
+      "name": "tutorial_value",
+      "output": "tutorial_value.png",
+      "width": 1920,
+      "height": 1080,
+      "theme": "Graphite",
+      "engine": "Nodalys",
+      "steps": [
+        { "action": "open_file", "path": "fixtures/rectifier_probed.imcsim" },
+        { "action": "zoom_canvas", "steps": 2 },
+        { "action": "run" },
+        { "action": "click_component", "component": "R1" },
+        { "action": "press_key", "key": "2" },
+        { "action": "type_text", "text": "20" },
+        { "action": "park_pointer" }
+      ],
+      "annotations": [
+        {
+          "type": "circle",
+          "at": { "component": "R1" },
+          "padding": 12,
+          "filled": true
+        },
+        {
+          "type": "callout",
+          "at": { "component": "R1", "rel": [0.5, 1.0], "offset": [-88, 28] },
+          "number": 1,
+          "label": "Select R1"
+        },
+        {
+          "type": "arrow",
+          "from": { "window": "Schematic", "rel": [0.75, 0.16] },
+          "to": { "window": "Schematic", "rel": [0.68, 0.16] },
+          "tip_gap": 6
+        },
+        {
+          "type": "callout",
+          "at": { "window": "Schematic", "rel": [0.765, 0.16] },
+          "number": 2,
+          "label": "Type 220 & Enter"
+        }
+      ]
+    },
+    {
+      "name": "tutorial_cursors",
+      "output": "tutorial_cursors.png",
+      "width": 1920,
+      "height": 1080,
+      "theme": "Graphite",
+      "engine": "Nodalys",
+      "steps": [
+        { "action": "open_file", "path": "fixtures/rectifier_220.imcsim" },
+        { "action": "zoom_canvas", "steps": 2 },
+        { "action": "run" },
+        { "action": "set_transient_cursors", "a": 0.00249, "b": 0.00299 },
+        { "action": "park_pointer" }
+      ],
+      "annotations": [
+        {
+          "type": "box",
+          "from": { "pixel": [850, 212] },
+          "to": { "pixel": [944, 240] },
+          "padding": 2,
+          "filled": true
+        },
+        {
+          "type": "callout",
+          "at": { "pixel": [830, 226] },
+          "number": 1
+        },
+        {
+          "type": "arrow",
+          "from": { "window": "Output", "rel": [0.74, 0.23] },
+          "to": { "window": "Output", "rel": [0.635, 0.36] },
+          "tip_gap": 6
+        },
+        {
+          "type": "callout",
+          "at": { "window": "Output", "rel": [0.755, 0.23] },
+          "number": 2,
+          "label": "Drag A & B across sag"
+        },
+        {
+          "type": "box",
+          "from": { "pixel": [1155, 737] },
+          "to": { "pixel": [1319, 865] },
+          "padding": 5,
+          "filled": true
+        },
+        {
+          "type": "callout",
+          "at": { "pixel": [1342, 801] },
+          "number": 3,
+          "label": "B - A = 500 us"
+        }
+      ]
+    },
+    {
+      "name": "tutorial_math",
+      "output": "tutorial_math.png",
+      "width": 1920,
+      "height": 1080,
+      "theme": "Graphite",
+      "engine": "Nodalys",
+      "steps": [
+        { "action": "open_file", "path": "fixtures/rectifier_math.imcsim" },
+        { "action": "zoom_canvas", "steps": 2 },
+        { "action": "run" },
+        { "action": "park_pointer" }
+      ],
+      "annotations": [
+        {
+          "type": "box",
+          "from": { "pixel": [718, 488] },
+          "to": { "pixel": [838, 566] },
+          "padding": 2,
+          "filled": true
+        },
+        {
+          "type": "callout",
+          "at": { "pixel": [726, 590] },
+          "number": 1,
+          "label": "V(2) * I(R1)"
+        },
+        {
+          "type": "arrow",
+          "from": { "window": "Output", "rel": [0.68, 0.22] },
+          "to": { "window": "Output", "rel": [0.585, 0.27] },
+          "tip_gap": 6
+        },
+        {
+          "type": "callout",
+          "at": { "window": "Output", "rel": [0.695, 0.22] },
+          "number": 2,
+          "label": "Load power (~83 mW peak)"
+        }
+      ]
+    },
+    {
+      "name": "tutorial_xy",
+      "output": "tutorial_xy.png",
+      "width": 1920,
+      "height": 1080,
+      "theme": "Graphite",
+      "engine": "Nodalys",
+      "steps": [
+        { "action": "open_example", "name": "rc_low_pass_filter" },
+        { "action": "select_analysis", "analysis": "Transient" },
+        { "action": "zoom_canvas", "steps": 2 },
+        { "action": "run" },
+        { "action": "set_transient_x_axis", "node": 1 },
+        { "action": "park_pointer" }
+      ],
+      "annotations": [
+        {
+          "type": "box",
+          "from": { "pixel": [990, 168] },
+          "to": { "pixel": [1159, 204] },
+          "padding": 2,
+          "filled": true
+        },
+        {
+          "type": "arrow",
+          "from": { "pixel": [1220, 232] },
+          "to": { "pixel": [1135, 208] },
+          "tip_gap": 4
+        },
+        {
+          "type": "callout",
+          "at": { "pixel": [1236, 232] },
+          "number": 1,
+          "label": "Pick V(1) as X axis"
+        },
+        {
+          "type": "arrow",
+          "from": { "window": "Output", "rel": [0.73, 0.28] },
+          "to": { "window": "Output", "rel": [0.63, 0.34] },
+          "tip_gap": 6
+        },
+        {
+          "type": "callout",
+          "at": { "window": "Output", "rel": [0.745, 0.28] },
+          "number": 2,
+          "label": "Lissajous phase ellipse"
+        }
+      ]
+    },
+    {
+      "name": "tutorial_heat_map",
+      "output": "tutorial_heat_map.png",
+      "width": 1920,
+      "height": 1080,
+      "theme": "Graphite",
+      "wire_colors": "Voltage",
+      "engine": "Nodalys",
+      "steps": [
+        { "action": "open_file", "path": "fixtures/divider.imcsim" },
+        { "action": "pan_canvas", "dx": 0, "dy": 220 },
+        { "action": "select_analysis", "analysis": "Operating point" },
+        { "action": "run" },
+        { "action": "park_pointer" }
+      ],
+      "crop": {
+        "canvas_bottom": 370
+      }
+    },
+    {
+      "name": "tutorial_export",
+      "output": "tutorial_export.png",
+      "width": 1920,
+      "height": 1080,
+      "theme": "Graphite",
+      "engine": "Nodalys",
+      "steps": [
+        { "action": "open_file", "path": "fixtures/rectifier_math.imcsim" },
+        { "action": "run" },
+        { "action": "open_export_popup" },
+        { "action": "park_pointer" }
+      ],
+      "annotations": [
+        {
+          "type": "box",
+          "from": { "pixel": [1374, 138] },
+          "to": { "pixel": [1469, 167] },
+          "padding": 2,
+          "filled": true
+        },
+        {
+          "type": "arrow",
+          "from": { "pixel": [1338, 111] },
+          "to": { "pixel": [1406, 135] },
+          "tip_gap": 3
+        },
+        {
+          "type": "callout",
+          "at": { "pixel": [1115, 111] },
+          "number": 1,
+          "label": "Copy netlist & stats for AI"
+        }
+      ],
+      "crop": {
+        "window": "Output",
+        "skip_top": 0,
+        "height": 295
+      }
+    },
+    {
+      "name": "tutorial_bom",
+      "output": "tutorial_bom.png",
+      "width": 1920,
+      "height": 1080,
+      "theme": "Graphite",
+      "steps": [
+        { "action": "open_file", "path": "fixtures/rectifier_220.imcsim" },
+        { "action": "zoom_canvas", "steps": 2 },
+        { "action": "set_tool_window", "window": "Bill of Materials", "open": true },
+        { "action": "park_pointer" }
+      ],
+      "crop": {
+        "window": "Bill of Materials",
+        "height": 225,
+        "padding": 2
+      }
+    },
+    {
+      "name": "blocks_contents",
+      "output": "blocks_contents.png",
+      "width": 1920,
+      "height": 1080,
+      "theme": "Graphite",
+      "steps": [
+        { "action": "open_example", "name": "rc_blocks" },
+        { "action": "click_component", "component": "X1" },
+        { "action": "editor_command", "command": "EDIT_BLOCK" },
+        { "action": "zoom_canvas", "steps": 6, "rel_x": 0.5, "rel_y": 0.5 },
+        { "action": "pan_canvas", "dx": 0, "dy": -220 },
+        { "action": "park_pointer" }
+      ],
+      "crop": {
+        "canvas_top": 420
+      }
+    },
+    {
+      "name": "blocks_dialog",
+      "output": "blocks_dialog.png",
+      "width": 1920,
+      "height": 1080,
+      "theme": "Graphite",
+      "steps": [
+        { "action": "open_example", "name": "rc_blocks" },
+        { "action": "click_component", "component": "X1" },
+        { "action": "editor_command", "command": "EDIT_BLOCK" },
+        { "action": "editor_command", "command": "OPEN_BLOCK_SETTINGS" },
+        { "action": "park_pointer" }
+      ],
+      "crop": {
+        "window": "Subcircuit block",
+        "padding": 2
+      }
+    },
+    {
+      "name": "spice_import",
+      "output": "spice_import.png",
+      "width": 1920,
+      "height": 1080,
+      "theme": "Graphite",
+      "steps": [
+        {
+          "action": "open_spice_library",
+          "path": "fixtures/vendor.lib",
+          "pin_sides": { "VN": "bottom" }
+        },
+        { "action": "park_pointer" }
+      ],
+      "crop": {
+        "window": "Import SPICE library",
+        "padding": 2
+      }
+    },
+    {
+      "name": "theme_graphite_output",
+      "output": "theme_graphite_output.png",
+      "width": 1280,
+      "height": 800,
+      "theme": "Graphite",
+      "engine": "Nodalys",
+      "ini_file": "fixtures/tabs_1280x800.ini",
+      "steps": [
+        { "action": "open_example", "name": "hybrid_pi_model" },
+        { "action": "select_analysis", "analysis": "AC sweep" },
+        { "action": "run" },
+        { "action": "park_pointer" }
+      ]
+    },
+    {
+      "name": "theme_graphite_schematic",
+      "output": "theme_graphite_schematic.png",
+      "width": 1280,
+      "height": 800,
+      "theme": "Graphite",
+      "engine": "Nodalys",
+      "ini_file": "fixtures/tabs_1280x800.ini",
+      "steps": [
+        { "action": "open_example", "name": "hybrid_pi_model" },
+        { "action": "select_analysis", "analysis": "AC sweep" },
+        { "action": "run" },
+        { "action": "focus_window", "window": "Schematic" },
+        { "action": "park_pointer" }
+      ]
+    },
+    {
+      "name": "theme_ember_output",
+      "output": "theme_ember_output.png",
+      "width": 1280,
+      "height": 800,
+      "theme": "Ember",
+      "engine": "Nodalys",
+      "ini_file": "fixtures/tabs_1280x800.ini",
+      "steps": [
+        { "action": "open_example", "name": "hybrid_pi_model" },
+        { "action": "select_analysis", "analysis": "AC sweep" },
+        { "action": "run" },
+        { "action": "park_pointer" }
+      ]
+    },
+    {
+      "name": "theme_ember_schematic",
+      "output": "theme_ember_schematic.png",
+      "width": 1280,
+      "height": 800,
+      "theme": "Ember",
+      "engine": "Nodalys",
+      "ini_file": "fixtures/tabs_1280x800.ini",
+      "steps": [
+        { "action": "open_example", "name": "hybrid_pi_model" },
+        { "action": "select_analysis", "analysis": "AC sweep" },
+        { "action": "run" },
+        { "action": "focus_window", "window": "Schematic" },
+        { "action": "park_pointer" }
+      ]
+    },
+    {
+      "name": "theme_phosphor_output",
+      "output": "theme_phosphor_output.png",
+      "width": 1280,
+      "height": 800,
+      "theme": "Phosphor",
+      "engine": "Nodalys",
+      "ini_file": "fixtures/tabs_1280x800.ini",
+      "steps": [
+        { "action": "open_example", "name": "hybrid_pi_model" },
+        { "action": "select_analysis", "analysis": "AC sweep" },
+        { "action": "run" },
+        { "action": "park_pointer" }
+      ]
+    },
+    {
+      "name": "theme_phosphor_schematic",
+      "output": "theme_phosphor_schematic.png",
+      "width": 1280,
+      "height": 800,
+      "theme": "Phosphor",
+      "engine": "Nodalys",
+      "ini_file": "fixtures/tabs_1280x800.ini",
+      "steps": [
+        { "action": "open_example", "name": "hybrid_pi_model" },
+        { "action": "select_analysis", "analysis": "AC sweep" },
+        { "action": "run" },
+        { "action": "focus_window", "window": "Schematic" },
+        { "action": "park_pointer" }
+      ]
+    },
+    {
+      "name": "theme_oscilloscope_output",
+      "output": "theme_oscilloscope_output.png",
+      "width": 1280,
+      "height": 800,
+      "theme": "Oscilloscope",
+      "engine": "Nodalys",
+      "ini_file": "fixtures/tabs_1280x800.ini",
+      "steps": [
+        { "action": "open_example", "name": "hybrid_pi_model" },
+        { "action": "select_analysis", "analysis": "AC sweep" },
+        { "action": "run" },
+        { "action": "park_pointer" }
+      ]
+    },
+    {
+      "name": "theme_oscilloscope_schematic",
+      "output": "theme_oscilloscope_schematic.png",
+      "width": 1280,
+      "height": 800,
+      "theme": "Oscilloscope",
+      "engine": "Nodalys",
+      "ini_file": "fixtures/tabs_1280x800.ini",
+      "steps": [
+        { "action": "open_example", "name": "hybrid_pi_model" },
+        { "action": "select_analysis", "analysis": "AC sweep" },
+        { "action": "run" },
+        { "action": "focus_window", "window": "Schematic" },
+        { "action": "park_pointer" }
+      ]
+    },
+    {
+      "name": "theme_cyber_slate_output",
+      "output": "theme_cyber_slate_output.png",
+      "width": 1280,
+      "height": 800,
+      "theme": "Cyber Slate",
+      "engine": "Nodalys",
+      "ini_file": "fixtures/tabs_1280x800.ini",
+      "steps": [
+        { "action": "open_example", "name": "hybrid_pi_model" },
+        { "action": "select_analysis", "analysis": "AC sweep" },
+        { "action": "run" },
+        { "action": "park_pointer" }
+      ]
+    },
+    {
+      "name": "theme_cyber_slate_schematic",
+      "output": "theme_cyber_slate_schematic.png",
+      "width": 1280,
+      "height": 800,
+      "theme": "Cyber Slate",
+      "engine": "Nodalys",
+      "ini_file": "fixtures/tabs_1280x800.ini",
+      "steps": [
+        { "action": "open_example", "name": "hybrid_pi_model" },
+        { "action": "select_analysis", "analysis": "AC sweep" },
+        { "action": "run" },
+        { "action": "focus_window", "window": "Schematic" },
+        { "action": "park_pointer" }
+      ]
+    },
+    {
+      "name": "theme_blueprint_output",
+      "output": "theme_blueprint_output.png",
+      "width": 1280,
+      "height": 800,
+      "theme": "Blueprint",
+      "engine": "Nodalys",
+      "ini_file": "fixtures/tabs_1280x800.ini",
+      "steps": [
+        { "action": "open_example", "name": "hybrid_pi_model" },
+        { "action": "select_analysis", "analysis": "AC sweep" },
+        { "action": "run" },
+        { "action": "park_pointer" }
+      ]
+    },
+    {
+      "name": "theme_blueprint_schematic",
+      "output": "theme_blueprint_schematic.png",
+      "width": 1280,
+      "height": 800,
+      "theme": "Blueprint",
+      "engine": "Nodalys",
+      "ini_file": "fixtures/tabs_1280x800.ini",
+      "steps": [
+        { "action": "open_example", "name": "hybrid_pi_model" },
+        { "action": "select_analysis", "analysis": "AC sweep" },
+        { "action": "run" },
+        { "action": "focus_window", "window": "Schematic" },
+        { "action": "park_pointer" }
+      ]
+    },
+    {
+      "name": "theme_amber_output",
+      "output": "theme_amber_output.png",
+      "width": 1280,
+      "height": 800,
+      "theme": "Amber",
+      "engine": "Nodalys",
+      "ini_file": "fixtures/tabs_1280x800.ini",
+      "steps": [
+        { "action": "open_example", "name": "hybrid_pi_model" },
+        { "action": "select_analysis", "analysis": "AC sweep" },
+        { "action": "run" },
+        { "action": "park_pointer" }
+      ]
+    },
+    {
+      "name": "theme_amber_schematic",
+      "output": "theme_amber_schematic.png",
+      "width": 1280,
+      "height": 800,
+      "theme": "Amber",
+      "engine": "Nodalys",
+      "ini_file": "fixtures/tabs_1280x800.ini",
+      "steps": [
+        { "action": "open_example", "name": "hybrid_pi_model" },
+        { "action": "select_analysis", "analysis": "AC sweep" },
+        { "action": "run" },
+        { "action": "focus_window", "window": "Schematic" },
+        { "action": "park_pointer" }
+      ]
+    },
+    {
+      "name": "theme_paper_output",
+      "output": "theme_paper_output.png",
+      "width": 1280,
+      "height": 800,
+      "theme": "Paper",
+      "engine": "Nodalys",
+      "ini_file": "fixtures/tabs_1280x800.ini",
+      "steps": [
+        { "action": "open_example", "name": "hybrid_pi_model" },
+        { "action": "select_analysis", "analysis": "AC sweep" },
+        { "action": "run" },
+        { "action": "park_pointer" }
+      ]
+    },
+    {
+      "name": "theme_paper_schematic",
+      "output": "theme_paper_schematic.png",
+      "width": 1280,
+      "height": 800,
+      "theme": "Paper",
+      "engine": "Nodalys",
+      "ini_file": "fixtures/tabs_1280x800.ini",
+      "steps": [
+        { "action": "open_example", "name": "hybrid_pi_model" },
+        { "action": "select_analysis", "analysis": "AC sweep" },
+        { "action": "run" },
+        { "action": "focus_window", "window": "Schematic" },
+        { "action": "park_pointer" }
+      ]
+    },
+    {
+      "name": "theme_vintage_output",
+      "output": "theme_vintage_output.png",
+      "width": 1280,
+      "height": 800,
+      "theme": "Vintage",
+      "engine": "Nodalys",
+      "ini_file": "fixtures/tabs_1280x800.ini",
+      "steps": [
+        { "action": "open_example", "name": "hybrid_pi_model" },
+        { "action": "select_analysis", "analysis": "AC sweep" },
+        { "action": "run" },
+        { "action": "park_pointer" }
+      ]
+    },
+    {
+      "name": "theme_vintage_schematic",
+      "output": "theme_vintage_schematic.png",
+      "width": 1280,
+      "height": 800,
+      "theme": "Vintage",
+      "engine": "Nodalys",
+      "ini_file": "fixtures/tabs_1280x800.ini",
+      "steps": [
+        { "action": "open_example", "name": "hybrid_pi_model" },
+        { "action": "select_analysis", "analysis": "AC sweep" },
+        { "action": "run" },
+        { "action": "focus_window", "window": "Schematic" },
+        { "action": "park_pointer" }
+      ]
+    },
+    {
+      "name": "tutorial_search",
+      "output": "tutorial_search.png",
+      "width": 1920,
+      "height": 1080,
+      "theme": "Graphite",
+      "steps": [
+        { "action": "open_file", "path": "fixtures/rectifier_start.imcsim" },
+        { "action": "zoom_canvas", "steps": 2 },
+        { "action": "open_part_search" },
+        { "action": "type_text", "text": "dio" },
+        { "action": "wait_frames", "count": 3 }
+      ],
+      "annotations": [
+        {
+          "type": "box",
+          "from": { "pixel": [388, 48] },
+          "to": { "pixel": [694, 77] },
+          "padding": 3,
+          "filled": true
+        },
+        {
+          "type": "callout",
+          "at": { "pixel": [716, 63] },
+          "number": 1,
+          "label": "Press Space & type 'dio'"
+        },
+        {
+          "type": "arrow",
+          "from": { "pixel": [738, 148] },
+          "to": { "pixel": [692, 114] },
+          "tip_gap": 5
+        },
+        {
+          "type": "callout",
+          "at": { "pixel": [754, 148] },
+          "number": 2,
+          "label": "Enter to place Diode"
+        }
+      ]
+    }
+  ]
+}
