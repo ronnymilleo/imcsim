@@ -87,6 +87,15 @@ bool AppFrame::IsQuitConfirmed() const {
  * @note    The platform backend, or a test, sets the display size, the time step and the input of the frame before.
  */
 void AppFrame::Update() {
+    Update({});
+}
+
+/**
+ * @brief   Runs one frame from ImGui::NewFrame() to ImGui::Render(), invoking an optional overlay callback just before
+ *          ImGui::Render() so foreground annotations join the draw data.
+ * @param[in] overlay  Optional callback drawn after all application windows and before ImGui::Render().
+ */
+void AppFrame::Update(const std::function<void()> &overlay) {
     ImGui::NewFrame();
     // The menu bar goes first so the dockspace fills the space left below it
     DrawMainMenuBar();
@@ -111,6 +120,9 @@ void AppFrame::Update() {
     // once it ends
     if (!ImGui::IsAnyItemActive()) {
         m_Schematic.CommitUndoStep();
+    }
+    if (overlay) {
+        overlay();
     }
     ImGui::Render();
 }
@@ -211,11 +223,43 @@ const AnalysisControls &AppFrame::GetAnalysisControls() const {
 }
 
 /**
+ * @brief   Gives the schematic editor window.
+ * @return  Mutable reference to the EditorWindow.
+ */
+EditorWindow &AppFrame::GetEditorWindow() {
+    return m_EditorWindow;
+}
+
+/**
+ * @brief   Gives the schematic editor window.
+ * @return  Const reference to the EditorWindow.
+ */
+const EditorWindow &AppFrame::GetEditorWindow() const {
+    return m_EditorWindow;
+}
+
+/**
+ * @brief   Gives the Output window.
+ * @return  Mutable reference to the OutputWindow.
+ */
+OutputWindow &AppFrame::GetOutputWindow() {
+    return m_OutputWindow;
+}
+
+/**
  * @brief   Gives the Output window, to read which result it shows.
  * @return  The window of the results.
  */
 const OutputWindow &AppFrame::GetOutputWindow() const {
     return m_OutputWindow;
+}
+
+/**
+ * @brief   Gives the transient playback state shared by the editor and the Output window.
+ * @return  Mutable reference to the TransientPlayback.
+ */
+TransientPlayback &AppFrame::GetPlayback() {
+    return m_Playback;
 }
 
 /**
@@ -232,6 +276,30 @@ const ResultStore &AppFrame::GetResults() const {
  */
 Schematic &AppFrame::GetSchematic() {
     return m_Schematic;
+}
+
+/**
+ * @brief   Opens or closes one of the auxiliary windows by its window title (such as "Bill of Materials" or "Link
+ *          Budget").
+ * @param[in] title    Window title matching AppWindow::GetWindowTitle().
+ * @param[in] is_open  Whether the window should be open and focused.
+ */
+void AppFrame::SetToolWindowOpen(const std::string_view title, const bool is_open) {
+    for (AppWindow *window : {static_cast<AppWindow *>(&m_PropertiesWindow),
+                              static_cast<AppWindow *>(&m_NetlistWindow),
+                              static_cast<AppWindow *>(&m_SimulationWindow),
+                              static_cast<AppWindow *>(&m_OutputWindow),
+                              static_cast<AppWindow *>(&m_PreferencesWindow),
+                              static_cast<AppWindow *>(&m_LinkBudgetWindow),
+                              static_cast<AppWindow *>(&m_ExplainWindow),
+                              static_cast<AppWindow *>(&m_BomWindow)}) {
+        if (window->GetWindowTitle() == title) {
+            window->SetOpen(is_open);
+            if (is_open) {
+                window->Focus();
+            }
+        }
+    }
 }
 
 /**

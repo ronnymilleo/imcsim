@@ -267,6 +267,23 @@ PlotSpan TransientTab::GetClippedMeasuredSpan() const {
 }
 
 /**
+ * @brief   Places and shows the two vertical measurement cursors at the requested times.
+ * @param[in] cursor_a  Time of cursor A in seconds.
+ * @param[in] cursor_b  Time of cursor B in seconds.
+ */
+void TransientTab::SetCursors(const double cursor_a, const double cursor_b) {
+    m_Cursors = {.Shown = true, .Placed = true, .A = cursor_a, .B = cursor_b};
+}
+
+/**
+ * @brief   Selects the Transient plot X axis (Time or a measured/math trace for XY / Lissajous plotting).
+ * @param[in] selection  Target XAxisSelection.
+ */
+void TransientTab::SetXAxis(XAxisSelection selection) {
+    m_XAxis = std::move(selection);
+}
+
+/**
  * @brief   Advances active transient audio playback and synchronizes the shared playhead.
  */
 void TransientTab::UpdateAudio() {

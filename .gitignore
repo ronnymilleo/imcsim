@@ -8,6 +8,7 @@ imgui.ini
 *.imcsim
 !app-gui/examples/*.imcsim
 !app-gui/ready_blocks/*.imcsim
+!tests/fixtures/*.imcsim
 !tools/docs_images/fixtures/*.imcsim
 /graphify-out/
 .vs

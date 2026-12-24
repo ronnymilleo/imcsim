@@ -22,10 +22,10 @@ target_include_directories(imcsim-tests
             ${PROJECT_SOURCE_DIR}/nodalys/tests
 )
 
-# The circuits that tools/gui_check opens besides the examples, which the tests of the headless frame open as well
+# Fixture schematics and data files opened by the headless AppFrame tests besides the built-in examples
 target_compile_definitions(imcsim-tests
         PRIVATE
-            IMCSIM_GUI_CHECK_FIXTURES="${PROJECT_SOURCE_DIR}/tools/gui_check/fixtures"
+            IMCSIM_TEST_FIXTURES="${PROJECT_SOURCE_DIR}/tests/fixtures"
 )
 
 target_link_libraries(imcsim-tests

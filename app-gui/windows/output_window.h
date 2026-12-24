@@ -84,6 +84,9 @@ public:
     void UpdateAudio();
     void StopAudio();
     const PinnedReferenceTraces &GetReferences() const;
+    void OpenExportPopup();
+    void SetTransientCursors(double cursor_a, double cursor_b);
+    void SetTransientXAxis(XAxisSelection selection);
 
 private:
     Schematic &m_Schematic;
@@ -122,6 +125,7 @@ private:
     std::vector<PlotTab> m_OtherTabs; ///< The tabs without a result, which More lists.
 
     PlotExporter m_Exporter;
+    bool m_IsExportPopupRequested = false; ///< Opens the Export popup from DrawExportButton() on the next frame.
     WavExportControl m_WavExport;
     PinnedReferenceTraces m_References;
     /// Document version matching m_References; replacing the schematic clears pinned traces.

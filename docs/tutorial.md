@@ -136,6 +136,13 @@ output. The next plots use this transient.
 
 ![A math channel: the power V(2) × I(R1), with its statistics in the panel](images/tutorial_math.png)
 
+- **XY and Lissajous plots**: in the Transient or DC sweep header row, switch the X-axis selector from `Time` (or the
+  swept source) to any measured trace or math channel. Every remaining checked trace is plotted against that X trace,
+  with its minimum and maximum bounds listed below — useful for RC phase ellipses, diode/transistor transfer curves and
+  hysteresis loops.
+
+![Plotting V(2) against V(1) in XY mode to inspect the phase ellipse of an RC low-pass filter](images/tutorial_xy.png)
+
 ## 8. Other analyses
 
 - **Operating point**: the DC voltages of every node, shown on the schematic and, with the currents, in the Output
@@ -169,14 +176,22 @@ The [analyses guide](guide/analyses.md) explains each of them in detail.
 
 View > Analysis Settings keeps the settings of the selected analysis open in a window, if you prefer them in view.
 
-## 9. Export and save
+## 9. Export, BOM and save
 
-Export... at the right of the Output tabs saves the plot of the current tab:
+`Export...` at the right of the Output tabs saves the plot of the current tab, and `Copy for AI` beside it copies a
+compact Markdown bundle of the netlist, active analysis settings and key result statistics to the clipboard:
 
 - **SVG image**: redrawn from the data, so it stays sharp at any size; light for print, or dark.
 - **CSV table**: every sample of every measured trace, math channels included.
+- **WAV audio** (Transient): renders any measured trace or math channel to mono WAV audio (optionally convolved through
+  a cabinet impulse response), matching the real-time `Listen` bar under the transient plot.
 
-![The plot export options](images/tutorial_export.png)
+![Copying a circuit summary for AI or exporting the transient plot as SVG, CSV or WAV](images/tutorial_export.png)
+
+Tools > Bill of Materials groups every physical part of the schematic by component type and value or model, sorted in
+natural designator order (`R1`, `R2`, `R10`), ready to copy as a Markdown table or export to CSV:
+
+![The Bill of Materials window listing the rectifier parts with Markdown and CSV export buttons](images/tutorial_bom.png)
 
 File > Export Schematic... saves the circuit as an SVG image with its probes in the colors of the traces, so the
 schematic and the plots read as one figure.
@@ -186,8 +201,8 @@ analysis, and the measured nodes and currents, so reopening it is one F5 away fr
 
 ## Where to go next
 
-- Open the other examples in File > Examples, sorted into Basics, Diodes, Transistors, Op-amps, Switching,
-  Transformers, Digital and Blocks; each has its analyses and measurements set up.
+- Open the other examples in File > Examples, sorted into Basics, Diodes, Transistors, Op-amps, Audio, Switching,
+  Protection, Transformers, Transmission lines, Digital and Blocks; each has its analyses and measurements set up.
 - Group part of a circuit into a block you can place again, with pins and parameters, or bring in a vendor's op-amp
   or diode with File > Import SPICE Library: the [editor guide](guide/editor.md#blocks) explains both, and the Blocks
   examples show them.

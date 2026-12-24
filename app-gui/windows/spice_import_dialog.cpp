@@ -70,6 +70,25 @@ void SpiceImportDialog::Open(std::string file_name, Core::SpiceLibrary library) 
 }
 
 /**
+ * @brief   Places a named pin of any chosen subcircuit onto the requested block edge.
+ * @param[in] pin_name  Pin label as suggested or edited in the pin table, such as "VN".
+ * @param[in] side      Target block edge.
+ * @return  True when at least one matching pin was updated.
+ */
+bool SpiceImportDialog::SetPinSide(const std::string_view pin_name, const Core::PinSide side) {
+    bool updated = false;
+    for (Choice &choice : m_Choices) {
+        for (SavedSubcircuitPin &pin : choice.Pins) {
+            if (pin.Name == pin_name) {
+                pin.Side = side;
+                updated = true;
+            }
+        }
+    }
+    return updated;
+}
+
+/**
  * @brief   Draws the dialog while it is open: every subcircuit of the library with a box to pick it, a picked one with
  *          its pins to name and place, and the device models.
  * @return  What the user picked, in the frame they confirm it; no value otherwise.

@@ -34,6 +34,7 @@ class SpiceImportDialog {
 public:
     // Opening
     void Open(std::string file_name, Core::SpiceLibrary library);
+    bool SetPinSide(std::string_view pin_name, Core::PinSide side);
 
     // Frame
     std::optional<SpiceImportResult> Draw();

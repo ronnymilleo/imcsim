@@ -9,9 +9,9 @@
 Immediate Mode Circuit Simulator, built with Dear ImGui and SDL3. Circuits are simulated with
 [ngspice](https://ngspice.sourceforge.io/) or with Nodalys, the solver built into imcsim.
 
-![imcsim with an RC low-pass filter driven by a 1 kHz sine: the schematic with its probed nodes and their voltages at
-the playhead on the left, and the transient of both nodes with their statistics in the Output window on the
-right](docs/images/screenshot.png)
+![imcsim simulating a single-ended Class-A tube guitar amplifier on Nodalys: a 12AX7 triode preamp and EL84 power
+pentode with glowing filaments on the left, and the input, preamp, speaker and plate-current waveforms with audio
+auditioning and statistics in the Output window on the right](docs/images/screenshot.png)
 
 New to imcsim? The [tutorial](docs/tutorial.md) builds, simulates and exports a first circuit in about ten minutes.
 
@@ -23,16 +23,18 @@ New to imcsim? The [tutorial](docs/tutorial.md) builds, simulates and exports a 
   tabs and keep their layout across sessions, with a command bar, part rail and quick search (`Space`).
 - **Drafting & organization**: IEC and ANSI symbols, optional terminal numbers, E6–E192 standard values, net labels,
   physical buses, multi-selection, undo/redo and JSON schematics saved with all analysis settings.
-- **Hierarchy & reuse**: reusable schematic blocks with edge pins and instance parameters, nested block editing, and
-  vendor SPICE subcircuits imported from libraries (`.include`/`.lib` kept self-contained in the schematic).
-- **Themes & examples**: 9 color themes (7 dark, 2 light) and 69 built-in example circuits across analog, audio, power, RF,
-  digital and hierarchical designs (including a guitar distortion pedal and a single-ended Class-A tube guitar amplifier).
+- **Hierarchy & reuse**: reusable schematic blocks with edge pins and instance parameters, nested block editing,
+  classic Fender/Marshall/Vox ready tone-stack blocks, and vendor SPICE subcircuits imported from libraries
+  (`.include`/`.lib` kept self-contained in the schematic).
+- **Themes & examples**: 9 color themes (7 dark, 2 light) and 70 built-in example circuits across analog, audio, power,
+  RF, digital and hierarchical designs (including guitar tone stacks, a guitar distortion pedal and a single-ended
+  Class-A tube guitar amplifier).
 
 ### Components & Models
 
 - **Passives & sources**: resistors, capacitors, inductors, potentiometers (Linear B, Logarithmic A and Reverse-log C
-  tapers), transformers, DC/AC/Pulse/EXP/PWL sources (with CSV and WAV import), SFFM, AM, seedable Noise/Random
-  transient sources, controlled sources and behavioral `V=`/`I=` expressions.
+  tapers), transformers, DC/AC/Pulse/EXP/PWL sources (with built-in test signal presets, CSV and WAV import), SFFM, AM,
+  seedable Noise/Random transient sources, controlled sources and behavioral `V=`/`I=` expressions.
 - **Semiconductors & fidelity**: diodes, Zeners, LEDs, BJTs, JFETs (`NJF`/`PJF`), MOSFETs and VDMOS with ready models,
   custom SPICE parameters or imported `.model` cards, plus per-component **Ideal vs Real fidelity** and
   voltage/current/power rating warnings.
@@ -56,13 +58,15 @@ New to imcsim? The [tutorial](docs/tutorial.md) builds, simulates and exports a 
 
 ### Plots, Diagnostics & Exports
 
-- **Interactive plots**: dual draggable cursors, live measurements table (`.meas`-style statistics, peak-to-peak, RMS,
-  bandwidth, phase margin), math channels (including complex AC expressions and named nets) and FFT/THD spectrum.
+- **Interactive plots**: dual draggable cursors, XY / Lissajous mode, live measurements table (`.meas`-style
+  statistics, peak-to-peak, RMS, bandwidth, phase margin), math channels (including complex AC expressions and named
+  nets) and FFT/THD spectrum.
 - **Diagnostics & overlays**: Convergence View, Explain Mode (MNA stamps), schematic node/voltage/current heat maps,
   part power coloring, logic analyzer lanes, bus decoding and Logic Lights.
-- **Exports & audio**: light/dark SVG plots, SVG schematics with colored probes, CSV tables, Touchstone `.sNp` files,
-  mono **WAV audio export**, real-time SDL3 **Listen** auditioning, and **cabinet/amp IR convolution** (with a bundled
-  CC0 4x12 British cabinet IR).
+- **Exports, BOM & AI**: light/dark SVG plots (including 2-D/3-D AC Heat Map SVG/CSV export), SVG schematics with
+  colored probes, CSV tables, Touchstone `.sNp` files, **Bill of Materials** (`Markdown`/`CSV`), one-click **Copy for
+  AI** circuit & results summaries, mono **WAV audio export**, real-time SDL3 **Listen** auditioning, and
+  **cabinet/amp IR convolution** (with a bundled CC0 4x12 British cabinet IR).
 
 ### Dual Simulation Engines
 
@@ -70,6 +74,17 @@ New to imcsim? The [tutorial](docs/tutorial.md) builds, simulates and exports a 
   engine (also shipped as the standalone `nodalys` CLI), verified against closed-form solutions and ngspice.
 
 ## Screenshots
+
+Classic Fender Blackface, Marshall Plexi and Vox AC30 passive guitar tone stacks compared side by side in an AC sweep
+from 20 Hz to 20 kHz:
+
+![Three passive guitar tone stack blocks driven in parallel, with their signature mid-scoop magnitude and phase curves
+in the Output window](docs/images/guitar_tone_stacks.png)
+
+Harmonic Balance Load-Pull of a Class-A BJT RF stage on Nodalys, plotting constant output-power and power-added
+efficiency contours across the Smith chart:
+
+![A 2N3904 Class-A RF stage and its Harmonic Balance load-pull contours on the Smith chart](docs/images/load_pull.png)
 
 Bode plot of a common-emitter stage next to its hybrid-pi model, with the peak and the -3 dB band of each response in
 the table under the plots:
@@ -124,7 +139,6 @@ in the project's backlog.
 
 - **Electrothermal simulation**: self-heating thermal networks coupled with semiconductor and power-device models
 - **Verilog / Verilator co-simulation**: Verilog modules placed as schematic parts and simulated alongside analog circuits
-- **1.0.0 stabilization**: API/file-format polish, convergence hardening and release readiness
 
 ## License
 
