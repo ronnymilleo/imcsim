@@ -6,6 +6,7 @@
 #ifndef IMCSIM_AC_HEATMAP_VIEW_H
 #define IMCSIM_AC_HEATMAP_VIEW_H
 
+#include "plots/plot_export.h"
 #include "results/ac_heatmap.h"
 #include "results/result_store.h"
 #include <cstddef>
@@ -24,6 +25,8 @@ struct HeatmapViewState {
 };
 
 void DrawACSweepHeatmap(const ResultStore &results, HeatmapViewState &state);
+bool CanExportACSweepHeatmap(const ResultStore &results, const HeatmapViewState &state);
+ExportFigure BuildACSweepHeatmapFigure(const ResultStore &results, const HeatmapViewState &state);
 
 } // namespace GUI
 

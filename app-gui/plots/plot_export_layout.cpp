@@ -72,6 +72,16 @@ ValueRange FindXRange(const ExportFigure &figure) {
             range.High = std::max(range.High, x);
         }
     }
+    for (const ExportPanel &panel : figure.Panels) {
+        for (const ExportSeries &series : panel.Series) {
+            for (const double x : series.Xs) {
+                if (IsShownOnAxis(x, figure.XLogarithmic)) {
+                    range.Low = std::min(range.Low, x);
+                    range.High = std::max(range.High, x);
+                }
+            }
+        }
+    }
     if (!(range.Low <= range.High)) {
         return figure.XLogarithmic ? ValueRange{1.0, 10.0} : ValueRange{0.0, 1.0};
     }
@@ -93,9 +103,10 @@ FindYRange(const ExportFigure &figure, const ExportPanel &panel, const std::size
         if (series.Axis != axis) {
             continue;
         }
-        const std::size_t count = std::min(series.Values.size(), figure.Xs.size());
+        const std::vector<double> &xs = series.Xs.empty() ? figure.Xs : series.Xs;
+        const std::size_t count = std::min(series.Values.size(), xs.size());
         for (std::size_t index = 0; index < count; ++index) {
-            const double x = figure.Xs[index];
+            const double x = xs[index];
             const double y = series.Values[index];
             if (IsShownOnAxis(y, logarithmic) && x >= x_range.Low && x <= x_range.High) {
                 range.Low = std::min(range.Low, y);

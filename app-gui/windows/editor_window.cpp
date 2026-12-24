@@ -212,6 +212,79 @@ void EditorWindow::DrawViewMenuItems() {
 }
 
 /**
+ * @brief   Returns the transform of the most recently drawn canvas frame.
+ * @return  Active world-to-screen transform, or none before the first frame is drawn.
+ */
+std::optional<ViewTransform> EditorWindow::GetLastCanvasView() const {
+    return m_LastCanvasView;
+}
+
+/**
+ * @brief   Returns the top-left screen coordinates of the most recently drawn canvas frame.
+ * @return  Canvas screen origin in pixels.
+ */
+ImVec2 EditorWindow::GetLastCanvasOrigin() const {
+    return m_LastCanvasOrigin;
+}
+
+/**
+ * @brief   Returns the pixel dimensions of the most recently drawn canvas frame.
+ * @return  Canvas screen size in pixels.
+ */
+ImVec2 EditorWindow::GetLastCanvasSize() const {
+    return m_LastCanvasSize;
+}
+
+/**
+ * @brief   Returns the schematic currently shown in the editor (either the root document or an open block).
+ * @return  Const reference to the active Schematic.
+ */
+const Schematic &EditorWindow::GetShownSchematic() const {
+    return m_Navigator.GetShown();
+}
+
+/**
+ * @brief   Returns the schematic currently shown in the editor (either the root document or an open block).
+ * @return  Mutable reference to the active Schematic.
+ */
+Schematic &EditorWindow::GetShownSchematic() {
+    return m_Navigator.GetShown();
+}
+
+/**
+ * @brief   Queues an editor command to execute on the next Update().
+ * @param[in] command  Command to run.
+ */
+void EditorWindow::RequestEditorCommand(const EditorCommand command) {
+    m_RequestedCommand = command;
+}
+
+/**
+ * @brief   Opens the command-bar part search popup on the next frame, as pressing Space over the canvas does.
+ */
+void EditorWindow::OpenPartSearch() {
+    m_PartPicker.RequestOpen();
+}
+
+/**
+ * @brief   Reads a SPICE library file directly and opens the Import SPICE library modal dialog on it.
+ * @param[in] path  Path to the SPICE library file.
+ */
+void EditorWindow::OpenSpiceLibraryFile(const std::filesystem::path &path) {
+    m_Files.ImportSpiceFile(path);
+}
+
+/**
+ * @brief   Updates a pin's block edge inside an open Import SPICE library dialog.
+ * @param[in] pin_name  Pin name in the dialog table.
+ * @param[in] side      Target block edge.
+ * @return  True when a matching pin was updated.
+ */
+bool EditorWindow::SetSpiceImportPinSide(const std::string_view pin_name, const Core::PinSide side) {
+    return m_SpiceImport.SetPinSide(pin_name, side);
+}
+
+/**
  * @brief   Draws the frame of the editor: the rail, then the canvas, whose input runs before the schematic is drawn and
  *          whose mode draws its preview over it, then the bars and menus over the canvas.
  */
@@ -278,11 +351,11 @@ EditorWindow::CanvasFrame EditorWindow::BeginCanvas() {
     // During a live run the wheel over a potentiometer turns it instead of zooming
     const bool is_turning_part = live_part && live_part->Action == LiveAction::TURN;
     m_View.HandlePanAndZoom(origin, hovered && !is_turning_part, ImGui::IsItemActive());
-    return {.Origin = origin,
-            .Size = size,
-            .View = m_View.GetTransform(origin),
-            .IsHovered = hovered,
-            .HoveredLivePart = live_part};
+    const ViewTransform view = m_View.GetTransform(origin);
+    m_LastCanvasView = view;
+    m_LastCanvasOrigin = origin;
+    m_LastCanvasSize = size;
+    return {.Origin = origin, .Size = size, .View = view, .IsHovered = hovered, .HoveredLivePart = live_part};
 }
 
 /**

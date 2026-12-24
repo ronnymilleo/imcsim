@@ -215,6 +215,19 @@ void SchematicFileActions::ImportSpiceLibrary() {
 }
 
 /**
+ * @brief   Reads a SPICE library file directly and opens the import dialog on its subcircuits and device models.
+ * @param[in] path  Path to the SPICE library file.
+ */
+void SchematicFileActions::ImportSpiceFile(const std::filesystem::path &path) {
+    Core::SpiceLibrary library = Core::ReadSpiceLibraryFile(path, ReadTextFile);
+    if (library.Subcircuits.empty() && library.Models.empty()) {
+        ShowMessages(std::format("Nothing to import from {}", path.filename().string()), std::move(library.Warnings));
+        return;
+    }
+    m_Hooks.OpenSpiceLibrary(path.filename().string(), std::move(library));
+}
+
+/**
  * @brief   Opens the popup that exports the schematic as an SVG image.
  * @note    Call it from where DrawPopups() runs, so ImGui finds the popup in the same ID stack.
  */
@@ -357,19 +370,6 @@ void SchematicFileActions::ImportFile(const std::filesystem::path &path) {
                      group->Warnings);
     }
     m_Hooks.PlaceGroup(std::move(*group));
-}
-
-/**
- * @brief   The subcircuits of the library, with the files it includes, go to the editor, which asks which to import; a
- *          file with none only says why.
- */
-void SchematicFileActions::ImportSpiceFile(const std::filesystem::path &path) {
-    Core::SpiceLibrary library = Core::ReadSpiceLibraryFile(path, ReadTextFile);
-    if (library.Subcircuits.empty() && library.Models.empty()) {
-        ShowMessages(std::format("Nothing to import from {}", path.filename().string()), std::move(library.Warnings));
-        return;
-    }
-    m_Hooks.OpenSpiceLibrary(path.filename().string(), std::move(library));
 }
 
 /**

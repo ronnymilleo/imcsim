@@ -16,6 +16,7 @@
 #include "schematic/examples.h"
 #include "schematic/preferences.h"
 #include "schematic/schematic.h"
+#include "windows/bom_window.h"
 #include "windows/editor_window.h"
 #include "windows/explain_window.h"
 #include "windows/link_budget_window.h"
@@ -28,6 +29,7 @@
 
 #include <cstddef>
 #include <filesystem>
+#include <functional>
 #include <string>
 
 namespace GUI {
@@ -52,6 +54,7 @@ public:
     std::string GetWindowTitle() const;
     bool IsQuitConfirmed() const;
     void Update();
+    void Update(const std::function<void()> &overlay);
     void StopAudio();
 
     // Preferences
@@ -67,9 +70,14 @@ public:
     // State
     AnalysisControls &GetAnalysisControls();
     const AnalysisControls &GetAnalysisControls() const;
+    EditorWindow &GetEditorWindow();
+    const EditorWindow &GetEditorWindow() const;
+    OutputWindow &GetOutputWindow();
     const OutputWindow &GetOutputWindow() const;
+    TransientPlayback &GetPlayback();
     const ResultStore &GetResults() const;
     Schematic &GetSchematic();
+    void SetToolWindowOpen(std::string_view title, bool is_open);
 
 private:
     // Frame state
@@ -112,6 +120,7 @@ private:
     PreferencesWindow m_PreferencesWindow{m_Preferences};
     LinkBudgetWindow m_LinkBudgetWindow{&m_Schematic};
     ExplainWindow m_ExplainWindow{m_Schematic, m_Results};
+    BomWindow m_BomWindow{m_Schematic};
 
     // Preferences
     void ApplyPreferences();
