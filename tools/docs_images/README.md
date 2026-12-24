@@ -60,8 +60,3 @@ Each shot may include an `"annotations"` array of foreground overlay items:
   - `{"pixel": [171, 55]}` — explicit viewport pixel coordinates.
 - Styling: `"number"` (1, 2, 3...), `"label"` (high-contrast pill caption), `"color"` (`"#FF4D4F"` default),
   `"padding"`, `"radius"`, `"size"`, `"thickness"`, `"rounding"`, `"tip_gap"` and `"filled"`.
-
-## Note on `lib.sh` and `fake_zenity/`
-
-`lib.sh` and `fake_zenity/` are retained because the live desktop smoke test (`tools/gui_check/run.sh`) sources them on
-Linux/Hyprland. Documentation image generation itself uses only `update_all.py` and `shots.json`.

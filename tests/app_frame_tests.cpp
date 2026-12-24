@@ -1,8 +1,7 @@
 /**
  * @file    app_frame_tests.cpp
  * @brief   Tests for the frame of the application run with no window: circuits opened, analyses run with the run key
- *          and their results read back, edits that drop them, and live runs with parts set by hand, as tools/gui_check
- *          does on the real program.
+ *          and their results read back, edits that drop them, and live runs with parts set by hand.
  */
 
 #include "app_frame.h"
@@ -47,7 +46,7 @@ constexpr auto FRAME_PAUSE = 2ms;
 constexpr int SETTLING_FRAMES = 3;
 /// The title of the editor window, which takes the keys of the selection while it has the focus.
 constexpr const char *EDITOR_WINDOW_TITLE = "Schematic";
-/// Notches of the mouse wheel that turn the potentiometer of the live run, as tools/gui_check turns it.
+/// Notches of the mouse wheel that turn the potentiometer of the live run.
 constexpr float WIPER_NOTCHES = 3.0f;
 
 /**
@@ -55,7 +54,7 @@ constexpr float WIPER_NOTCHES = 3.0f;
  * @brief   A circuit run with the analysis it was saved with, and how its result shows.
  */
 struct CircuitRun {
-    std::string_view Circuit; ///< An example, or else a circuit of tools/gui_check/fixtures, without its extension.
+    std::string_view Circuit; ///< An example, or else a circuit of tests/fixtures, without its extension.
     GUI::Analysis Analysis;   ///< What the circuit was saved to run, which the run key starts.
     GUI::PlotTab Tab;         ///< The tab of the Output window that shows the result.
     /// What ngspice says when it refuses the run, which Nodalys makes; empty when both engines run it.
@@ -70,7 +69,7 @@ struct CircuitRun {
 /// the 12 ms it was saved with take over two minutes on Nodalys under ThreadSanitizer.
 constexpr double DECADE_COUNTER_STOP_TIME = 3e-3;
 
-/// The analyses section of tools/gui_check: every analysis on a circuit made for it.
+/// Every analysis run on a circuit made for it.
 constexpr std::array ANALYSIS_RUNS = {
     CircuitRun{"voltage_divider", GUI::Analysis::OPERATING_POINT, GUI::PlotTab::OPERATING_POINT},
     CircuitRun{"led_driver", GUI::Analysis::TRANSIENT, GUI::PlotTab::TRANSIENT},
@@ -96,12 +95,12 @@ constexpr std::array ANALYSIS_RUNS = {
 };
 
 /**
- * @brief   Finds a circuit of tools/gui_check/fixtures.
+ * @brief   Finds a circuit of tests/fixtures.
  * @param[in] circuit  The name of the file, without its extension.
  * @return  The path of the file, which may not exist.
  */
 std::filesystem::path GetFixturePath(const std::string_view circuit) {
-    return std::filesystem::path(IMCSIM_GUI_CHECK_FIXTURES) / std::format("{}.imcsim", circuit);
+    return std::filesystem::path(IMCSIM_TEST_FIXTURES) / std::format("{}.imcsim", circuit);
 }
 
 /**
@@ -178,8 +177,8 @@ public:
     }
 
     /**
-     * @brief   Opens an example as File > Examples does, or else a circuit of tools/gui_check/fixtures as File > Open
-     *          does once its dialog answers, then runs a frame so the request is handled and the preferences applied.
+     * @brief   Opens an example as File > Examples does, or else a circuit of tests/fixtures as File > Open does once
+     *          its dialog answers, then runs a frame so the request is handled and the preferences applied.
      * @param[in] circuit  The name of the file, without its extension.
      */
     void Open(const std::string_view circuit) {
@@ -338,7 +337,7 @@ TEST_CASE("A path that is missing or holds no schematic leaves the schematic as 
     // A CSV of the fixtures can be read, but it is not a schematic
     const std::filesystem::path path =
         GENERATE(GetFixturePath("no_such_circuit"),
-                 std::filesystem::path(IMCSIM_GUI_CHECK_FIXTURES) / "pwl_sine_100_points.csv");
+                 std::filesystem::path(IMCSIM_TEST_FIXTURES) / "pwl_sine_100_points.csv");
     INFO(path.string());
     HeadlessApp app(GUI::SimulationEngine::NODALYS);
     GUI::AppFrame &frame = app.GetFrame();
