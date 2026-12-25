@@ -6,7 +6,7 @@
 # =============================================================================
 
 PROJECT_NAME           = "imcsim"
-PROJECT_NUMBER         = "1.0.0"
+PROJECT_NUMBER         = "1.0.1"
 PROJECT_BRIEF          = "Immediate Mode Circuit Simulator & Nodalys C++23 Engine"
 PROJECT_LOGO           = packaging/imcsim.svg
 PROJECT_ICON           = packaging/imcsim.svg

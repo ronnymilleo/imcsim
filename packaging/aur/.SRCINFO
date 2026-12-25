@@ -1,6 +1,6 @@
 pkgbase = imcsim
 	pkgdesc = Circuit simulator with an immediate mode interface, powered by ngspice
-	pkgver = 1.0.0
+	pkgver = 1.0.1
 	pkgrel = 1
 	url = https://github.com/ronnymilleo/imcsim
 	arch = x86_64
@@ -39,7 +39,7 @@ pkgbase = imcsim
 	optdepends = pipewire: audio playback via PipeWire
 	optdepends = libpulse: audio playback via PulseAudio
 	optdepends = alsa-lib: audio playback via ALSA
-	source = imcsim::git+https://github.com/ronnymilleo/imcsim.git#tag=v1.0.0
+	source = imcsim::git+https://github.com/ronnymilleo/imcsim.git#tag=v1.0.1
 	source = SDL::git+https://github.com/libsdl-org/SDL.git
 	source = imgui::git+https://github.com/ocornut/imgui.git
 	source = implot::git+https://github.com/epezent/implot.git
