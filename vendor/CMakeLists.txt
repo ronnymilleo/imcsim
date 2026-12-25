@@ -11,12 +11,13 @@ set(SDL_TEST_LIBRARY OFF)
 set(SDL_TESTS OFF)
 set(SDL_EXAMPLES OFF)
 # Audio stays on for transient waveform playback; on Linux SDL3 dynamically loads PipeWire, PulseAudio and ALSA via
-# dlopen (no new DT_NEEDED dependencies), and Windows/macOS use built-in WASAPI/CoreAudio. Other unused subsystems
-# stay out so the build does not depend on which of their libraries the machine has installed; video, GPU, dialogs
-# and the gamepad (navigation in Dear ImGui) stay in
+# dlopen (no new DT_NEEDED dependencies), and Windows/macOS use built-in WASAPI/CoreAudio. SDL_Renderer stays on as a
+# fallback (D3D11, D3D9, OpenGL, Metal and CPU software rendering) for machines without Vulkan or Direct3D 12. Other
+# unused subsystems stay out so the build does not depend on which of their libraries the machine has installed; video,
+# GPU, dialogs and the gamepad (navigation in Dear ImGui) stay in
 set(SDL_AUDIO ON)
 set(SDL_CAMERA OFF)
-set(SDL_RENDER OFF)
+set(SDL_RENDER ON)
 set(SDL_HAPTIC OFF)
 set(SDL_POWER OFF)
 set(SDL_SENSOR OFF)
@@ -36,6 +37,7 @@ add_library(imgui
             ${IMGUI_DIR}/imgui_widgets.cpp
             ${IMGUI_DIR}/imgui_demo.cpp
             ${IMGUI_DIR}/backends/imgui_impl_sdlgpu3.cpp
+            ${IMGUI_DIR}/backends/imgui_impl_sdlrenderer3.cpp
             ${IMGUI_DIR}/backends/imgui_impl_sdl3.cpp
             ${IMGUI_DIR}/misc/cpp/imgui_stdlib.cpp
 )

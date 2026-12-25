@@ -28,7 +28,13 @@ int main(const int argc, char **argv) {
         return GUI::RunScreenshotManifest(**screenshot_cli);
     }
 
-    GUI::Application app;
+    const auto app_options = GUI::ParseApplicationCli(argc, argv);
+    if (!app_options) {
+        std::println(stderr, "Error: {}", app_options.error());
+        return EXIT_FAILURE;
+    }
+
+    GUI::Application app(*app_options);
     int result = app.Init();
     if (result == EXIT_SUCCESS) {
         result = app.Run();
