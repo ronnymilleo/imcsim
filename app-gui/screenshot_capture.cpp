@@ -5,6 +5,7 @@
 
 #include "screenshot_capture.h"
 
+#include "base/gpu_device.h"
 #include "base/imgui_setup.h"
 #include "base/theme.h"
 #include "imgui.h"
@@ -147,12 +148,9 @@ std::expected<void, std::string> OffscreenCapture::Init() {
     }
     m_HasSDL = true;
 
-    m_Device = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_DXIL | SDL_GPU_SHADERFORMAT_MSL
-                                       | SDL_GPU_SHADERFORMAT_METALLIB,
-                                   false,
-                                   nullptr);
+    m_Device = CreateGPUDevice(false);
     if (m_Device == nullptr) {
-        return std::unexpected(std::format("SDL_CreateGPUDevice failed: {}", SDL_GetError()));
+        return std::unexpected(std::format("SDL_CreateGPUDeviceWithProperties failed: {}", SDL_GetError()));
     }
 
     IMGUI_CHECKVERSION();
