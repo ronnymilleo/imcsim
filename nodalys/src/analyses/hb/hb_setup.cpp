@@ -180,8 +180,8 @@ std::expected<void, std::string> ValidateDevices(const CompiledCircuit &compiled
             }
         } else if (const NonlinearDevice *nonlinear = device->AsNonlinear();
                    nonlinear != nullptr && !nonlinear->SupportsHarmonicBalance()) {
-            return std::unexpected("Harmonic Balance does not support hysteretic switches or relays, nor a "
-                                   "behavioral source that reads time");
+            return std::unexpected("Harmonic Balance does not support hysteretic switches, relays, or bucket-brigade "
+                                   "delay lines, nor a behavioral source that reads time");
         }
     }
     return {};
