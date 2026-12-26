@@ -13,6 +13,7 @@
 #include "plots/plot_types.h"
 #include "plots/reference_traces.h"
 #include "plots/statistics_table.h"
+#include "plots/trace_decimation.h"
 #include "plots/trace_fit_state.h"
 #include "results/playback.h"
 #include "schematic/schematic.h"
@@ -65,6 +66,7 @@ float PlotHeight(int plot_count);
 ImPlotAxisFlags VoltageAxisFlags(bool has_voltages, bool has_other_traces);
 void SetNextFits(const TraceFits &fits, const std::vector<MathTrace> &math = {});
 void SetupLogFrequencyAxis(PlotSpan *shared_view);
+std::optional<DecimatedTrace> DecimateForCurrentPlot(std::span<const double> xs, std::span<const double> ys);
 
 // Traces
 void PlotNodes(const std::vector<double> &xs,

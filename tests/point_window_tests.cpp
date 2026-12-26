@@ -44,7 +44,8 @@ TEST_CASE("A result that fits the plot is shown whole, and a long one by a windo
 
     // The user can ask for a window from the smallest to the largest size
     CHECK(GUI::ClampWindow(1'000'000, 0, GUI::MIN_WINDOW_POINTS).Count == 1000);
-    CHECK(GUI::ClampWindow(1'000'000, 0, GUI::MAX_WINDOW_POINTS).Count == 10'000);
+    CHECK(GUI::ClampWindow(1'000'000, 0, GUI::MAX_WINDOW_POINTS).Count == 1'000'000);
+    CHECK(GUI::ClampWindow(1'500'000, 0, GUI::MAX_WINDOW_POINTS).Count == 1'000'000);
     CHECK(GUI::ClampWindow(0, 0, 2000).Count == 0);
 }
 

@@ -98,7 +98,7 @@ flowchart TD
     app_gui_windows -->|97| app_gui_base
     app_gui_windows -->|4| app_gui_canvas
     app_gui_windows -->|4| app_gui_overlays
-    app_gui_windows -->|108| app_gui_plots
+    app_gui_windows -->|109| app_gui_plots
     app_gui_windows -->|82| app_gui_results
     app_gui_windows -->|161| app_gui_schematic
     app_gui_windows -->|3| app_gui_ui_elements

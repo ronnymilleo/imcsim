@@ -12,6 +12,7 @@
 #include "plots/plot_figures.h"
 #include "results/logic_trace.h"
 #include "results/parameter_step.h"
+#include "windows/output_tabs/plot_widgets.h"
 #include <algorithm>
 #include <cmath>
 #include <format>
@@ -85,6 +86,26 @@ std::size_t FindSteadySpread(const std::vector<std::vector<double>> &curves) {
     return widest;
 }
 
+void PlotStepLine(const std::string &id,
+                  const std::vector<double> &xs,
+                  const std::vector<double> &ys,
+                  const ImPlotSpec &spec) {
+    if (const std::optional<DecimatedTrace> decimated = DecimateForCurrentPlot(xs, ys)) {
+        if (!decimated->Xs.empty()) {
+            ImPlot::PlotLine(id.c_str(),
+                             decimated->Xs.data(),
+                             decimated->Ys.data(),
+                             static_cast<int>(decimated->Xs.size()),
+                             spec);
+        }
+        return;
+    }
+    const std::size_t count = std::min(xs.size(), ys.size());
+    if (count > 0) {
+        ImPlot::PlotLine(id.c_str(), xs.data(), ys.data(), static_cast<int>(count), spec);
+    }
+}
+
 } // namespace
 
 /**
@@ -108,7 +129,6 @@ void PlotOtherSteps(const std::vector<StepTraces> &steps,
             continue;
         }
         const StepTraces &traces = steps[step];
-        const int count = static_cast<int>(traces.Xs->size());
         for (std::size_t node = 1; node < traces.Nodes->size(); ++node) {
             if (!schematic.GetMeasurements().IsVoltageMeasured(static_cast<int>(node))
                 || std::ranges::contains(lane_nodes, static_cast<int>(node))) {
@@ -117,11 +137,7 @@ void PlotOtherSteps(const std::vector<StepTraces> &steps,
             ImPlotSpec spec;
             spec.LineColor = ImGui::ColorConvertU32ToFloat4(GetNodeColor(static_cast<int>(node)));
             spec.LineColor.w = OTHER_STEP_ALPHA;
-            ImPlot::PlotLine(std::format("##step{}v{}", step, node).c_str(),
-                             traces.Xs->data(),
-                             (*traces.Nodes)[node].data(),
-                             count,
-                             spec);
+            PlotStepLine(std::format("##step{}v{}", step, node), *traces.Xs, (*traces.Nodes)[node], spec);
         }
         if (!show_currents) {
             continue;
@@ -135,11 +151,7 @@ void PlotOtherSteps(const std::vector<StepTraces> &steps,
             ImPlotSpec spec;
             spec.LineColor = ImGui::ColorConvertU32ToFloat4(GetCurrentColor(index));
             spec.LineColor.w = OTHER_STEP_ALPHA;
-            ImPlot::PlotLine(std::format("##step{}i{}", step, index).c_str(),
-                             traces.Xs->data(),
-                             current.Values.data(),
-                             count,
-                             spec);
+            PlotStepLine(std::format("##step{}i{}", step, index), *traces.Xs, current.Values, spec);
         }
         ImPlot::SetAxes(ImAxis_X1, ImAxis_Y1);
     }
