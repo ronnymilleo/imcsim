@@ -20,6 +20,10 @@ struct DecimatedTrace {
     std::vector<double> Xs;
     std::vector<double> Ys;
 
+    /**
+     * @brief   Compares two DecimatedTrace values for equality.
+     * @return  True when both arrays match.
+     */
     bool operator==(const DecimatedTrace &) const = default;
 };
 

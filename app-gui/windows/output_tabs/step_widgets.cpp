@@ -286,24 +286,4 @@ ListStepLabels(const std::string &parameter, const std::string &unit, const std:
     return labels;
 }
 
-void PlotStepLine(const std::string &id,
-                  const std::vector<double> &xs,
-                  const std::vector<double> &ys,
-                  const ImPlotSpec &spec) {
-    if (const std::optional<DecimatedTrace> decimated = DecimateForCurrentPlot(xs, ys)) {
-        if (!decimated->Xs.empty()) {
-            ImPlot::PlotLine(id.c_str(),
-                             decimated->Xs.data(),
-                             decimated->Ys.data(),
-                             static_cast<int>(decimated->Xs.size()),
-                             spec);
-        }
-        return;
-    }
-    const std::size_t count = std::min(xs.size(), ys.size());
-    if (count > 0) {
-        ImPlot::PlotLine(id.c_str(), xs.data(), ys.data(), static_cast<int>(count), spec);
-    }
-}
-
 } // namespace GUI
