@@ -8,6 +8,7 @@
 
 #include "base/value_field.h"
 #include "circuit/components/bbd.h"
+#include "circuit/components/bbd_clock_driver.h"
 #include "circuit/components/bjt.h"
 #include "circuit/components/component.h"
 #include "circuit/components/diode.h"
@@ -37,6 +38,7 @@ struct ModelFields {
     std::array<ValueField, 16> Pentode;
     std::array<ValueField, 16> Bbd;
     ValueField BbdStageCount;
+    std::array<ValueField, 12> BbdClockDriver;
     std::array<ValueField, 12> OpAmp;
 };
 
@@ -52,6 +54,7 @@ void DrawIGBT(Core::IGBT &igbt, ModelFields &fields, Schematic &schematic);
 void DrawTriode(Core::Triode &triode, ModelFields &fields, Schematic &schematic);
 void DrawPentode(Core::Pentode &pentode, ModelFields &fields, Schematic &schematic);
 void DrawBbd(Core::Bbd &bbd, ModelFields &fields, Schematic &schematic);
+void DrawBbdClockDriver(Core::BbdClockDriver &driver, ModelFields &fields, Schematic &schematic);
 void DrawOpAmp(Core::OpAmp &op_amp, ModelFields &fields, ValueField &main_value, Schematic &schematic);
 
 } // namespace GUI

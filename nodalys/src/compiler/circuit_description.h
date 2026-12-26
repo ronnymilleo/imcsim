@@ -29,6 +29,19 @@ struct BehavioralCurrentInput {
     std::string Source;
 };
 
+/// Specification for a two-phase BBD clock driver (MN3101 / MN3102) device.
+struct BbdClockDriverSpec {
+    std::string Name;
+    NodeId Osc = 0;
+    NodeId Mod = 0;
+    NodeId Vdd = 0;
+    NodeId Gnd = 0;
+    NodeId Cp1 = 0;
+    NodeId Cp2 = 0;
+    NodeId Vgg = 0;
+    BbdClockDriverParameters Params;
+};
+
 /// Specification for a dual-output bucket-brigade delay line (BBD) device.
 struct BbdSpec {
     std::string Name;
@@ -396,7 +409,8 @@ struct ZDomainSourceSpec {
  */
 struct CircuitDescription {
     /// Ordered union of every primitive element, macromodel, and node directive collected by CircuitBuilder.
-    using ElementSpec = std::variant<BbdSpec,
+    using ElementSpec = std::variant<BbdClockDriverSpec,
+                                     BbdSpec,
                                      BehavioralSpec,
                                      BjtSpec,
                                      BoyleOpAmpSpec,

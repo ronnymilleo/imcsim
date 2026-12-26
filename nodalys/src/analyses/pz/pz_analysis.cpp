@@ -122,10 +122,10 @@ std::expected<PoleZeroResult, std::string> EvaluateSystemRoots(const SmallSignal
 std::optional<std::string> FindUnsupportedPoleZeroDevice(const CompiledCircuit &compiled) {
     for (const std::unique_ptr<Device> &device : compiled.Devices) {
         if (const FrequencyDevice *freq = device->AsFrequency(); freq != nullptr && !freq->SupportsPoleZero()) {
-            return "Pole-zero analysis does not support transmission lines, S-parameter blocks, Z-domain blocks, or "
-                   "bucket-brigade delay lines: distributed delay lines have infinitely many poles and zeros, "
-                   "S-parameter tables have none to place, and discrete-time blocks live in the z-plane rather than "
-                   "the continuous s-plane";
+            return "Pole-zero analysis does not support transmission lines, S-parameter blocks, Z-domain blocks, "
+                   "bucket-brigade delay lines, or BBD clock drivers: distributed delay lines have infinitely many "
+                   "poles and zeros, S-parameter tables have none to place, and discrete-time blocks live in the "
+                   "z-plane rather than the continuous s-plane";
         }
     }
     return std::nullopt;

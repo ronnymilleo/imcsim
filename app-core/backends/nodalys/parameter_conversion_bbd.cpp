@@ -19,6 +19,16 @@ Nodalys::BbdClockMode ToNodalysClockMode(const BbdClockMode mode) {
     }
 }
 
+Nodalys::BbdClockOutputMode ToNodalysOutputMode(const BbdClockOutputMode mode) {
+    switch (mode) {
+    case BbdClockOutputMode::TWO_PHASE_CLOCK:
+        return Nodalys::BbdClockOutputMode::TWO_PHASE_CLOCK;
+    case BbdClockOutputMode::FAST_CV:
+    default:
+        return Nodalys::BbdClockOutputMode::FAST_CV;
+    }
+}
+
 } // namespace
 
 /**
@@ -46,6 +56,29 @@ Nodalys::BbdParameters ToNodalysBbdParameters(const BbdParameters &parameters) {
         .SupplyCurrent = parameters.SupplyCurrent,
         .ClockFeedthroughVolts = parameters.ClockFeedthroughVolts,
         .NoiseDensityVPerSqrtHz = parameters.NoiseDensityVPerSqrtHz,
+    };
+}
+
+/**
+ * @brief   Turns a BBD clock driver component's parameters into those Nodalys's BbdClockDriverDevice takes.
+ * @param[in] parameters  Clock driver mode, range, thresholds, impedances and supply current.
+ * @return  Equivalent Nodalys clock driver parameters.
+ */
+Nodalys::BbdClockDriverParameters ToNodalysBbdClockDriverParameters(const BbdClockDriverParameters &parameters) {
+    return {
+        .OutputMode = ToNodalysOutputMode(parameters.OutputMode),
+        .MinClockHz = parameters.MinClockHz,
+        .MaxClockHz = parameters.MaxClockHz,
+        .ModMinVoltage = parameters.ModMinVoltage,
+        .ModMaxVoltage = parameters.ModMaxVoltage,
+        .CvOutMinVoltage = parameters.CvOutMinVoltage,
+        .CvOutMaxVoltage = parameters.CvOutMaxVoltage,
+        .VggRatio = parameters.VggRatio,
+        .OscLowThresholdRatio = parameters.OscLowThresholdRatio,
+        .OscHighThresholdRatio = parameters.OscHighThresholdRatio,
+        .OscDriveResistance = parameters.OscDriveResistance,
+        .OutputResistance = parameters.OutputResistance,
+        .SupplyCurrent = parameters.SupplyCurrent,
     };
 }
 

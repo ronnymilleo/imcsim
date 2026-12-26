@@ -6,6 +6,7 @@
 #include "schematic/file_model_fields.h"
 
 #include "circuit/components/bbd.h"
+#include "circuit/components/bbd_clock_driver.h"
 #include "circuit/components/bjt.h"
 #include "circuit/components/diode.h"
 #include "circuit/components/igbt.h"
@@ -176,6 +177,21 @@ constexpr auto BBD_KEYS = std::to_array<ParameterKey<Core::BbdParameters>>({
     {"noise_density", &Core::BbdParameters::NoiseDensityVPerSqrtHz},
 });
 
+constexpr auto BBD_CLOCK_KEYS = std::to_array<ParameterKey<Core::BbdClockDriverParameters>>({
+    {"min_clock_hz", &Core::BbdClockDriverParameters::MinClockHz},
+    {"max_clock_hz", &Core::BbdClockDriverParameters::MaxClockHz},
+    {"mod_min_v", &Core::BbdClockDriverParameters::ModMinVoltage},
+    {"mod_max_v", &Core::BbdClockDriverParameters::ModMaxVoltage},
+    {"cv_out_min_v", &Core::BbdClockDriverParameters::CvOutMinVoltage},
+    {"cv_out_max_v", &Core::BbdClockDriverParameters::CvOutMaxVoltage},
+    {"vgg_ratio", &Core::BbdClockDriverParameters::VggRatio},
+    {"osc_low_ratio", &Core::BbdClockDriverParameters::OscLowThresholdRatio},
+    {"osc_high_ratio", &Core::BbdClockDriverParameters::OscHighThresholdRatio},
+    {"osc_drive_ohm", &Core::BbdClockDriverParameters::OscDriveResistance},
+    {"rout", &Core::BbdClockDriverParameters::OutputResistance},
+    {"supply_current", &Core::BbdClockDriverParameters::SupplyCurrent},
+});
+
 constexpr auto OP_AMP_KEYS = std::to_array<ParameterKey<Core::OpAmpParameters>>({
     {"avol_db", &Core::OpAmpParameters::OpenLoopGainDecibels},
     {"gbw", &Core::OpAmpParameters::GainBandwidth},
@@ -228,6 +244,9 @@ constexpr auto TRIODE_MODELS =
 constexpr auto PENTODE_MODELS =
     MakeModelCodec<Core::Pentode>(PENTODE_KEYS, Core::CUSTOM_PENTODE_MODEL_NAME, &Core::FindPentodeModel);
 constexpr auto BBD_MODELS = MakeModelCodec<Core::Bbd>(BBD_KEYS, Core::CUSTOM_BBD_MODEL_NAME, &Core::FindBbdModel);
+constexpr auto BBD_CLOCK_MODELS = MakeModelCodec<Core::BbdClockDriver>(BBD_CLOCK_KEYS,
+                                                                       Core::CUSTOM_BBD_CLOCK_DRIVER_MODEL_NAME,
+                                                                       &Core::FindBbdClockDriverModel);
 constexpr auto OP_AMP_MODELS =
     MakeModelCodec<Core::OpAmp>(OP_AMP_KEYS, Core::CUSTOM_OP_AMP_MODEL_NAME, &Core::FindOpAmpModel);
 
@@ -409,6 +428,49 @@ std::expected<void, std::string> ReadBbdModel(const nlohmann::json &object, Core
     return {};
 }
 
+void WriteBbdClockDriverModel(const Core::Component &component, nlohmann::json &object) {
+    WriteModel<BBD_CLOCK_MODELS>(component, object);
+    const auto &driver = static_cast<const Core::BbdClockDriver &>(component);
+    if (driver.IsCustom()) {
+        object["parameters"]["output_mode"] = Core::GetBbdClockOutputModeName(driver.GetParameters().OutputMode);
+    }
+}
+
+std::expected<void, std::string> ReadBbdClockOutputModeField(const nlohmann::json &parameters_object,
+                                                             Core::BbdClockDriverParameters &parameters) {
+    if (!parameters_object.contains("output_mode")) {
+        return {};
+    }
+    const std::optional<std::string> name = ReadString(parameters_object, "output_mode");
+    const std::optional<Core::BbdClockOutputMode> mode =
+        name ? Core::ParseBbdClockOutputMode(*name) : std::optional<Core::BbdClockOutputMode>{};
+    if (!mode) {
+        return std::unexpected("has no valid BBD clock driver output mode");
+    }
+    parameters.OutputMode = *mode;
+    return {};
+}
+
+std::expected<void, std::string> ReadBbdClockDriverModel(const nlohmann::json &object, Core::Component &component) {
+    if (const auto read = ReadModel<BBD_CLOCK_MODELS>(object, component); !read) {
+        return read;
+    }
+    auto &driver = static_cast<Core::BbdClockDriver &>(component);
+    const auto parameters_object = object.find("parameters");
+    if (!driver.IsCustom() || parameters_object == object.end()) {
+        return {};
+    }
+    Core::BbdClockDriverParameters parameters = driver.GetParameters();
+    if (const auto read = ReadBbdClockOutputModeField(*parameters_object, parameters); !read) {
+        return read;
+    }
+    if (!Core::BbdClockDriver::IsValidParameters(parameters)) {
+        return std::unexpected("has model parameters out of range");
+    }
+    driver.SetCustomParameters(parameters);
+    return {};
+}
+
 // Op-amp, which also has an input stage and an ideal bandwidth
 
 /**
@@ -498,6 +560,7 @@ constexpr auto MODEL_CODECS = std::to_array<ModelFieldCodec>({
     {&Core::IsTriode, &WriteModel<TRIODE_MODELS>, &ReadModel<TRIODE_MODELS>},
     {&Core::IsPentode, &WriteModel<PENTODE_MODELS>, &ReadModel<PENTODE_MODELS>},
     {&Core::IsBbd, &WriteBbdModel, &ReadBbdModel},
+    {&Core::IsBbdClockDriver, &WriteBbdClockDriverModel, &ReadBbdClockDriverModel},
     {&IsOpAmp, &WriteOpAmpModel, &ReadOpAmpModel},
 });
 

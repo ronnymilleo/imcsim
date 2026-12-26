@@ -47,4 +47,43 @@ CircuitBuilder &CircuitBuilder::AddBbd(std::string name,
     return *this;
 }
 
+/**
+ * @brief   Adds a two-phase BBD clock driver (MN3101 / MN3102) with `FAST_CV` or `TWO_PHASE_CLOCK` output mode.
+ * @details Terminal currents are reported as `name.OSC`, `name.MOD`, `name.VDD`, `name.GND`, `name.CP1`, `name.CP2`,
+ *          and `name.VGG`.
+ * @param[in] name    Element designator.
+ * @param[in] osc     External RC oscillator timing node (high-Z in `FAST_CV` mode).
+ * @param[in] mod     Frequency/CV modulation input node.
+ * @param[in] vdd     Positive supply rail node.
+ * @param[in] gnd     Local ground / reference rail node.
+ * @param[in] cp1     First clock or CV output node.
+ * @param[in] cp2     Complementary clock or CV output node.
+ * @param[in] vgg     BBD gate bias output node (`VggRatio * VDD`).
+ * @param[in] params  Clock driver mode, frequency range, thresholds, impedances, and supply current.
+ * @return  Reference to this builder for chaining.
+ */
+CircuitBuilder &CircuitBuilder::AddBbdClockDriver(std::string name,
+                                                  const NodeId osc,
+                                                  const NodeId mod,
+                                                  const NodeId vdd,
+                                                  const NodeId gnd,
+                                                  const NodeId cp1,
+                                                  const NodeId cp2,
+                                                  const NodeId vgg,
+                                                  const BbdClockDriverParameters &params) {
+    m_Impl->Description.TrackNodes({osc, mod, vdd, gnd, cp1, cp2, vgg});
+    m_Impl->Description.Elements.push_back(BbdClockDriverSpec{
+        .Name = std::move(name),
+        .Osc = osc,
+        .Mod = mod,
+        .Vdd = vdd,
+        .Gnd = gnd,
+        .Cp1 = cp1,
+        .Cp2 = cp2,
+        .Vgg = vgg,
+        .Params = params,
+    });
+    return *this;
+}
+
 } // namespace Nodalys

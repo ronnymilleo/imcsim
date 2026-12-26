@@ -6,6 +6,7 @@
 #include "schematic/element_factory.h"
 
 #include "ui_elements/ui_bbd.h"
+#include "ui_elements/ui_bbd_clock_driver.h"
 #include "ui_elements/ui_behavioral_source.h"
 #include "ui_elements/ui_bjt.h"
 #include "ui_elements/ui_bus_tap.h"
@@ -105,6 +106,9 @@ constexpr auto PARTS = std::to_array<PartInfo>({
     {Core::ComponentType::BBD,
      "Bucket-brigade delay (BBD)",
      "bbd bucket brigade delay chorus flanger mn3007 mn3207 mn3005 mn3205 mn3008 mn3208 sad1024 analog audio"},
+    {Core::ComponentType::BBD_CLOCK_DRIVER,
+     "BBD clock driver",
+     "bbd clock driver oscillator mn3101 mn3102 two phase cp1 cp2 vgg chorus flanger analog audio"},
     {Core::ComponentType::VCVS, "VCVS (E)"},
     {Core::ComponentType::VCCS, "VCCS (G)"},
     {Core::ComponentType::CCCS, "CCCS (F)"},
@@ -190,6 +194,7 @@ constexpr auto ELEMENT_FACTORIES = std::to_array<ElementFactory>({
     {.Type = Core::ComponentType::TRIODE, .Create = &MakeElement<UITriode>},
     {.Type = Core::ComponentType::PENTODE, .Create = &MakeElement<UIPentode>},
     {.Type = Core::ComponentType::BBD, .Create = &MakeElement<UIBbd>},
+    {.Type = Core::ComponentType::BBD_CLOCK_DRIVER, .Create = &MakeElement<UIBbdClockDriver>},
     {.Type = Core::ComponentType::VCVS, .Create = &MakeElement<UIControlledSource>},
     {.Type = Core::ComponentType::VCCS, .Create = &MakeElement<UIControlledSource>},
     {.Type = Core::ComponentType::CCCS, .Create = &MakeElement<UIControlledSource>},
