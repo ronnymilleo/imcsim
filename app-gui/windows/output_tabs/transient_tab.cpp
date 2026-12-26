@@ -37,7 +37,7 @@ namespace GUI {
 namespace {
 
 /// Width of the field for the size of the window, in font sizes.
-constexpr float WINDOW_SIZE_WIDTH = 4.5f;
+constexpr float WINDOW_SIZE_WIDTH = 6.0f;
 /// The label of that field: points of the plot, not the time steps of the run, which the status bar counts.
 constexpr const char *WINDOW_SIZE_LABEL = "Plot points";
 

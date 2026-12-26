@@ -8,6 +8,7 @@
 
 #include "base/node_colors.h"
 #include "base/theme.h"
+#include "implot_internal.h"
 #include "plots/plot_helpers.h"
 #include "results/logic_trace.h"
 #include "results/pole_zero_view.h"
@@ -41,6 +42,52 @@ constexpr float ROOT_MARKER_WEIGHT = 1.5f;
 /// Labels of the lines take turns in this many rows at the top of the plot.
 constexpr int ROOT_LABEL_ROWS = 3;
 
+std::optional<DecimatedTrace> ComputeDecimatedTrace(const std::span<const double> xs,
+                                                    const std::span<const double> ys) {
+    const std::size_t count = std::min(xs.size(), ys.size());
+    const int pixel_width = static_cast<int>(std::ceil(ImPlot::GetPlotSize().x));
+    if (count == 0 || pixel_width <= 0 || count <= static_cast<std::size_t>(pixel_width) * 2) {
+        return std::nullopt;
+    }
+    const ImPlotPlot *plot = ImPlot::GetCurrentPlot();
+    if (plot == nullptr || plot->XAxis(0).Scale != ImPlotScale_Linear) {
+        return std::nullopt;
+    }
+    const std::span<const double> x_slice = xs.first(count);
+    const std::span<const double> y_slice = ys.first(count);
+    if (!std::ranges::is_sorted(x_slice)) {
+        return std::nullopt;
+    }
+    const ImPlotRange x_limits = ImPlot::GetPlotLimits().X;
+    const bool is_fitting = plot->FitThisFrame;
+    const double x_min = is_fitting ? x_slice.front() : x_limits.Min;
+    const double x_max = is_fitting ? x_slice.back() : x_limits.Max;
+    if (!std::isfinite(x_min) || !std::isfinite(x_max)) {
+        return std::nullopt;
+    }
+    return DecimateMinMax(x_slice, y_slice, x_min, x_max, pixel_width);
+}
+
+void PlotLineWithDecimation(const char *label,
+                            const std::span<const double> xs,
+                            const std::span<const double> ys,
+                            const ImPlotSpec &spec) {
+    if (const std::optional<DecimatedTrace> decimated = ComputeDecimatedTrace(xs, ys)) {
+        if (!decimated->Xs.empty()) {
+            ImPlot::PlotLine(label,
+                             decimated->Xs.data(),
+                             decimated->Ys.data(),
+                             static_cast<int>(decimated->Xs.size()),
+                             spec);
+        }
+        return;
+    }
+    const std::size_t count = std::min(xs.size(), ys.size());
+    if (count > 0) {
+        ImPlot::PlotLine(label, xs.data(), ys.data(), static_cast<int>(count), spec);
+    }
+}
+
 void PlotDashedPolyline(const std::string &legend_label,
                         const std::string &fit_id,
                         const std::vector<double> &xs,
@@ -50,27 +97,41 @@ void PlotDashedPolyline(const std::string &legend_label,
                         const float dash_length_em,
                         const float gap_length_em,
                         const float weight,
-                        const bool skip_nan) {
+                        const bool skip_nan,
+                        const bool is_monotonic_x) {
     if (count == 0) {
         return;
     }
     ImPlotSpec legend_spec;
     legend_spec.LineColor = ImGui::ColorConvertU32ToFloat4(color);
     ImPlot::PlotDummy(legend_label.c_str(), legend_spec);
+
+    const std::optional<DecimatedTrace> decimated =
+        is_monotonic_x
+            ? ComputeDecimatedTrace(std::span<const double>(xs).first(count), std::span<const double>(ys).first(count))
+            : std::nullopt;
+    const std::span<const double> draw_xs =
+        decimated ? std::span<const double>(decimated->Xs) : std::span<const double>(xs).first(count);
+    const std::span<const double> draw_ys =
+        decimated ? std::span<const double>(decimated->Ys) : std::span<const double>(ys).first(count);
+    if (draw_xs.empty()) {
+        return;
+    }
+
     ImPlotSpec fit_spec;
     fit_spec.LineColor = ImVec4(0.0f, 0.0f, 0.0f, 0.0f);
     fit_spec.Flags = skip_nan ? ImPlotLineFlags_SkipNaN : ImPlotLineFlags_None;
-    ImPlot::PlotLine(fit_id.c_str(), xs.data(), ys.data(), static_cast<int>(count), fit_spec);
+    ImPlot::PlotLine(fit_id.c_str(), draw_xs.data(), draw_ys.data(), static_cast<int>(draw_xs.size()), fit_spec);
 
     // Samples closer than a pixel to the last one add nothing, and long transients have many of them
     std::vector<ImVec2> points;
-    for (std::size_t index = 0; index < count; ++index) {
-        const ImVec2 point = ImPlot::PlotToPixels(xs[index], ys[index]);
+    for (std::size_t index = 0; index < draw_xs.size(); ++index) {
+        const ImVec2 point = ImPlot::PlotToPixels(draw_xs[index], draw_ys[index]);
         if (skip_nan && (!std::isfinite(point.x) || !std::isfinite(point.y))) {
             continue;
         }
         if (points.empty() || std::abs(point.x - points.back().x) >= 1.0f || std::abs(point.y - points.back().y) >= 1.0f
-            || index + 1 == count) {
+            || index + 1 == draw_xs.size()) {
             points.push_back(point);
         }
     }
@@ -187,6 +248,19 @@ void SetupLogFrequencyAxis(PlotSpan *shared_view) {
 }
 
 /**
+ * @brief   Decimates a monotonic X trace for the active ImPlot plot when it exceeds the pixel budget.
+ * @param[in] xs  X values of the samples.
+ * @param[in] ys  Y values of the samples.
+ * @return  The decimated trace when decimation applies, or no value when the caller should submit the raw arrays.
+ * @note    Call inside an active ImPlot plot. Uses the full X extent while the plot is fitting axes so auto-fit
+ *          always sees the whole curve; skips decimation on non-linear or unsorted X axes.
+ */
+std::optional<DecimatedTrace> DecimateForCurrentPlot(const std::span<const double> xs,
+                                                     const std::span<const double> ys) {
+    return ComputeDecimatedTrace(xs, ys);
+}
+
+/**
  * @brief   Plots the measured node voltages; ground is always 0 V, so plots start at node 1.
  * @param[in]     xs           X values of the samples.
  * @param[in]     node_values  Values of every node, by node number.
@@ -213,7 +287,7 @@ void PlotNodes(const std::vector<double> &xs,
         ImPlotSpec spec;
         spec.LineColor = ImGui::ColorConvertU32ToFloat4(color);
         const std::string label = GetVoltageLabel(schematic.GetConnectivity(), static_cast<int>(node));
-        ImPlot::PlotLine(label.c_str(), xs.data(), node_values[node].data(), static_cast<int>(xs.size()), spec);
+        PlotLineWithDecimation(label.c_str(), xs, node_values[node], spec);
         plotted.push_back({label + suffix, &node_values[node], unit, color});
     }
 }
@@ -239,6 +313,7 @@ void PlotDashedLine(const std::string &label,
                        DASH_LENGTH,
                        DASH_GAP,
                        DASH_WEIGHT,
+                       false,
                        false);
 }
 
@@ -265,7 +340,17 @@ void PlotCurrents(const std::vector<double> &xs,
             continue;
         }
         const std::string label = std::format("I({})", currents[index].Name);
-        PlotDashedLine(label, xs, currents[index].Values, GetCurrentColor(index));
+        PlotDashedPolyline(label,
+                           std::format("##{}", label),
+                           xs,
+                           currents[index].Values,
+                           std::min(xs.size(), currents[index].Values.size()),
+                           GetCurrentColor(index),
+                           DASH_LENGTH,
+                           DASH_GAP,
+                           DASH_WEIGHT,
+                           false,
+                           true);
         plotted.push_back({label + suffix, &currents[index].Values, unit, GetCurrentColor(index)});
     }
     ImPlot::SetAxes(ImAxis_X1, ImAxis_Y1);
@@ -418,7 +503,7 @@ void PlotMath(const std::vector<double> &xs,
         spec.LineColor = ImGui::ColorConvertU32ToFloat4(trace.Color);
         spec.LineWeight = MATH_LINE_WEIGHT;
         spec.Flags = ImPlotLineFlags_SkipNaN;
-        ImPlot::PlotLine(trace.Label.c_str(), xs.data(), trace.Values.data(), static_cast<int>(xs.size()), spec);
+        PlotLineWithDecimation(trace.Label.c_str(), xs, trace.Values, spec);
         plotted.push_back(ToPlottedTrace(trace, readout_unit));
         plotted.back().Label += suffix;
     }
@@ -514,6 +599,7 @@ void PlotReferenceSeries(const std::vector<double> &xs, const std::vector<Refere
                            REF_DASH_LENGTH,
                            REF_DASH_GAP,
                            REF_DASH_WEIGHT,
+                           true,
                            true);
     }
     ImPlot::SetAxes(ImAxis_X1, ImAxis_Y1);

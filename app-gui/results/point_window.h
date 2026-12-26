@@ -19,7 +19,7 @@ constexpr int DEFAULT_WINDOW_POINTS = 10'000;
 /// Fewest points the user may set the window to.
 constexpr int MIN_WINDOW_POINTS = 1000;
 /// Most points the user may set the window to.
-constexpr int MAX_WINDOW_POINTS = 10'000;
+constexpr int MAX_WINDOW_POINTS = 1'000'000;
 
 /**
  * @struct  PointWindow
