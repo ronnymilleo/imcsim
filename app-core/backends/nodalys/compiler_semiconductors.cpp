@@ -85,6 +85,19 @@ std::expected<void, std::string> AddVacuumTubePart(Nodalys::CircuitBuilder &buil
     return {};
 }
 
+std::expected<void, std::string> AddBbdPart(Nodalys::CircuitBuilder &builder, const EntryContext &entry) {
+    const std::vector<int> &nodes = entry.Nodes;
+    builder.AddBbd(entry.Name,
+                   nodes[0],
+                   nodes[1],
+                   nodes[2],
+                   nodes[3],
+                   nodes[4],
+                   nodes[5],
+                   ToNodalysBbdParameters(static_cast<const Bbd &>(entry.Part).GetParameters()));
+    return {};
+}
+
 } // namespace
 
 /**
@@ -127,15 +140,7 @@ AddSemiconductor(Nodalys::CircuitBuilder &builder, const Circuit &top_circuit, c
     case ComponentType::PENTODE:
         return AddVacuumTubePart(builder, entry);
     case ComponentType::BBD:
-        builder.AddBbd(entry.Name,
-                       nodes[0],
-                       nodes[1],
-                       nodes[2],
-                       nodes[3],
-                       nodes[4],
-                       nodes[5],
-                       ToNodalysBbdParameters(static_cast<const Bbd &>(part).GetParameters()));
-        return {};
+        return AddBbdPart(builder, entry);
     default:
         return std::unexpected(NoDeviceMessage(entry));
     }
