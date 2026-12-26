@@ -7,6 +7,8 @@
 
 #include "devices/bbd/bbd_device.h"
 #include "devices/passive/passive_devices.h"
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <format>
 #include <memory>
@@ -27,36 +29,58 @@ bool IsFiniteNonNegative(const double value) {
     return std::isfinite(value) && value >= 0.0;
 }
 
-std::optional<std::string> CheckBbd(const BbdSpec &spec) {
-    const BbdParameters &p = spec.Params;
+bool IsFiniteDouble(const double value) {
+    return std::isfinite(value);
+}
+
+std::optional<std::string> CheckBbdClockParameters(const std::string &name, const BbdParameters &p) {
     if (p.StageCount <= 0) {
-        return std::format("{}: BBD stage count must be positive", spec.Name);
+        return std::format("{}: BBD stage count must be positive", name);
     }
-    if (!IsFinitePositive(p.MinClockHz) || !std::isfinite(p.MaxClockHz) || p.MaxClockHz < p.MinClockHz) {
-        return std::format("{}: BBD clock range requires 0 < MinClockHz <= MaxClockHz", spec.Name);
+    const std::array clock_values = {p.MinClockHz, p.MaxClockHz};
+    if (!std::ranges::all_of(clock_values, IsFinitePositive) || p.MaxClockHz < p.MinClockHz) {
+        return std::format("{}: BBD clock range requires 0 < MinClockHz <= MaxClockHz", name);
     }
-    if (!std::isfinite(p.ControlMinVoltage) || !std::isfinite(p.ControlMaxVoltage)
-        || p.ControlMaxVoltage <= p.ControlMinVoltage) {
-        return std::format("{}: BBD control range requires ControlMaxVoltage > ControlMinVoltage", spec.Name);
+    const std::array control_values = {p.ControlMinVoltage, p.ControlMaxVoltage};
+    if (!std::ranges::all_of(control_values, IsFiniteDouble) || p.ControlMaxVoltage <= p.ControlMinVoltage) {
+        return std::format("{}: BBD control range requires ControlMaxVoltage > ControlMinVoltage", name);
     }
-    if (!std::isfinite(p.ClockThresholdVoltage) || !IsFiniteNonNegative(p.ClockHysteresisVoltage)) {
-        return std::format("{}: BBD clock threshold must be finite and hysteresis must be non-negative", spec.Name);
-    }
-    if (!IsFiniteNonNegative(p.ChargeTransferLoss) || p.ChargeTransferLoss >= 1.0) {
-        return std::format("{}: BBD charge transfer loss must lie in [0, 1)", spec.Name);
-    }
-    if (!std::isfinite(p.DcGain) || !std::isfinite(p.BiasRatio) || !IsFinitePositive(p.HeadroomRatio)) {
-        return std::format("{}: BBD gain and bias ratio must be finite and headroom ratio must be positive", spec.Name);
-    }
-    if (!IsFinitePositive(p.InputResistance) || !IsFinitePositive(p.OutputResistance)) {
-        return std::format("{}: BBD input and output resistances must be positive", spec.Name);
-    }
-    if (!IsFiniteNonNegative(p.InputCapacitance) || !IsFiniteNonNegative(p.SupplyCurrent)
-        || !IsFiniteNonNegative(p.ClockFeedthroughVolts) || !IsFiniteNonNegative(p.NoiseDensityVPerSqrtHz)) {
-        return std::format("{}: BBD capacitance, supply current, feedthrough, and noise density must be non-negative",
-                           spec.Name);
+    if (!IsFiniteDouble(p.ClockThresholdVoltage) || !IsFiniteNonNegative(p.ClockHysteresisVoltage)) {
+        return std::format("{}: BBD clock threshold must be finite and hysteresis must be non-negative", name);
     }
     return std::nullopt;
+}
+
+std::optional<std::string> CheckBbdElectricalParameters(const std::string &name, const BbdParameters &p) {
+    if (!IsFiniteNonNegative(p.ChargeTransferLoss) || p.ChargeTransferLoss >= 1.0) {
+        return std::format("{}: BBD charge transfer loss must lie in [0, 1)", name);
+    }
+    const std::array finite_values = {p.DcGain, p.BiasRatio};
+    if (!std::ranges::all_of(finite_values, IsFiniteDouble) || !IsFinitePositive(p.HeadroomRatio)) {
+        return std::format("{}: BBD gain and bias ratio must be finite and headroom ratio must be positive", name);
+    }
+    const std::array resistances = {p.InputResistance, p.OutputResistance};
+    if (!std::ranges::all_of(resistances, IsFinitePositive)) {
+        return std::format("{}: BBD input and output resistances must be positive", name);
+    }
+    const std::array non_negative = {
+        p.InputCapacitance,
+        p.SupplyCurrent,
+        p.ClockFeedthroughVolts,
+        p.NoiseDensityVPerSqrtHz,
+    };
+    if (!std::ranges::all_of(non_negative, IsFiniteNonNegative)) {
+        return std::format("{}: BBD capacitance, supply current, feedthrough, and noise density must be non-negative",
+                           name);
+    }
+    return std::nullopt;
+}
+
+std::optional<std::string> CheckBbd(const BbdSpec &spec) {
+    if (const std::optional<std::string> clock_error = CheckBbdClockParameters(spec.Name, spec.Params)) {
+        return clock_error;
+    }
+    return CheckBbdElectricalParameters(spec.Name, spec.Params);
 }
 
 } // namespace
