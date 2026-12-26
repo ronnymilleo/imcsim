@@ -5,6 +5,7 @@
 
 #include "schematic/file_model_fields.h"
 
+#include "circuit/components/bbd.h"
 #include "circuit/components/bjt.h"
 #include "circuit/components/diode.h"
 #include "circuit/components/igbt.h"
@@ -17,6 +18,7 @@
 #include "schematic/file_json.h"
 #include <algorithm>
 #include <array>
+#include <limits>
 #include <optional>
 #include <string_view>
 #include <type_traits>
@@ -155,6 +157,25 @@ constexpr auto PENTODE_KEYS = std::to_array<ParameterKey<Core::PentodeParameters
     {"pamax", &Core::PentodeParameters::MaxPlatePower},
 });
 
+constexpr auto BBD_KEYS = std::to_array<ParameterKey<Core::BbdParameters>>({
+    {"min_clock_hz", &Core::BbdParameters::MinClockHz},
+    {"max_clock_hz", &Core::BbdParameters::MaxClockHz},
+    {"ctrl_min_v", &Core::BbdParameters::ControlMinVoltage},
+    {"ctrl_max_v", &Core::BbdParameters::ControlMaxVoltage},
+    {"clk_threshold_v", &Core::BbdParameters::ClockThresholdVoltage},
+    {"clk_hysteresis_v", &Core::BbdParameters::ClockHysteresisVoltage},
+    {"cte_loss", &Core::BbdParameters::ChargeTransferLoss},
+    {"dc_gain", &Core::BbdParameters::DcGain},
+    {"bias_ratio", &Core::BbdParameters::BiasRatio},
+    {"headroom_ratio", &Core::BbdParameters::HeadroomRatio},
+    {"rin", &Core::BbdParameters::InputResistance},
+    {"cin", &Core::BbdParameters::InputCapacitance},
+    {"rout", &Core::BbdParameters::OutputResistance},
+    {"supply_current", &Core::BbdParameters::SupplyCurrent},
+    {"clk_feedthrough_v", &Core::BbdParameters::ClockFeedthroughVolts},
+    {"noise_density", &Core::BbdParameters::NoiseDensityVPerSqrtHz},
+});
+
 constexpr auto OP_AMP_KEYS = std::to_array<ParameterKey<Core::OpAmpParameters>>({
     {"avol_db", &Core::OpAmpParameters::OpenLoopGainDecibels},
     {"gbw", &Core::OpAmpParameters::GainBandwidth},
@@ -206,6 +227,7 @@ constexpr auto TRIODE_MODELS =
     MakeModelCodec<Core::Triode>(TRIODE_KEYS, Core::CUSTOM_TRIODE_MODEL_NAME, &Core::FindTriodeModel);
 constexpr auto PENTODE_MODELS =
     MakeModelCodec<Core::Pentode>(PENTODE_KEYS, Core::CUSTOM_PENTODE_MODEL_NAME, &Core::FindPentodeModel);
+constexpr auto BBD_MODELS = MakeModelCodec<Core::Bbd>(BBD_KEYS, Core::CUSTOM_BBD_MODEL_NAME, &Core::FindBbdModel);
 constexpr auto OP_AMP_MODELS =
     MakeModelCodec<Core::OpAmp>(OP_AMP_KEYS, Core::CUSTOM_OP_AMP_MODEL_NAME, &Core::FindOpAmpModel);
 
@@ -323,6 +345,70 @@ std::expected<void, std::string> ReadMOSFETModel(const nlohmann::json &object, C
     return {};
 }
 
+void WriteBbdModel(const Core::Component &component, nlohmann::json &object) {
+    WriteModel<BBD_MODELS>(component, object);
+    const auto &bbd = static_cast<const Core::Bbd &>(component);
+    if (bbd.IsCustom()) {
+        object["parameters"]["clock_mode"] = Core::GetBbdClockModeName(bbd.GetParameters().ClockMode);
+        object["parameters"]["stages"] = bbd.GetParameters().StageCount;
+    }
+}
+
+std::expected<void, std::string> ReadBbdClockModeField(const nlohmann::json &parameters_object,
+                                                       Core::BbdParameters &parameters) {
+    if (!parameters_object.contains("clock_mode")) {
+        return {};
+    }
+    const std::optional<std::string> name = ReadString(parameters_object, "clock_mode");
+    const std::optional<Core::BbdClockMode> mode =
+        name ? Core::ParseBbdClockMode(*name) : std::optional<Core::BbdClockMode>{};
+    if (!mode) {
+        return std::unexpected("has no valid BBD clock mode");
+    }
+    parameters.ClockMode = *mode;
+    return {};
+}
+
+std::expected<void, std::string> ReadBbdStagesField(const nlohmann::json &parameters_object,
+                                                    Core::BbdParameters &parameters) {
+    const auto found = parameters_object.find("stages");
+    if (found == parameters_object.end()) {
+        return {};
+    }
+    if (!found->is_number_integer()) {
+        return std::unexpected("has a BBD stage count that is not a positive integer");
+    }
+    const auto stages = found->get<long long>();
+    if (stages <= 0 || stages > std::numeric_limits<int>::max()) {
+        return std::unexpected("has a BBD stage count that is not a positive integer");
+    }
+    parameters.StageCount = static_cast<int>(stages);
+    return {};
+}
+
+std::expected<void, std::string> ReadBbdModel(const nlohmann::json &object, Core::Component &component) {
+    if (const auto read = ReadModel<BBD_MODELS>(object, component); !read) {
+        return read;
+    }
+    auto &bbd = static_cast<Core::Bbd &>(component);
+    const auto parameters_object = object.find("parameters");
+    if (!bbd.IsCustom() || parameters_object == object.end()) {
+        return {};
+    }
+    Core::BbdParameters parameters = bbd.GetParameters();
+    if (const auto read = ReadBbdClockModeField(*parameters_object, parameters); !read) {
+        return read;
+    }
+    if (const auto read = ReadBbdStagesField(*parameters_object, parameters); !read) {
+        return read;
+    }
+    if (!Core::Bbd::IsValidParameters(parameters)) {
+        return std::unexpected("has model parameters out of range");
+    }
+    bbd.SetCustomParameters(parameters);
+    return {};
+}
+
 // Op-amp, which also has an input stage and an ideal bandwidth
 
 /**
@@ -411,6 +497,7 @@ constexpr auto MODEL_CODECS = std::to_array<ModelFieldCodec>({
     {&Core::IsIGBT, &WriteModel<IGBT_MODELS>, &ReadModel<IGBT_MODELS>},
     {&Core::IsTriode, &WriteModel<TRIODE_MODELS>, &ReadModel<TRIODE_MODELS>},
     {&Core::IsPentode, &WriteModel<PENTODE_MODELS>, &ReadModel<PENTODE_MODELS>},
+    {&Core::IsBbd, &WriteBbdModel, &ReadBbdModel},
     {&IsOpAmp, &WriteOpAmpModel, &ReadOpAmpModel},
 });
 

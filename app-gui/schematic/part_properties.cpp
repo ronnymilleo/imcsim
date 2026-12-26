@@ -5,6 +5,7 @@
 
 #include "schematic/part_properties.h"
 
+#include "circuit/components/bbd.h"
 #include "circuit/components/bjt.h"
 #include "circuit/components/changeover_switch.h"
 #include "circuit/components/diode.h"
@@ -88,7 +89,7 @@ bool HasPropertyFields(const Core::Component &component) {
  */
 bool HasModelChoice(const Core::ComponentType type) {
     return Core::IsDiode(type) || Core::IsBJT(type) || Core::IsMOSFET(type) || Core::IsJFET(type) || Core::IsIGBT(type)
-        || Core::IsTriode(type) || Core::IsPentode(type) || type == Core::ComponentType::OP_AMP;
+        || Core::IsTriode(type) || Core::IsPentode(type) || Core::IsBbd(type) || type == Core::ComponentType::OP_AMP;
 }
 
 /**
@@ -118,6 +119,9 @@ bool ShowsValueFields(const Core::Component &component) {
     }
     if (Core::IsPentode(type)) {
         return static_cast<const Core::Pentode &>(component).IsCustom();
+    }
+    if (Core::IsBbd(type)) {
+        return static_cast<const Core::Bbd &>(component).IsCustom();
     }
     // The ideal op-amp has its gain-bandwidth product to edit
     if (type == Core::ComponentType::OP_AMP) {
