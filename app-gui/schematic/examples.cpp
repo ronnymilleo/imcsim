@@ -817,6 +817,30 @@ constexpr auto EXAMPLES = std::to_array<Example>({
             "or open any block to tweak its potentiometer wipers.",
         .FileName = "guitar_tone_stacks.imcsim",
     },
+    {
+        .Title = "Guitar BBD chorus pedal",
+        .Group = "Audio",
+        .Description =
+            "A 9 V analog bucket-brigade chorus pedal inspired by the Boss CE-2: a 2N5088 emitter-follower input "
+            "buffer, pre-emphasis and anti-aliasing low-pass filter (JRC4558), a 1024-stage MN3207 BBD in internal "
+            "VCO mode with a dual-output clock-cancel trimpot (RV3), a reconstruction low-pass filter with dry/wet "
+            "summing (JRC4558), and a single-supply LM358 triangle LFO with Rate (RV1, ~0.3-3.7 Hz) and Depth (RV2) "
+            "controls. Runs natively on Nodalys: run the transient to hear the modulated 440 Hz tone (or export WAV / "
+            "Listen), or run the AC sweep to see the comb-filter notches on OUT.",
+        .FileName = "guitar_chorus_pedal.imcsim",
+    },
+    {
+        .Title = "Guitar BBD analog delay pedal",
+        .Group = "Audio",
+        .Description =
+            "A 9 V analog bucket-brigade delay pedal inspired by the Boss DM-2: a JRC4558 anti-aliasing low-pass "
+            "and feedback summer, a 4096-stage MN3205 BBD in internal VCO mode with a clock-cancel trimpot (RV4), "
+            "a JRC4558 reconstruction low-pass filter, and Time (RV1, ~21-205 ms), Repeats (RV2) and Mix (RV3) "
+            "controls. Runs natively on Nodalys: run the transient to see decaying echo repeats after the input pulse "
+            "(and export WAV or audition with Listen), or run the AC sweep to inspect the comb-filtered frequency "
+            "response.",
+        .FileName = "guitar_analog_delay_pedal.imcsim",
+    },
 });
 
 } // namespace
