@@ -60,8 +60,10 @@ TEST_CASE("A short transient is shown whole, and a long one by a window of the s
     // A size outside the limits is brought inside them
     window.SetPoints(10);
     CHECK(window.Update(&long_run, 2, false).Count == static_cast<std::size_t>(GUI::MIN_WINDOW_POINTS));
-    window.SetPoints(1'000'000);
-    CHECK(window.Update(&long_run, 2, false).Count == static_cast<std::size_t>(GUI::MAX_WINDOW_POINTS));
+    const Core::Transient huge_run = TransientOf(static_cast<std::size_t>(GUI::MAX_WINDOW_POINTS) + 100'000);
+    window.SetPoints(GUI::MAX_WINDOW_POINTS + 100'000);
+    CHECK(window.Update(&huge_run, 3, false).Count == static_cast<std::size_t>(GUI::MAX_WINDOW_POINTS));
+    CHECK(window.GetPoints() == GUI::MAX_WINDOW_POINTS);
 }
 
 TEST_CASE("The window the user moves applies at the next update and stops following the run", "[transient_window]") {
@@ -178,9 +180,10 @@ TEST_CASE("A window with a span holds the points of that stretch of time, wherev
 
 TEST_CASE("A span with more points than the largest window shows its newest ones", "[transient_window]") {
     GUI::TransientWindow window;
-    window.SetSpan(1.0);
-    const Core::Transient dense = EvenTransient(50'000, 1e-6, false);
+    window.SetSpan(2.0);
+    constexpr std::size_t DENSE_POINTS = static_cast<std::size_t>(GUI::MAX_WINDOW_POINTS) + 50'000;
+    const Core::Transient dense = EvenTransient(DENSE_POINTS, 1e-6, false);
     const GUI::PointWindow shown = window.Update(&dense, 1, true);
     CHECK(shown.Count == static_cast<std::size_t>(GUI::MAX_WINDOW_POINTS));
-    CHECK(shown.First + shown.Count == 50'000);
+    CHECK(shown.First + shown.Count == DENSE_POINTS);
 }
