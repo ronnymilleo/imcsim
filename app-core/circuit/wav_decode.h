@@ -17,7 +17,7 @@
 namespace Core {
 
 /// Largest number of frames accepted from a WAV file, avoiding unbounded memory use on very long recordings.
-inline constexpr std::size_t MAX_WAV_SAMPLES = 2'000'000;
+inline constexpr std::size_t MAX_WAV_SAMPLES = 10'000'000;
 
 /**
  * @struct  DecodedWav

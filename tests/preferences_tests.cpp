@@ -21,6 +21,7 @@ TEST_CASE("Preferences load back unchanged from the file they save", "[preferenc
     preferences.ValueSeries = Core::ValueSeries::E24;
     preferences.BringOutputToFront = false;
     preferences.Engine = GUI::SimulationEngine::NGSPICE;
+    preferences.TransientMemoryBudgetGb = 12;
     preferences.RerunOnEdit = true;
     preferences.RerunDelaySeconds = 1.5;
     preferences.HarmonicAmplitudes = GUI::HarmonicAmplitudeUnit::RMS;
@@ -108,4 +109,23 @@ TEST_CASE("The simulation engine is kept by the name its backend gives itself, a
     const GUI::LoadedPreferences unknown = GUI::LoadPreferences(R"({"simulation_backend": "Xyce"})");
     CHECK(unknown.Warnings.size() == 1);
     CHECK(unknown.Choices.Engine == GUI::SimulationEngine::NODALYS);
+}
+
+TEST_CASE("The transient memory budget defaults to 4 GB and rejects out-of-range or non-integer values",
+          "[preferences]") {
+    const GUI::Preferences defaults;
+    CHECK(defaults.TransientMemoryBudgetGb == 4);
+
+    const GUI::LoadedPreferences valid = GUI::LoadPreferences(R"({"transient_memory_budget_gb": 16})");
+    CHECK(valid.Warnings.empty());
+    CHECK(valid.Choices.TransientMemoryBudgetGb == 16);
+
+    for (const char *text : {R"({"transient_memory_budget_gb": 0})",
+                             R"({"transient_memory_budget_gb": 32})",
+                             R"({"transient_memory_budget_gb": 4.5})",
+                             R"({"transient_memory_budget_gb": "8"})"}) {
+        const GUI::LoadedPreferences invalid = GUI::LoadPreferences(text);
+        CHECK(invalid.Warnings.size() == 1);
+        CHECK(invalid.Choices.TransientMemoryBudgetGb == 4);
+    }
 }

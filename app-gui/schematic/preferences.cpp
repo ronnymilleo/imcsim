@@ -7,6 +7,7 @@
 
 #include "nlohmann/json.hpp"
 #include <algorithm>
+#include <cmath>
 #include <format>
 #include <optional>
 
@@ -158,6 +159,14 @@ void ReadSimulationChoices(ChoiceReader &reader, Preferences &choices) {
         }
         return false;
     });
+    reader.ReadNumber("transient_memory_budget_gb", [&choices](const double gb) {
+        const double rounded = std::round(gb);
+        if (rounded != gb || gb < Core::MIN_TRANSIENT_MEMORY_BUDGET_GB || gb > Core::MAX_TRANSIENT_MEMORY_BUDGET_GB) {
+            return false;
+        }
+        choices.TransientMemoryBudgetGb = static_cast<int>(rounded);
+        return true;
+    });
     reader.Read<bool>("rerun_on_edit", JsonType::boolean, [&choices](const bool on) {
         choices.RerunOnEdit = on;
         return true;
@@ -270,6 +279,7 @@ std::string SavePreferences(const Preferences &preferences) {
         {"value_series", Core::GetSeriesName(preferences.ValueSeries)},
         {"bring_output_to_front", preferences.BringOutputToFront},
         {"simulation_backend", GetSimulationEngineName(preferences.Engine)},
+        {"transient_memory_budget_gb", preferences.TransientMemoryBudgetGb},
         {"rerun_on_edit", preferences.RerunOnEdit},
         {"rerun_delay_seconds", preferences.RerunDelaySeconds},
         {"harmonic_amplitudes", GetHarmonicAmplitudeUnitName(preferences.HarmonicAmplitudes)},
