@@ -119,6 +119,18 @@ std::expected<PoleZeroResult, std::string> EvaluateSystemRoots(const SmallSignal
     return result;
 }
 
+std::optional<std::string> FindUnsupportedPoleZeroDevice(const CompiledCircuit &compiled) {
+    for (const std::unique_ptr<Device> &device : compiled.Devices) {
+        if (const FrequencyDevice *freq = device->AsFrequency(); freq != nullptr && !freq->SupportsPoleZero()) {
+            return "Pole-zero analysis does not support transmission lines, S-parameter blocks, Z-domain blocks, or "
+                   "bucket-brigade delay lines: distributed delay lines have infinitely many poles and zeros, "
+                   "S-parameter tables have none to place, and discrete-time blocks live in the z-plane rather than "
+                   "the continuous s-plane";
+        }
+    }
+    return std::nullopt;
+}
+
 } // namespace
 
 /**
@@ -137,14 +149,8 @@ std::expected<PoleZeroResult, std::string> ComputePoleZero(CompiledCircuit &comp
                                                            const PoleZeroConfig &settings,
                                                            const ConvergenceOptions &options,
                                                            std::vector<DiagnosticMessage> *messages) {
-    for (const std::unique_ptr<Device> &device : compiled.Devices) {
-        if (const FrequencyDevice *freq = device->AsFrequency(); freq != nullptr && !freq->SupportsPoleZero()) {
-            return std::unexpected(
-                "Pole-zero analysis does not support transmission lines, S-parameter blocks, Z-domain blocks, or "
-                "bucket-brigade delay lines: distributed delay lines have infinitely many poles and zeros, S-parameter "
-                "tables have none to place, and discrete-time blocks live in the z-plane rather than the continuous "
-                "s-plane");
-        }
+    if (const std::optional<std::string> refusal = FindUnsupportedPoleZeroDevice(compiled)) {
+        return std::unexpected(*refusal);
     }
     const int out_node = settings.OutputNode;
     if (const std::optional<std::string> refusal = CheckOutputNode(compiled, out_node)) {
