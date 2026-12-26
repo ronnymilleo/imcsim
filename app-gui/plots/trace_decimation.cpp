@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 
 namespace GUI {
 
@@ -24,6 +25,17 @@ struct BucketState {
     std::size_t NanIndex = 0;
     double MinValue = 0.0;
     double MaxValue = 0.0;
+};
+
+/**
+ * @struct  VisibleRange
+ * @brief   Index bounds of the visible portion of a trace, expanded by one neighbor on each side.
+ */
+struct VisibleRange {
+    std::size_t First = 0;
+    std::size_t FirstVisible = 0;
+    std::size_t LastVisibleEnd = 0;
+    std::size_t End = 0;
 };
 
 void PushSample(DecimatedTrace &output, const double x, const double y) {
@@ -100,6 +112,51 @@ std::size_t ComputeBucketIndex(const double x, const double x_min, const double 
     return std::min(index, bucket_count - 1);
 }
 
+std::optional<VisibleRange> FindVisibleRange(const std::span<const double> xs, const double x_min, const double x_max) {
+    const std::size_t count = xs.size();
+    const std::size_t first_visible = static_cast<std::size_t>(std::ranges::lower_bound(xs, x_min) - xs.begin());
+    const std::size_t last_visible_end = static_cast<std::size_t>(std::ranges::upper_bound(xs, x_max) - xs.begin());
+    // Reject traces that lie wholly to the left or right of the visible range
+    if (first_visible == count || last_visible_end == 0) {
+        return std::nullopt;
+    }
+    return VisibleRange{.First = first_visible > 0 ? first_visible - 1 : 0,
+                        .FirstVisible = first_visible,
+                        .LastVisibleEnd = last_visible_end,
+                        .End = std::min(count, last_visible_end + 1)};
+}
+
+void FillMinMaxBuckets(DecimatedTrace &output,
+                       const std::span<const double> xs,
+                       const std::span<const double> ys,
+                       const VisibleRange &range,
+                       const double x_min,
+                       const double span,
+                       const std::size_t bucket_count) {
+    if (range.First < range.FirstVisible) {
+        PushSample(output, xs[range.First], ys[range.First]);
+    }
+    bool has_bucket = false;
+    std::size_t current_bucket = 0;
+    BucketState bucket;
+    for (std::size_t index = range.FirstVisible; index < range.LastVisibleEnd; ++index) {
+        const std::size_t next_bucket = ComputeBucketIndex(xs[index], x_min, span, bucket_count);
+        if (has_bucket && next_bucket != current_bucket) {
+            FlushBucket(output, xs, ys, bucket);
+            bucket = {};
+        }
+        has_bucket = true;
+        current_bucket = next_bucket;
+        UpdateBucket(bucket, index, ys[index]);
+    }
+    if (has_bucket) {
+        FlushBucket(output, xs, ys, bucket);
+    }
+    if (range.LastVisibleEnd < range.End) {
+        PushSample(output, xs[range.LastVisibleEnd], ys[range.LastVisibleEnd]);
+    }
+}
+
 } // namespace
 
 /**
@@ -130,55 +187,23 @@ DecimatedTrace DecimateMinMax(const std::span<const double> xs,
     }
     const std::span<const double> x_slice = xs.first(count);
     const std::span<const double> y_slice = ys.first(count);
-
-    const std::size_t first_visible =
-        static_cast<std::size_t>(std::ranges::lower_bound(x_slice, x_min) - x_slice.begin());
-    const std::size_t last_visible_end =
-        static_cast<std::size_t>(std::ranges::upper_bound(x_slice, x_max) - x_slice.begin());
-    // Reject traces that lie wholly to the left or right of the visible range
-    if (first_visible == count || last_visible_end == 0) {
+    const std::optional<VisibleRange> range = FindVisibleRange(x_slice, x_min, x_max);
+    if (!range) {
         return {};
     }
 
-    const std::size_t first = first_visible > 0 ? first_visible - 1 : 0;
-    const std::size_t end = std::min(count, last_visible_end + 1);
-    const std::size_t visible_count = end - first;
+    const std::size_t visible_count = range->End - range->First;
     const double span = x_max - x_min;
     if (pixel_width <= 0 || visible_count <= static_cast<std::size_t>(pixel_width) * 2 || !std::isfinite(span)
         || span <= 0.0) {
-        return CopyRange(x_slice, y_slice, first, end);
+        return CopyRange(x_slice, y_slice, range->First, range->End);
     }
 
     const auto bucket_count = static_cast<std::size_t>(pixel_width);
     DecimatedTrace output;
     output.Xs.reserve(bucket_count * 2 + 2);
     output.Ys.reserve(bucket_count * 2 + 2);
-
-    if (first < first_visible) {
-        PushSample(output, x_slice[first], y_slice[first]);
-    }
-
-    bool has_bucket = false;
-    std::size_t current_bucket = 0;
-    BucketState bucket;
-    for (std::size_t index = first_visible; index < last_visible_end; ++index) {
-        const std::size_t next_bucket = ComputeBucketIndex(x_slice[index], x_min, span, bucket_count);
-        if (has_bucket && next_bucket != current_bucket) {
-            FlushBucket(output, x_slice, y_slice, bucket);
-            bucket = {};
-        }
-        has_bucket = true;
-        current_bucket = next_bucket;
-        UpdateBucket(bucket, index, y_slice[index]);
-    }
-    if (has_bucket) {
-        FlushBucket(output, x_slice, y_slice, bucket);
-    }
-
-    if (last_visible_end < end) {
-        PushSample(output, x_slice[last_visible_end], y_slice[last_visible_end]);
-    }
-
+    FillMinMaxBuckets(output, x_slice, y_slice, *range, x_min, span, bucket_count);
     return output;
 }
 

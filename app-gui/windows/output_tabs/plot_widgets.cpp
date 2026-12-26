@@ -88,6 +88,23 @@ void PlotLineWithDecimation(const char *label,
     }
 }
 
+std::vector<ImVec2>
+CollectPlotPixels(const std::span<const double> xs, const std::span<const double> ys, const bool skip_nan) {
+    // Samples closer than a pixel to the last one add nothing, and long transients have many of them
+    std::vector<ImVec2> points;
+    for (std::size_t index = 0; index < xs.size(); ++index) {
+        const ImVec2 point = ImPlot::PlotToPixels(xs[index], ys[index]);
+        if (skip_nan && (!std::isfinite(point.x) || !std::isfinite(point.y))) {
+            continue;
+        }
+        if (points.empty() || std::abs(point.x - points.back().x) >= 1.0f || std::abs(point.y - points.back().y) >= 1.0f
+            || index + 1 == xs.size()) {
+            points.push_back(point);
+        }
+    }
+    return points;
+}
+
 void PlotDashedPolyline(const std::string &legend_label,
                         const std::string &fit_id,
                         const std::vector<double> &xs,
@@ -123,18 +140,7 @@ void PlotDashedPolyline(const std::string &legend_label,
     fit_spec.Flags = skip_nan ? ImPlotLineFlags_SkipNaN : ImPlotLineFlags_None;
     ImPlot::PlotLine(fit_id.c_str(), draw_xs.data(), draw_ys.data(), static_cast<int>(draw_xs.size()), fit_spec);
 
-    // Samples closer than a pixel to the last one add nothing, and long transients have many of them
-    std::vector<ImVec2> points;
-    for (std::size_t index = 0; index < draw_xs.size(); ++index) {
-        const ImVec2 point = ImPlot::PlotToPixels(draw_xs[index], draw_ys[index]);
-        if (skip_nan && (!std::isfinite(point.x) || !std::isfinite(point.y))) {
-            continue;
-        }
-        if (points.empty() || std::abs(point.x - points.back().x) >= 1.0f || std::abs(point.y - points.back().y) >= 1.0f
-            || index + 1 == draw_xs.size()) {
-            points.push_back(point);
-        }
-    }
+    const std::vector<ImVec2> points = CollectPlotPixels(draw_xs, draw_ys, skip_nan);
     const float font_size = ImGui::GetFontSize();
     const ImVec2 plot_min = ImPlot::GetPlotPos();
     const ImVec2 plot_max = plot_min + ImPlot::GetPlotSize();
