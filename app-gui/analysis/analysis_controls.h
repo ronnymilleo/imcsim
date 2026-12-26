@@ -48,8 +48,8 @@ enum class RunAction {
  *          and the Analysis Settings window both use. A run works on a copy of the circuit, so the user keeps editing
  * while it goes on; an edit of the circuit stops it, as it drops the results of the last one. Call Update() every
  * frame, since the results arrive there. With Live mode on, a transient runs paced against the clock, covering its stop
- * time in the live seconds of the settings, and goes on until it is stopped, up to LIVE_RUN_LIMIT_SECONDS or
- * MAX_TRANSIENT_POINTS; the parts the user sets by hand change in it (see Schematic::MarkLiveChanged()). Stopping a
+ * time in the live seconds of the settings, and goes on until it is stopped, up to LIVE_RUN_LIMIT_SECONDS or its
+ * memory budget; the parts the user sets by hand change in it (see Schematic::MarkLiveChanged()). Stopping a
  * live run pauses it with every point kept, ContinueLive() goes on from there and DiscardLive() drops it.
  */
 class AnalysisControls {

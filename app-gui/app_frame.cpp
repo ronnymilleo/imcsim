@@ -13,6 +13,7 @@
 #include "results/ai_summary.h"
 #include "schematic/schematic_file.h"
 #include "schematic/shortcuts.h"
+#include "simulation/check_transient.h"
 #include "simulation/simulation_backend.h"
 #include "windows/dock_layout.h"
 #include "windows/tool_icons.h"
@@ -317,6 +318,8 @@ void AppFrame::ApplyPreferences() {
     if (GetSimulationEngineName(engine) != Core::GetBackend().GetName() && !m_AnalysisControls.IsBackendInUse()) {
         Core::SetBackend(engine == SimulationEngine::NODALYS ? std::make_unique<Core::NodalysBackend>() : nullptr);
     }
+    Core::SetTransientMemoryBudgetBytes(static_cast<std::size_t>(m_Preferences.TransientMemoryBudgetGb)
+                                        * Core::TRANSIENT_GIBIBYTE);
     if (m_Preferences == m_SavedPreferences) {
         return;
     }

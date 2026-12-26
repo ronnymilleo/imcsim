@@ -140,12 +140,13 @@ TEST_CASE("JFET presets, validation, ideal stripping, and library model parsing 
 
     const auto njf_models = Core::GetJFETModels(Core::ComponentType::NJF);
     const auto pjf_models = Core::GetJFETModels(Core::ComponentType::PJF);
-    REQUIRE(njf_models.size() == 4);
+    REQUIRE(njf_models.size() == 5);
     REQUIRE(pjf_models.size() == 2);
     CHECK(Core::FindJFETModel(Core::ComponentType::NJF, "J201") != nullptr);
     CHECK(Core::FindJFETModel(Core::ComponentType::NJF, "2N5457") != nullptr);
     CHECK(Core::FindJFETModel(Core::ComponentType::NJF, "2N5458") != nullptr);
     CHECK(Core::FindJFETModel(Core::ComponentType::NJF, "BF245B") != nullptr);
+    CHECK(Core::FindJFETModel(Core::ComponentType::NJF, "2SK30A") != nullptr);
     CHECK(Core::FindJFETModel(Core::ComponentType::PJF, "J175") != nullptr);
     CHECK(Core::FindJFETModel(Core::ComponentType::PJF, "2N5460") != nullptr);
 
