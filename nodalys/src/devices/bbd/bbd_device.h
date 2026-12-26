@@ -6,10 +6,10 @@
 #ifndef NODALYS_BBD_DEVICE_H
 #define NODALYS_BBD_DEVICE_H
 
+#include "devices/bbd/bbd_delay_line.h"
 #include "devices/device.h"
 #include <complex>
 #include <cstddef>
-#include <cstdint>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -68,32 +68,6 @@ public:
     [[nodiscard]] std::unique_ptr<Device> Clone() const override;
 
 private:
-    /// Committed discrete and continuous BBD state restored automatically on any rejected step.
-    struct BbdState {
-        double Time = 0.0;
-        double InputVoltage = 0.0;
-        double ControlVoltage = 0.0;
-        double ClockHz = 0.0;
-        /// Fractional half-clock transfer phase in `[0, 1)`; every integer crossing triggers one bucket transfer.
-        double HalfClockPhase = 0.0;
-        double CteState = 0.0;
-        std::size_t WriteIndex = 0;
-        std::uint64_t TransferCount = 0;
-        double Out1Held = 0.0;
-        double Out2Held = 0.0;
-        bool IsClockHigh = false;
-        std::vector<double> Ring;
-    };
-
-    /// Computed transfer step count and linear input ramp parameters across `[t_prev, t_now]`.
-    struct TransferPlan {
-        std::uint64_t TransferCount = 0;
-        double NewPhase = 0.0;
-        double DeltaHalfCycles = 0.0;
-        double FirstInput = 0.0;
-        double InputSlope = 0.0;
-    };
-
     int m_InNode;
     int m_CtrlNode;
     int m_VddNode;
@@ -101,32 +75,26 @@ private:
     int m_Out1Node;
     int m_Out2Node;
     BbdParameters m_Params;
-    std::size_t m_StageCount = 1;
     double m_InputConductance = 0.0;
     double m_OutputConductance = 0.0;
-    double m_CteAlpha = 0.0;
-    double m_CteOneMinusAlpha = 1.0;
 
     // Cached DC operating-point values for AC delta stamping and readouts
     double m_DcClockHz = 0.0;
     double m_DcInputGain = 0.0;
     double m_DcSupplyGain = 0.0;
 
-    // Transient committed state and tentative step tracking
-    BbdState m_Accepted;
+    // Pure delay-line state and tentative step tracking
+    BbdDelayLine m_DelayLine;
     bool m_HasAcceptedStart = false;
     bool m_LastStartedFromUic = false;
     bool m_LastWasTransient = false;
     double m_LastStepTime = 0.0;
     bool m_PendingClockHigh = false;
 
-    [[nodiscard]] double ComputeClockFrequency(double v_ctrl) const;
-    [[nodiscard]] TransferPlan BuildTransferPlan(double v_in_now, double v_ctrl_now, double t_now) const;
-    [[nodiscard]] double EvaluateSampleAtOffset(const TransferPlan &plan, std::uint64_t transfer_index) const;
-    [[nodiscard]] std::pair<double, double> PreviewInternalVcoOutputs(const TransferPlan &plan) const;
-    [[nodiscard]] std::pair<double, double> PreviewExternalOutputs(double v_in_now) const;
-    [[nodiscard]] std::pair<std::complex<double>, std::complex<double>> EvaluateAcTransfers(double omega) const;
-    void AdvanceInternalVcoState(const TransferPlan &plan, double v_in_now, double v_ctrl_now, double t_now);
+    [[nodiscard]] bool EvaluateNextClockPolarity(double v_ctrl, bool hold_discrete_state) const;
+    [[nodiscard]] std::pair<double, double> ResolveOutputTargets(double v_in, double v_dd) const;
+    void StampDc(MnaSystem &sys, double v_in, double v_ctrl, double v_dd);
+    void StampTransient(MnaSystem &sys, double v_in, double v_ctrl, double v_dd, const TimeContext &time);
     void StampOutputTap(MnaSystem &sys,
                         int out_node,
                         double delayed_input,
