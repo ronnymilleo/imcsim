@@ -6,6 +6,7 @@
 #ifndef NODALYS_TYPES_H
 #define NODALYS_TYPES_H
 
+#include "nodalys/bbd_types.h"
 #include "nodalys/semiconductor_types.h"
 #include "nodalys/vacuum_tube_types.h"
 #include "nodalys/waveform_types.h"

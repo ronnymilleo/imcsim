@@ -237,6 +237,16 @@ public:
                              bool is_p_channel,
                              const VdmosParameters &params);
 
+    // Bucket-Brigade Delay Lines
+    CircuitBuilder &AddBbd(std::string name,
+                           NodeId in,
+                           NodeId ctrl,
+                           NodeId vdd,
+                           NodeId gnd,
+                           NodeId out1,
+                           NodeId out2,
+                           const BbdParameters &params = {});
+
     // Vacuum Tubes
     CircuitBuilder &AddPentode(std::string name,
                                NodeId plate,
