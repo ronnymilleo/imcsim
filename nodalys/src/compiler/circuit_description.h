@@ -29,6 +29,18 @@ struct BehavioralCurrentInput {
     std::string Source;
 };
 
+/// Specification for a dual-output bucket-brigade delay line (BBD) device.
+struct BbdSpec {
+    std::string Name;
+    NodeId In = 0;
+    NodeId Ctrl = 0;
+    NodeId Vdd = 0;
+    NodeId Gnd = 0;
+    NodeId Out1 = 0;
+    NodeId Out2 = 0;
+    BbdParameters Params;
+};
+
 /// Specification for a behavioral voltage or current source (`B` element).
 struct BehavioralSpec {
     std::string Name;
@@ -384,7 +396,8 @@ struct ZDomainSourceSpec {
  */
 struct CircuitDescription {
     /// Ordered union of every primitive element, macromodel, and node directive collected by CircuitBuilder.
-    using ElementSpec = std::variant<BehavioralSpec,
+    using ElementSpec = std::variant<BbdSpec,
+                                     BehavioralSpec,
                                      BjtSpec,
                                      BoyleOpAmpSpec,
                                      CapacitorSpec,
