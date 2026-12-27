@@ -75,6 +75,7 @@ constexpr auto FIXED_PROBES = std::to_array<FixedProbes>({
     {.Type = ComponentType::POTENTIOMETER, .Probes = {{{0, "A"}, {1, "B"}, {2, "W"}}}, .Count = 3},
     {.Type = ComponentType::SPDT, .Probes = {{{0, "COM"}}}, .Count = 1},
     {.Type = ComponentType::DPDT, .Probes = {{{0, "COM1"}, {3, "COM2"}}}, .Count = 2},
+    {.Type = ComponentType::TPDT, .Probes = {{{0, "COM1"}, {3, "COM2"}, {6, "COM3"}}}, .Count = 3},
 });
 
 } // namespace

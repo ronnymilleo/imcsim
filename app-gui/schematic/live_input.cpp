@@ -25,6 +25,7 @@ LiveAction GetLiveAction(const Core::ComponentType type) {
     case Core::ComponentType::SWITCH:
     case Core::ComponentType::SPDT:
     case Core::ComponentType::DPDT:
+    case Core::ComponentType::TPDT:
     case Core::ComponentType::LOGIC_INPUT:
         return LiveAction::FLIP;
     case Core::ComponentType::PUSH_BUTTON:
@@ -67,6 +68,7 @@ const char *GetLiveEditNote(const Core::ComponentType type) {
     case Core::ComponentType::PUSH_BUTTON:
     case Core::ComponentType::SPDT:
     case Core::ComponentType::DPDT:
+    case Core::ComponentType::TPDT:
         return nullptr;
     case Core::ComponentType::LOGIC_INPUT:
         return "High changes in the live run; changing the logic level ends it";

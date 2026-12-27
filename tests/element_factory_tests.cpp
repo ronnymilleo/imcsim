@@ -22,6 +22,7 @@ TEST_CASE("GetPartName names parts as the user reads them", "[element_factory]")
     CHECK(std::string(GUI::GetPartName(Core::ComponentType::PUSH_BUTTON)) == "Push button");
     CHECK(std::string(GUI::GetPartName(Core::ComponentType::SPDT)) == "SPDT switch");
     CHECK(std::string(GUI::GetPartName(Core::ComponentType::DPDT)) == "DPDT switch");
+    CHECK(std::string(GUI::GetPartName(Core::ComponentType::TPDT)) == "3PDT switch");
     CHECK(std::string(GUI::GetPartName(Core::ComponentType::V_SWITCH)) == "Voltage-controlled switch");
     CHECK(std::string(GUI::GetPartName(Core::ComponentType::RELAY)) == "Relay");
     CHECK(std::string(GUI::GetPartName(Core::ComponentType::FUSE)) == "Fuse");
@@ -64,8 +65,9 @@ TEST_CASE("FindParts ignores case, spaces and punctuation", "[element_factory]")
     CHECK(GUI::FindParts("controlled switch") == std::vector{ComponentType::V_SWITCH});
     CHECK(GUI::FindParts("spdt") == std::vector{ComponentType::SPDT});
     CHECK(GUI::FindParts("dpdt") == std::vector{ComponentType::DPDT});
-    CHECK(GUI::FindParts("changeover") == std::vector{ComponentType::SPDT, ComponentType::DPDT});
-    CHECK(GUI::FindParts("bypass") == std::vector{ComponentType::DPDT});
+    CHECK(GUI::FindParts("3pdt") == std::vector{ComponentType::TPDT});
+    CHECK(GUI::FindParts("changeover") == std::vector{ComponentType::SPDT, ComponentType::DPDT, ComponentType::TPDT});
+    CHECK(GUI::FindParts("bypass") == std::vector{ComponentType::DPDT, ComponentType::TPDT});
     CHECK(GUI::FindParts("and") == std::vector{ComponentType::COMPANDER, ComponentType::AND, ComponentType::NAND});
     CHECK(GUI::FindParts("inverter") == std::vector{ComponentType::CHARGE_PUMP, ComponentType::NOT});
     CHECK(GUI::FindParts("clock") == std::vector{ComponentType::BBD_CLOCK_DRIVER, ComponentType::CLOCK});
@@ -94,7 +96,7 @@ TEST_CASE("FindParts ignores case, spaces and punctuation", "[element_factory]")
     }
     SECTION("an empty query lists every part") {
         const std::vector<ComponentType> all = GUI::FindParts("");
-        CHECK(all.size() == 73);
+        CHECK(all.size() == 74);
         CHECK(std::ranges::contains(all, ComponentType::BBD));
         CHECK(std::ranges::contains(all, ComponentType::BBD_CLOCK_DRIVER));
         CHECK(std::ranges::contains(all, ComponentType::COMPANDER));
@@ -104,6 +106,7 @@ TEST_CASE("FindParts ignores case, spaces and punctuation", "[element_factory]")
         CHECK(std::ranges::contains(all, ComponentType::PENTODE));
         CHECK(std::ranges::contains(all, ComponentType::SPDT));
         CHECK(std::ranges::contains(all, ComponentType::DPDT));
+        CHECK(std::ranges::contains(all, ComponentType::TPDT));
         CHECK(std::ranges::contains(all, ComponentType::NJF));
         CHECK(std::ranges::contains(all, ComponentType::PJF));
         CHECK(std::ranges::contains(all, ComponentType::LAPLACE_BLOCK));

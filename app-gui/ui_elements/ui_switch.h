@@ -31,6 +31,7 @@ protected:
 private:
     bool IsPushButton() const;
     bool IsClosed() const;
+    bool IsNormallyClosed() const;
 };
 
 } // namespace GUI

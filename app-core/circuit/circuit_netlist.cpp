@@ -1015,7 +1015,7 @@ std::string FormatRfBlock(const RfBlock &block, const std::vector<int> &nodes) {
 }
 
 /**
- * @brief   Formats the contact resistors of an SPDT or DPDT changeover switch.
+ * @brief   Formats the contact resistors of an SPDT, DPDT or 3PDT changeover switch.
  */
 std::string FormatChangeoverSwitch(const ChangeoverSwitch &changeover, const std::vector<int> &nodes) {
     std::string lines;
@@ -1032,9 +1032,41 @@ std::string FormatChangeoverSwitch(const ChangeoverSwitch &changeover, const std
 }
 
 /**
+ * @brief   Formats a timed push button as a PWL control voltage driving a SPICE voltage-controlled switch.
+ */
+std::string FormatTimedPushButton(const Switch &contact, const std::vector<int> &nodes, NetlistExtras &extras) {
+    const int ctrl_node = extras.NextExtraNode++;
+    const std::string model_name = std::format("SW-{}", contact.GetName());
+    const std::string model_line = std::format(".model {} SW(VT=0.5 VH=0 RON={} ROFF={})\n",
+                                               model_name,
+                                               FormatSpiceValue(SWITCH_CLOSED_RESISTANCE),
+                                               FormatSpiceValue(SWITCH_OPEN_RESISTANCE));
+    AddModelLine(model_name, model_line, extras.ModelNames, extras.Models);
+    const std::vector<std::pair<double, double>> points = BuildPushButtonControlPoints(contact);
+    std::string pwl;
+    for (std::size_t index = 0; index < points.size(); ++index) {
+        if (index > 0) {
+            pwl += ' ';
+        }
+        pwl += std::format("{} {}", FormatSpiceValue(points[index].first), points[index].second);
+    }
+    const double first_value = points.empty() ? 0.0 : points.front().second;
+    return std::format("V-{}_ctrl {} 0 DC {} PWL({})\nS-{} {} {} {} 0 {}\n",
+                       contact.GetName(),
+                       ctrl_node,
+                       first_value,
+                       pwl,
+                       contact.GetName(),
+                       nodes[0],
+                       nodes[1],
+                       ctrl_node,
+                       model_name);
+}
+
+/**
  * @brief   Resistors, reactive parts, potentiometers and switches, which write a plain value or a fixed resistance.
  */
-std::string FormatPassivePart(const Component &component, const std::vector<int> &nodes) {
+std::string FormatPassivePart(const Component &component, const std::vector<int> &nodes, NetlistExtras &extras) {
     switch (component.GetType()) {
     case ComponentType::CAPACITOR:
     case ComponentType::INDUCTOR:
@@ -1042,14 +1074,20 @@ std::string FormatPassivePart(const Component &component, const std::vector<int>
     case ComponentType::POTENTIOMETER:
         return FormatPotentiometer(static_cast<const Potentiometer &>(component), nodes);
     case ComponentType::SWITCH:
-    case ComponentType::PUSH_BUTTON:
+    case ComponentType::PUSH_BUTTON: {
+        const auto &contact = static_cast<const Switch &>(component);
+        if (component.GetType() == ComponentType::PUSH_BUTTON && contact.HasTimedWindow()) {
+            return FormatTimedPushButton(contact, nodes, extras);
+        }
         return std::format("R-{} {} {} {}\n",
                            component.GetName(),
                            nodes[0],
                            nodes[1],
-                           FormatSpiceValue(static_cast<const Switch &>(component).GetResistance()));
+                           FormatSpiceValue(contact.GetResistance()));
+    }
     case ComponentType::SPDT:
     case ComponentType::DPDT:
+    case ComponentType::TPDT:
         return FormatChangeoverSwitch(static_cast<const ChangeoverSwitch &>(component), nodes);
     case ComponentType::RESISTOR:
     default:
@@ -1137,7 +1175,7 @@ std::string
 FormatPart(const Circuit &circuit, const Component &component, const std::vector<int> &nodes, NetlistExtras &extras) {
     switch (GetFamily(component.GetType())) {
     case ComponentFamily::PASSIVE:
-        return FormatPassivePart(component, nodes);
+        return FormatPassivePart(component, nodes, extras);
     case ComponentFamily::SOURCE:
         return FormatSourcePart(component, nodes);
     case ComponentFamily::CONTROLLED_SOURCE:
@@ -1202,6 +1240,23 @@ std::vector<std::string> GetIdealOpAmpElementNames(const std::string &name) {
             std::format("D-{}-P", name),
             std::format("D-{}-N", name),
             std::format("E-{}", name)};
+}
+
+std::vector<std::string> GetSwitchElementNames(const Component &component) {
+    const std::string &name = component.GetName();
+    if (component.GetType() == ComponentType::PUSH_BUTTON && static_cast<const Switch &>(component).HasTimedWindow()) {
+        return {std::format("S-{}", name)};
+    }
+    return {std::format("R-{}", name)};
+}
+
+std::vector<std::string> GetChangeoverElementNames(const Component &component) {
+    const std::string &name = component.GetName();
+    std::vector<std::string> names;
+    for (const ChangeoverBranch &branch : GetChangeoverBranches(component.GetType())) {
+        names.push_back(std::format("R-{}{}", name, branch.Suffix));
+    }
+    return names;
 }
 
 } // namespace
@@ -1309,14 +1364,10 @@ std::vector<std::string> GetElementNames(const Component &component) {
         return {std::format("R-{}a", name), std::format("R-{}b", name)};
     }
     if (IsSwitch(type)) {
-        return {std::format("R-{}", name)};
+        return GetSwitchElementNames(component);
     }
     if (IsChangeoverSwitch(type)) {
-        std::vector<std::string> names;
-        for (const ChangeoverBranch &branch : GetChangeoverBranches(type)) {
-            names.push_back(std::format("R-{}{}", name, branch.Suffix));
-        }
-        return names;
+        return GetChangeoverElementNames(component);
     }
     if (type == ComponentType::LOOP_PROBE) {
         return {std::format("V-{}", name)};

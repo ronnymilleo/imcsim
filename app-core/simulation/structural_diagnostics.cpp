@@ -40,7 +40,7 @@ struct VoltageEdge {
 struct DcEdgePattern {
     std::size_t MinNodes = 0;
     std::size_t PairCount = 0;
-    std::array<std::pair<std::size_t, std::size_t>, 5> Pairs{};
+    std::array<std::pair<std::size_t, std::size_t>, 6> Pairs{};
 };
 
 struct DcEdgeRule {
@@ -62,6 +62,11 @@ constexpr DcEdgePattern DC_CHANNEL_0_2{.MinNodes = 3, .PairCount = 1, .Pairs = {
 constexpr DcEdgePattern DC_CHANNEL_0_3{.MinNodes = 4, .PairCount = 1, .Pairs = {{{0, 3}}}};
 constexpr DcEdgePattern DC_OP_AMP_RAILS{.MinNodes = 5, .PairCount = 2, .Pairs = {{{0, 3}, {3, 4}}}};
 constexpr DcEdgePattern DC_DPDT_CONTACTS{.MinNodes = 6, .PairCount = 4, .Pairs = {{{0, 1}, {0, 2}, {3, 4}, {3, 5}}}};
+constexpr DcEdgePattern DC_TPDT_CONTACTS{
+    .MinNodes = 9,
+    .PairCount = 6,
+    .Pairs = {{{0, 1}, {0, 2}, {3, 4}, {3, 5}, {6, 7}, {6, 8}}},
+};
 constexpr DcEdgePattern DC_BBD_PATHS{.MinNodes = 6, .PairCount = 4, .Pairs = {{{0, 3}, {2, 3}, {4, 3}, {5, 3}}}};
 constexpr DcEdgePattern DC_BBD_CLOCK_PATHS{.MinNodes = 7, .PairCount = 4, .Pairs = {{{2, 3}, {4, 3}, {5, 3}, {6, 3}}}};
 constexpr DcEdgePattern DC_COMPANDER_PATHS{.MinNodes = 6,
@@ -122,6 +127,7 @@ constexpr auto DC_EDGE_RULES = std::to_array<DcEdgeRule>({
     // Charge pump ties VDD, CAP_P, CAP_N, and VOUT to GND via supply, bleed, or switch paths
     {.Type = ComponentType::CHARGE_PUMP, .Pattern = DC_CHARGE_PUMP_PATHS},
     {.Type = ComponentType::DPDT, .Pattern = DC_DPDT_CONTACTS},
+    {.Type = ComponentType::TPDT, .Pattern = DC_TPDT_CONTACTS},
 });
 
 class DisjointSet {

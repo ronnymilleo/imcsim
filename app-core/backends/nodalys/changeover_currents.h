@@ -1,6 +1,6 @@
 /**
  * @file    changeover_currents.h
- * @brief   Synthesizes SPDT and DPDT COM currents from their lowered throw resistor branches.
+ * @brief   Synthesizes SPDT, DPDT and 3PDT COM currents from their lowered throw resistor branches.
  */
 
 #ifndef IMCSIM_CHANGEOVER_CURRENTS_H
