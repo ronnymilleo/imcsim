@@ -24,7 +24,9 @@ namespace {
 using Catch::Matchers::WithinAbs;
 
 constexpr auto PEDAL_OP_AMPS = std::to_array<std::string_view>({"OPA2134", "JRC4558", "TL062", "TL022"});
-constexpr auto PEDAL_BJTS = std::to_array<std::string_view>({"2N5088", "BC549C", "2SC732", "2SC945"});
+constexpr auto PEDAL_BJTS =
+    std::to_array<std::string_view>({"2N5088", "BC549C", "2SC732", "2SC945", "2SC2240", "2SC1815"});
+constexpr auto PEDAL_PNP_BJTS = std::to_array<std::string_view>({"2SA733", "2SA1015"});
 
 } // namespace
 
@@ -96,6 +98,49 @@ TEST_CASE("Pedal NPN BJT models are present, valid, and conduct as emitter follo
         // Emitter sits roughly one Vbe below the 4.5 V base bias
         CHECK(run.Result->NodeVoltages[3] > 3.5);
         CHECK(run.Result->NodeVoltages[3] < 4.2);
+    }
+}
+
+TEST_CASE("Pedal PNP BJT models are present, valid, refuse cross-type lookup, and conduct as emitter followers in "
+          "Nodalys",
+          "[pedal_catalog]") {
+    Core::NodalysBackend backend;
+    CHECK(Core::FindBJTModel(Core::ComponentType::PNP, "2SC2240") == nullptr);
+    CHECK(Core::FindBJTModel(Core::ComponentType::PNP, "2SC1815") == nullptr);
+    for (const std::string_view name : PEDAL_PNP_BJTS) {
+        CAPTURE(name);
+        CHECK(Core::FindBJTModel(Core::ComponentType::NPN, name) == nullptr);
+        const Core::BJTModel *model = Core::FindBJTModel(Core::ComponentType::PNP, name);
+        REQUIRE(model != nullptr);
+        CHECK(Core::BJT::IsValidParameters(model->Parameters));
+
+        Core::VCC supply;
+        supply.SetName("Vcc");
+        supply.SetValue(9.0);
+        Core::VoltageSource base_bias;
+        base_bias.SetName("Vb");
+        base_bias.SetValue(4.5);
+        Core::BJT transistor(Core::ComponentType::PNP);
+        transistor.SetName("Q1");
+        transistor.SetModel(*model);
+        Core::Resistor emitter_load;
+        emitter_load.SetName("Re");
+        emitter_load.SetValue(10e3);
+        Core::Ground ground;
+
+        Core::Circuit circuit;
+        circuit.Add(supply, {1});
+        circuit.Add(base_bias, {2, 0});
+        circuit.Add(emitter_load, {1, 3});
+        // BJT terminal order: collector, base, emitter
+        circuit.Add(transistor, {0, 2, 3});
+        circuit.Add(ground, {0});
+
+        const Core::OperatingPointRun run = backend.RunOperatingPoint(circuit, std::nullopt, false);
+        REQUIRE(run.Result.has_value());
+        // Emitter sits roughly one Vbe above the 4.5 V base bias
+        CHECK(run.Result->NodeVoltages[3] > 4.8);
+        CHECK(run.Result->NodeVoltages[3] < 5.5);
     }
 }
 
