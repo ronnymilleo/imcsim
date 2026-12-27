@@ -246,6 +246,15 @@ public:
                            NodeId out1,
                            NodeId out2,
                            const BbdParameters &params = {});
+    CircuitBuilder &AddBbdClockDriver(std::string name,
+                                      NodeId osc,
+                                      NodeId mod,
+                                      NodeId vdd,
+                                      NodeId gnd,
+                                      NodeId cp1,
+                                      NodeId cp2,
+                                      NodeId vgg,
+                                      const BbdClockDriverParameters &params = {});
 
     // Vacuum Tubes
     CircuitBuilder &AddPentode(std::string name,

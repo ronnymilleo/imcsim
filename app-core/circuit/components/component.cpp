@@ -622,6 +622,14 @@ constexpr auto COMPONENT_TRAITS = std::to_array<ComponentTraits>({
         .AcceptedValues = ValueRule::NONE,
         .Family = ComponentFamily::SEMICONDUCTOR,
     },
+    {
+        .Type = ComponentType::BBD_CLOCK_DRIVER,
+        .TypeName = "BBD_CLOCK_DRIVER",
+        .NamePrefix = "U",
+        .Unit = "",
+        .AcceptedValues = ValueRule::NONE,
+        .Family = ComponentFamily::SEMICONDUCTOR,
+    },
 });
 
 /**

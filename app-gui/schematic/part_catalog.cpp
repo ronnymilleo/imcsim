@@ -20,7 +20,7 @@ constexpr auto INDUCTOR = std::to_array({ComponentType::INDUCTOR});
 constexpr auto TRANSMISSION_LINE = std::to_array({ComponentType::TRANSMISSION_LINE});
 constexpr auto GROUND = std::to_array({ComponentType::GROUND});
 constexpr auto OP_AMP = std::to_array({ComponentType::OP_AMP});
-constexpr auto BBD = std::to_array({ComponentType::BBD});
+constexpr auto BBD = std::to_array({ComponentType::BBD, ComponentType::BBD_CLOCK_DRIVER});
 
 // Groups, the first part being the one a group places until another is picked
 constexpr auto SOURCES =

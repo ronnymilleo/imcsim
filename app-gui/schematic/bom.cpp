@@ -7,6 +7,7 @@
 
 #include "base/csv_fields.h"
 #include "circuit/components/bbd.h"
+#include "circuit/components/bbd_clock_driver.h"
 #include "circuit/components/behavioral_source.h"
 #include "circuit/components/bjt.h"
 #include "circuit/components/clock.h"
@@ -130,6 +131,7 @@ bool IsBomComponent(const Core::ComponentType type) {
     case Core::ComponentType::TRIODE:
     case Core::ComponentType::PENTODE:
     case Core::ComponentType::BBD:
+    case Core::ComponentType::BBD_CLOCK_DRIVER:
         return true;
     default:
         return false;
@@ -213,6 +215,8 @@ std::string FormatValueOrModel(const Core::Component &component) {
         return FormatModeledPart<Core::Pentode>(component);
     case Core::ComponentType::BBD:
         return FormatModeledPart<Core::Bbd>(component);
+    case Core::ComponentType::BBD_CLOCK_DRIVER:
+        return FormatModeledPart<Core::BbdClockDriver>(component);
     case Core::ComponentType::OP_AMP: {
         const auto &op_amp = static_cast<const Core::OpAmp &>(component);
         std::string model = op_amp.GetModelName();

@@ -63,6 +63,7 @@ constexpr DcEdgePattern DC_CHANNEL_0_3{.MinNodes = 4, .PairCount = 1, .Pairs = {
 constexpr DcEdgePattern DC_OP_AMP_RAILS{.MinNodes = 5, .PairCount = 2, .Pairs = {{{0, 3}, {3, 4}}}};
 constexpr DcEdgePattern DC_DPDT_CONTACTS{.MinNodes = 6, .PairCount = 4, .Pairs = {{{0, 1}, {0, 2}, {3, 4}, {3, 5}}}};
 constexpr DcEdgePattern DC_BBD_PATHS{.MinNodes = 6, .PairCount = 4, .Pairs = {{{0, 3}, {2, 3}, {4, 3}, {5, 3}}}};
+constexpr DcEdgePattern DC_BBD_CLOCK_PATHS{.MinNodes = 7, .PairCount = 4, .Pairs = {{{2, 3}, {4, 3}, {5, 3}, {6, 3}}}};
 
 constexpr auto DC_EDGE_RULES = std::to_array<DcEdgeRule>({
     // Open at DC: ideal capacitors, current sources, read-only displays
@@ -105,6 +106,8 @@ constexpr auto DC_EDGE_RULES = std::to_array<DcEdgeRule>({
     {.Type = ComponentType::OP_AMP, .Pattern = DC_OP_AMP_RAILS},
     // BBD conducts DC from IN, VDD, OUT1, and OUT2 to GND; CTRL is high-Z
     {.Type = ComponentType::BBD, .Pattern = DC_BBD_PATHS},
+    // BBD clock driver conducts DC from VDD, CP1, CP2, and VGG to GND; MOD is high-Z and OSC is high-Z in FAST_CV
+    {.Type = ComponentType::BBD_CLOCK_DRIVER, .Pattern = DC_BBD_CLOCK_PATHS},
     {.Type = ComponentType::DPDT, .Pattern = DC_DPDT_CONTACTS},
 });
 

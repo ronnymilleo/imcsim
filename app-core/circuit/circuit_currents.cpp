@@ -27,8 +27,8 @@ namespace Core {
 
 namespace {
 
-/// Most terminals a part probes, which a bucket-brigade delay line has.
-constexpr std::size_t MAX_FIXED_PROBES = 6;
+/// Most terminals a part probes, which a two-phase BBD clock driver has.
+constexpr std::size_t MAX_FIXED_PROBES = 7;
 
 /**
  * @struct  FixedProbes
@@ -59,6 +59,9 @@ constexpr auto FIXED_PROBES = std::to_array<FixedProbes>({
     {.Type = ComponentType::BBD,
      .Probes = {{{0, "IN"}, {1, "CTRL"}, {2, "VDD"}, {3, "GND"}, {4, "OUT1"}, {5, "OUT2"}}},
      .Count = 6},
+    {.Type = ComponentType::BBD_CLOCK_DRIVER,
+     .Probes = {{{0, "OSC"}, {1, "MOD"}, {2, "VDD"}, {3, "GND"}, {4, "CP1"}, {5, "CP2"}, {6, "VGG"}}},
+     .Count = 7},
     {.Type = ComponentType::THYRISTOR, .Probes = {{{0, "A"}, {1, "K"}, {2, "G"}}}, .Count = 3},
     {.Type = ComponentType::GTO, .Probes = {{{0, "A"}, {1, "K"}, {2, "G"}}}, .Count = 3},
     {.Type = ComponentType::TRIAC, .Probes = {{{0, "MT2"}, {1, "MT1"}, {2, "G"}}}, .Count = 3},

@@ -174,6 +174,21 @@ constexpr auto BBD_FIELDS = std::to_array<ParameterField<Core::BbdParameters>>({
     {"Noise density", &Core::BbdParameters::NoiseDensityVPerSqrtHz, "V/rtHz"},
 });
 
+constexpr auto BBD_CLOCK_FIELDS = std::to_array<ParameterField<Core::BbdClockDriverParameters>>({
+    {"Min clock", &Core::BbdClockDriverParameters::MinClockHz, "Hz"},
+    {"Max clock", &Core::BbdClockDriverParameters::MaxClockHz, "Hz"},
+    {"MOD min", &Core::BbdClockDriverParameters::ModMinVoltage, "V"},
+    {"MOD max", &Core::BbdClockDriverParameters::ModMaxVoltage, "V"},
+    {"CV out min", &Core::BbdClockDriverParameters::CvOutMinVoltage, "V"},
+    {"CV out max", &Core::BbdClockDriverParameters::CvOutMaxVoltage, "V"},
+    {"VGG ratio", &Core::BbdClockDriverParameters::VggRatio, ""},
+    {"OSC low ratio", &Core::BbdClockDriverParameters::OscLowThresholdRatio, ""},
+    {"OSC high ratio", &Core::BbdClockDriverParameters::OscHighThresholdRatio, ""},
+    {"OSC drive R", &Core::BbdClockDriverParameters::OscDriveResistance, "Ohm"},
+    {"Rout", &Core::BbdClockDriverParameters::OutputResistance, "Ohm"},
+    {"Supply current", &Core::BbdClockDriverParameters::SupplyCurrent, "A"},
+});
+
 /// Datasheet specifications, from which the macromodel is built.
 constexpr auto OP_AMP_FIELDS = std::to_array<ParameterField<Core::OpAmpParameters>>({
     {"Avol", &Core::OpAmpParameters::OpenLoopGainDecibels, "dB"},
@@ -341,6 +356,27 @@ void DrawBbdClockMode(Core::Bbd &bbd, ModelFields &fields, Schematic &schematic)
     ImGui::EndCombo();
 }
 
+void DrawBbdClockOutputMode(Core::BbdClockDriver &driver, ModelFields &fields, Schematic &schematic) {
+    Core::BbdClockDriverParameters parameters = driver.GetParameters();
+    DrawFieldLabel("Output mode");
+    if (!ImGui::BeginCombo("##bbd_clock_output_mode", Core::GetBbdClockOutputModeLabel(parameters.OutputMode))) {
+        return;
+    }
+    for (const Core::BbdClockOutputMode mode : Core::GetBbdClockOutputModes()) {
+        const bool is_selected = mode == parameters.OutputMode;
+        if (ImGui::Selectable(Core::GetBbdClockOutputModeLabel(mode), is_selected) && !is_selected) {
+            const bool was_custom = driver.IsCustom();
+            parameters.OutputMode = mode;
+            driver.SetCustomParameters(parameters);
+            if (!was_custom) {
+                LoadParameterFields(BBD_CLOCK_FIELDS, fields.BbdClockDriver, parameters);
+            }
+            schematic.MarkModified();
+        }
+    }
+    ImGui::EndCombo();
+}
+
 void DrawBbdStageCount(Core::Bbd &bbd, ValueField &field, Schematic &schematic) {
     const auto is_valid_stage_count = [](const double value) {
         return std::isfinite(value) && value >= 1.0 && std::trunc(value) == value
@@ -404,6 +440,10 @@ void LoadModelFields(ModelFields &fields, const Core::Component &component, Valu
         const Core::BbdParameters &parameters = static_cast<const Core::Bbd &>(component).GetParameters();
         LoadParameterFields(BBD_FIELDS, fields.Bbd, parameters);
         fields.BbdStageCount.Load(static_cast<double>(parameters.StageCount));
+    } else if (Core::IsBbdClockDriver(type)) {
+        LoadParameterFields(BBD_CLOCK_FIELDS,
+                            fields.BbdClockDriver,
+                            static_cast<const Core::BbdClockDriver &>(component).GetParameters());
     } else if (type == Core::ComponentType::OP_AMP) {
         const auto &op_amp = static_cast<const Core::OpAmp &>(component);
         LoadParameterFields(OP_AMP_FIELDS, fields.OpAmp, op_amp.GetParameters());
@@ -620,6 +660,24 @@ void DrawBbd(Core::Bbd &bbd, ModelFields &fields, Schematic &schematic) {
         ImGui::TextDisabled("Nominal delay: Td = N / (2 * f_clk)");
     }
     ImGui::TextDisabled("Nodalys simulates the BBD; ngspice refuses it");
+}
+
+/**
+ * @brief   A BBD clock driver runs on Nodalys only; lets the user pick MN3101/MN3102, output mode, or custom fields.
+ * @param[in,out] driver     BBD clock driver component being edited.
+ * @param[in,out] fields     Custom parameter fields for the clock driver.
+ * @param[in,out] schematic  Marked modified when model, output mode or parameters change.
+ */
+void DrawBbdClockDriver(Core::BbdClockDriver &driver, ModelFields &fields, Schematic &schematic) {
+    if (DrawModelChoice(driver,
+                        Core::GetBbdClockDriverModels(),
+                        Core::CUSTOM_BBD_CLOCK_DRIVER_MODEL_NAME,
+                        BBD_CLOCK_FIELDS,
+                        fields.BbdClockDriver)) {
+        schematic.MarkModified();
+    }
+    DrawBbdClockOutputMode(driver, fields, schematic);
+    ImGui::TextDisabled("Nodalys simulates the clock driver; ngspice refuses it");
 }
 
 /**

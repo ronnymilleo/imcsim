@@ -266,6 +266,8 @@ bool PartEditor::DrawModeledPart(Core::Component &component) {
         DrawPentode(static_cast<Core::Pentode &>(component), m_Models, *m_Schematic);
     } else if (Core::IsBbd(type)) {
         DrawBbd(static_cast<Core::Bbd &>(component), m_Models, *m_Schematic);
+    } else if (Core::IsBbdClockDriver(type)) {
+        DrawBbdClockDriver(static_cast<Core::BbdClockDriver &>(component), m_Models, *m_Schematic);
     } else if (type == Core::ComponentType::OP_AMP) {
         DrawOpAmp(static_cast<Core::OpAmp &>(component), m_Models, m_Value, *m_Schematic);
     } else {
