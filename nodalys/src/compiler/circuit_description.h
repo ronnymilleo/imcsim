@@ -6,6 +6,7 @@
 #ifndef NODALYS_COMPILER_CIRCUIT_DESCRIPTION_H
 #define NODALYS_COMPILER_CIRCUIT_DESCRIPTION_H
 
+#include "compiler/audio_specs.h"
 #include "compiler/digital_specs.h"
 #include "compiler/source_specs.h"
 #include "devices/sources/behavioral_device.h"
@@ -27,31 +28,6 @@ struct BehavioralCurrentInput {
     std::string Owner;
     std::size_t Input = 0;
     std::string Source;
-};
-
-/// Specification for a two-phase BBD clock driver (MN3101 / MN3102) device.
-struct BbdClockDriverSpec {
-    std::string Name;
-    NodeId Osc = 0;
-    NodeId Mod = 0;
-    NodeId Vdd = 0;
-    NodeId Gnd = 0;
-    NodeId Cp1 = 0;
-    NodeId Cp2 = 0;
-    NodeId Vgg = 0;
-    BbdClockDriverParameters Params;
-};
-
-/// Specification for a dual-output bucket-brigade delay line (BBD) device.
-struct BbdSpec {
-    std::string Name;
-    NodeId In = 0;
-    NodeId Ctrl = 0;
-    NodeId Vdd = 0;
-    NodeId Gnd = 0;
-    NodeId Out1 = 0;
-    NodeId Out2 = 0;
-    BbdParameters Params;
 };
 
 /// Specification for a behavioral voltage or current source (`B` element).
@@ -112,18 +88,6 @@ struct CcvsSpec {
     NodeId Neg = 0;
     std::string ControlSource;
     double Transresistance = 0.0;
-};
-
-/// Specification for a single-section dual compander (NE570 / SA571 / V571) device.
-struct CompanderSpec {
-    std::string Name;
-    NodeId In = 0;
-    NodeId Crect = 0;
-    NodeId Vdd = 0;
-    NodeId Gnd = 0;
-    NodeId Out = 0;
-    NodeId Vref = 0;
-    CompanderParameters Params;
 };
 
 /// Specification for an edge-triggered D flip-flop macromodel.

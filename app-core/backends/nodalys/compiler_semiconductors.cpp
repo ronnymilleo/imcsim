@@ -129,6 +129,19 @@ std::expected<void, std::string> AddCompanderPart(Nodalys::CircuitBuilder &build
     return {};
 }
 
+std::expected<void, std::string> AddAudioPart(Nodalys::CircuitBuilder &builder, const EntryContext &entry) {
+    switch (entry.Type) {
+    case ComponentType::BBD:
+        return AddBbdPart(builder, entry);
+    case ComponentType::BBD_CLOCK_DRIVER:
+        return AddBbdClockDriverPart(builder, entry);
+    case ComponentType::COMPANDER:
+        return AddCompanderPart(builder, entry);
+    default:
+        return std::unexpected(NoDeviceMessage(entry));
+    }
+}
+
 } // namespace
 
 /**
@@ -171,11 +184,9 @@ AddSemiconductor(Nodalys::CircuitBuilder &builder, const Circuit &top_circuit, c
     case ComponentType::PENTODE:
         return AddVacuumTubePart(builder, entry);
     case ComponentType::BBD:
-        return AddBbdPart(builder, entry);
     case ComponentType::BBD_CLOCK_DRIVER:
-        return AddBbdClockDriverPart(builder, entry);
     case ComponentType::COMPANDER:
-        return AddCompanderPart(builder, entry);
+        return AddAudioPart(builder, entry);
     default:
         return std::unexpected(NoDeviceMessage(entry));
     }

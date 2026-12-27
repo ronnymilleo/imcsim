@@ -37,6 +37,18 @@ struct GainCellResult {
     double RectDerivative = 0.0;
 };
 
+struct RectifierResult {
+    double Current = 0.0;
+    double SenseGm = 0.0;
+};
+
+struct SupplyBiasResult {
+    double SupplyCurrent = 0.0;
+    double SupplyConductance = 0.0;
+    double RefTarget = 0.0;
+    double RefSupplyDerivative = 0.0;
+};
+
 void StampTransconductance(MnaSystem &sys,
                            const int out_pos,
                            const int out_neg,
@@ -76,30 +88,25 @@ GainCellResult EvaluateGainCell(const double v_rect, const CompanderParameters &
     return {.Gain = env / v0, .RectDerivative = d_env / v0};
 }
 
-void EvaluateRectifier(const double v_sense,
-                       const double v0,
-                       const double rectifier_conductance,
-                       double &rect_current,
-                       double &rect_gm) {
+RectifierResult EvaluateRectifier(const double v_sense, const double v0, const double rectifier_conductance) {
     const double eps = RECTIFIER_EPS_FACTOR * v0;
     const double r_hyp = std::hypot(v_sense, eps);
     const double abs_eps = (v_sense * v_sense) / (r_hyp + eps);
     const double scale = rectifier_conductance * RECTIFIER_SCALE;
-    rect_current = scale * abs_eps;
-    rect_gm = scale * (v_sense / r_hyp);
+    return {
+        .Current = scale * abs_eps,
+        .SenseGm = scale * (v_sense / r_hyp),
+    };
 }
 
-void EvaluateSupplyAndBias(const double v_dd,
-                           const CompanderParameters &params,
-                           double &supply_current,
-                           double &supply_conductance,
-                           double &ref_target,
-                           double &ref_supply_derivative) {
+SupplyBiasResult EvaluateSupplyAndBias(const double v_dd, const CompanderParameters &params) {
     const double supply_t = std::tanh(v_dd / SUPPLY_KNEE_VOLTS);
-    supply_current = params.SupplyCurrent * supply_t;
-    supply_conductance = (params.SupplyCurrent / SUPPLY_KNEE_VOLTS) * (1.0 - supply_t * supply_t);
-    ref_target = params.BiasRatio * v_dd;
-    ref_supply_derivative = params.BiasRatio;
+    return {
+        .SupplyCurrent = params.SupplyCurrent * supply_t,
+        .SupplyConductance = (params.SupplyCurrent / SUPPLY_KNEE_VOLTS) * (1.0 - supply_t * supply_t),
+        .RefTarget = params.BiasRatio * v_dd,
+        .RefSupplyDerivative = params.BiasRatio,
+    };
 }
 
 /**
@@ -303,16 +310,19 @@ CompanderDevice::Evaluation CompanderDevice::Evaluate(const std::vector<double> 
     const double v_out_gnd = BranchVoltage(x, m_OutNode, m_GndNode);
     const double v_out = BranchVoltage(x, m_OutNode, m_VrefNode);
     const double v_rect = BranchVoltage(x, m_CrectNode, m_GndNode);
+    const double v_sense = m_Params.Mode == CompanderMode::COMPRESSOR ? v_out : v_in;
 
     Evaluation eval;
     const bool is_powered = v_dd > 0.0;
     if (is_powered) {
-        EvaluateSupplyAndBias(v_dd,
-                              m_Params,
-                              eval.SupplyCurrent,
-                              eval.SupplyConductance,
-                              eval.RefTarget,
-                              eval.RefSupplyDerivative);
+        const SupplyBiasResult bias = EvaluateSupplyAndBias(v_dd, m_Params);
+        eval.SupplyCurrent = bias.SupplyCurrent;
+        eval.SupplyConductance = bias.SupplyConductance;
+        eval.RefTarget = bias.RefTarget;
+        eval.RefSupplyDerivative = bias.RefSupplyDerivative;
+        const RectifierResult rect = EvaluateRectifier(v_sense, m_Params.ReferenceVoltage, m_RectifierConductance);
+        eval.RectCurrent = rect.Current;
+        eval.RectSenseGm = rect.SenseGm;
     }
 
     eval.InputCurrent = m_InputConductance * v_in;
@@ -330,15 +340,6 @@ CompanderDevice::Evaluation CompanderDevice::Evaluate(const std::vector<double> 
     eval.OutRectGain = limited.InputDerivative * cell.RectDerivative * v_in;
     eval.OutSupplyGain = eval.RefSupplyDerivative + limited.SwingDerivative * d_swing_dvdd;
     eval.OutCurrent = m_OutputConductance * (v_out_gnd - eval.OutTargetAbs);
-
-    if (is_powered) {
-        const double v_sense = m_Params.Mode == CompanderMode::COMPRESSOR ? v_out : v_in;
-        EvaluateRectifier(v_sense,
-                          m_Params.ReferenceVoltage,
-                          m_RectifierConductance,
-                          eval.RectCurrent,
-                          eval.RectSenseGm);
-    }
     return eval;
 }
 
