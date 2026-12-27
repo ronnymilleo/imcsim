@@ -7,6 +7,7 @@
 #define IMCSIM_PREFERENCES_H
 
 #include "base/theme.h"
+#include "simulation/check_transient.h"
 #include "spice/standard_values.h"
 #include "ui_elements/ui_element.h"
 #include <array>
@@ -103,6 +104,8 @@ struct Preferences {
 
     bool BringOutputToFront = true; ///< Results: a new result brings the Output window to the front, or only marks it.
     SimulationEngine Engine = SimulationEngine::NODALYS; ///< Which engine solves the circuits.
+    /// Maximum RAM budget for transient simulations, in GiB (1 to 16).
+    int TransientMemoryBudgetGb = Core::DEFAULT_TRANSIENT_MEMORY_BUDGET_GB;
     /// The selected analysis runs again by itself once an edit of the circuit settles, if it was already run.
     bool RerunOnEdit = false;
     /// Quiet time after the last edit before it runs, from MIN_RERUN_DELAY_SECONDS to MAX_RERUN_DELAY_SECONDS.

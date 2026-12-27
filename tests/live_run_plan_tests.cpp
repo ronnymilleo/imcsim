@@ -39,19 +39,21 @@ TEST_CASE("A live run covers its stop time in the live seconds and stops after a
     CHECK_THAT(plan.StopTime, WithinRel(1e-3 * GUI::LIVE_RUN_LIMIT_SECONDS, RELATIVE_TOLERANCE));
 }
 
-TEST_CASE("A live run with a fine step stops one step short of the most points a transient may span",
+TEST_CASE("A live run with a fine step stops one step short of the most points its memory budget allows",
           "[live_run_plan]") {
     const SourceAndResistor setup;
-    const GUI::LiveRunPlan plan = GUI::PlanLiveRun({.StopTime = 10e-3, .TimeStep = 1e-6}, setup.Circuit, 10.0);
-    CHECK_THAT(plan.StopTime, WithinRel(1e-6 * (Core::MAX_TRANSIENT_POINTS - 1), RELATIVE_TOLERANCE));
+    const std::size_t max_points = Core::MaxTransientPointsForBudget(setup.Circuit);
+    const GUI::LiveRunPlan plan = GUI::PlanLiveRun({.StopTime = 10e-3, .TimeStep = 1e-8}, setup.Circuit, 10.0);
+    CHECK_THAT(plan.StopTime, WithinRel(1e-8 * static_cast<double>(max_points - 1), RELATIVE_TOLERANCE));
 }
 
 TEST_CASE("A noise source that steps finer than the time step caps a live run sooner", "[live_run_plan]") {
     SourceAndResistor setup;
+    const std::size_t max_points = Core::MaxTransientPointsForBudget(setup.Circuit);
     setup.Source.SetSourceType(Core::VoltageSource::SourceType::NOISE);
-    setup.Source.SetNoise({.WhiteAmplitude = 1e-3, .TimeStep = 0.5e-6});
+    setup.Source.SetNoise({.WhiteAmplitude = 1e-3, .TimeStep = 0.5e-8});
     const GUI::LiveRunPlan plan = GUI::PlanLiveRun({.StopTime = 10e-3, .TimeStep = 10e-6}, setup.Circuit, 10.0);
-    CHECK_THAT(plan.StopTime, WithinRel(0.5e-6 * (Core::MAX_TRANSIENT_POINTS - 1), RELATIVE_TOLERANCE));
+    CHECK_THAT(plan.StopTime, WithinRel(0.5e-8 * static_cast<double>(max_points - 1), RELATIVE_TOLERANCE));
     // The pace still comes from the settings, since the live seconds cover their stop time
     CHECK_THAT(plan.Pace, WithinRel(1e-3, RELATIVE_TOLERANCE));
 }

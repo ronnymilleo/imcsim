@@ -464,21 +464,6 @@ constexpr auto EXAMPLES = std::to_array<Example>({
         .FileName = "ac_sensitivity_sallen_key.imcsim",
     },
     {
-        .Title = "Guitar distortion pedal",
-        .Group = "Op-amps",
-        .Description =
-            "A single-supply 9 V overdrive/distortion pedal with a 4.5 V mid-rail reference (VREF), a 2N5458 JFET "
-            "source-follower input buffer, an ideal 12 MHz op-amp clipping stage (switch U1 to NE5532, LM358 or TL072 "
-            "to compare real macromodels), a passive RC tone control and audio-taper (A) Drive (RV1), Tone (RV2) and "
-            "Level (RV3) potentiometers. SW2 selects between symmetrical 1N4148 silicon diodes (Throw A, tighter "
-            "compression) and red LEDs (Throw B, higher headroom that light up on peaks), and SW1 is a DPDT "
-            "true-bypass switch routing IN straight to OUT on Throw B. Run the transient to inspect the clipped 440 Hz "
-            "waveform, check its harmonics in Spectrum, audition it with Listen or export it via Export > Save WAV..., "
-            "or switch to AC sweep (20 Hz to 20 kHz) and Noise. Toggle SW1/SW2 or adjust RV1-RV3 wipers live while "
-            "running on Nodalys.",
-        .FileName = "guitar_distortion_pedal.imcsim",
-    },
-    {
         .Title = "Buck converter",
         .Group = "Switching",
         .Description =
@@ -816,6 +801,45 @@ constexpr auto EXAMPLES = std::to_array<Example>({
             "from 20 Hz to 20 kHz to see each mid-scoop and treble voicing on OUT_FENDER, OUT_MARSHALL, and OUT_VOX, "
             "or open any block to tweak its potentiometer wipers.",
         .FileName = "guitar_tone_stacks.imcsim",
+    },
+    {
+        .Title = "Guitar distortion pedal",
+        .Group = "Audio",
+        .Description =
+            "A single-supply 9 V overdrive/distortion pedal with a 4.5 V mid-rail reference (VREF), a 2N5458 JFET "
+            "source-follower input buffer, an ideal 12 MHz op-amp clipping stage (switch U1 to NE5532, LM358 or TL072 "
+            "to compare real macromodels), a passive RC tone control and audio-taper (A) Drive (RV1), Tone (RV2) and "
+            "Level (RV3) potentiometers. SW2 selects between symmetrical 1N4148 silicon diodes (Throw A, tighter "
+            "compression) and red LEDs (Throw B, higher headroom that light up on peaks), and SW1 is a DPDT "
+            "true-bypass switch routing IN straight to OUT on Throw B. Run the transient to inspect the clipped 440 Hz "
+            "waveform, check its harmonics in Spectrum, audition it with Listen or export it via Export > Save WAV..., "
+            "or switch to AC sweep (20 Hz to 20 kHz) and Noise. Toggle SW1/SW2 or adjust RV1-RV3 wipers live while "
+            "running on Nodalys.",
+        .FileName = "guitar_distortion_pedal.imcsim",
+    },
+    {
+        .Title = "Guitar BBD chorus pedal",
+        .Group = "Audio",
+        .Description =
+            "A 9 V analog bucket-brigade chorus pedal inspired by the Boss CE-2: a 2N5088 emitter-follower input "
+            "buffer, pre-emphasis and anti-aliasing low-pass filter (JRC4558), a 1024-stage MN3207 BBD in internal "
+            "VCO mode with a dual-output clock-cancel trimpot (RV3), a reconstruction low-pass filter with dry/wet "
+            "summing (JRC4558), and a single-supply LM358 triangle LFO with Rate (RV1, ~0.3-3.7 Hz) and Depth (RV2) "
+            "controls. Runs natively on Nodalys: run the transient to hear the modulated 440 Hz tone (or export WAV / "
+            "Listen), or run the AC sweep to see the comb-filter notches on OUT.",
+        .FileName = "guitar_chorus_pedal.imcsim",
+    },
+    {
+        .Title = "Guitar BBD analog delay pedal",
+        .Group = "Audio",
+        .Description =
+            "A 9 V analog bucket-brigade delay pedal inspired by the Boss DM-2: a JRC4558 anti-aliasing low-pass "
+            "and feedback summer, a 4096-stage MN3205 BBD in internal VCO mode with a clock-cancel trimpot (RV4), "
+            "a JRC4558 reconstruction low-pass filter, and Time (RV1, ~21-205 ms), Repeats (RV2) and Mix (RV3) "
+            "controls. Runs natively on Nodalys: run the transient to see decaying echo repeats after the input pulse "
+            "(and export WAV or audition with Listen), or run the AC sweep to inspect the comb-filtered frequency "
+            "response.",
+        .FileName = "guitar_analog_delay_pedal.imcsim",
     },
 });
 

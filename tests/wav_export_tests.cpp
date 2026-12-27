@@ -383,10 +383,10 @@ TEST_CASE("WAV export rejects invalid traces, spans, and options", "[wav]") {
     bad_scale.FullScaleVoltage = 0.0;
     CHECK_FALSE(Core::ResampleTraceToAudio(times, values, 0.0, 0.002, bad_scale).has_value());
 
-    // 100 seconds at 44100 Hz exceeds MAX_WAV_EXPORT_SAMPLES (2,000,000)
-    const std::vector<double> long_times = {0.0, 100.0};
+    // 300 seconds at 44100 Hz exceeds MAX_WAV_EXPORT_SAMPLES (10,000,000)
+    const std::vector<double> long_times = {0.0, 300.0};
     const std::vector<double> long_values = {0.0, 1.0};
-    CHECK_FALSE(Core::ResampleTraceToAudio(long_times, long_values, 0.0, 100.0, defaults).has_value());
+    CHECK_FALSE(Core::ResampleTraceToAudio(long_times, long_values, 0.0, 300.0, defaults).has_value());
 }
 
 TEST_CASE("WAV trace listing and span resolution cover voltages, currents, and math channels", "[wav]") {

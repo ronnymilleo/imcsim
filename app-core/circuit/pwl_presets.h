@@ -21,8 +21,8 @@ namespace Core {
  */
 enum class PwlPresetKind {
     GUITAR_CHORD,
-    LOG_CHIRP,
-    TONE_BURST
+    GUITAR_NOTE,
+    LOG_CHIRP
 };
 
 /**

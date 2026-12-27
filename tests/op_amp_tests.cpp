@@ -11,6 +11,7 @@
 #include "backends/nodalys/nodalys_backend.h"
 #include "circuit/circuit.h"
 #include "circuit/components/bjt.h"
+#include "circuit/components/capacitor.h"
 #include "circuit/components/diode.h"
 #include "circuit/components/ground.h"
 #include "circuit/components/mosfet.h"
@@ -71,6 +72,61 @@ struct InvertingAmplifier {
         Circuit.Add(Amplifier, {3, 0, 2, 4, 5});
         Circuit.Add(Positive, {4});
         Circuit.Add(Negative, {5});
+        Circuit.Add(Reference, {0});
+    }
+};
+
+/**
+ * @struct  TriangleLfo
+ * @brief   Single-supply 9 V Schmitt-trigger and integrator triangle LFO biased at a 4.5 V divider reference.
+ * @details Nodes: 1 = VCC (9 V), 2 = VREF (4.5 V), 3 = square output, 4 = Schmitt+, 5 = triangle output,
+ *          6 = integrator-.
+ */
+struct TriangleLfo {
+    Core::VCC Supply;
+    Core::Resistor RefTop;
+    Core::Resistor RefBottom;
+    Core::OpAmp Schmitt;
+    Core::Resistor FbPos;
+    Core::Resistor FbHys;
+    Core::OpAmp Integrator;
+    Core::Resistor IntegrateR;
+    Core::Capacitor IntegrateC;
+    Core::Resistor Bleed;
+    Core::Ground Reference;
+    Core::Circuit Circuit;
+
+    explicit TriangleLfo(const Core::OpAmpModel &model) {
+        Supply.SetName("V1");
+        Supply.SetValue(9.0);
+        RefTop.SetName("Rref1");
+        RefTop.SetValue(47e3);
+        RefBottom.SetName("Rref2");
+        RefBottom.SetValue(47e3);
+        Schmitt.SetName("U1");
+        Schmitt.SetModel(model);
+        FbPos.SetName("Rfb1");
+        FbPos.SetValue(33e3);
+        FbHys.SetName("Rfb2");
+        FbHys.SetValue(47e3);
+        Integrator.SetName("U2");
+        Integrator.SetModel(model);
+        IntegrateR.SetName("Rint");
+        IntegrateR.SetValue(100e3);
+        IntegrateC.SetName("Cint");
+        IntegrateC.SetValue(100e-9);
+        Bleed.SetName("Rbleed");
+        Bleed.SetValue(10e6);
+        Circuit.Add(Supply, {1});
+        Circuit.Add(RefTop, {1, 2});
+        Circuit.Add(RefBottom, {2, 0});
+        Circuit.Add(Schmitt, {3, 4, 2, 1, 0});
+        Circuit.Add(FbPos, {5, 4});
+        Circuit.Add(FbHys, {3, 4});
+        Circuit.Add(Integrator, {5, 2, 6, 1, 0});
+        Circuit.Add(IntegrateR, {3, 6});
+        Circuit.Add(IntegrateC, {6, 5});
+        Circuit.Add(Bleed, {6, 5});
         Circuit.Add(Reference, {0});
     }
 };
@@ -285,4 +341,30 @@ TEST_CASE("A Boyle macromodel carries its supply current in the netlist even whe
     Core::Circuit circuit;
     circuit.Add(op, {1, 2, 3, 4, 5});
     CHECK(circuit.ToSpiceNetlist().contains("* SupplyCurrent=1.234e-06"));
+}
+
+TEST_CASE("Single-supply Boyle op-amp triangle LFOs converge in DC and oscillate in transient", "[op_amp]") {
+    const std::string_view model_name = GENERATE("TL062", "TL072", "OPA2134", "LM358");
+    CAPTURE(model_name);
+    const Core::OpAmpModel *model = Core::FindOpAmpModel(Core::ComponentType::OP_AMP, model_name);
+    REQUIRE(model != nullptr);
+
+    const TriangleLfo lfo(*model);
+    Core::NodalysBackend backend;
+    const Core::OperatingPointRun op_run = backend.RunOperatingPoint(lfo.Circuit, std::nullopt, false);
+    REQUIRE(op_run.Result.has_value());
+    // Unique DC equilibrium sits near mid-supply (VREF = 4.5 V), offset slightly by VOS
+    CHECK_THAT(op_run.Result->NodeVoltages[2], WithinAbs(4.5, 0.05));
+    CHECK_THAT(op_run.Result->NodeVoltages[3], WithinAbs(4.5, 0.05));
+    CHECK_THAT(op_run.Result->NodeVoltages[5], WithinAbs(4.5, 0.05));
+
+    const Core::TransientRun tran_run =
+        backend.RunTransient(lfo.Circuit, {.StopTime = 0.25, .TimeStep = 5e-4}, std::nullopt, {});
+    REQUIRE(tran_run.Result.has_value());
+    REQUIRE(tran_run.Result->IsComplete);
+    const auto [sq_min, sq_max] = std::ranges::minmax(tran_run.Result->NodeVoltages[3]);
+    const auto [tri_min, tri_max] = std::ranges::minmax(tran_run.Result->NodeVoltages[5]);
+    // Both square and triangle outputs must break away from the equilibrium and swing rail-to-threshold
+    CHECK(sq_max - sq_min > 5.0);
+    CHECK(tri_max - tri_min > 3.0);
 }

@@ -84,6 +84,13 @@ constexpr auto OTHER_UNSUPPORTED_PARTS = std::to_array<UnsupportedPart>({
      .Type = ComponentType::Z_DOMAIN_BLOCK,
      .Reason = "Pole-zero analysis does not support Z-domain blocks: discrete-time filters live in the z-plane "
                "rather than the continuous s-plane"},
+    {.Analysis = AnalysisKind::POLE_ZERO,
+     .Type = ComponentType::BBD,
+     .Reason = "Pole-zero analysis does not support bucket-brigade delay lines: sampled delay elements have no finite "
+               "rational pole-zero form"},
+    {.Analysis = AnalysisKind::HARMONIC_BALANCE,
+     .Type = ComponentType::BBD,
+     .Reason = "Nodalys harmonic balance does not support bucket-brigade delay lines"},
 });
 
 /**

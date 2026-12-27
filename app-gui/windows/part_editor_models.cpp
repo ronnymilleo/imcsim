@@ -9,7 +9,9 @@
 #include "spice/spice_value.h"
 #include "windows/part_fields.h"
 #include <cfloat>
+#include <cmath>
 #include <format>
+#include <limits>
 #include <optional>
 #include <span>
 #include <string>
@@ -151,6 +153,40 @@ constexpr auto PENTODE_FIELDS = std::to_array<ParameterField<Core::PentodeParame
     {"Ia max", &Core::PentodeParameters::MaxPlateCurrent, "A"},
     {"Pg2 max", &Core::PentodeParameters::MaxScreenPower, "W"},
     {"Pa max", &Core::PentodeParameters::MaxPlatePower, "W"},
+});
+
+constexpr auto BBD_FIELDS = std::to_array<ParameterField<Core::BbdParameters>>({
+    {"Min clock", &Core::BbdParameters::MinClockHz, "Hz"},
+    {"Max clock", &Core::BbdParameters::MaxClockHz, "Hz"},
+    {"Vctrl min", &Core::BbdParameters::ControlMinVoltage, "V"},
+    {"Vctrl max", &Core::BbdParameters::ControlMaxVoltage, "V"},
+    {"Clk thresh", &Core::BbdParameters::ClockThresholdVoltage, "V"},
+    {"Clk hyst", &Core::BbdParameters::ClockHysteresisVoltage, "V"},
+    {"CTE loss", &Core::BbdParameters::ChargeTransferLoss, ""},
+    {"DC gain", &Core::BbdParameters::DcGain, ""},
+    {"Bias ratio", &Core::BbdParameters::BiasRatio, ""},
+    {"Headroom ratio", &Core::BbdParameters::HeadroomRatio, ""},
+    {"Rin", &Core::BbdParameters::InputResistance, "Ohm"},
+    {"Cin", &Core::BbdParameters::InputCapacitance, "F"},
+    {"Rout", &Core::BbdParameters::OutputResistance, "Ohm"},
+    {"Supply current", &Core::BbdParameters::SupplyCurrent, "A"},
+    {"Clk feedthrough", &Core::BbdParameters::ClockFeedthroughVolts, "V"},
+    {"Noise density", &Core::BbdParameters::NoiseDensityVPerSqrtHz, "V/rtHz"},
+});
+
+constexpr auto BBD_CLOCK_FIELDS = std::to_array<ParameterField<Core::BbdClockDriverParameters>>({
+    {"Min clock", &Core::BbdClockDriverParameters::MinClockHz, "Hz"},
+    {"Max clock", &Core::BbdClockDriverParameters::MaxClockHz, "Hz"},
+    {"MOD min", &Core::BbdClockDriverParameters::ModMinVoltage, "V"},
+    {"MOD max", &Core::BbdClockDriverParameters::ModMaxVoltage, "V"},
+    {"CV out min", &Core::BbdClockDriverParameters::CvOutMinVoltage, "V"},
+    {"CV out max", &Core::BbdClockDriverParameters::CvOutMaxVoltage, "V"},
+    {"VGG ratio", &Core::BbdClockDriverParameters::VggRatio, ""},
+    {"OSC low ratio", &Core::BbdClockDriverParameters::OscLowThresholdRatio, ""},
+    {"OSC high ratio", &Core::BbdClockDriverParameters::OscHighThresholdRatio, ""},
+    {"OSC drive R", &Core::BbdClockDriverParameters::OscDriveResistance, "Ohm"},
+    {"Rout", &Core::BbdClockDriverParameters::OutputResistance, "Ohm"},
+    {"Supply current", &Core::BbdClockDriverParameters::SupplyCurrent, "A"},
 });
 
 /// Datasheet specifications, from which the macromodel is built.
@@ -298,6 +334,62 @@ bool DrawFidelityChoice(Core::Component &component) {
     return changed;
 }
 
+void DrawBbdClockMode(Core::Bbd &bbd, ModelFields &fields, Schematic &schematic) {
+    Core::BbdParameters parameters = bbd.GetParameters();
+    DrawFieldLabel("Clock mode");
+    if (!ImGui::BeginCombo("##bbd_clock_mode", Core::GetBbdClockModeLabel(parameters.ClockMode))) {
+        return;
+    }
+    for (const Core::BbdClockMode mode : Core::GetBbdClockModes()) {
+        const bool is_selected = mode == parameters.ClockMode;
+        if (ImGui::Selectable(Core::GetBbdClockModeLabel(mode), is_selected) && !is_selected) {
+            const bool was_custom = bbd.IsCustom();
+            parameters.ClockMode = mode;
+            bbd.SetCustomParameters(parameters);
+            if (!was_custom) {
+                LoadParameterFields(BBD_FIELDS, fields.Bbd, parameters);
+                fields.BbdStageCount.Load(static_cast<double>(parameters.StageCount));
+            }
+            schematic.MarkModified();
+        }
+    }
+    ImGui::EndCombo();
+}
+
+void DrawBbdClockOutputMode(Core::BbdClockDriver &driver, ModelFields &fields, Schematic &schematic) {
+    Core::BbdClockDriverParameters parameters = driver.GetParameters();
+    DrawFieldLabel("Output mode");
+    if (!ImGui::BeginCombo("##bbd_clock_output_mode", Core::GetBbdClockOutputModeLabel(parameters.OutputMode))) {
+        return;
+    }
+    for (const Core::BbdClockOutputMode mode : Core::GetBbdClockOutputModes()) {
+        const bool is_selected = mode == parameters.OutputMode;
+        if (ImGui::Selectable(Core::GetBbdClockOutputModeLabel(mode), is_selected) && !is_selected) {
+            const bool was_custom = driver.IsCustom();
+            parameters.OutputMode = mode;
+            driver.SetCustomParameters(parameters);
+            if (!was_custom) {
+                LoadParameterFields(BBD_CLOCK_FIELDS, fields.BbdClockDriver, parameters);
+            }
+            schematic.MarkModified();
+        }
+    }
+    ImGui::EndCombo();
+}
+
+void DrawBbdStageCount(Core::Bbd &bbd, ValueField &field, Schematic &schematic) {
+    const auto is_valid_stage_count = [](const double value) {
+        return std::isfinite(value) && value >= 1.0 && std::trunc(value) == value
+            && value <= static_cast<double>(std::numeric_limits<int>::max());
+    };
+    if (const std::optional<double> stages = field.Draw("Stages", "", is_valid_stage_count)) {
+        Core::BbdParameters parameters = bbd.GetParameters();
+        parameters.StageCount = static_cast<int>(*stages);
+        bbd.SetCustomParameters(parameters);
+        schematic.MarkModified();
+    }
+}
+
 /**
  * @brief   The transistors of the input pair of a custom macromodel, which the specification fields leave out since
  *          they are not a number.
@@ -344,6 +436,14 @@ void LoadModelFields(ModelFields &fields, const Core::Component &component, Valu
         LoadParameterFields(PENTODE_FIELDS,
                             fields.Pentode,
                             static_cast<const Core::Pentode &>(component).GetParameters());
+    } else if (Core::IsBbd(type)) {
+        const Core::BbdParameters &parameters = static_cast<const Core::Bbd &>(component).GetParameters();
+        LoadParameterFields(BBD_FIELDS, fields.Bbd, parameters);
+        fields.BbdStageCount.Load(static_cast<double>(parameters.StageCount));
+    } else if (Core::IsBbdClockDriver(type)) {
+        LoadParameterFields(BBD_CLOCK_FIELDS,
+                            fields.BbdClockDriver,
+                            static_cast<const Core::BbdClockDriver &>(component).GetParameters());
     } else if (type == Core::ComponentType::OP_AMP) {
         const auto &op_amp = static_cast<const Core::OpAmp &>(component);
         LoadParameterFields(OP_AMP_FIELDS, fields.OpAmp, op_amp.GetParameters());
@@ -538,6 +638,46 @@ void DrawPentode(Core::Pentode &pentode, ModelFields &fields, Schematic &schemat
         ImGui::TextDisabled("Va max, Vg2 max, Ia max, Pa max and Pg2 max are checked after each simulation");
     }
     ImGui::TextDisabled("Nodalys simulates the pentode; ngspice refuses it");
+}
+
+/**
+ * @brief   A BBD runs on Nodalys only; lets the user pick a built-in IC, switch clock mode, or edit custom parameters.
+ * @param[in,out] bbd        BBD component being edited.
+ * @param[in,out] fields     Custom parameter fields for the BBD.
+ * @param[in,out] schematic  Marked modified when model, clock mode or parameters change.
+ */
+void DrawBbd(Core::Bbd &bbd, ModelFields &fields, Schematic &schematic) {
+    const bool was_custom = bbd.IsCustom();
+    if (DrawModelChoice(bbd, Core::GetBbdModels(), Core::CUSTOM_BBD_MODEL_NAME, BBD_FIELDS, fields.Bbd)) {
+        if (bbd.IsCustom() && !was_custom) {
+            fields.BbdStageCount.Load(static_cast<double>(bbd.GetParameters().StageCount));
+        }
+        schematic.MarkModified();
+    }
+    DrawBbdClockMode(bbd, fields, schematic);
+    if (bbd.IsCustom()) {
+        DrawBbdStageCount(bbd, fields.BbdStageCount, schematic);
+        ImGui::TextDisabled("Nominal delay: Td = N / (2 * f_clk)");
+    }
+    ImGui::TextDisabled("Nodalys simulates the BBD; ngspice refuses it");
+}
+
+/**
+ * @brief   A BBD clock driver runs on Nodalys only; lets the user pick MN3101/MN3102, output mode, or custom fields.
+ * @param[in,out] driver     BBD clock driver component being edited.
+ * @param[in,out] fields     Custom parameter fields for the clock driver.
+ * @param[in,out] schematic  Marked modified when model, output mode or parameters change.
+ */
+void DrawBbdClockDriver(Core::BbdClockDriver &driver, ModelFields &fields, Schematic &schematic) {
+    if (DrawModelChoice(driver,
+                        Core::GetBbdClockDriverModels(),
+                        Core::CUSTOM_BBD_CLOCK_DRIVER_MODEL_NAME,
+                        BBD_CLOCK_FIELDS,
+                        fields.BbdClockDriver)) {
+        schematic.MarkModified();
+    }
+    DrawBbdClockOutputMode(driver, fields, schematic);
+    ImGui::TextDisabled("Nodalys simulates the clock driver; ngspice refuses it");
 }
 
 /**

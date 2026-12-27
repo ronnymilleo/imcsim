@@ -9,7 +9,6 @@
 #include "base/export_color.h"
 #include "base/node_colors.h"
 #include "base/theme.h"
-#include "base/value_field.h"
 #include "imgui_internal.h"
 #include "implot.h"
 #include "plots/plot_figures.h"
@@ -37,7 +36,7 @@ namespace GUI {
 namespace {
 
 /// Width of the field for the size of the window, in font sizes.
-constexpr float WINDOW_SIZE_WIDTH = 4.5f;
+constexpr float WINDOW_SIZE_WIDTH = 6.0f;
 /// The label of that field: points of the plot, not the time steps of the run, which the status bar counts.
 constexpr const char *WINDOW_SIZE_LABEL = "Plot points";
 
@@ -162,9 +161,20 @@ float GetXAxisComboTotalWidth() {
          + ImGui::GetFontSize() * X_AXIS_COMBO_WIDTH;
 }
 
+void PlaceInlineOrWrap(const float next_width, const float gap, const float right_edge) {
+    const float prev_end_x = ImGui::GetItemRectMax().x - ImGui::GetWindowPos().x + ImGui::GetScrollX();
+    if (prev_end_x + gap + next_width <= right_edge) {
+        ImGui::SameLine(0.0f, gap);
+    } else {
+        ImGui::NewLine();
+    }
+}
+
 void DrawXAxisCombo(XAxisSelection &selection, const std::vector<XAxisOption> &options) {
     const XAxisOption current = FindXAxisOption(selection, options);
-    DrawFieldLabel("X axis");
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextDisabled("X axis");
+    ImGui::SameLine();
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * X_AXIS_COMBO_WIDTH);
     if (ImGui::BeginCombo("##x_axis", current.Label.c_str())) {
         for (std::size_t index = 0; index < options.size(); ++index) {
@@ -548,19 +558,10 @@ ReferenceAction TransientTab::DrawWindowHeaderRow(const Core::Transient &shown,
             .c_str());
     const float gap = ImGui::GetFontSize();
     const float right_edge = row_start.x + width;
-    if (ImGui::GetCursorPosX() + gap + GetXAxisComboTotalWidth() <= right_edge) {
-        ImGui::SameLine(0.0f, gap);
-    } else {
-        ImGui::NewLine();
-    }
+    PlaceInlineOrWrap(GetXAxisComboTotalWidth(), gap, right_edge);
     DrawXAxisCombo(m_XAxis, x_options);
-    ReferenceAction action = ReferenceAction::NONE;
-    if (ImGui::GetCursorPosX() + gap + GetReferenceControlsWidth() <= right_edge) {
-        ImGui::SameLine(0.0f, gap);
-    } else {
-        ImGui::NewLine();
-    }
-    action = DrawReferenceControls(can_pin, has_reference);
+    PlaceInlineOrWrap(GetReferenceControlsWidth(), gap, right_edge);
+    const ReferenceAction action = DrawReferenceControls(can_pin, has_reference);
     const float size_width = has_size ? GetWindowSizeWidth() + gap : 0.0f;
     if (is_xy) {
         if (has_size) {

@@ -16,9 +16,11 @@ license.
 | Inter | SIL Open Font License 1.1 | The Inter Project Authors | https://github.com/rsms/inter |
 | JetBrains Mono | SIL Open Font License 1.1 | The JetBrains Mono Project Authors | https://github.com/JetBrains/JetBrainsMono |
 | `4x12_british.wav` ("Emerald Pack" 1.0, IR 1) | CC0 1.0 Universal (Public Domain) | Bastian Karschewski, Jester Dyne Productions | https://jester-dyne-productions.com |
+| `guitar_note_a3.wav` ("Black And Green Guitars") | CC0 1.0 Universal (Public Domain) | Brian Wood, Karoryfer Lecolds | https://github.com/sfzinstruments/karoryfer.black-and-green-guitars |
 
 Their license texts are in `vendor/imgui/LICENSE.txt`, `vendor/implot/LICENSE`, `vendor/json/LICENSE.MIT`,
-`vendor/SDL/LICENSE.txt`, `vendor/CLI11/LICENSE`, `assets/fonts/`, and `assets/ir/4x12_british-LICENSE.txt`, and are
+`vendor/SDL/LICENSE.txt`, `vendor/CLI11/LICENSE`, `assets/fonts/`, `assets/ir/4x12_british-LICENSE.txt`, and
+`assets/samples/guitar_note_a3-LICENSE.txt`, and are
 installed with the program under `share/doc/imcsim/licenses/` (Linux), `licenses/` (the Windows zip) or
 `imcsim.app/Contents/Resources/licenses/` (macOS).
 

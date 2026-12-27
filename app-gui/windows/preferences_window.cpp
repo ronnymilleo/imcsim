@@ -6,6 +6,7 @@
 #include "windows/preferences_window.h"
 
 #include "base/theme.h"
+#include "simulation/check_transient.h"
 #include "spice/standard_values.h"
 #include <array>
 #include <cstddef>
@@ -211,6 +212,15 @@ void PreferencesWindow::DrawSimulation() {
         ImGui::EndCombo();
     }
     ImGui::SetItemTooltip("The engine that solves the circuits; a run in progress ends on the one it started on");
+    BeginChoice("Memory budget");
+    ImGui::SliderInt("##transient_memory_budget",
+                     &m_Preferences.TransientMemoryBudgetGb,
+                     Core::MIN_TRANSIENT_MEMORY_BUDGET_GB,
+                     Core::MAX_TRANSIENT_MEMORY_BUDGET_GB,
+                     "%d GB",
+                     ImGuiSliderFlags_AlwaysClamp);
+    ImGui::SetItemTooltip("Maximum RAM a transient simulation may use, including headroom for temporary buffers. "
+                          "Default is 4 GB; increase up to 16 GB for long audio or complex runs");
     ImGui::EndTable();
 }
 

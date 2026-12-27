@@ -5,11 +5,14 @@
 
 #include "circuit/pwl_presets.h"
 
+#include "circuit/wav_decode.h"
+#include "sample_files.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
 #include <numbers>
+#include <span>
 
 namespace Core {
 
@@ -17,15 +20,12 @@ namespace {
 
 constexpr double PRESET_SAMPLE_RATE_HZ = 16000.0;
 constexpr double GUITAR_CHORD_DURATION_SECONDS = 0.25;
+constexpr double GUITAR_NOTE_DURATION_SECONDS = 3.0;
 constexpr double LOG_CHIRP_DURATION_SECONDS = 0.20;
-constexpr double TONE_BURST_DURATION_SECONDS = 0.05;
 
 constexpr double CHIRP_START_FREQUENCY_HZ = 80.0;
 constexpr double CHIRP_STOP_FREQUENCY_HZ = 8000.0;
 constexpr double CHIRP_FADE_SECONDS = 0.01;
-
-constexpr double TONE_BURST_FREQUENCY_HZ = 440.0;
-constexpr double TONE_BURST_FADE_SECONDS = 0.005;
 
 constexpr double PLUCK_ATTACK_TAU_SECONDS = 0.003;
 constexpr double FUNDAMENTAL_DECAY_TAU_SECONDS = 0.14;
@@ -53,17 +53,18 @@ constexpr auto PWL_PRESETS = std::to_array<PwlPresetInfo>({
         .DurationSeconds = GUITAR_CHORD_DURATION_SECONDS,
     },
     {
+        .Kind = PwlPresetKind::GUITAR_NOTE,
+        .Name = "Guitar note (A3, 3 s)",
+        .Description = "Recorded clean electric guitar note (A3 / 220 Hz, 3.0 s at 44.1 kHz, CC0) for chorus, "
+                       "delay, and distortion listening tests.",
+        .DurationSeconds = GUITAR_NOTE_DURATION_SECONDS,
+    },
+    {
         .Kind = PwlPresetKind::LOG_CHIRP,
         .Name = "Log chirp (80 Hz - 8 kHz)",
         .Description =
             "Logarithmic sine sweep from 80 Hz to 8 kHz (0.20 s at 16 kHz) with smooth Hann fade-in and fade-out.",
         .DurationSeconds = LOG_CHIRP_DURATION_SECONDS,
-    },
-    {
-        .Kind = PwlPresetKind::TONE_BURST,
-        .Name = "440 Hz tone burst",
-        .Description = "Enveloped 440 Hz sine burst (0.05 s at 16 kHz) for quick transient and clipping checks.",
-        .DurationSeconds = TONE_BURST_DURATION_SECONDS,
     },
 });
 
@@ -146,12 +147,21 @@ std::vector<PWLPoint> GenerateLogChirp() {
     });
 }
 
-std::vector<PWLPoint> GenerateToneBurst() {
-    const double burst_span = TONE_BURST_DURATION_SECONDS - (1.0 / PRESET_SAMPLE_RATE_HZ);
-    return SampleWaveform(TONE_BURST_DURATION_SECONDS, [&](const double time) {
-        const double envelope = HannFadeEnvelope(time, burst_span, TONE_BURST_FADE_SECONDS);
-        return envelope * std::sin(2.0 * std::numbers::pi * TONE_BURST_FREQUENCY_HZ * time);
-    });
+std::expected<std::vector<PWLPoint>, std::string> GenerateGuitarNote(const double peak_amplitude) {
+    const auto decoded = DecodeWavBytes(std::as_bytes(std::span(GUITAR_NOTE_A3_WAV)), MAX_WAV_SAMPLES, 2);
+    if (!decoded) {
+        return std::unexpected(decoded.error());
+    }
+    const double sample_period = 1.0 / static_cast<double>(decoded->SampleRateHz);
+    std::vector<PWLPoint> points;
+    points.reserve(decoded->Samples.size());
+    for (std::size_t index = 0; index < decoded->Samples.size(); ++index) {
+        points.push_back({
+            .Time = static_cast<double>(index) * sample_period,
+            .Value = index == 0 ? 0.0 : decoded->Samples[index],
+        });
+    }
+    return NormalizePeak(std::move(points), peak_amplitude);
 }
 
 } // namespace
@@ -181,11 +191,10 @@ std::expected<std::vector<PWLPoint>, std::string> GeneratePwlPreset(const PwlPre
     case PwlPresetKind::GUITAR_CHORD:
         raw = GenerateGuitarChord();
         break;
+    case PwlPresetKind::GUITAR_NOTE:
+        return GenerateGuitarNote(peak_amplitude);
     case PwlPresetKind::LOG_CHIRP:
         raw = GenerateLogChirp();
-        break;
-    case PwlPresetKind::TONE_BURST:
-        raw = GenerateToneBurst();
         break;
     default:
         return std::unexpected("Unknown PWL preset");

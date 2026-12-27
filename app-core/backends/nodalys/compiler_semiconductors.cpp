@@ -7,6 +7,8 @@
 
 #include "backends/nodalys/model_parser.h"
 #include "backends/nodalys/parameter_conversion.h"
+#include "circuit/components/bbd.h"
+#include "circuit/components/bbd_clock_driver.h"
 #include "circuit/components/bjt.h"
 #include "circuit/components/diode.h"
 #include "circuit/components/igbt.h"
@@ -84,6 +86,34 @@ std::expected<void, std::string> AddVacuumTubePart(Nodalys::CircuitBuilder &buil
     return {};
 }
 
+std::expected<void, std::string> AddBbdPart(Nodalys::CircuitBuilder &builder, const EntryContext &entry) {
+    const std::vector<int> &nodes = entry.Nodes;
+    builder.AddBbd(entry.Name,
+                   nodes[0],
+                   nodes[1],
+                   nodes[2],
+                   nodes[3],
+                   nodes[4],
+                   nodes[5],
+                   ToNodalysBbdParameters(static_cast<const Bbd &>(entry.Part).GetParameters()));
+    return {};
+}
+
+std::expected<void, std::string> AddBbdClockDriverPart(Nodalys::CircuitBuilder &builder, const EntryContext &entry) {
+    const std::vector<int> &nodes = entry.Nodes;
+    builder.AddBbdClockDriver(
+        entry.Name,
+        nodes[0],
+        nodes[1],
+        nodes[2],
+        nodes[3],
+        nodes[4],
+        nodes[5],
+        nodes[6],
+        ToNodalysBbdClockDriverParameters(static_cast<const BbdClockDriver &>(entry.Part).GetParameters()));
+    return {};
+}
+
 } // namespace
 
 /**
@@ -125,6 +155,10 @@ AddSemiconductor(Nodalys::CircuitBuilder &builder, const Circuit &top_circuit, c
     case ComponentType::TRIODE:
     case ComponentType::PENTODE:
         return AddVacuumTubePart(builder, entry);
+    case ComponentType::BBD:
+        return AddBbdPart(builder, entry);
+    case ComponentType::BBD_CLOCK_DRIVER:
+        return AddBbdClockDriverPart(builder, entry);
     default:
         return std::unexpected(NoDeviceMessage(entry));
     }

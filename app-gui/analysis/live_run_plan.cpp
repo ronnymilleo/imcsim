@@ -9,6 +9,7 @@
 #include "schematic/simulation_settings.h"
 #include "simulation/check_transient.h"
 #include <algorithm>
+#include <cstddef>
 
 namespace GUI {
 
@@ -27,8 +28,9 @@ PlanLiveRun(const Core::TransientSettings &settings, const Core::Circuit &circui
     // A noise or random source steps the transient on its own, so the finest step counts for the points
     const double finest_step =
         std::min(settings.TimeStep, Core::FindFinestSignalStep(circuit).value_or(settings.TimeStep));
-    return {.StopTime = std::min(pace * LIVE_RUN_LIMIT_SECONDS,
-                                 finest_step * static_cast<double>(Core::MAX_TRANSIENT_POINTS - 1)),
+    const std::size_t max_points = Core::MaxTransientPointsForBudget(circuit);
+    const std::size_t usable_steps = max_points > 1 ? max_points - 1 : 0;
+    return {.StopTime = std::min(pace * LIVE_RUN_LIMIT_SECONDS, finest_step * static_cast<double>(usable_steps)),
             .Pace = pace};
 }
 
@@ -38,8 +40,8 @@ PlanLiveRun(const Core::TransientSettings &settings, const Core::Circuit &circui
  */
 void AddLiveLimitWarning(Core::TransientRun &run) {
     if (run.Result && run.Result->IsComplete) {
-        run.Result->Warnings.emplace_back("The live run reached its limit, an hour on the clock or a million time "
-                                          "steps, whichever comes first; Run starts a new one");
+        run.Result->Warnings.emplace_back("The live run reached its limit, an hour on the clock or its memory "
+                                          "budget, whichever comes first; Run starts a new one");
     }
 }
 

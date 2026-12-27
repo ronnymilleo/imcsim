@@ -254,7 +254,7 @@ TransientRun RunTransient(const Circuit &circuit,
                           const RunMonitor &monitor,
                           bool allow_warm_restart,
                           const std::optional<ParameterValue> &second_parameter) {
-    std::optional<std::string> settings_error = CheckTransientSettings(settings);
+    std::optional<std::string> settings_error = CheckTransientSettings(circuit, settings);
     if (!settings_error) {
         settings_error = CheckSourceSteps(circuit, settings);
     }

@@ -527,7 +527,8 @@ TEST_CASE("A noise with a negative step never reaches ngspice, which would loop 
 TEST_CASE("A transient refuses a noise step that would produce too many points", "[simulator]") {
     SourceOnLoad setup;
     setup.Source.SetSourceType(Core::VoltageSource::SourceType::NOISE);
-    setup.Source.SetNoise({.WhiteAmplitude = 1e-3, .TimeStep = 5e-9});
+    // 10 ms at 10 ps spans 1e9 points, exceeding even the 16 GB transient memory budget
+    setup.Source.SetNoise({.WhiteAmplitude = 1e-3, .TimeStep = 1e-11});
 
     // The time step alone is fine: 1000 points
     const Core::TransientRun run = Core::RunTransient(setup.Circuit, {.StopTime = 10e-3, .TimeStep = 10e-6});

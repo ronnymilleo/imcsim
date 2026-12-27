@@ -96,6 +96,8 @@ private:
     CompiledCircuit m_Compiled;
 
     // Element lowering (overloaded for std::visit dispatch)
+    void Lower(const BbdClockDriverSpec &spec);
+    void Lower(const BbdSpec &spec);
     void Lower(BehavioralSpec &spec);
     void Lower(const BjtSpec &spec);
     void Lower(const BoyleOpAmpSpec &spec);

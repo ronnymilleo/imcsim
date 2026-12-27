@@ -27,8 +27,8 @@ namespace Core {
 
 namespace {
 
-/// Most terminals a part probes, which a vacuum tube pentode has.
-constexpr std::size_t MAX_FIXED_PROBES = 4;
+/// Most terminals a part probes, which a two-phase BBD clock driver has.
+constexpr std::size_t MAX_FIXED_PROBES = 7;
 
 /**
  * @struct  FixedProbes
@@ -56,6 +56,12 @@ constexpr auto FIXED_PROBES = std::to_array<FixedProbes>({
     {.Type = ComponentType::IGBT, .Probes = {{{0, "C"}, {1, "G"}, {2, "E"}}}, .Count = 3},
     {.Type = ComponentType::TRIODE, .Probes = {{{0, "P"}, {1, "G"}, {2, "K"}}}, .Count = 3},
     {.Type = ComponentType::PENTODE, .Probes = {{{0, "P"}, {1, "G1"}, {2, "G2"}, {3, "K"}}}, .Count = 4},
+    {.Type = ComponentType::BBD,
+     .Probes = {{{0, "IN"}, {1, "CTRL"}, {2, "VDD"}, {3, "GND"}, {4, "OUT1"}, {5, "OUT2"}}},
+     .Count = 6},
+    {.Type = ComponentType::BBD_CLOCK_DRIVER,
+     .Probes = {{{0, "OSC"}, {1, "MOD"}, {2, "VDD"}, {3, "GND"}, {4, "CP1"}, {5, "CP2"}, {6, "VGG"}}},
+     .Count = 7},
     {.Type = ComponentType::THYRISTOR, .Probes = {{{0, "A"}, {1, "K"}, {2, "G"}}}, .Count = 3},
     {.Type = ComponentType::GTO, .Probes = {{{0, "A"}, {1, "K"}, {2, "G"}}}, .Count = 3},
     {.Type = ComponentType::TRIAC, .Probes = {{{0, "MT2"}, {1, "MT1"}, {2, "G"}}}, .Count = 3},

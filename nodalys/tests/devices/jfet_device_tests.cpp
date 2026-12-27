@@ -113,4 +113,46 @@ TEST_CASE("JFET SPICE J card and .subckt lines simulate NJF and PJF netlists", "
     CHECK_THAT(op->NodeVoltages[5], WithinRel(-op->NodeVoltages[2], 1e-4));
 }
 
+TEST_CASE("JFET operating-point seeding places uninitialized depletion-mode drains at saturation",
+          "[nodalys][devices][jfet]") {
+    const Nodalys::JfetParameters params = MakeTestJfet();
+    const Nodalys::JfetDevice njf(0, 1, 2, -1, -1, params, false);
+    const Nodalys::JfetDevice pjf(0, 1, 2, -1, -1, params, true);
+
+    std::vector<double> x_njf{0.0, 0.0, 0.0};
+    njf.SeedOperatingPoint(x_njf);
+    CHECK_THAT(x_njf[0], WithinRel(2.0, 1e-12));
+    CHECK(x_njf[1] == 0.0);
+    CHECK(x_njf[2] == 0.0);
+
+    std::vector<double> x_pjf{0.0, 0.0, 0.0};
+    pjf.SeedOperatingPoint(x_pjf);
+    CHECK_THAT(x_pjf[0], WithinRel(-2.0, 1e-12));
+    CHECK(x_pjf[1] == 0.0);
+    CHECK(x_pjf[2] == 0.0);
+
+    // Already-initialized terminals must not be overwritten
+    std::vector<double> x_preset{0.0, 1.5, 0.0};
+    njf.SeedOperatingPoint(x_preset);
+    CHECK(x_preset[0] == 0.0);
+
+    // Positive-threshold (enhancement-mode) devices stay at zero
+    Nodalys::JfetParameters enhancement = params;
+    enhancement.ThresholdVoltage = 1.0;
+    const Nodalys::JfetDevice enh_njf(0, 1, 2, -1, -1, enhancement, false);
+    std::vector<double> x_enh{0.0, 0.0, 0.0};
+    enh_njf.SeedOperatingPoint(x_enh);
+    CHECK(x_enh[0] == 0.0);
+
+    // Grounded or shorted drains must not be modified
+    const Nodalys::JfetDevice grounded_drain(-1, 1, 2, -1, -1, params, false);
+    std::vector<double> x_ground{0.0, 0.0, 0.0};
+    grounded_drain.SeedOperatingPoint(x_ground);
+    CHECK(x_ground[0] == 0.0);
+    const Nodalys::JfetDevice shorted_ds(0, 1, 0, -1, -1, params, false);
+    std::vector<double> x_short{0.0, 0.0, 0.0};
+    shorted_ds.SeedOperatingPoint(x_short);
+    CHECK(x_short[0] == 0.0);
+}
+
 } // namespace

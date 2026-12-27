@@ -15,7 +15,7 @@
 #include <set>
 #include <vector>
 
-TEST_CASE("The PWL preset catalog lists guitar chord, log chirp, and tone burst", "[pwl_presets]") {
+TEST_CASE("The PWL preset catalog lists guitar chord, guitar note, and log chirp", "[pwl_presets]") {
     const auto presets = Core::GetPwlPresets();
     REQUIRE(presets.size() == 3);
 
@@ -28,8 +28,8 @@ TEST_CASE("The PWL preset catalog lists guitar chord, log chirp, and tone burst"
     }
     CHECK(kinds
           == std::set<Core::PwlPresetKind>{Core::PwlPresetKind::GUITAR_CHORD,
-                                           Core::PwlPresetKind::LOG_CHIRP,
-                                           Core::PwlPresetKind::TONE_BURST});
+                                           Core::PwlPresetKind::GUITAR_NOTE,
+                                           Core::PwlPresetKind::LOG_CHIRP});
 }
 
 TEST_CASE("Every PWL preset produces strictly increasing finite points scaled to the peak amplitude", "[pwl_presets]") {
