@@ -67,6 +67,8 @@ protected:
                       const JunctionFetGateParameters &gate_parameters,
                       bool is_p_channel);
 
+    void SeedSaturationDrain(std::vector<double> &x, double threshold_voltage) const;
+
     /**
      * @brief   Evaluates drain-to-source channel current and small-signal derivatives in the forward effective frame
      *          (\f$v_{ds,\text{eff}} \ge 0\f$).

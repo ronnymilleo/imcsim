@@ -240,6 +240,24 @@ JunctionFetDevice::JunctionFetDevice(const int drain,
     ApplyGateTemperature(m_Thermal);
 }
 
+/**
+ * @brief   Seeds an uninitialized depletion-mode FET drain at the saturation pinch-off knee.
+ * @details At the zero initial guess, `vds = 0` places a depletion-mode FET in the deep triode region where `Gm = 0`
+ *          and `Gds` is large, so a differential pair cannot follow a common-mode jump on iteration 1 and pinches off
+ *          on iteration 2. Seeding `vd` so `vds_eff = vov = -VTO` starts the device at full `Gm` with minimal `Gds`
+ *          and reverse-biases the gate-drain junction (`v_gd = VTO`).
+ * @param[in,out] x                  Initial guess vector updated in place when all three terminals start at zero.
+ * @param[in]     threshold_voltage  Temperature-adjusted threshold voltage \f$V_{TO}\f$ in Volts.
+ */
+void JunctionFetDevice::SeedSaturationDrain(std::vector<double> &x, const double threshold_voltage) const {
+    if (threshold_voltage >= 0.0 || m_D < 0 || m_D == m_S || m_D == m_Gate) {
+        return;
+    }
+    if (NodeVoltage(x, m_D) == 0.0 && NodeVoltage(x, m_Gate) == 0.0 && NodeVoltage(x, m_S) == 0.0) {
+        x[static_cast<std::size_t>(m_D)] = m_IsPChannel ? threshold_voltage : -threshold_voltage;
+    }
+}
+
 bool JunctionFetDevice::HasCapacitance() const {
     return m_GateParameters.GateSourceCapacitance > 0.0 || m_GateParameters.GateDrainCapacitance > 0.0;
 }

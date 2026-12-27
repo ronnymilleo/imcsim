@@ -37,6 +37,10 @@ JfetDevice::JfetDevice(const int drain,
     ApplyChannelTemperature(ThermalConditions{});
 }
 
+void JfetDevice::SeedOperatingPoint(std::vector<double> &x) const {
+    SeedSaturationDrain(x, m_ThresholdVoltage);
+}
+
 void JfetDevice::SetTemperature(const ThermalConditions &thermal) {
     JunctionFetDevice::SetTemperature(thermal);
     ApplyChannelTemperature(thermal);
