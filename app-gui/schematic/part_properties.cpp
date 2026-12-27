@@ -29,6 +29,11 @@ namespace GUI {
 
 namespace {
 
+struct ModeledPropertyEntry {
+    bool (*Matches)(Core::ComponentType);
+    bool (*ShowsValues)(const Core::Component &);
+};
+
 /// The switches that follow a voltage, the thyristors, a clock and a logic input, which have only their parameters.
 constexpr auto PARAMETER_ONLY_TYPES = std::to_array({Core::ComponentType::V_SWITCH,
                                                      Core::ComponentType::RELAY,
@@ -48,6 +53,42 @@ constexpr auto PARAMETER_ONLY_TYPES = std::to_array({Core::ComponentType::V_SWIT
  */
 bool HasParametersOnly(const Core::ComponentType type) {
     return std::ranges::contains(PARAMETER_ONLY_TYPES, type) || Core::IsLogicPart(type) || Core::IsLogicDisplay(type);
+}
+
+template <typename Part>
+bool IsCustomModel(const Core::Component &component) {
+    return static_cast<const Part &>(component).IsCustom();
+}
+
+bool IsOpAmpType(const Core::ComponentType type) {
+    return type == Core::ComponentType::OP_AMP;
+}
+
+bool ShowsOpAmpValues(const Core::Component &component) {
+    const auto &op_amp = static_cast<const Core::OpAmp &>(component);
+    return op_amp.IsCustom() || op_amp.IsIdeal();
+}
+
+constexpr auto MODELED_PROPERTIES = std::to_array<ModeledPropertyEntry>({
+    {&Core::IsDiode, &IsCustomModel<Core::Diode>},
+    {&Core::IsBJT, &IsCustomModel<Core::BJT>},
+    {&Core::IsMOSFET, &IsCustomModel<Core::MOSFET>},
+    {&Core::IsJFET, &IsCustomModel<Core::JFET>},
+    {&Core::IsIGBT, &IsCustomModel<Core::IGBT>},
+    {&Core::IsTriode, &IsCustomModel<Core::Triode>},
+    {&Core::IsPentode, &IsCustomModel<Core::Pentode>},
+    {&Core::IsBbd, &IsCustomModel<Core::Bbd>},
+    {&Core::IsBbdClockDriver, &IsCustomModel<Core::BbdClockDriver>},
+    {&Core::IsCompander, &IsCustomModel<Core::Compander>},
+    {&Core::IsLinearRegulator, &IsCustomModel<Core::LinearRegulator>},
+    {&Core::IsChargePump, &IsCustomModel<Core::ChargePump>},
+    {&IsOpAmpType, &ShowsOpAmpValues},
+});
+
+const ModeledPropertyEntry *FindModeledProperty(const Core::ComponentType type) {
+    const auto found = std::ranges::find_if(MODELED_PROPERTIES,
+                                            [type](const ModeledPropertyEntry &entry) { return entry.Matches(type); });
+    return found == MODELED_PROPERTIES.end() ? nullptr : &*found;
 }
 
 } // namespace
@@ -92,10 +133,7 @@ bool HasPropertyFields(const Core::Component &component) {
  * @return  True when the part offers ready, library or custom device models.
  */
 bool HasModelChoice(const Core::ComponentType type) {
-    return Core::IsDiode(type) || Core::IsBJT(type) || Core::IsMOSFET(type) || Core::IsJFET(type) || Core::IsIGBT(type)
-        || Core::IsTriode(type) || Core::IsPentode(type) || Core::IsBbd(type) || Core::IsBbdClockDriver(type)
-        || Core::IsCompander(type) || Core::IsLinearRegulator(type) || Core::IsChargePump(type)
-        || type == Core::ComponentType::OP_AMP;
+    return FindModeledProperty(type) != nullptr;
 }
 
 /**
@@ -105,46 +143,8 @@ bool HasModelChoice(const Core::ComponentType type) {
  */
 bool ShowsValueFields(const Core::Component &component) {
     const Core::ComponentType type = component.GetType();
-    if (Core::IsDiode(type)) {
-        return static_cast<const Core::Diode &>(component).IsCustom();
-    }
-    if (Core::IsBJT(type)) {
-        return static_cast<const Core::BJT &>(component).IsCustom();
-    }
-    if (Core::IsMOSFET(type)) {
-        return static_cast<const Core::MOSFET &>(component).IsCustom();
-    }
-    if (Core::IsJFET(type)) {
-        return static_cast<const Core::JFET &>(component).IsCustom();
-    }
-    if (Core::IsIGBT(type)) {
-        return static_cast<const Core::IGBT &>(component).IsCustom();
-    }
-    if (Core::IsTriode(type)) {
-        return static_cast<const Core::Triode &>(component).IsCustom();
-    }
-    if (Core::IsPentode(type)) {
-        return static_cast<const Core::Pentode &>(component).IsCustom();
-    }
-    if (Core::IsBbd(type)) {
-        return static_cast<const Core::Bbd &>(component).IsCustom();
-    }
-    if (Core::IsBbdClockDriver(type)) {
-        return static_cast<const Core::BbdClockDriver &>(component).IsCustom();
-    }
-    if (Core::IsCompander(type)) {
-        return static_cast<const Core::Compander &>(component).IsCustom();
-    }
-    if (Core::IsLinearRegulator(type)) {
-        return static_cast<const Core::LinearRegulator &>(component).IsCustom();
-    }
-    if (Core::IsChargePump(type)) {
-        return static_cast<const Core::ChargePump &>(component).IsCustom();
-    }
-    // The ideal op-amp has its gain-bandwidth product to edit
-    if (type == Core::ComponentType::OP_AMP) {
-        const auto &op_amp = static_cast<const Core::OpAmp &>(component);
-        return op_amp.IsCustom() || op_amp.IsIdeal();
+    if (const ModeledPropertyEntry *entry = FindModeledProperty(type)) {
+        return entry->ShowsValues(component);
     }
     return HasParametersOnly(type) || component.HasValue();
 }
