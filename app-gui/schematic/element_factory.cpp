@@ -27,6 +27,7 @@
 #include "ui_elements/ui_inductor.h"
 #include "ui_elements/ui_initial_voltage.h"
 #include "ui_elements/ui_jfet.h"
+#include "ui_elements/ui_linear_regulator.h"
 #include "ui_elements/ui_logic_input.h"
 #include "ui_elements/ui_logic_output.h"
 #include "ui_elements/ui_loop_probe.h"
@@ -113,6 +114,9 @@ constexpr auto PARTS = std::to_array<PartInfo>({
     {Core::ComponentType::COMPANDER,
      "Compander",
      "compander compressor expander ne570 sa571 v571 bbd delay audio noise reduction crect"},
+    {Core::ComponentType::LINEAR_REGULATOR,
+     "Linear regulator",
+     "linear voltage regulator ldo 7805 7812 7815 78l05 78l12 78l15 7912 7915 lm317 power supply"},
     {Core::ComponentType::VCVS, "VCVS (E)"},
     {Core::ComponentType::VCCS, "VCCS (G)"},
     {Core::ComponentType::CCCS, "CCCS (F)"},
@@ -200,6 +204,7 @@ constexpr auto ELEMENT_FACTORIES = std::to_array<ElementFactory>({
     {.Type = Core::ComponentType::BBD, .Create = &MakeElement<UIBbd>},
     {.Type = Core::ComponentType::BBD_CLOCK_DRIVER, .Create = &MakeElement<UIBbdClockDriver>},
     {.Type = Core::ComponentType::COMPANDER, .Create = &MakeElement<UICompander>},
+    {.Type = Core::ComponentType::LINEAR_REGULATOR, .Create = &MakeElement<UILinearRegulator>},
     {.Type = Core::ComponentType::VCVS, .Create = &MakeElement<UIControlledSource>},
     {.Type = Core::ComponentType::VCCS, .Create = &MakeElement<UIControlledSource>},
     {.Type = Core::ComponentType::CCCS, .Create = &MakeElement<UIControlledSource>},

@@ -22,6 +22,7 @@ constexpr auto GROUND = std::to_array({ComponentType::GROUND});
 constexpr auto OP_AMP = std::to_array({ComponentType::OP_AMP});
 constexpr auto BBD = std::to_array({ComponentType::BBD, ComponentType::BBD_CLOCK_DRIVER});
 constexpr auto COMPANDER = std::to_array({ComponentType::COMPANDER});
+constexpr auto LINEAR_REGULATOR = std::to_array({ComponentType::LINEAR_REGULATOR});
 
 // Groups, the first part being the one a group places until another is picked
 constexpr auto SOURCES =
@@ -97,6 +98,7 @@ const auto ACTIVE_SECTION = std::to_array<RailEntry>({
     {.Name = "Op-amp", .Parts = OP_AMP},
     {.Name = "Bucket-brigade delay", .Parts = BBD},
     {.Name = "Compander", .Parts = COMPANDER},
+    {.Name = "Linear regulator", .Parts = LINEAR_REGULATOR},
     {.Name = "Controlled sources", .Parts = CONTROLLED},
 });
 const auto CONTROL_SECTION = std::to_array<RailEntry>({

@@ -18,6 +18,7 @@
 #include "circuit/components/fuse.h"
 #include "circuit/components/igbt.h"
 #include "circuit/components/jfet.h"
+#include "circuit/components/linear_regulator.h"
 #include "circuit/components/mosfet.h"
 #include "circuit/components/op_amp.h"
 #include "circuit/components/pentode.h"
@@ -79,6 +80,9 @@ Nodalys::BbdClockDriverParameters ToNodalysBbdClockDriverParameters(const BbdClo
 
 // Audio companders
 Nodalys::CompanderParameters ToNodalysCompanderParameters(const CompanderParameters &parameters);
+
+// Power management
+Nodalys::LinearRegulatorParameters ToNodalysLinearRegulatorParameters(const LinearRegulatorParameters &parameters);
 
 // Vacuum tubes
 Nodalys::PentodeParameters ToNodalys(const PentodeParameters &parameters);

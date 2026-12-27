@@ -8,7 +8,9 @@
 
 #include "compiler/audio_specs.h"
 #include "compiler/digital_specs.h"
+#include "compiler/linear_regulator_spec.h"
 #include "compiler/source_specs.h"
+#include "compiler/vacuum_tube_specs.h"
 #include "devices/sources/behavioral_device.h"
 #include "devices/thermal.h"
 #include "nodalys/expression.h"
@@ -219,16 +221,6 @@ struct NodesetSpec {
     double Voltage = 0.0;
 };
 
-/// Specification for a four-terminal Norman Koren vacuum tube pentode / beam tetrode.
-struct PentodeSpec {
-    std::string Name;
-    NodeId Plate = 0;
-    NodeId ControlGrid = 0;
-    NodeId ScreenGrid = 0;
-    NodeId Cathode = 0;
-    PentodeParameters Params;
-};
-
 /// Specification for a three-terminal potentiometer macromodel.
 struct PotentiometerSpec {
     std::string Name;
@@ -329,15 +321,6 @@ struct TransmissionLineSpec {
     TransmissionLineParameters Params;
 };
 
-/// Specification for a three-terminal Norman Koren vacuum tube triode.
-struct TriodeSpec {
-    std::string Name;
-    NodeId Plate = 0;
-    NodeId Grid = 0;
-    NodeId Cathode = 0;
-    TriodeParameters Params;
-};
-
 /// Specification for a linear voltage-controlled current source (`G` element).
 struct VccsSpec {
     std::string Name;
@@ -409,6 +392,7 @@ struct CircuitDescription {
                                      InitialVoltageSpec,
                                      JfetSpec,
                                      LaplaceSourceSpec,
+                                     LinearRegulatorSpec,
                                      LogicGateSpec,
                                      MesfetSpec,
                                      MosfetSpec,

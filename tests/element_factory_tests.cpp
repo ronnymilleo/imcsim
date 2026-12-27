@@ -71,6 +71,9 @@ TEST_CASE("FindParts ignores case, spaces and punctuation", "[element_factory]")
     CHECK(GUI::FindParts("clock") == std::vector{ComponentType::BBD_CLOCK_DRIVER, ComponentType::CLOCK});
     CHECK(GUI::FindParts("compander") == std::vector{ComponentType::COMPANDER});
     CHECK(GUI::FindParts("ne570") == std::vector{ComponentType::COMPANDER});
+    CHECK(GUI::FindParts("lm317") == std::vector{ComponentType::LINEAR_REGULATOR});
+    CHECK(GUI::FindParts("7805") == std::vector{ComponentType::LINEAR_REGULATOR});
+    CHECK(GUI::FindParts("linear regulator") == std::vector{ComponentType::LINEAR_REGULATOR});
     CHECK(GUI::FindParts("logic input") == std::vector{ComponentType::LOGIC_INPUT});
     CHECK(GUI::FindParts("block pin") == std::vector{ComponentType::PIN});
     CHECK(GUI::FindParts("bus tap") == std::vector{ComponentType::BUS_TAP});
@@ -91,10 +94,11 @@ TEST_CASE("FindParts ignores case, spaces and punctuation", "[element_factory]")
     }
     SECTION("an empty query lists every part") {
         const std::vector<ComponentType> all = GUI::FindParts("");
-        CHECK(all.size() == 71);
+        CHECK(all.size() == 72);
         CHECK(std::ranges::contains(all, ComponentType::BBD));
         CHECK(std::ranges::contains(all, ComponentType::BBD_CLOCK_DRIVER));
         CHECK(std::ranges::contains(all, ComponentType::COMPANDER));
+        CHECK(std::ranges::contains(all, ComponentType::LINEAR_REGULATOR));
         CHECK(std::ranges::contains(all, ComponentType::TRIODE));
         CHECK(std::ranges::contains(all, ComponentType::PENTODE));
         CHECK(std::ranges::contains(all, ComponentType::SPDT));

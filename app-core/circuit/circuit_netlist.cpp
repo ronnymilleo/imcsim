@@ -22,6 +22,7 @@
 #include "circuit/components/fuse.h"
 #include "circuit/components/igbt.h"
 #include "circuit/components/jfet.h"
+#include "circuit/components/linear_regulator.h"
 #include "circuit/components/logic_input.h"
 #include "circuit/components/logic_part.h"
 #include "circuit/components/mosfet.h"
@@ -330,6 +331,27 @@ std::string FormatCompander(const Compander &compander,
                        FormatSpiceValue(f.SupplyCurrent));
 }
 
+std::string FormatLinearRegulator(const LinearRegulator &regulator,
+                                  const std::vector<int> &nodes,
+                                  std::vector<std::string> &model_names,
+                                  std::string &models) {
+    const LinearRegulatorParameters &f = regulator.GetParameters();
+    AddModelLine(GetLinearRegulatorSubcircuitName(), FormatLinearRegulatorSubcircuit(), model_names, models);
+    return std::format("X-{} {} {} {} {} VREG={} VDO={} ROUT={} ILIM={} IQ={} PSRR={} ADJ={}\n",
+                       regulator.GetName(),
+                       nodes[0],
+                       nodes[1],
+                       nodes[2],
+                       GetLinearRegulatorSubcircuitName(),
+                       FormatSpiceValue(f.RegulatedVoltage),
+                       FormatSpiceValue(f.DropoutVoltage),
+                       FormatSpiceValue(f.OutputResistance),
+                       FormatSpiceValue(f.CurrentLimit),
+                       FormatSpiceValue(f.QuiescentCurrent),
+                       FormatSpiceValue(f.PsrrDecibels),
+                       f.IsAdjustable ? 1 : 0);
+}
+
 std::string FormatFidelityComment(const Component &component) {
     if (component.GetFidelity() == ComponentFidelity::IDEAL) {
         return std::format("* {} fidelity=IDEAL\n", component.GetName());
@@ -496,6 +518,9 @@ std::string FormatModeledPart(const Circuit &circuit,
     }
     if (IsCompander(type)) {
         return FormatCompander(static_cast<const Compander &>(component), nodes, model_names, models);
+    }
+    if (IsLinearRegulator(type)) {
+        return FormatLinearRegulator(static_cast<const LinearRegulator &>(component), nodes, model_names, models);
     }
     if (IsJFET(type)) {
         return FormatJFETPart(circuit, static_cast<const JFET &>(component), nodes, model_names, models);
@@ -1135,7 +1160,7 @@ bool WritesNoElement(const ComponentType type) {
 bool IsWrittenAsSubcircuit(const ComponentType type) {
     return type == ComponentType::OP_AMP || type == ComponentType::FUSE || IsThyristor(type)
         || type == ComponentType::DIAC || IsIGBT(type) || IsTriode(type) || IsPentode(type) || IsBbd(type)
-        || IsBbdClockDriver(type) || IsCompander(type);
+        || IsBbdClockDriver(type) || IsCompander(type) || IsLinearRegulator(type);
 }
 
 /**

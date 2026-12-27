@@ -67,6 +67,7 @@ constexpr DcEdgePattern DC_BBD_CLOCK_PATHS{.MinNodes = 7, .PairCount = 4, .Pairs
 constexpr DcEdgePattern DC_COMPANDER_PATHS{.MinNodes = 6,
                                            .PairCount = 5,
                                            .Pairs = {{{0, 5}, {1, 3}, {2, 3}, {4, 3}, {5, 3}}}};
+constexpr DcEdgePattern DC_LINEAR_REGULATOR_PATHS{.MinNodes = 3, .PairCount = 2, .Pairs = {{{0, 1}, {2, 1}}}};
 
 constexpr auto DC_EDGE_RULES = std::to_array<DcEdgeRule>({
     // Open at DC: ideal capacitors, current sources, read-only displays
@@ -113,6 +114,8 @@ constexpr auto DC_EDGE_RULES = std::to_array<DcEdgeRule>({
     {.Type = ComponentType::BBD_CLOCK_DRIVER, .Pattern = DC_BBD_CLOCK_PATHS},
     // Compander conducts DC from IN to VREF and from CRECT, VDD, OUT, and VREF to GND
     {.Type = ComponentType::COMPANDER, .Pattern = DC_COMPANDER_PATHS},
+    // Linear regulator conducts DC between IN, OUT, and REF (GND or ADJ)
+    {.Type = ComponentType::LINEAR_REGULATOR, .Pattern = DC_LINEAR_REGULATOR_PATHS},
     {.Type = ComponentType::DPDT, .Pattern = DC_DPDT_CONTACTS},
 });
 

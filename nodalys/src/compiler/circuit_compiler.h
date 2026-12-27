@@ -120,6 +120,7 @@ private:
     void Lower(const InitialVoltageSpec &spec);
     void Lower(const JfetSpec &spec);
     void Lower(const LaplaceSourceSpec &spec);
+    void Lower(const LinearRegulatorSpec &spec);
     void Lower(const LogicGateSpec &spec);
     void Lower(const MesfetSpec &spec);
     void Lower(const MosfetSpec &spec);
