@@ -614,6 +614,14 @@ constexpr auto COMPONENT_TRAITS = std::to_array<ComponentTraits>({
         .AcceptedValues = ValueRule::NONE,
         .Family = ComponentFamily::SEMICONDUCTOR,
     },
+    {
+        .Type = ComponentType::BBD,
+        .TypeName = "BBD",
+        .NamePrefix = "U",
+        .Unit = "",
+        .AcceptedValues = ValueRule::NONE,
+        .Family = ComponentFamily::SEMICONDUCTOR,
+    },
 });
 
 /**

@@ -8,6 +8,7 @@
 #ifndef IMCSIM_PARAMETER_CONVERSION_H
 #define IMCSIM_PARAMETER_CONVERSION_H
 
+#include "circuit/components/bbd.h"
 #include "circuit/components/bjt.h"
 #include "circuit/components/clock.h"
 #include "circuit/components/diac.h"
@@ -69,6 +70,9 @@ Nodalys::RfBlockParameters ToNodalys(const RfBlockParameters &parameters);
 
 // Op-amps
 Nodalys::BoyleOpAmpParameters ToNodalys(const OpAmpParameters &parameters);
+
+// Bucket-brigade delay lines
+Nodalys::BbdParameters ToNodalysBbdParameters(const BbdParameters &parameters);
 
 // Vacuum tubes
 Nodalys::PentodeParameters ToNodalys(const PentodeParameters &parameters);

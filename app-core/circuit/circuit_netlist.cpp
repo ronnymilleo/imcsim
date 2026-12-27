@@ -8,6 +8,7 @@
 #include "circuit/behavioral_expression.h"
 #include "circuit/circuit.h"
 #include "circuit/circuit_currents.h"
+#include "circuit/components/bbd.h"
 #include "circuit/components/behavioral_source.h"
 #include "circuit/components/bjt.h"
 #include "circuit/components/changeover_switch.h"
@@ -234,6 +235,40 @@ std::string FormatPentode(const Pentode &pentode,
         FormatSpiceValue(figures.ScreenGridCathodeCapacitance));
 }
 
+std::string
+FormatBbd(const Bbd &bbd, const std::vector<int> &nodes, std::vector<std::string> &model_names, std::string &models) {
+    const BbdParameters &figures = bbd.GetParameters();
+    AddModelLine(GetBbdSubcircuitName(), FormatBbdSubcircuit(), model_names, models);
+    return std::format("X-{} {} {} {} {} {} {} {} N={} MODE={} FMIN={} FMAX={} VCTRL_MIN={} VCTRL_MAX={} "
+                       "VTH={} VHYST={} CTE={} GAIN={} BIAS={} HR={} RIN={} CIN={} ROUT={} IQ={} FT={} NOISE={}\n",
+                       bbd.GetName(),
+                       nodes[0],
+                       nodes[1],
+                       nodes[2],
+                       nodes[3],
+                       nodes[4],
+                       nodes[5],
+                       GetBbdSubcircuitName(),
+                       figures.StageCount,
+                       GetBbdClockModeName(figures.ClockMode),
+                       FormatSpiceValue(figures.MinClockHz),
+                       FormatSpiceValue(figures.MaxClockHz),
+                       FormatSpiceValue(figures.ControlMinVoltage),
+                       FormatSpiceValue(figures.ControlMaxVoltage),
+                       FormatSpiceValue(figures.ClockThresholdVoltage),
+                       FormatSpiceValue(figures.ClockHysteresisVoltage),
+                       FormatSpiceValue(figures.ChargeTransferLoss),
+                       FormatSpiceValue(figures.DcGain),
+                       FormatSpiceValue(figures.BiasRatio),
+                       FormatSpiceValue(figures.HeadroomRatio),
+                       FormatSpiceValue(figures.InputResistance),
+                       FormatSpiceValue(figures.InputCapacitance),
+                       FormatSpiceValue(figures.OutputResistance),
+                       FormatSpiceValue(figures.SupplyCurrent),
+                       FormatSpiceValue(figures.ClockFeedthroughVolts),
+                       FormatSpiceValue(figures.NoiseDensityVPerSqrtHz));
+}
+
 std::string FormatFidelityComment(const Component &component) {
     if (component.GetFidelity() == ComponentFidelity::IDEAL) {
         return std::format("* {} fidelity=IDEAL\n", component.GetName());
@@ -391,6 +426,9 @@ std::string FormatModeledPart(const Circuit &circuit,
     }
     if (IsPentode(type)) {
         return FormatPentode(static_cast<const Pentode &>(component), nodes, model_names, models);
+    }
+    if (IsBbd(type)) {
+        return FormatBbd(static_cast<const Bbd &>(component), nodes, model_names, models);
     }
     if (IsJFET(type)) {
         return FormatJFETPart(circuit, static_cast<const JFET &>(component), nodes, model_names, models);
@@ -1029,7 +1067,7 @@ bool WritesNoElement(const ComponentType type) {
  */
 bool IsWrittenAsSubcircuit(const ComponentType type) {
     return type == ComponentType::OP_AMP || type == ComponentType::FUSE || IsThyristor(type)
-        || type == ComponentType::DIAC || IsIGBT(type) || IsTriode(type) || IsPentode(type);
+        || type == ComponentType::DIAC || IsIGBT(type) || IsTriode(type) || IsPentode(type) || IsBbd(type);
 }
 
 /**

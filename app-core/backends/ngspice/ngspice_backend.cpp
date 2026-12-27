@@ -545,6 +545,9 @@ const BackendCapabilities &NgspiceBackend::GetCapabilities() const {
                                  {ComponentType::PENTODE,
                                   "Vacuum tube pentodes are simulated natively by Nodalys; switch the simulator "
                                   "backend to Nodalys"},
+                                 {ComponentType::BBD,
+                                  "Bucket-brigade delay lines are simulated natively by Nodalys; switch the simulator "
+                                  "backend to Nodalys"},
                                  {ComponentType::TRI_STATE_BUFFER,
                                   "Tri-state buffers are simulated natively by Nodalys; switch the simulator backend "
                                   "to Nodalys"},
