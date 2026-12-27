@@ -646,6 +646,14 @@ constexpr auto COMPONENT_TRAITS = std::to_array<ComponentTraits>({
         .AcceptedValues = ValueRule::NONE,
         .Family = ComponentFamily::SEMICONDUCTOR,
     },
+    {
+        .Type = ComponentType::CHARGE_PUMP,
+        .TypeName = "CHARGE_PUMP",
+        .NamePrefix = "U",
+        .Unit = "",
+        .AcceptedValues = ValueRule::NONE,
+        .Family = ComponentFamily::SEMICONDUCTOR,
+    },
 });
 
 /**

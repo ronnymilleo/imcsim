@@ -557,6 +557,9 @@ const BackendCapabilities &NgspiceBackend::GetCapabilities() const {
                                  {ComponentType::LINEAR_REGULATOR,
                                   "Linear voltage regulators are simulated natively by Nodalys; switch the simulator "
                                   "backend to Nodalys"},
+                                 {ComponentType::CHARGE_PUMP,
+                                  "Charge pumps are simulated natively by Nodalys; switch the simulator backend to "
+                                  "Nodalys"},
                                  {ComponentType::TRI_STATE_BUFFER,
                                   "Tri-state buffers are simulated natively by Nodalys; switch the simulator backend "
                                   "to Nodalys"},

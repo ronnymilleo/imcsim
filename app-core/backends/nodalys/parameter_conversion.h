@@ -11,6 +11,7 @@
 #include "circuit/components/bbd.h"
 #include "circuit/components/bbd_clock_driver.h"
 #include "circuit/components/bjt.h"
+#include "circuit/components/charge_pump.h"
 #include "circuit/components/clock.h"
 #include "circuit/components/compander.h"
 #include "circuit/components/diac.h"
@@ -83,6 +84,7 @@ Nodalys::CompanderParameters ToNodalysCompanderParameters(const CompanderParamet
 
 // Power management
 Nodalys::LinearRegulatorParameters ToNodalysLinearRegulatorParameters(const LinearRegulatorParameters &parameters);
+Nodalys::ChargePumpParameters ToNodalysChargePumpParameters(const ChargePumpParameters &parameters);
 
 // Vacuum tubes
 Nodalys::PentodeParameters ToNodalys(const PentodeParameters &parameters);

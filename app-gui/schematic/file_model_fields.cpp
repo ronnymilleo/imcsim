@@ -8,6 +8,7 @@
 #include "circuit/components/bbd.h"
 #include "circuit/components/bbd_clock_driver.h"
 #include "circuit/components/bjt.h"
+#include "circuit/components/charge_pump.h"
 #include "circuit/components/compander.h"
 #include "circuit/components/diode.h"
 #include "circuit/components/igbt.h"
@@ -214,6 +215,15 @@ constexpr auto LINEAR_REGULATOR_KEYS = std::to_array<ParameterKey<Core::LinearRe
     {"psrr_db", &Core::LinearRegulatorParameters::PsrrDecibels},
 });
 
+constexpr auto CHARGE_PUMP_KEYS = std::to_array<ParameterKey<Core::ChargePumpParameters>>({
+    {"fsw", &Core::ChargePumpParameters::SwitchingFrequencyHz},
+    {"rout", &Core::ChargePumpParameters::OutputResistance},
+    {"rsw", &Core::ChargePumpParameters::SwitchResistance},
+    {"vd", &Core::ChargePumpParameters::DiodeDrop},
+    {"iq", &Core::ChargePumpParameters::QuiescentCurrent},
+    {"imax", &Core::ChargePumpParameters::MaxOutputCurrent},
+});
+
 constexpr auto OP_AMP_KEYS = std::to_array<ParameterKey<Core::OpAmpParameters>>({
     {"avol_db", &Core::OpAmpParameters::OpenLoopGainDecibels},
     {"gbw", &Core::OpAmpParameters::GainBandwidth},
@@ -274,6 +284,8 @@ constexpr auto COMPANDER_MODELS =
 constexpr auto LINEAR_REGULATOR_MODELS = MakeModelCodec<Core::LinearRegulator>(LINEAR_REGULATOR_KEYS,
                                                                                Core::CUSTOM_LINEAR_REGULATOR_MODEL_NAME,
                                                                                &Core::FindLinearRegulatorModel);
+constexpr auto CHARGE_PUMP_MODELS =
+    MakeModelCodec<Core::ChargePump>(CHARGE_PUMP_KEYS, Core::CUSTOM_CHARGE_PUMP_MODEL_NAME, &Core::FindChargePumpModel);
 constexpr auto OP_AMP_MODELS =
     MakeModelCodec<Core::OpAmp>(OP_AMP_KEYS, Core::CUSTOM_OP_AMP_MODEL_NAME, &Core::FindOpAmpModel);
 
@@ -573,6 +585,58 @@ std::expected<void, std::string> ReadLinearRegulatorModel(const nlohmann::json &
     return {};
 }
 
+void WriteChargePumpModel(const Core::Component &component, nlohmann::json &object) {
+    WriteModel<CHARGE_PUMP_MODELS>(component, object);
+    const auto &pump = static_cast<const Core::ChargePump &>(component);
+    object["topology"] = Core::GetChargePumpTopologyName(pump.GetTopology());
+    object["simulation_mode"] = Core::GetChargePumpSimulationModeName(pump.GetSimulationMode());
+}
+
+std::expected<void, std::string> ReadChargePumpTopologyField(const nlohmann::json &object, Core::ChargePump &pump) {
+    if (!object.contains("topology")) {
+        return {};
+    }
+    const std::optional<std::string> name = ReadString(object, "topology");
+    const std::optional<Core::ChargePumpTopology> topology =
+        name ? Core::ParseChargePumpTopology(*name) : std::optional<Core::ChargePumpTopology>{};
+    if (!topology) {
+        return std::unexpected("has no valid charge pump topology");
+    }
+    pump.SetTopology(*topology);
+    return {};
+}
+
+std::expected<void, std::string> ReadChargePumpModeField(const nlohmann::json &object, Core::ChargePump &pump) {
+    if (!object.contains("simulation_mode")) {
+        return {};
+    }
+    const std::optional<std::string> name = ReadString(object, "simulation_mode");
+    const std::optional<Core::ChargePumpSimulationMode> mode =
+        name ? Core::ParseChargePumpSimulationMode(*name) : std::optional<Core::ChargePumpSimulationMode>{};
+    if (!mode) {
+        return std::unexpected("has no valid charge pump simulation mode");
+    }
+    pump.SetSimulationMode(*mode);
+    return {};
+}
+
+std::expected<void, std::string> ReadChargePumpModel(const nlohmann::json &object, Core::Component &component) {
+    if (const auto read = ReadModel<CHARGE_PUMP_MODELS>(object, component); !read) {
+        return read;
+    }
+    auto &pump = static_cast<Core::ChargePump &>(component);
+    if (const auto read = ReadChargePumpTopologyField(object, pump); !read) {
+        return read;
+    }
+    if (const auto read = ReadChargePumpModeField(object, pump); !read) {
+        return read;
+    }
+    if (!Core::ChargePump::IsValidParameters(pump.GetEffectiveParameters())) {
+        return std::unexpected("has model parameters out of range");
+    }
+    return {};
+}
+
 // Op-amp, which also has an input stage and an ideal bandwidth
 
 /**
@@ -665,6 +729,7 @@ constexpr auto MODEL_CODECS = std::to_array<ModelFieldCodec>({
     {&Core::IsBbdClockDriver, &WriteBbdClockDriverModel, &ReadBbdClockDriverModel},
     {&Core::IsCompander, &WriteCompanderModel, &ReadCompanderModel},
     {&Core::IsLinearRegulator, &WriteLinearRegulatorModel, &ReadLinearRegulatorModel},
+    {&Core::IsChargePump, &WriteChargePumpModel, &ReadChargePumpModel},
     {&IsOpAmp, &WriteOpAmpModel, &ReadOpAmpModel},
 });
 

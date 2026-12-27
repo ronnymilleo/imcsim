@@ -68,6 +68,9 @@ constexpr DcEdgePattern DC_COMPANDER_PATHS{.MinNodes = 6,
                                            .PairCount = 5,
                                            .Pairs = {{{0, 5}, {1, 3}, {2, 3}, {4, 3}, {5, 3}}}};
 constexpr DcEdgePattern DC_LINEAR_REGULATOR_PATHS{.MinNodes = 3, .PairCount = 2, .Pairs = {{{0, 1}, {2, 1}}}};
+constexpr DcEdgePattern DC_CHARGE_PUMP_PATHS{.MinNodes = 5,
+                                             .PairCount = 4,
+                                             .Pairs = {{{0, 1}, {2, 1}, {3, 1}, {4, 1}}}};
 
 constexpr auto DC_EDGE_RULES = std::to_array<DcEdgeRule>({
     // Open at DC: ideal capacitors, current sources, read-only displays
@@ -116,6 +119,8 @@ constexpr auto DC_EDGE_RULES = std::to_array<DcEdgeRule>({
     {.Type = ComponentType::COMPANDER, .Pattern = DC_COMPANDER_PATHS},
     // Linear regulator conducts DC between IN, OUT, and REF (GND or ADJ)
     {.Type = ComponentType::LINEAR_REGULATOR, .Pattern = DC_LINEAR_REGULATOR_PATHS},
+    // Charge pump ties VDD, CAP_P, CAP_N, and VOUT to GND via supply, bleed, or switch paths
+    {.Type = ComponentType::CHARGE_PUMP, .Pattern = DC_CHARGE_PUMP_PATHS},
     {.Type = ComponentType::DPDT, .Pattern = DC_DPDT_CONTACTS},
 });
 

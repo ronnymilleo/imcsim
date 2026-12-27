@@ -9,6 +9,7 @@
 #include "circuit/components/bbd_clock_driver.h"
 #include "circuit/components/bjt.h"
 #include "circuit/components/changeover_switch.h"
+#include "circuit/components/charge_pump.h"
 #include "circuit/components/compander.h"
 #include "circuit/components/diode.h"
 #include "circuit/components/igbt.h"
@@ -93,7 +94,8 @@ bool HasPropertyFields(const Core::Component &component) {
 bool HasModelChoice(const Core::ComponentType type) {
     return Core::IsDiode(type) || Core::IsBJT(type) || Core::IsMOSFET(type) || Core::IsJFET(type) || Core::IsIGBT(type)
         || Core::IsTriode(type) || Core::IsPentode(type) || Core::IsBbd(type) || Core::IsBbdClockDriver(type)
-        || Core::IsCompander(type) || Core::IsLinearRegulator(type) || type == Core::ComponentType::OP_AMP;
+        || Core::IsCompander(type) || Core::IsLinearRegulator(type) || Core::IsChargePump(type)
+        || type == Core::ComponentType::OP_AMP;
 }
 
 /**
@@ -135,6 +137,9 @@ bool ShowsValueFields(const Core::Component &component) {
     }
     if (Core::IsLinearRegulator(type)) {
         return static_cast<const Core::LinearRegulator &>(component).IsCustom();
+    }
+    if (Core::IsChargePump(type)) {
+        return static_cast<const Core::ChargePump &>(component).IsCustom();
     }
     // The ideal op-amp has its gain-bandwidth product to edit
     if (type == Core::ComponentType::OP_AMP) {
