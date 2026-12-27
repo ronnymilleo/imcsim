@@ -12,6 +12,7 @@
 #include "circuit/components/bbd_clock_driver.h"
 #include "circuit/components/bjt.h"
 #include "circuit/components/clock.h"
+#include "circuit/components/compander.h"
 #include "circuit/components/diac.h"
 #include "circuit/components/diode.h"
 #include "circuit/components/fuse.h"
@@ -75,6 +76,9 @@ Nodalys::BoyleOpAmpParameters ToNodalys(const OpAmpParameters &parameters);
 // Bucket-brigade delay lines
 Nodalys::BbdParameters ToNodalysBbdParameters(const BbdParameters &parameters);
 Nodalys::BbdClockDriverParameters ToNodalysBbdClockDriverParameters(const BbdClockDriverParameters &parameters);
+
+// Audio companders
+Nodalys::CompanderParameters ToNodalysCompanderParameters(const CompanderParameters &parameters);
 
 // Vacuum tubes
 Nodalys::PentodeParameters ToNodalys(const PentodeParameters &parameters);

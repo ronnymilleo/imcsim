@@ -11,6 +11,7 @@
 #include "circuit/components/behavioral_source.h"
 #include "circuit/components/bjt.h"
 #include "circuit/components/clock.h"
+#include "circuit/components/compander.h"
 #include "circuit/components/component.h"
 #include "circuit/components/diac.h"
 #include "circuit/components/diode.h"
@@ -132,6 +133,7 @@ bool IsBomComponent(const Core::ComponentType type) {
     case Core::ComponentType::PENTODE:
     case Core::ComponentType::BBD:
     case Core::ComponentType::BBD_CLOCK_DRIVER:
+    case Core::ComponentType::COMPANDER:
         return true;
     default:
         return false;
@@ -217,6 +219,8 @@ std::string FormatValueOrModel(const Core::Component &component) {
         return FormatModeledPart<Core::Bbd>(component);
     case Core::ComponentType::BBD_CLOCK_DRIVER:
         return FormatModeledPart<Core::BbdClockDriver>(component);
+    case Core::ComponentType::COMPANDER:
+        return FormatModeledPart<Core::Compander>(component);
     case Core::ComponentType::OP_AMP: {
         const auto &op_amp = static_cast<const Core::OpAmp &>(component);
         std::string model = op_amp.GetModelName();

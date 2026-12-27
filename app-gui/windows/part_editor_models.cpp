@@ -189,6 +189,17 @@ constexpr auto BBD_CLOCK_FIELDS = std::to_array<ParameterField<Core::BbdClockDri
     {"Supply current", &Core::BbdClockDriverParameters::SupplyCurrent, "A"},
 });
 
+constexpr auto COMPANDER_FIELDS = std::to_array<ParameterField<Core::CompanderParameters>>({
+    {"Ref voltage", &Core::CompanderParameters::ReferenceVoltage, "V"},
+    {"Max gain", &Core::CompanderParameters::MaxGain, "V/V"},
+    {"Rectifier R", &Core::CompanderParameters::RectifierResistance, "Ohm"},
+    {"Rin", &Core::CompanderParameters::InputResistance, "Ohm"},
+    {"Rout", &Core::CompanderParameters::OutputResistance, "Ohm"},
+    {"Bias ratio", &Core::CompanderParameters::BiasRatio, ""},
+    {"Headroom", &Core::CompanderParameters::Headroom, "V"},
+    {"Supply current", &Core::CompanderParameters::SupplyCurrent, "A"},
+});
+
 /// Datasheet specifications, from which the macromodel is built.
 constexpr auto OP_AMP_FIELDS = std::to_array<ParameterField<Core::OpAmpParameters>>({
     {"Avol", &Core::OpAmpParameters::OpenLoopGainDecibels, "dB"},
@@ -377,6 +388,22 @@ void DrawBbdClockOutputMode(Core::BbdClockDriver &driver, ModelFields &fields, S
     ImGui::EndCombo();
 }
 
+void DrawCompanderMode(Core::Compander &compander, Schematic &schematic) {
+    const Core::CompanderMode current = compander.GetMode();
+    DrawFieldLabel("Mode");
+    if (!ImGui::BeginCombo("##compander_mode", Core::GetCompanderModeLabel(current))) {
+        return;
+    }
+    for (const Core::CompanderMode mode : Core::GetCompanderModes()) {
+        const bool is_selected = mode == current;
+        if (ImGui::Selectable(Core::GetCompanderModeLabel(mode), is_selected) && !is_selected) {
+            compander.SetMode(mode);
+            schematic.MarkModified();
+        }
+    }
+    ImGui::EndCombo();
+}
+
 void DrawBbdStageCount(Core::Bbd &bbd, ValueField &field, Schematic &schematic) {
     const auto is_valid_stage_count = [](const double value) {
         return std::isfinite(value) && value >= 1.0 && std::trunc(value) == value
@@ -444,6 +471,10 @@ void LoadModelFields(ModelFields &fields, const Core::Component &component, Valu
         LoadParameterFields(BBD_CLOCK_FIELDS,
                             fields.BbdClockDriver,
                             static_cast<const Core::BbdClockDriver &>(component).GetParameters());
+    } else if (Core::IsCompander(type)) {
+        LoadParameterFields(COMPANDER_FIELDS,
+                            fields.Compander,
+                            static_cast<const Core::Compander &>(component).GetParameters());
     } else if (type == Core::ComponentType::OP_AMP) {
         const auto &op_amp = static_cast<const Core::OpAmp &>(component);
         LoadParameterFields(OP_AMP_FIELDS, fields.OpAmp, op_amp.GetParameters());
@@ -678,6 +709,24 @@ void DrawBbdClockDriver(Core::BbdClockDriver &driver, ModelFields &fields, Schem
     }
     DrawBbdClockOutputMode(driver, fields, schematic);
     ImGui::TextDisabled("Nodalys simulates the clock driver; ngspice refuses it");
+}
+
+/**
+ * @brief   A compander runs on Nodalys only; lets the user pick NE570/SA571/V571, mode, or custom fields.
+ * @param[in,out] compander  Compander component being edited.
+ * @param[in,out] fields     Custom parameter fields for the compander.
+ * @param[in,out] schematic  Marked modified when model, mode or parameters change.
+ */
+void DrawCompander(Core::Compander &compander, ModelFields &fields, Schematic &schematic) {
+    if (DrawModelChoice(compander,
+                        Core::GetCompanderModels(),
+                        Core::CUSTOM_COMPANDER_MODEL_NAME,
+                        COMPANDER_FIELDS,
+                        fields.Compander)) {
+        schematic.MarkModified();
+    }
+    DrawCompanderMode(compander, schematic);
+    ImGui::TextDisabled("Nodalys simulates the compander; ngspice refuses it");
 }
 
 /**

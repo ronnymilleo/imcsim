@@ -104,6 +104,7 @@ private:
     void Lower(const CapacitorSpec &spec);
     void Lower(const CccsSpec &spec);
     void Lower(const CcvsSpec &spec);
+    void Lower(const CompanderSpec &spec);
     void Lower(const DFlipFlopSpec &spec);
     void Lower(const DigitalDFlipFlopSpec &spec);
     void Lower(const DigitalGateSpec &spec);

@@ -14,6 +14,7 @@
 #include "circuit/components/bjt.h"
 #include "circuit/components/changeover_switch.h"
 #include "circuit/components/clock.h"
+#include "circuit/components/compander.h"
 #include "circuit/components/component.h"
 #include "circuit/components/controlled_source.h"
 #include "circuit/components/diac.h"
@@ -302,6 +303,33 @@ std::string FormatBbdClockDriver(const BbdClockDriver &driver,
                        FormatSpiceValue(f.SupplyCurrent));
 }
 
+std::string FormatCompander(const Compander &compander,
+                            const std::vector<int> &nodes,
+                            std::vector<std::string> &model_names,
+                            std::string &models) {
+    const CompanderParameters f = compander.GetEffectiveParameters();
+    AddModelLine(GetCompanderSubcircuitName(), FormatCompanderSubcircuit(), model_names, models);
+    return std::format("X-{} {} {} {} {} {} {} {} MODE={} VREF0={} GMAX={} RRECT={} RIN={} ROUT={} BIAS={} VHR={} "
+                       "IQ={}\n",
+                       compander.GetName(),
+                       nodes[0],
+                       nodes[1],
+                       nodes[2],
+                       nodes[3],
+                       nodes[4],
+                       nodes[5],
+                       GetCompanderSubcircuitName(),
+                       GetCompanderModeName(f.Mode),
+                       FormatSpiceValue(f.ReferenceVoltage),
+                       FormatSpiceValue(f.MaxGain),
+                       FormatSpiceValue(f.RectifierResistance),
+                       FormatSpiceValue(f.InputResistance),
+                       FormatSpiceValue(f.OutputResistance),
+                       FormatSpiceValue(f.BiasRatio),
+                       FormatSpiceValue(f.Headroom),
+                       FormatSpiceValue(f.SupplyCurrent));
+}
+
 std::string FormatFidelityComment(const Component &component) {
     if (component.GetFidelity() == ComponentFidelity::IDEAL) {
         return std::format("* {} fidelity=IDEAL\n", component.GetName());
@@ -465,6 +493,9 @@ std::string FormatModeledPart(const Circuit &circuit,
     }
     if (IsBbdClockDriver(type)) {
         return FormatBbdClockDriver(static_cast<const BbdClockDriver &>(component), nodes, model_names, models);
+    }
+    if (IsCompander(type)) {
+        return FormatCompander(static_cast<const Compander &>(component), nodes, model_names, models);
     }
     if (IsJFET(type)) {
         return FormatJFETPart(circuit, static_cast<const JFET &>(component), nodes, model_names, models);
@@ -1104,7 +1135,7 @@ bool WritesNoElement(const ComponentType type) {
 bool IsWrittenAsSubcircuit(const ComponentType type) {
     return type == ComponentType::OP_AMP || type == ComponentType::FUSE || IsThyristor(type)
         || type == ComponentType::DIAC || IsIGBT(type) || IsTriode(type) || IsPentode(type) || IsBbd(type)
-        || IsBbdClockDriver(type);
+        || IsBbdClockDriver(type) || IsCompander(type);
 }
 
 /**

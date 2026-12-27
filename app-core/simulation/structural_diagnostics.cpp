@@ -40,7 +40,7 @@ struct VoltageEdge {
 struct DcEdgePattern {
     std::size_t MinNodes = 0;
     std::size_t PairCount = 0;
-    std::array<std::pair<std::size_t, std::size_t>, 4> Pairs{};
+    std::array<std::pair<std::size_t, std::size_t>, 5> Pairs{};
 };
 
 struct DcEdgeRule {
@@ -64,6 +64,9 @@ constexpr DcEdgePattern DC_OP_AMP_RAILS{.MinNodes = 5, .PairCount = 2, .Pairs = 
 constexpr DcEdgePattern DC_DPDT_CONTACTS{.MinNodes = 6, .PairCount = 4, .Pairs = {{{0, 1}, {0, 2}, {3, 4}, {3, 5}}}};
 constexpr DcEdgePattern DC_BBD_PATHS{.MinNodes = 6, .PairCount = 4, .Pairs = {{{0, 3}, {2, 3}, {4, 3}, {5, 3}}}};
 constexpr DcEdgePattern DC_BBD_CLOCK_PATHS{.MinNodes = 7, .PairCount = 4, .Pairs = {{{2, 3}, {4, 3}, {5, 3}, {6, 3}}}};
+constexpr DcEdgePattern DC_COMPANDER_PATHS{.MinNodes = 6,
+                                           .PairCount = 5,
+                                           .Pairs = {{{0, 5}, {1, 3}, {2, 3}, {4, 3}, {5, 3}}}};
 
 constexpr auto DC_EDGE_RULES = std::to_array<DcEdgeRule>({
     // Open at DC: ideal capacitors, current sources, read-only displays
@@ -108,6 +111,8 @@ constexpr auto DC_EDGE_RULES = std::to_array<DcEdgeRule>({
     {.Type = ComponentType::BBD, .Pattern = DC_BBD_PATHS},
     // BBD clock driver conducts DC from VDD, CP1, CP2, and VGG to GND; MOD is high-Z and OSC is high-Z in FAST_CV
     {.Type = ComponentType::BBD_CLOCK_DRIVER, .Pattern = DC_BBD_CLOCK_PATHS},
+    // Compander conducts DC from IN to VREF and from CRECT, VDD, OUT, and VREF to GND
+    {.Type = ComponentType::COMPANDER, .Pattern = DC_COMPANDER_PATHS},
     {.Type = ComponentType::DPDT, .Pattern = DC_DPDT_CONTACTS},
 });
 
