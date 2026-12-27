@@ -131,7 +131,6 @@ bool IsBomComponent(const Core::ComponentType type) {
     case Core::ComponentType::TRIODE:
     case Core::ComponentType::PENTODE:
     case Core::ComponentType::BBD:
-        return true;
     case Core::ComponentType::BBD_CLOCK_DRIVER:
         return true;
     default:
