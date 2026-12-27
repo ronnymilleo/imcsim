@@ -8,6 +8,7 @@
 #include "circuit/components/bbd.h"
 #include "circuit/components/bbd_clock_driver.h"
 #include "circuit/components/bjt.h"
+#include "circuit/components/compander.h"
 #include "circuit/components/diode.h"
 #include "circuit/components/igbt.h"
 #include "circuit/components/jfet.h"
@@ -192,6 +193,17 @@ constexpr auto BBD_CLOCK_KEYS = std::to_array<ParameterKey<Core::BbdClockDriverP
     {"supply_current", &Core::BbdClockDriverParameters::SupplyCurrent},
 });
 
+constexpr auto COMPANDER_KEYS = std::to_array<ParameterKey<Core::CompanderParameters>>({
+    {"vref0", &Core::CompanderParameters::ReferenceVoltage},
+    {"max_gain", &Core::CompanderParameters::MaxGain},
+    {"rrect", &Core::CompanderParameters::RectifierResistance},
+    {"rin", &Core::CompanderParameters::InputResistance},
+    {"rout", &Core::CompanderParameters::OutputResistance},
+    {"bias_ratio", &Core::CompanderParameters::BiasRatio},
+    {"headroom", &Core::CompanderParameters::Headroom},
+    {"supply_current", &Core::CompanderParameters::SupplyCurrent},
+});
+
 constexpr auto OP_AMP_KEYS = std::to_array<ParameterKey<Core::OpAmpParameters>>({
     {"avol_db", &Core::OpAmpParameters::OpenLoopGainDecibels},
     {"gbw", &Core::OpAmpParameters::GainBandwidth},
@@ -247,6 +259,8 @@ constexpr auto BBD_MODELS = MakeModelCodec<Core::Bbd>(BBD_KEYS, Core::CUSTOM_BBD
 constexpr auto BBD_CLOCK_MODELS = MakeModelCodec<Core::BbdClockDriver>(BBD_CLOCK_KEYS,
                                                                        Core::CUSTOM_BBD_CLOCK_DRIVER_MODEL_NAME,
                                                                        &Core::FindBbdClockDriverModel);
+constexpr auto COMPANDER_MODELS =
+    MakeModelCodec<Core::Compander>(COMPANDER_KEYS, Core::CUSTOM_COMPANDER_MODEL_NAME, &Core::FindCompanderModel);
 constexpr auto OP_AMP_MODELS =
     MakeModelCodec<Core::OpAmp>(OP_AMP_KEYS, Core::CUSTOM_OP_AMP_MODEL_NAME, &Core::FindOpAmpModel);
 
@@ -471,6 +485,48 @@ std::expected<void, std::string> ReadBbdClockDriverModel(const nlohmann::json &o
     return {};
 }
 
+void WriteCompanderModel(const Core::Component &component, nlohmann::json &object) {
+    WriteModel<COMPANDER_MODELS>(component, object);
+    const auto &compander = static_cast<const Core::Compander &>(component);
+    object["mode"] = Core::GetCompanderModeName(compander.GetMode());
+}
+
+std::expected<void, std::string> ReadCompanderModeField(const nlohmann::json &object, Core::CompanderMode &mode) {
+    if (!object.contains("mode")) {
+        return {};
+    }
+    const std::optional<std::string> name = ReadString(object, "mode");
+    const std::optional<Core::CompanderMode> parsed =
+        name ? Core::ParseCompanderMode(*name) : std::optional<Core::CompanderMode>{};
+    if (!parsed) {
+        return std::unexpected("has no valid compander mode");
+    }
+    mode = *parsed;
+    return {};
+}
+
+std::expected<void, std::string> ReadCompanderModel(const nlohmann::json &object, Core::Component &component) {
+    if (const auto read = ReadModel<COMPANDER_MODELS>(object, component); !read) {
+        return read;
+    }
+    auto &compander = static_cast<Core::Compander &>(component);
+    Core::CompanderMode mode = Core::CompanderMode::COMPRESSOR;
+    if (const auto read = ReadCompanderModeField(object, mode); !read) {
+        return read;
+    }
+    compander.SetMode(mode);
+    if (!compander.IsCustom()) {
+        return {};
+    }
+    Core::CompanderParameters parameters = compander.GetParameters();
+    parameters.Mode = mode;
+    if (!Core::Compander::IsValidParameters(parameters)) {
+        return std::unexpected("has model parameters out of range");
+    }
+    compander.SetCustomParameters(parameters);
+    return {};
+}
+
 // Op-amp, which also has an input stage and an ideal bandwidth
 
 /**
@@ -561,6 +617,7 @@ constexpr auto MODEL_CODECS = std::to_array<ModelFieldCodec>({
     {&Core::IsPentode, &WriteModel<PENTODE_MODELS>, &ReadModel<PENTODE_MODELS>},
     {&Core::IsBbd, &WriteBbdModel, &ReadBbdModel},
     {&Core::IsBbdClockDriver, &WriteBbdClockDriverModel, &ReadBbdClockDriverModel},
+    {&Core::IsCompander, &WriteCompanderModel, &ReadCompanderModel},
     {&IsOpAmp, &WriteOpAmpModel, &ReadOpAmpModel},
 });
 

@@ -10,6 +10,7 @@
 #include "circuit/components/bbd.h"
 #include "circuit/components/bbd_clock_driver.h"
 #include "circuit/components/bjt.h"
+#include "circuit/components/compander.h"
 #include "circuit/components/diode.h"
 #include "circuit/components/igbt.h"
 #include "circuit/components/jfet.h"
@@ -114,6 +115,20 @@ std::expected<void, std::string> AddBbdClockDriverPart(Nodalys::CircuitBuilder &
     return {};
 }
 
+std::expected<void, std::string> AddCompanderPart(Nodalys::CircuitBuilder &builder, const EntryContext &entry) {
+    const std::vector<int> &nodes = entry.Nodes;
+    builder.AddCompander(
+        entry.Name,
+        nodes[0],
+        nodes[1],
+        nodes[2],
+        nodes[3],
+        nodes[4],
+        nodes[5],
+        ToNodalysCompanderParameters(static_cast<const Compander &>(entry.Part).GetEffectiveParameters()));
+    return {};
+}
+
 } // namespace
 
 /**
@@ -159,6 +174,8 @@ AddSemiconductor(Nodalys::CircuitBuilder &builder, const Circuit &top_circuit, c
         return AddBbdPart(builder, entry);
     case ComponentType::BBD_CLOCK_DRIVER:
         return AddBbdClockDriverPart(builder, entry);
+    case ComponentType::COMPANDER:
+        return AddCompanderPart(builder, entry);
     default:
         return std::unexpected(NoDeviceMessage(entry));
     }

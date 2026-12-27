@@ -13,6 +13,7 @@
 #include "ui_elements/ui_capacitor.h"
 #include "ui_elements/ui_changeover_switch.h"
 #include "ui_elements/ui_clock.h"
+#include "ui_elements/ui_compander.h"
 #include "ui_elements/ui_controlled_source.h"
 #include "ui_elements/ui_controlled_switch.h"
 #include "ui_elements/ui_current_source.h"
@@ -109,6 +110,9 @@ constexpr auto PARTS = std::to_array<PartInfo>({
     {Core::ComponentType::BBD_CLOCK_DRIVER,
      "BBD clock driver",
      "bbd clock driver oscillator mn3101 mn3102 two phase cp1 cp2 vgg chorus flanger analog audio"},
+    {Core::ComponentType::COMPANDER,
+     "Compander",
+     "compander compressor expander ne570 sa571 v571 bbd delay audio noise reduction crect"},
     {Core::ComponentType::VCVS, "VCVS (E)"},
     {Core::ComponentType::VCCS, "VCCS (G)"},
     {Core::ComponentType::CCCS, "CCCS (F)"},
@@ -195,6 +199,7 @@ constexpr auto ELEMENT_FACTORIES = std::to_array<ElementFactory>({
     {.Type = Core::ComponentType::PENTODE, .Create = &MakeElement<UIPentode>},
     {.Type = Core::ComponentType::BBD, .Create = &MakeElement<UIBbd>},
     {.Type = Core::ComponentType::BBD_CLOCK_DRIVER, .Create = &MakeElement<UIBbdClockDriver>},
+    {.Type = Core::ComponentType::COMPANDER, .Create = &MakeElement<UICompander>},
     {.Type = Core::ComponentType::VCVS, .Create = &MakeElement<UIControlledSource>},
     {.Type = Core::ComponentType::VCCS, .Create = &MakeElement<UIControlledSource>},
     {.Type = Core::ComponentType::CCCS, .Create = &MakeElement<UIControlledSource>},

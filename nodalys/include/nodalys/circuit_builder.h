@@ -256,6 +256,16 @@ public:
                                       NodeId vgg,
                                       const BbdClockDriverParameters &params = {});
 
+    // Audio Companders
+    CircuitBuilder &AddCompander(std::string name,
+                                 NodeId in,
+                                 NodeId crect,
+                                 NodeId vdd,
+                                 NodeId gnd,
+                                 NodeId out,
+                                 NodeId vref,
+                                 const CompanderParameters &params = {});
+
     // Vacuum Tubes
     CircuitBuilder &AddPentode(std::string name,
                                NodeId plate,

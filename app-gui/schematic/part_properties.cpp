@@ -9,6 +9,7 @@
 #include "circuit/components/bbd_clock_driver.h"
 #include "circuit/components/bjt.h"
 #include "circuit/components/changeover_switch.h"
+#include "circuit/components/compander.h"
 #include "circuit/components/diode.h"
 #include "circuit/components/igbt.h"
 #include "circuit/components/jfet.h"
@@ -91,7 +92,7 @@ bool HasPropertyFields(const Core::Component &component) {
 bool HasModelChoice(const Core::ComponentType type) {
     return Core::IsDiode(type) || Core::IsBJT(type) || Core::IsMOSFET(type) || Core::IsJFET(type) || Core::IsIGBT(type)
         || Core::IsTriode(type) || Core::IsPentode(type) || Core::IsBbd(type) || Core::IsBbdClockDriver(type)
-        || type == Core::ComponentType::OP_AMP;
+        || Core::IsCompander(type) || type == Core::ComponentType::OP_AMP;
 }
 
 /**
@@ -127,6 +128,9 @@ bool ShowsValueFields(const Core::Component &component) {
     }
     if (Core::IsBbdClockDriver(type)) {
         return static_cast<const Core::BbdClockDriver &>(component).IsCustom();
+    }
+    if (Core::IsCompander(type)) {
+        return static_cast<const Core::Compander &>(component).IsCustom();
     }
     // The ideal op-amp has its gain-bandwidth product to edit
     if (type == Core::ComponentType::OP_AMP) {

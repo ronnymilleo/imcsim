@@ -114,6 +114,18 @@ struct CcvsSpec {
     double Transresistance = 0.0;
 };
 
+/// Specification for a single-section dual compander (NE570 / SA571 / V571) device.
+struct CompanderSpec {
+    std::string Name;
+    NodeId In = 0;
+    NodeId Crect = 0;
+    NodeId Vdd = 0;
+    NodeId Gnd = 0;
+    NodeId Out = 0;
+    NodeId Vref = 0;
+    CompanderParameters Params;
+};
+
 /// Specification for an edge-triggered D flip-flop macromodel.
 struct DFlipFlopSpec {
     std::string Name;
@@ -417,6 +429,7 @@ struct CircuitDescription {
                                      CapacitorSpec,
                                      CccsSpec,
                                      CcvsSpec,
+                                     CompanderSpec,
                                      DFlipFlopSpec,
                                      DigitalDFlipFlopSpec,
                                      DigitalGateSpec,
