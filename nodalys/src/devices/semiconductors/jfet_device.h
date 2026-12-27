@@ -27,6 +27,7 @@ public:
                JfetParameters parameters,
                bool pjf);
 
+    void SeedOperatingPoint(std::vector<double> &x) const override;
     void SetTemperature(const ThermalConditions &thermal) override;
     [[nodiscard]] std::unique_ptr<Device> Clone() const override;
 
