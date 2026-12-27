@@ -26,9 +26,9 @@ New to imcsim? The [tutorial](docs/tutorial.md) builds, simulates and exports a 
 - **Hierarchy & reuse**: reusable schematic blocks with edge pins and instance parameters, nested block editing,
   classic Fender/Marshall/Vox ready tone-stack blocks, and vendor SPICE subcircuits imported from libraries
   (`.include`/`.lib` kept self-contained in the schematic).
-- **Themes & examples**: 9 color themes (7 dark, 2 light) and 70 built-in example circuits across analog, audio, power,
-  RF, digital and hierarchical designs (including guitar tone stacks, a guitar distortion pedal and a single-ended
-  Class-A tube guitar amplifier).
+- **Themes & examples**: 9 color themes (7 dark, 2 light) and 72 built-in example circuits across analog, audio, power,
+  RF, digital and hierarchical designs (including guitar tone stacks, distortion, BBD chorus and analog delay pedals,
+  and a single-ended Class-A tube guitar amplifier).
 
 ### Components & Models
 
@@ -38,10 +38,11 @@ New to imcsim? The [tutorial](docs/tutorial.md) builds, simulates and exports a 
 - **Semiconductors & fidelity**: diodes, Zeners, LEDs, BJTs, JFETs (`NJF`/`PJF`), MOSFETs and VDMOS with ready models,
   custom SPICE parameters or imported `.model` cards, plus per-component **Ideal vs Real fidelity** and
   voltage/current/power rating warnings.
-- **Power, switches, tubes & op-amps**: IGBTs with turn-off tail current, SCR/TRIAC/GTO/DIAC thyristors, $I^2t$ fuses,
+- **Power, switches, tubes, BBD & op-amps**: IGBTs with turn-off tail current, SCR/TRIAC/GTO/DIAC thyristors, $I^2t$ fuses,
   vacuum tubes (Norman Koren triodes `12AX7`/`12AU7`/`12AT7`/`6SN7` and power pentodes `EL34`/`6L6GC`/`EL84`/`6V6GT`
-  with filament glow), switches, `SPDT`/`DPDT` changeover switches, push buttons, relays, ideal GBW op-amps and Boyle
-  macromodels (`uA741`, `LM358`, `TL072`, `NE5532`, `OP07`, custom).
+  with filament glow), bucket-brigade delay lines (`MN3007`/`MN3207`/`MN3005`/`MN3205`/`MN3008`/`MN3208`/`SAD1024`,
+  `Custom`), switches, `SPDT`/`DPDT` changeover switches, push buttons, relays, ideal GBW op-amps and Boyle
+  macromodels (`uA741`, `LM358`, `TL072`, `NE5532`, `OP07`, `JRC4558`, `TL062`, custom).
 - **RF & digital**: lossless and lossy transmission lines with a geometry calculator, Touchstone `.s1p`/`.s2p` blocks,
   RF IC blocks, logic inputs/outputs, gates, flip-flops, 7-segment displays and 8 ready digital blocks.
 

@@ -126,6 +126,13 @@ datasheets.
 
 ## Ready Analog Blocks
 
+- **Bucket-brigade delay line (`BBD`)**: Six-terminal analog delay line (`IN`, `CV`/`CLK`, `VDD`, `GND`, `OUT1`,
+  `OUT2`) simulated natively on **Nodalys** (`ngspice` refuses it). Ships with `MN3007`, `MN3207`, `MN3005`,
+  `MN3205`, `MN3008`, `MN3208`, and `SAD1024` presets plus `Custom` parameters. Supports **Internal VCO (`CV`)**
+  mode (control voltage sweeps clock frequency linearly between `MinClockHz` and `MaxClockHz`) and **External
+  Clock (`CLK`)** mode (shifts on hysteretic clock edges). Dual outputs alternate phases with opposite-phase clock
+  bleed so a trimpot between `OUT1` and `OUT2` cancels feedthrough. Bias `IN` near `BiasRatio * VDD` so the signal
+  sits inside the soft-clipping window. See [Bucket-Brigade Delay Lines](../models/bbd.md).
 - **555 timer (`TIMER_555`)**: 8-pin NE555 analog macromodel with `VCC` (top), `GND` (bottom), `TRIG`, `THRES`,
   `CTRL`, `RESET` (left), `OUT`, and `DISCH` (right). Inside, a 3 x 5 kOhm divider sets the 2/3 and 1/3 supply
   thresholds relative to the `GND` pin, two smooth comparators drive an SR latch with active-low `RESET` override
