@@ -64,6 +64,22 @@ std::size_t FindNetNode(GUI::Schematic &schematic, const std::string_view net_na
     return 0;
 }
 
+double ComputeWindowMean(const std::vector<double> &times,
+                         const std::vector<double> &values,
+                         const double start_time,
+                         const double end_time) {
+    double sum = 0.0;
+    std::size_t count = 0;
+    for (std::size_t i = 0; i < times.size(); ++i) {
+        if (times[i] >= start_time && times[i] <= end_time) {
+            sum += values[i];
+            ++count;
+        }
+    }
+    REQUIRE(count > 0);
+    return sum / static_cast<double>(count);
+}
+
 double ComputeWindowRms(const std::vector<double> &times,
                         const std::vector<double> &values,
                         const double start_time,
@@ -166,6 +182,10 @@ TEST_CASE("Guitar BBD chorus pedal loads, biases near 4.5 V, shows comb-filter n
     INFO("Chorus CV swing: " << cv_min << " V to " << cv_max << " V");
     CHECK(cv_max - cv_min > 0.5);
     CHECK(ComputePeak(tran_run.Result->NodeVoltages[out_node], 0.02, tran_run.Result->Times) > 0.05);
+    const double out_mean =
+        ComputeWindowMean(tran_run.Result->Times, tran_run.Result->NodeVoltages[out_node], 0.05, 0.35);
+    INFO("Chorus OUT mean (LFO bleed check): " << out_mean << " V");
+    CHECK(std::abs(out_mean) < 0.005);
     VerifyWavExport(*tran_run.Result, out_node);
 }
 

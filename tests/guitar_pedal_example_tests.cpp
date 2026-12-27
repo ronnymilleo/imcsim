@@ -58,6 +58,7 @@ struct WaveformBounds {
 void OpenPedalExample(GUI::Schematic &schematic) {
     const auto example = std::ranges::find(GUI::GetExamples(), EXAMPLE_FILE, &GUI::Example::FileName);
     REQUIRE(example != GUI::GetExamples().end());
+    CHECK(std::string_view(example->Group) == "Audio");
     auto loaded = GUI::LoadExample(*example);
     if (!loaded) {
         FAIL(loaded.error());

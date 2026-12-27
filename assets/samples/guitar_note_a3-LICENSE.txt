@@ -1,0 +1,18 @@
+File:     guitar_note_a3.wav
+          "Black And Green Guitars" — Green Gretsch Anniversary, A3 (220 Hz)
+          clean mezzo-forte note (Samples/green/ord/twang_a3_mf_rr1.wav),
+          trimmed to 3.0 s with a 50 ms Hann fade-out and normalized to 16-bit
+          44.1 kHz mono PCM.
+
+Author:   Brian Wood, Karoryfer Lecolds
+          https://github.com/sfzinstruments/karoryfer.black-and-green-guitars
+
+License:  CC0 1.0 Universal (Public Domain Dedication)
+          https://creativecommons.org/publicdomain/zero/1.0/
+
+To the extent possible under law, the author has waived all copyright and
+related or neighboring rights to this audio sample and dedicated it to the
+public domain worldwide. You can copy, modify, distribute, and perform the
+work, even for commercial purposes, all without asking permission.
+
+Credit to Brian Wood / Karoryfer Lecolds is provided as a courtesy.

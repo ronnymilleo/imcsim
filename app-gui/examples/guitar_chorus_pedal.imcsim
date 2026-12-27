@@ -42,7 +42,7 @@
     {
       "type": "Capacitor",
       "name": "C1",
-      "value": 4.7e-05,
+      "value": 0.00047,
       "x": 10,
       "y": 11,
       "rotation": 90
@@ -403,7 +403,7 @@
     {
       "type": "Capacitor",
       "name": "C11",
-      "value": 1e-06,
+      "value": 4.7e-08,
       "x": 93,
       "y": 16,
       "rotation": 0
@@ -485,7 +485,7 @@
       "type": "Potentiometer",
       "name": "RV1",
       "value": 1000000.0,
-      "wiper": 0.1,
+      "wiper": 0.3,
       "taper": "linear",
       "x": 36,
       "y": 30,
@@ -539,7 +539,7 @@
       "type": "Potentiometer",
       "name": "RV2",
       "value": 50000.0,
-      "wiper": 0.8,
+      "wiper": 0.55,
       "taper": "linear",
       "x": 54,
       "y": 33,

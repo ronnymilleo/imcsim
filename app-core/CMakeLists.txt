@@ -30,6 +30,20 @@ string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," DEFAULT_CABINET_IR_BYTES "${d
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${DEFAULT_CABINET_IR_FILE}")
 configure_file(ir_files.h.in ${CMAKE_CURRENT_BINARY_DIR}/generated/ir_files.h @ONLY)
 
+# =============================================================================
+# Bundled audio test samples
+# =============================================================================
+
+# Built-in WAV test samples are compiled in as byte arrays, like the cabinet IR, so presets work offline from any
+# working directory
+set(GUITAR_NOTE_A3_FILE "${PROJECT_SOURCE_DIR}/assets/samples/guitar_note_a3.wav")
+file(READ "${GUITAR_NOTE_A3_FILE}" guitar_note_a3_hex HEX)
+string(LENGTH "${guitar_note_a3_hex}" guitar_note_a3_hex_length)
+math(EXPR GUITAR_NOTE_A3_SIZE "${guitar_note_a3_hex_length} / 2")
+string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," GUITAR_NOTE_A3_BYTES "${guitar_note_a3_hex}")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${GUITAR_NOTE_A3_FILE}")
+configure_file(sample_files.h.in ${CMAKE_CURRENT_BINARY_DIR}/generated/sample_files.h @ONLY)
+
 # ngspice runs as a shared library: pkg-config finds it on Linux and macOS, and on Windows the build of
 # vendor/ngspice-windows (see the README there) is linked, and its DLL copied next to the binaries on every build
 if(WIN32)
