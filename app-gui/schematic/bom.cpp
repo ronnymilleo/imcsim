@@ -18,6 +18,7 @@
 #include "circuit/components/fuse.h"
 #include "circuit/components/igbt.h"
 #include "circuit/components/jfet.h"
+#include "circuit/components/linear_regulator.h"
 #include "circuit/components/logic_input.h"
 #include "circuit/components/logic_part.h"
 #include "circuit/components/mosfet.h"
@@ -134,6 +135,7 @@ bool IsBomComponent(const Core::ComponentType type) {
     case Core::ComponentType::BBD:
     case Core::ComponentType::BBD_CLOCK_DRIVER:
     case Core::ComponentType::COMPANDER:
+    case Core::ComponentType::LINEAR_REGULATOR:
         return true;
     default:
         return false;
@@ -221,6 +223,8 @@ std::string FormatValueOrModel(const Core::Component &component) {
         return FormatModeledPart<Core::BbdClockDriver>(component);
     case Core::ComponentType::COMPANDER:
         return FormatModeledPart<Core::Compander>(component);
+    case Core::ComponentType::LINEAR_REGULATOR:
+        return FormatModeledPart<Core::LinearRegulator>(component);
     case Core::ComponentType::OP_AMP: {
         const auto &op_amp = static_cast<const Core::OpAmp &>(component);
         std::string model = op_amp.GetModelName();

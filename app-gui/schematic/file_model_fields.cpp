@@ -12,6 +12,7 @@
 #include "circuit/components/diode.h"
 #include "circuit/components/igbt.h"
 #include "circuit/components/jfet.h"
+#include "circuit/components/linear_regulator.h"
 #include "circuit/components/mosfet.h"
 #include "circuit/components/op_amp.h"
 #include "circuit/components/pentode.h"
@@ -204,6 +205,15 @@ constexpr auto COMPANDER_KEYS = std::to_array<ParameterKey<Core::CompanderParame
     {"supply_current", &Core::CompanderParameters::SupplyCurrent},
 });
 
+constexpr auto LINEAR_REGULATOR_KEYS = std::to_array<ParameterKey<Core::LinearRegulatorParameters>>({
+    {"vreg", &Core::LinearRegulatorParameters::RegulatedVoltage},
+    {"vdo", &Core::LinearRegulatorParameters::DropoutVoltage},
+    {"rout", &Core::LinearRegulatorParameters::OutputResistance},
+    {"ilim", &Core::LinearRegulatorParameters::CurrentLimit},
+    {"iq", &Core::LinearRegulatorParameters::QuiescentCurrent},
+    {"psrr_db", &Core::LinearRegulatorParameters::PsrrDecibels},
+});
+
 constexpr auto OP_AMP_KEYS = std::to_array<ParameterKey<Core::OpAmpParameters>>({
     {"avol_db", &Core::OpAmpParameters::OpenLoopGainDecibels},
     {"gbw", &Core::OpAmpParameters::GainBandwidth},
@@ -261,6 +271,9 @@ constexpr auto BBD_CLOCK_MODELS = MakeModelCodec<Core::BbdClockDriver>(BBD_CLOCK
                                                                        &Core::FindBbdClockDriverModel);
 constexpr auto COMPANDER_MODELS =
     MakeModelCodec<Core::Compander>(COMPANDER_KEYS, Core::CUSTOM_COMPANDER_MODEL_NAME, &Core::FindCompanderModel);
+constexpr auto LINEAR_REGULATOR_MODELS = MakeModelCodec<Core::LinearRegulator>(LINEAR_REGULATOR_KEYS,
+                                                                               Core::CUSTOM_LINEAR_REGULATOR_MODEL_NAME,
+                                                                               &Core::FindLinearRegulatorModel);
 constexpr auto OP_AMP_MODELS =
     MakeModelCodec<Core::OpAmp>(OP_AMP_KEYS, Core::CUSTOM_OP_AMP_MODEL_NAME, &Core::FindOpAmpModel);
 
@@ -527,6 +540,39 @@ std::expected<void, std::string> ReadCompanderModel(const nlohmann::json &object
     return {};
 }
 
+void WriteLinearRegulatorModel(const Core::Component &component, nlohmann::json &object) {
+    WriteModel<LINEAR_REGULATOR_MODELS>(component, object);
+    const auto &regulator = static_cast<const Core::LinearRegulator &>(component);
+    if (regulator.IsCustom()) {
+        object["parameters"]["adjustable"] = regulator.GetParameters().IsAdjustable;
+    }
+}
+
+std::expected<void, std::string> ReadLinearRegulatorModel(const nlohmann::json &object, Core::Component &component) {
+    if (const auto read = ReadModel<LINEAR_REGULATOR_MODELS>(object, component); !read) {
+        return read;
+    }
+    auto &regulator = static_cast<Core::LinearRegulator &>(component);
+    const auto parameters_object = object.find("parameters");
+    if (!regulator.IsCustom() || parameters_object == object.end()) {
+        return {};
+    }
+    bool is_adjustable = false;
+    const auto adj_read = ReadOptionalBool(*parameters_object,
+                                           "adjustable",
+                                           is_adjustable,
+                                           "has an adjustable flag that is not true or false");
+    if (!adj_read) {
+        return std::unexpected(adj_read.error());
+    }
+    if (*adj_read) {
+        Core::LinearRegulatorParameters parameters = regulator.GetParameters();
+        parameters.IsAdjustable = is_adjustable;
+        regulator.SetCustomParameters(parameters);
+    }
+    return {};
+}
+
 // Op-amp, which also has an input stage and an ideal bandwidth
 
 /**
@@ -618,6 +664,7 @@ constexpr auto MODEL_CODECS = std::to_array<ModelFieldCodec>({
     {&Core::IsBbd, &WriteBbdModel, &ReadBbdModel},
     {&Core::IsBbdClockDriver, &WriteBbdClockDriverModel, &ReadBbdClockDriverModel},
     {&Core::IsCompander, &WriteCompanderModel, &ReadCompanderModel},
+    {&Core::IsLinearRegulator, &WriteLinearRegulatorModel, &ReadLinearRegulatorModel},
     {&IsOpAmp, &WriteOpAmpModel, &ReadOpAmpModel},
 });
 

@@ -266,6 +266,13 @@ public:
                                  NodeId vref,
                                  const CompanderParameters &params = {});
 
+    // Power Management
+    CircuitBuilder &AddLinearRegulator(std::string name,
+                                       NodeId in,
+                                       NodeId ref,
+                                       NodeId out,
+                                       const LinearRegulatorParameters &params = {});
+
     // Vacuum Tubes
     CircuitBuilder &AddPentode(std::string name,
                                NodeId plate,

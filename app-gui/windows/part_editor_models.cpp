@@ -200,6 +200,15 @@ constexpr auto COMPANDER_FIELDS = std::to_array<ParameterField<Core::CompanderPa
     {"Supply current", &Core::CompanderParameters::SupplyCurrent, "A"},
 });
 
+constexpr auto LINEAR_REGULATOR_FIELDS = std::to_array<ParameterField<Core::LinearRegulatorParameters>>({
+    {"Vreg", &Core::LinearRegulatorParameters::RegulatedVoltage, "V"},
+    {"Dropout", &Core::LinearRegulatorParameters::DropoutVoltage, "V"},
+    {"Rout", &Core::LinearRegulatorParameters::OutputResistance, "Ohm"},
+    {"I limit", &Core::LinearRegulatorParameters::CurrentLimit, "A"},
+    {"Iq / Iadj", &Core::LinearRegulatorParameters::QuiescentCurrent, "A"},
+    {"PSRR", &Core::LinearRegulatorParameters::PsrrDecibels, "dB"},
+});
+
 /// Datasheet specifications, from which the macromodel is built.
 constexpr auto OP_AMP_FIELDS = std::to_array<ParameterField<Core::OpAmpParameters>>({
     {"Avol", &Core::OpAmpParameters::OpenLoopGainDecibels, "dB"},
@@ -475,6 +484,10 @@ void LoadModelFields(ModelFields &fields, const Core::Component &component, Valu
         LoadParameterFields(COMPANDER_FIELDS,
                             fields.Compander,
                             static_cast<const Core::Compander &>(component).GetParameters());
+    } else if (Core::IsLinearRegulator(type)) {
+        LoadParameterFields(LINEAR_REGULATOR_FIELDS,
+                            fields.LinearRegulator,
+                            static_cast<const Core::LinearRegulator &>(component).GetParameters());
     } else if (type == Core::ComponentType::OP_AMP) {
         const auto &op_amp = static_cast<const Core::OpAmp &>(component);
         LoadParameterFields(OP_AMP_FIELDS, fields.OpAmp, op_amp.GetParameters());
@@ -727,6 +740,31 @@ void DrawCompander(Core::Compander &compander, ModelFields &fields, Schematic &s
     }
     DrawCompanderMode(compander, schematic);
     ImGui::TextDisabled("Nodalys simulates the compander; ngspice refuses it");
+}
+
+/**
+ * @brief   A linear voltage regulator runs on Nodalys only; lets the user pick a built-in IC or custom fields.
+ * @param[in,out] regulator  Linear regulator component being edited.
+ * @param[in,out] fields     Custom parameter fields for the regulator.
+ * @param[in,out] schematic  Marked modified when model or parameters change.
+ */
+void DrawLinearRegulator(Core::LinearRegulator &regulator, ModelFields &fields, Schematic &schematic) {
+    if (DrawModelChoice(regulator,
+                        Core::GetLinearRegulatorModels(),
+                        Core::CUSTOM_LINEAR_REGULATOR_MODEL_NAME,
+                        LINEAR_REGULATOR_FIELDS,
+                        fields.LinearRegulator)) {
+        schematic.MarkModified();
+    }
+    if (regulator.IsCustom()) {
+        Core::LinearRegulatorParameters parameters = regulator.GetParameters();
+        if (ImGui::Checkbox("Adjustable (ADJ pin)", &parameters.IsAdjustable)) {
+            regulator.SetCustomParameters(parameters);
+            schematic.MarkModified();
+        }
+        ImGui::TextDisabled("Negative Vreg models a negative regulator (79xx)");
+    }
+    ImGui::TextDisabled("Nodalys simulates the regulator; ngspice refuses it");
 }
 
 /**

@@ -15,6 +15,7 @@
 #include "circuit/components/diode.h"
 #include "circuit/components/igbt.h"
 #include "circuit/components/jfet.h"
+#include "circuit/components/linear_regulator.h"
 #include "circuit/components/mosfet.h"
 #include "circuit/components/op_amp.h"
 #include "circuit/components/pentode.h"
@@ -41,6 +42,7 @@ struct ModelFields {
     ValueField BbdStageCount;
     std::array<ValueField, 12> BbdClockDriver;
     std::array<ValueField, 8> Compander;
+    std::array<ValueField, 6> LinearRegulator;
     std::array<ValueField, 12> OpAmp;
 };
 
@@ -58,6 +60,7 @@ void DrawPentode(Core::Pentode &pentode, ModelFields &fields, Schematic &schemat
 void DrawBbd(Core::Bbd &bbd, ModelFields &fields, Schematic &schematic);
 void DrawBbdClockDriver(Core::BbdClockDriver &driver, ModelFields &fields, Schematic &schematic);
 void DrawCompander(Core::Compander &compander, ModelFields &fields, Schematic &schematic);
+void DrawLinearRegulator(Core::LinearRegulator &regulator, ModelFields &fields, Schematic &schematic);
 void DrawOpAmp(Core::OpAmp &op_amp, ModelFields &fields, ValueField &main_value, Schematic &schematic);
 
 } // namespace GUI
