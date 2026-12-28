@@ -82,6 +82,74 @@ constexpr auto TRANSMISSION_LINE_FIELDS = std::to_array<ParameterField<Core::Tra
     {"Loss tangent", &Core::TransmissionLineParameters::LossTangent, ""},
 });
 
+void DrawPushButtonTimingFields(Core::Switch &contact, ElectromechanicalFields &fields, Schematic &schematic) {
+    bool is_timed = contact.HasTimedWindow();
+    if (ImGui::Checkbox("Timed press (Transient)", &is_timed)) {
+        if (is_timed) {
+            const Core::PushButtonTiming timing{.PressTime = Core::DEFAULT_PUSH_BUTTON_PRESS_TIME,
+                                                .ReleaseTime = Core::DEFAULT_PUSH_BUTTON_RELEASE_TIME};
+            contact.SetTimedWindow(timing);
+            fields.PushButtonPressTime.Load(timing.PressTime);
+            fields.PushButtonReleaseTime.Load(timing.ReleaseTime);
+        } else {
+            contact.ClearTimedWindow();
+        }
+        schematic.MarkModified();
+    }
+    const std::optional<Core::PushButtonTiming> &active = contact.GetTimedWindow();
+    if (!active) {
+        return;
+    }
+    Core::PushButtonTiming timing = *active;
+    bool is_changed = false;
+    if (const std::optional<double> press =
+            fields.PushButtonPressTime.Draw("Press time", "s", [timing](const double value) {
+                return Core::Switch::IsValidTiming({.PressTime = value, .ReleaseTime = timing.ReleaseTime});
+            })) {
+        timing.PressTime = *press;
+        is_changed = true;
+    }
+    if (const std::optional<double> release =
+            fields.PushButtonReleaseTime.Draw("Release time", "s", [timing](const double value) {
+                return Core::Switch::IsValidTiming({.PressTime = timing.PressTime, .ReleaseTime = value});
+            })) {
+        timing.ReleaseTime = *release;
+        is_changed = true;
+    }
+    if (is_changed && Core::Switch::IsValidTiming(timing)) {
+        contact.SetTimedWindow(timing);
+        schematic.MarkModified();
+    }
+}
+
+void DrawPushButton(Core::Switch &contact, ElectromechanicalFields &fields, Schematic &schematic) {
+    const bool is_nc = contact.IsNormallyClosed();
+    DrawFieldLabel("Contact");
+    if (ImGui::RadioButton("Normally open", !is_nc) && is_nc) {
+        contact.SetNormallyClosed(false);
+        contact.HasTimedWindow() ? schematic.MarkModified() : schematic.MarkLiveChanged(contact);
+    }
+    ImGui::SameLine();
+    if (ImGui::RadioButton("Normally closed", is_nc) && !is_nc) {
+        contact.SetNormallyClosed(true);
+        contact.HasTimedWindow() ? schematic.MarkModified() : schematic.MarkLiveChanged(contact);
+    }
+    if (!contact.HasTimedWindow()) {
+        bool pressed = contact.IsClosed();
+        if (ImGui::Checkbox("Pressed", &pressed)) {
+            contact.SetClosed(pressed);
+            schematic.MarkLiveChanged(contact);
+        }
+    }
+    DrawPushButtonTimingFields(contact, fields, schematic);
+    if (contact.HasTimedWindow()) {
+        ImGui::TextDisabled("Acts during [press, release) in Transient runs; %s at rest",
+                            contact.IsNormallyClosed() ? "closed" : "open");
+        return;
+    }
+    ImGui::TextDisabled("It is a %s while the circuit is simulated", contact.IsConducting() ? "wire" : "gap");
+}
+
 } // namespace
 
 /**
@@ -113,18 +181,27 @@ void LoadElectromechanicalFields(ElectromechanicalFields &fields, const Core::Co
         LoadParameterFields(TRANSMISSION_LINE_FIELDS,
                             fields.TransmissionLine,
                             static_cast<const Core::TransmissionLine &>(component).GetParameters());
+    } else if (type == Core::ComponentType::PUSH_BUTTON) {
+        const auto &contact = static_cast<const Core::Switch &>(component);
+        const std::optional<Core::PushButtonTiming> &timing = contact.GetTimedWindow();
+        fields.PushButtonPressTime.Load(timing ? timing->PressTime : Core::DEFAULT_PUSH_BUTTON_PRESS_TIME);
+        fields.PushButtonReleaseTime.Load(timing ? timing->ReleaseTime : Core::DEFAULT_PUSH_BUTTON_RELEASE_TIME);
     }
 }
 
 /**
- * @brief   A closed switch conducts; a push button is pressed when closed.
+ * @brief   A closed switch conducts; a push button supports NO/NC polarity, manual pressing and optional timing.
  * @param[in,out] contact    Switch or push button being edited.
+ * @param[in,out] fields     Value fields for timed push-button parameters.
  * @param[in,out] schematic  Notified of live or static state changes.
  */
-void DrawSwitch(Core::Switch &contact, Schematic &schematic) {
+void DrawSwitch(Core::Switch &contact, ElectromechanicalFields &fields, Schematic &schematic) {
+    if (contact.GetType() == Core::ComponentType::PUSH_BUTTON) {
+        DrawPushButton(contact, fields, schematic);
+        return;
+    }
     bool closed = contact.IsClosed();
-    const bool is_button = contact.GetType() == Core::ComponentType::PUSH_BUTTON;
-    if (ImGui::Checkbox(is_button ? "Pressed" : "Closed", &closed)) {
+    if (ImGui::Checkbox("Closed", &closed)) {
         contact.SetClosed(closed);
         schematic.MarkLiveChanged(contact);
     }
@@ -132,7 +209,7 @@ void DrawSwitch(Core::Switch &contact, Schematic &schematic) {
 }
 
 /**
- * @brief   Selects Throw A or Throw B for all poles of an SPDT or DPDT switch.
+ * @brief   Selects Throw A or Throw B for all poles of an SPDT, DPDT or 3PDT switch.
  * @param[in,out] changeover  Changeover switch being edited.
  * @param[in,out] schematic   Notified of live or static state changes.
  */
@@ -148,9 +225,18 @@ void DrawChangeoverSwitch(Core::ChangeoverSwitch &changeover, Schematic &schemat
         changeover.SetThrowB(true);
         schematic.MarkLiveChanged(changeover);
     }
-    ImGui::TextDisabled(changeover.GetType() == Core::ComponentType::DPDT ? "Both poles switch together to %s"
-                                                                          : "Common connects to throw %s",
-                        changeover.IsThrowB() ? "B" : "A");
+    const char *active_throw = changeover.IsThrowB() ? "B" : "A";
+    switch (changeover.GetType()) {
+    case Core::ComponentType::TPDT:
+        ImGui::TextDisabled("All three poles switch together to %s", active_throw);
+        break;
+    case Core::ComponentType::DPDT:
+        ImGui::TextDisabled("Both poles switch together to %s", active_throw);
+        break;
+    default:
+        ImGui::TextDisabled("Common connects to throw %s", active_throw);
+        break;
+    }
 }
 
 /**

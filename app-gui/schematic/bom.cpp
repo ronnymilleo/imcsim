@@ -131,6 +131,7 @@ bool IsBomComponent(const Core::ComponentType type) {
     case Core::ComponentType::PJF:
     case Core::ComponentType::SPDT:
     case Core::ComponentType::DPDT:
+    case Core::ComponentType::TPDT:
     case Core::ComponentType::TRIODE:
     case Core::ComponentType::PENTODE:
     case Core::ComponentType::BBD:
@@ -309,6 +310,7 @@ std::string FormatValueOrModel(const Core::Component &component) {
     case Core::ComponentType::PUSH_BUTTON:
     case Core::ComponentType::SPDT:
     case Core::ComponentType::DPDT:
+    case Core::ComponentType::TPDT:
     case Core::ComponentType::GROUND:
     case Core::ComponentType::NET_LABEL:
     case Core::ComponentType::BUS_TAP:

@@ -1,6 +1,6 @@
 /**
  * @file    changeover_switch.h
- * @brief   SPDT and DPDT manual changeover switches in the simulation model.
+ * @brief   SPDT, DPDT and 3PDT manual changeover switches in the simulation model.
  */
 
 #ifndef IMCSIM_CHANGEOVER_SWITCH_H
@@ -16,7 +16,7 @@ namespace Core {
 
 /**
  * @struct  ChangeoverBranch
- * @brief   One switched contact resistor inside an SPDT or DPDT changeover switch.
+ * @brief   One switched contact resistor inside an SPDT, DPDT or 3PDT changeover switch.
  */
 struct ChangeoverBranch {
     std::string_view Suffix; ///< Element suffix after "R-<name>", such as "a" or "1b".
@@ -27,9 +27,10 @@ struct ChangeoverBranch {
 
 /**
  * @class   ChangeoverSwitch
- * @brief   A manual single-pole or double-pole double-throw switch with ganged poles.
- * @details Terminal order is `(COM, A, B)` for `SPDT` and `(COM1, A1, B1, COM2, A2, B2)` for `DPDT`. Both poles switch
- *          together between Throw A (default) and Throw B. The part has no numeric value.
+ * @brief   A manual single-, double- or triple-pole double-throw switch with ganged poles.
+ * @details Terminal order is `(COM, A, B)` for `SPDT`, `(COM1, A1, B1, COM2, A2, B2)` for `DPDT` and
+ *          `(COM1, A1, B1, COM2, A2, B2, COM3, A3, B3)` for `TPDT`. All poles switch together between Throw A (default)
+ *          and Throw B. The part has no numeric value.
  */
 class ChangeoverSwitch : public Component {
 public:

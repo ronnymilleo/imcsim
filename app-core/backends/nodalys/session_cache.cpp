@@ -58,7 +58,9 @@ ReusableElements CollectReusableElements(const Circuit &circuit) {
         if (type == ComponentType::RESISTOR || type == ComponentType::CAPACITOR || type == ComponentType::INDUCTOR) {
             reusable.ValueTokens.emplace(name, 3);
         } else if (IsSwitch(type)) {
-            reusable.ValueTokens.emplace(std::format("R-{}", name), 3);
+            if (!static_cast<const Switch &>(part).HasTimedWindow()) {
+                reusable.ValueTokens.emplace(std::format("R-{}", name), 3);
+            }
         } else if (IsChangeoverSwitch(type)) {
             for (const ChangeoverBranch &branch : GetChangeoverBranches(type)) {
                 reusable.ValueTokens.emplace(std::format("R-{}{}", name, branch.Suffix), 3);
@@ -216,7 +218,8 @@ void AppendPartValueChanges(const Component &part,
     if (type == ComponentType::VOLTAGE_SOURCE && changed.contains(name)
         && static_cast<const Source &>(part).GetSourceType() == Source::SourceType::DC) {
         changes.push_back({.Element = name, .Quantity = Nodalys::LiveQuantity::DC_VOLTAGE, .Value = part.GetValue()});
-    } else if (IsSwitch(type) && changed.contains(std::format("R-{}", name))) {
+    } else if (IsSwitch(type) && !static_cast<const Switch &>(part).HasTimedWindow()
+               && changed.contains(std::format("R-{}", name))) {
         changes.push_back({.Element = name,
                            .Quantity = Nodalys::LiveQuantity::RESISTANCE,
                            .Value = static_cast<const Switch &>(part).GetResistance()});

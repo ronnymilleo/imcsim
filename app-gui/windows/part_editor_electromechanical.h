@@ -38,6 +38,8 @@ struct ElectromechanicalFields {
     std::array<ValueField, 5> Diac;             ///< One per member of Core::DiacParameters.
     std::array<ValueField, 3> Transformer;      ///< One per member of Core::TransformerParameters.
     std::array<ValueField, 6> TransmissionLine; ///< One per member of Core::TransmissionLineParameters.
+    ValueField PushButtonPressTime;             ///< Timed push button press time, in seconds.
+    ValueField PushButtonReleaseTime;           ///< Timed push button release time, in seconds.
     LineGeometryCalculator LineGeometry;        ///< The geometry the figures of a line can be worked out from.
 };
 
@@ -45,7 +47,7 @@ struct ElectromechanicalFields {
 void LoadElectromechanicalFields(ElectromechanicalFields &fields, const Core::Component &component);
 
 // Drawing
-void DrawSwitch(Core::Switch &contact, Schematic &schematic);
+void DrawSwitch(Core::Switch &contact, ElectromechanicalFields &fields, Schematic &schematic);
 void DrawChangeoverSwitch(Core::ChangeoverSwitch &changeover, Schematic &schematic);
 void DrawControlledSwitch(Core::VoltageControlledSwitch &controlled,
                           ElectromechanicalFields &fields,

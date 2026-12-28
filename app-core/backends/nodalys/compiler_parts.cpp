@@ -90,6 +90,33 @@ void AddSource(Nodalys::CircuitBuilder &builder, const EntryContext &entry) {
 }
 
 /**
+ * @brief   Adds a manual switch or push button, lowering a timed push button to a PWL-driven voltage-controlled switch.
+ */
+void AddManualSwitch(Nodalys::CircuitBuilder &builder, const EntryContext &entry) {
+    const auto &contact = static_cast<const Switch &>(entry.Part);
+    if (entry.Type == ComponentType::PUSH_BUTTON && contact.HasTimedWindow()) {
+        const int ctrl_node = builder.AddNode();
+        Nodalys::PwlParameters pwl;
+        pwl.Points.clear();
+        for (const auto &[time_seconds, volts] : BuildPushButtonControlPoints(contact)) {
+            pwl.Points.push_back({time_seconds, volts});
+        }
+        builder.AddVpwl(std::format("V-{}_ctrl", entry.Name), ctrl_node, 0, pwl);
+        builder.AddSwitch(entry.Name,
+                          entry.Nodes[0],
+                          entry.Nodes[1],
+                          ctrl_node,
+                          0,
+                          {.Threshold = 0.5,
+                           .Hysteresis = 0.0,
+                           .OnResistance = SWITCH_CLOSED_RESISTANCE,
+                           .OffResistance = SWITCH_OPEN_RESISTANCE});
+        return;
+    }
+    builder.AddResistor(entry.Name, entry.Nodes[0], entry.Nodes[1], contact.GetResistance());
+}
+
+/**
  * @brief   Adds a relay: its contact switches between the first two terminals, driven by its coil on the last two.
  */
 void AddRelayPart(Nodalys::CircuitBuilder &builder, const EntryContext &entry) {
@@ -169,7 +196,7 @@ std::expected<void, std::string> AddPassivePart(Nodalys::CircuitBuilder &builder
         return {};
     case ComponentType::SWITCH:
     case ComponentType::PUSH_BUTTON:
-        builder.AddResistor(entry.Name, nodes[0], nodes[1], static_cast<const Switch &>(part).GetResistance());
+        AddManualSwitch(builder, entry);
         return {};
     case ComponentType::POTENTIOMETER:
         builder.AddPotentiometer(entry.Name,

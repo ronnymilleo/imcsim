@@ -1,6 +1,6 @@
 /**
  * @file    changeover_currents.cpp
- * @brief   Synthesizes SPDT and DPDT COM currents from their lowered throw resistor branches.
+ * @brief   Synthesizes SPDT, DPDT and 3PDT COM currents from their lowered throw resistor branches.
  */
 
 #include "backends/nodalys/changeover_currents.h"
@@ -109,6 +109,9 @@ void ForEachChangeoverPole(const Circuit &circuit, const AppendFn &append) {
         } else {
             append(name, "COM1", "1a", "1b");
             append(name, "COM2", "2a", "2b");
+            if (type == ComponentType::TPDT) {
+                append(name, "COM3", "3a", "3b");
+            }
         }
     }
 }
@@ -116,7 +119,7 @@ void ForEachChangeoverPole(const Circuit &circuit, const AppendFn &append) {
 } // namespace
 
 /**
- * @brief   Appends SPDT/DPDT `COM` currents matching ngspice probe names to operating-point currents.
+ * @brief   Appends SPDT/DPDT/3PDT `COM` currents matching ngspice probe names to operating-point currents.
  * @param[in]     circuit   Simulated circuit containing any changeover switches.
  * @param[in,out] currents  Operating-point component currents to append synthesized `COM` entries to.
  */
@@ -131,7 +134,7 @@ void AddChangeoverCurrents(const Circuit &circuit, std::vector<ComponentCurrent>
 }
 
 /**
- * @brief   Appends SPDT/DPDT `COM` current traces matching ngspice probe names to transient or DC sweep traces.
+ * @brief   Appends SPDT/DPDT/3PDT `COM` current traces matching ngspice probe names to transient or DC sweep traces.
  * @param[in]     circuit   Simulated circuit containing any changeover switches.
  * @param[in,out] currents  Component current traces to append synthesized `COM` traces to.
  */
@@ -146,7 +149,7 @@ void AddChangeoverCurrents(const Circuit &circuit, std::vector<ComponentTrace> &
 }
 
 /**
- * @brief   Appends SPDT/DPDT `COM` AC current magnitude and phase traces by summing complex throw phasors.
+ * @brief   Appends SPDT/DPDT/3PDT `COM` AC current magnitude and phase traces by summing complex throw phasors.
  * @param[in]     circuit        Simulated circuit containing any changeover switches.
  * @param[in,out] magnitudes_db  AC current magnitude traces in decibels relative to 1 A.
  * @param[in,out] phases_deg     AC current phase traces in degrees.

@@ -27,15 +27,18 @@ bool IsLiveChangeable(const ComponentType type) {
 /**
  * @brief   Describes the state of a part as the changes that bring a run in progress to it.
  * @param[in] component  Part whose state the run should take, as it is now.
- * @return  The resistance of a switch or push button, all contact branch resistances of an SPDT or DPDT switch, the
- *          voltage of a logic input or the two halves of the track of a potentiometer, with the values the netlist
- *          writes for that state; nothing for any other part.
+ * @return  The resistance of a switch or manual push button, all contact branch resistances of an SPDT, DPDT or 3PDT
+ *          switch, the voltage of a logic input or the two halves of the track of a potentiometer, with the values the
+ *          netlist writes for that state; nothing for any other part or a timed push button.
  */
 std::vector<LiveChange> DescribeLiveChange(const Component &component) {
     const std::string &name = component.GetName();
     const ComponentType type = component.GetType();
     if (IsSwitch(type)) {
         const auto &contact = static_cast<const Switch &>(component);
+        if (type == ComponentType::PUSH_BUTTON && contact.HasTimedWindow()) {
+            return {};
+        }
         return {{.Element = std::format("R-{}", name),
                  .Quantity = LiveQuantity::RESISTANCE,
                  .Value = contact.GetResistance()}};
