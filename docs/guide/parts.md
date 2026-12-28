@@ -27,18 +27,21 @@ datasheets.
 
 ## Potentiometers & Switches
 
-- **Potentiometer**: Value sets total end-to-end resistance; **Wiper** slider sets tap position from `0%` (terminal
-  1) to `100%` (terminal 2), and **Taper** selects **Linear (B)**, **Logarithmic (A)**, **Reverse-log (C)**, or **S-curve
-  (W)** (shown as `A` / `C` / `W` in the canvas label). During a live run, scroll the mouse wheel over the part or its **Wiper** field to
-  step by 5% without stopping the simulation.
+- **Potentiometer & Dual-Gang Potentiometer**: Value sets total end-to-end resistance per track; **Wiper** slider
+  sets tap position from `0%` (terminal 1) to `100%` (terminal 2), and **Taper** selects **Linear (B)**,
+  **Logarithmic (A)**, **Reverse-log (C)**, or **S-curve (W)** (shown as `A` / `C` / `W` in the canvas label).
+  `DUAL_POTENTIOMETER` provides two matched tracks (`(A1, A2, W1, B1, B2, W2)`) moving together on one shared wiper.
+  During a live run, scroll the mouse wheel over the part or its **Wiper** field to step by 5% without stopping the
+  simulation.
 - **Mechanical Switch & Push Button**: Switches start open with a **Closed** checkbox. Push buttons default to
   **Normally open** and support a **Normally closed** toggle, press-and-hold in live mode, and an optional **Timed
   press** window (`PressTime` / `ReleaseTime`, default `0.05 s` to `0.15 s`) for deterministic transient actuation on
   both Nodalys and ngspice.
 - **Changeover Switches (`SPDT` / `DPDT` / `3PDT`)**: Start on **Throw A** and select **Throw A** or **Throw B** in
-  properties (all poles switch together). `3PDT` provides three ganged poles for true-bypass pedals with status LED
-  switching. During a live run, click the switch on the canvas or change its throw in properties to flip routing
-  immediately (Nodalys updates contacts in place).
+  properties (all poles switch together). `SPDT` and `DPDT` also offer a **Center-off (`On-Off-On`)** toggle that
+  cycles `Throw A -> Off -> Throw B` with both throws open in the middle position; `3PDT` provides three ganged poles
+  for true-bypass pedals with status LED switching. During a live run, click the switch on the canvas or change its
+  position in properties to flip routing immediately (Nodalys updates contacts in place).
 - **Voltage-Controlled Switch & Relay**: Both draw open since they actuate dynamically. Configure threshold,
   hysteresis, and on/off resistances on a V-switch, or coil and contact ratings on a relay. See [Passive Parts &
   Sources](../models/passive_and_sources.md).
@@ -128,6 +131,10 @@ datasheets.
 
 ## Ready Analog Blocks
 
+- **Operational transconductance amplifier (`OTA`)**: Six-terminal current-output amplifier (`IN+`, `IN-`, `I_ABC`,
+  `VDD`, `VEE`, `OUT`) simulated natively on **Nodalys** (`ngspice` refuses it). Ships with `LM13700`, `CA3080`, and
+  `CA3094` presets plus `Custom` parameters. Toggle **Linearizing diodes** to widen the linear input range by ~3x
+  without leaving the selected preset. See [Operational Transconductance Amplifiers](../models/ota.md).
 - **Bucket-brigade delay line (`BBD`)**: Six-terminal analog delay line (`IN`, `CV`/`CLK`, `VDD`, `GND`, `OUT1`,
   `OUT2`) simulated natively on **Nodalys** (`ngspice` refuses it). Ships with `MN3007`, `MN3207`, `MN3005`,
   `MN3205`, `MN3008`, `MN3208`, and `SAD1024` presets plus `Custom` parameters. Supports **Internal VCO (`CV`)**
