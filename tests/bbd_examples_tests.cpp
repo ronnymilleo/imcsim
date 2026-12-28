@@ -4,8 +4,16 @@
  *          notches, LFO rate sweep, delayed echo repeats, and WAV audio export.
  */
 
+#include "circuit/circuit.h"
+#include "circuit/components/bbd.h"
+#include "circuit/components/capacitor.h"
+#include "circuit/components/changeover_switch.h"
+#include "circuit/components/compander.h"
+#include "circuit/components/ground.h"
 #include "circuit/components/net_label.h"
 #include "circuit/components/potentiometer.h"
+#include "circuit/components/resistor.h"
+#include "circuit/components/voltage_source.h"
 #include "nodalys_in_use.h"
 #include "results/point_window.h"
 #include "schematic/examples.h"
@@ -26,6 +34,7 @@ namespace {
 
 constexpr std::string_view CHORUS_FILE = "guitar_chorus_pedal.imcsim";
 constexpr std::string_view DELAY_FILE = "guitar_analog_delay_pedal.imcsim";
+constexpr std::string_view FLANGER_FILE = "guitar_flanger_pedal.imcsim";
 constexpr double EXPECTED_VREF_VOLTS = 4.5;
 constexpr double VREF_TOLERANCE_VOLTS = 0.2;
 constexpr double MIN_COMB_NOTCH_DB = 10.0;
@@ -96,6 +105,24 @@ double ComputeWindowRms(const std::vector<double> &times,
     return std::sqrt(sum_squares / static_cast<double>(count));
 }
 
+double ComputeWindowAcRms(const std::vector<double> &times,
+                          const std::vector<double> &values,
+                          const double start_time,
+                          const double end_time) {
+    const double mean = ComputeWindowMean(times, values, start_time, end_time);
+    double sum_squares = 0.0;
+    std::size_t count = 0;
+    for (std::size_t i = 0; i < times.size(); ++i) {
+        if (times[i] >= start_time && times[i] <= end_time) {
+            const double ac = values[i] - mean;
+            sum_squares += ac * ac;
+            ++count;
+        }
+    }
+    REQUIRE(count > 0);
+    return std::sqrt(sum_squares / static_cast<double>(count));
+}
+
 double ComputePeak(const std::vector<double> &values, const double start_time, const std::vector<double> &times) {
     double peak = 0.0;
     for (std::size_t i = 0; i < times.size(); ++i) {
@@ -143,6 +170,44 @@ void SetPotWiper(GUI::Schematic &schematic, const std::string_view name, const d
         }
     }
     FAIL(std::string("Potentiometer not found: ") + std::string(name));
+}
+
+void SetSwitchThrowB(GUI::Schematic &schematic, const std::string_view name, const bool throw_b) {
+    for (const auto &element : schematic.GetElements()) {
+        Core::Component &component = element->GetComponent();
+        if (component.GetName() == name) {
+            static_cast<Core::ChangeoverSwitch &>(component).SetThrowB(throw_b);
+            return;
+        }
+    }
+    FAIL(std::string("Changeover switch not found: ") + std::string(name));
+}
+
+std::size_t
+FindDeepestNotchIndex(const Core::ACSweep &sweep, const std::size_t node, const double min_hz, const double max_hz) {
+    std::size_t best_index = 0;
+    double best_db = 1e9;
+    bool found = false;
+    for (std::size_t i = 0; i < sweep.Frequencies.size(); ++i) {
+        const double f = sweep.Frequencies[i];
+        if (f >= min_hz && f <= max_hz) {
+            const double db = sweep.NodeMagnitudesDecibels[node][i];
+            if (!found || db < best_db) {
+                best_db = db;
+                best_index = i;
+                found = true;
+            }
+        }
+    }
+    REQUIRE(found);
+    return best_index;
+}
+
+void CheckNoSoaWarnings(const std::vector<std::string> &warnings) {
+    for (const std::string &warning : warnings) {
+        INFO(warning);
+        CHECK_FALSE(warning.contains("exceeds its"));
+    }
 }
 
 } // namespace
@@ -251,4 +316,272 @@ TEST_CASE("Guitar BBD analog delay pedal produces delayed echo repeats and expor
     CHECK(echo1_rms > echo2_rms);
 
     VerifyWavExport(*tran_run.Result, out_node);
+}
+
+TEST_CASE("Guitar BBD flanger pedal loads, shows positive and negative comb notches, modulates CV, and exports WAV",
+          "[bbd_examples]") {
+    const TestSupport::NodalysInUse guard;
+    GUI::Schematic schematic;
+    OpenExampleOrFail(FLANGER_FILE, schematic);
+
+    const std::size_t vref_node = FindNetNode(schematic, "VREF");
+    const std::size_t cv_node = FindNetNode(schematic, "CV");
+    const std::size_t out_node = FindNetNode(schematic, "OUT");
+
+    // Operating point biases VREF near 4.5 V and keeps CV inside the active MN3007 VCO band
+    const Core::OperatingPointRun op_run = Core::RunOperatingPoint(schematic.GetCircuit());
+    INFO((op_run.Result ? std::string{} : op_run.Result.error()));
+    REQUIRE(op_run.Result.has_value());
+    CHECK_THAT(op_run.Result->NodeVoltages[vref_node], WithinAbs(EXPECTED_VREF_VOLTS, VREF_TOLERANCE_VOLTS));
+    CHECK(op_run.Result->NodeVoltages[cv_node] > 2.5);
+    CHECK(op_run.Result->NodeVoltages[cv_node] < 4.9);
+    CheckNoSoaWarnings(op_run.Result->Warnings);
+
+    // Freeze CV via SW1 (Filter Matrix, Throw B) to compare Positive (SW2 A) vs Negative (SW2 B) flanging cleanly
+    SetSwitchThrowB(schematic, "SW1", true);
+    const Core::ACSweepSettings &ac_settings = schematic.GetSimulationSettings().ACSweep;
+    SetSwitchThrowB(schematic, "SW2", false);
+    const Core::ACSweepRun ac_pos = Core::RunACSweep(schematic.GetCircuit(), ac_settings);
+    REQUIRE(ac_pos.Result.has_value());
+    SetSwitchThrowB(schematic, "SW2", true);
+    const Core::ACSweepRun ac_neg = Core::RunACSweep(schematic.GetCircuit(), ac_settings);
+    REQUIRE(ac_neg.Result.has_value());
+
+    const double pos_depth_db = ComputeCombDepthDb(*ac_pos.Result, out_node, 50.0, 4000.0);
+    const double neg_depth_db = ComputeCombDepthDb(*ac_neg.Result, out_node, 50.0, 4000.0);
+    const std::size_t pos_notch_idx = FindDeepestNotchIndex(*ac_pos.Result, out_node, 100.0, 2000.0);
+    const std::size_t neg_notch_idx = FindDeepestNotchIndex(*ac_neg.Result, out_node, 100.0, 2000.0);
+    const double delta_at_pos_notch = ac_neg.Result->NodeMagnitudesDecibels[out_node][pos_notch_idx]
+                                    - ac_pos.Result->NodeMagnitudesDecibels[out_node][pos_notch_idx];
+    const double delta_at_neg_notch = ac_pos.Result->NodeMagnitudesDecibels[out_node][neg_notch_idx]
+                                    - ac_neg.Result->NodeMagnitudesDecibels[out_node][neg_notch_idx];
+    INFO("Flanger depths: pos=" << pos_depth_db << " dB, neg=" << neg_depth_db << " dB, "
+                                << "pos_notch=" << ac_pos.Result->Frequencies[pos_notch_idx] << " Hz (delta="
+                                << delta_at_pos_notch << " dB), neg_notch=" << ac_neg.Result->Frequencies[neg_notch_idx]
+                                << " Hz (delta=" << delta_at_neg_notch << " dB)");
+    // Verify polarity physically: positive flanging is constructive near DC (higher than negative at 20 Hz)
+    CHECK(ac_pos.Result->NodeMagnitudesDecibels[out_node].front()
+          > ac_neg.Result->NodeMagnitudesDecibels[out_node].front() + 6.0);
+    CHECK(pos_depth_db > MIN_COMB_NOTCH_DB);
+    CHECK(neg_depth_db > MIN_COMB_NOTCH_DB);
+    CHECK(delta_at_pos_notch > 8.0);
+    CHECK(delta_at_neg_notch > 8.0);
+
+    // Transient with SW1 Throw A modulates CV, keeps OUT DC bleed low, and exports valid WAV audio
+    SetSwitchThrowB(schematic, "SW1", false);
+    SetSwitchThrowB(schematic, "SW2", false);
+    const Core::TransientSettings &tran_settings = schematic.GetSimulationSettings().Transient;
+    const Core::TransientRun tran_mod = Core::RunTransient(schematic.GetCircuit(), tran_settings);
+    REQUIRE(tran_mod.Result.has_value());
+    CHECK(tran_mod.Result->Times.size() <= static_cast<std::size_t>(GUI::DEFAULT_WINDOW_POINTS));
+    CheckNoSoaWarnings(tran_mod.Result->Warnings);
+    const auto [mod_cv_min, mod_cv_max] = std::ranges::minmax(tran_mod.Result->NodeVoltages[cv_node]);
+    INFO("Flanger Throw A CV swing: " << mod_cv_min << " V to " << mod_cv_max << " V");
+    CHECK(mod_cv_max - mod_cv_min > 0.3);
+    CHECK(ComputePeak(tran_mod.Result->NodeVoltages[out_node], 0.02, tran_mod.Result->Times) > 0.05);
+    const double out_mean =
+        ComputeWindowMean(tran_mod.Result->Times, tran_mod.Result->NodeVoltages[out_node], 0.05, 0.35);
+    INFO("Flanger OUT mean (LFO bleed check): " << out_mean << " V");
+    CHECK(std::abs(out_mean) < 0.005);
+    VerifyWavExport(*tran_mod.Result, out_node);
+
+    // Transient with SW1 Throw B (Filter Matrix) freezes CV at MANUAL_CV
+    SetSwitchThrowB(schematic, "SW1", true);
+    const Core::TransientRun tran_frozen = Core::RunTransient(schematic.GetCircuit(), tran_settings);
+    REQUIRE(tran_frozen.Result.has_value());
+    const auto [frz_cv_min, frz_cv_max] = std::ranges::minmax(tran_frozen.Result->NodeVoltages[cv_node]);
+    INFO("Flanger Throw B (Filter Matrix) CV swing: " << frz_cv_min << " V to " << frz_cv_max << " V");
+    CHECK(frz_cv_max - frz_cv_min < 0.05);
+}
+
+TEST_CASE("Flanger Manual and Resonance potentiometers shift notch frequency and comb depth", "[bbd_examples]") {
+    const TestSupport::NodalysInUse guard;
+    GUI::Schematic schematic;
+    OpenExampleOrFail(FLANGER_FILE, schematic);
+    const std::size_t out_node = FindNetNode(schematic, "OUT");
+    const Core::ACSweepSettings &ac_settings = schematic.GetSimulationSettings().ACSweep;
+
+    // Freeze CV at MANUAL_CV for deterministic AC sweep comparisons
+    SetSwitchThrowB(schematic, "SW1", true);
+    SetSwitchThrowB(schematic, "SW2", false);
+
+    // Manual (RV3) shifts notch frequency upward when CV increases (shorter BBD delay)
+    SetPotWiper(schematic, "RV4", 0.0);
+    SetPotWiper(schematic, "RV3", 0.30);
+    const Core::ACSweepRun ac_low_man = Core::RunACSweep(schematic.GetCircuit(), ac_settings);
+    REQUIRE(ac_low_man.Result.has_value());
+    SetPotWiper(schematic, "RV3", 0.90);
+    const Core::ACSweepRun ac_high_man = Core::RunACSweep(schematic.GetCircuit(), ac_settings);
+    REQUIRE(ac_high_man.Result.has_value());
+    // Compare the first comb notch (deepest minimum in each delay's fundamental band)
+    const double low_notch_hz =
+        ac_low_man.Result->Frequencies[FindDeepestNotchIndex(*ac_low_man.Result, out_node, 30.0, 90.0)];
+    const double high_notch_hz =
+        ac_high_man.Result->Frequencies[FindDeepestNotchIndex(*ac_high_man.Result, out_node, 70.0, 140.0)];
+    INFO("Manual shift: RV3=0.30 notch=" << low_notch_hz << " Hz, RV3=0.90 notch=" << high_notch_hz << " Hz");
+    CHECK(high_notch_hz > low_notch_hz + 15.0);
+
+    // Resonance (RV4) changes the comb-filter peak-to-notch depth
+    SetPotWiper(schematic, "RV3", 0.75);
+    SetPotWiper(schematic, "RV4", 0.0);
+    const Core::ACSweepRun ac_no_res = Core::RunACSweep(schematic.GetCircuit(), ac_settings);
+    REQUIRE(ac_no_res.Result.has_value());
+    SetPotWiper(schematic, "RV4", 0.9);
+    const Core::ACSweepRun ac_hi_res = Core::RunACSweep(schematic.GetCircuit(), ac_settings);
+    REQUIRE(ac_hi_res.Result.has_value());
+    const double depth_no_res = ComputeCombDepthDb(*ac_no_res.Result, out_node, 50.0, 3000.0);
+    const double depth_hi_res = ComputeCombDepthDb(*ac_hi_res.Result, out_node, 50.0, 3000.0);
+    INFO("Resonance depth: RV4=0.0=" << depth_no_res << " dB, RV4=0.9=" << depth_hi_res << " dB");
+    CHECK(std::abs(depth_no_res - depth_hi_res) > 3.0);
+}
+
+TEST_CASE("Compander-equipped MN3205 BBD delay restores strong signals and suppresses channel noise floor",
+          "[bbd_examples]") {
+    const TestSupport::NodalysInUse guard;
+
+    // Build NE570 2:1 Compressor -> MN3205 BBD + injected channel noise -> NE570 1:2 Expander on 9 V
+    struct CompanderDelayRig {
+        Core::Ground Gnd;
+        Core::VoltageSource Vdd;
+        Core::VoltageSource Vcv;
+        Core::VoltageSource Vin;
+        Core::Capacitor CIn;
+        Core::Compander Comp;
+        Core::Capacitor CRect1;
+        Core::Capacitor CPre;
+        Core::Resistor RBias;
+        Core::Bbd Bbd;
+        Core::Resistor ROut1;
+        Core::Resistor ROut2;
+        Core::Capacitor CMid;
+        Core::VoltageSource VNoise;
+        Core::Compander Exp;
+        Core::Capacitor CRect2;
+        Core::Capacitor COut;
+        Core::Resistor RLoad;
+        Core::Circuit Circuit;
+
+        CompanderDelayRig(const double input_amp_volts, const double noise_amp_volts) {
+            Circuit.Add(Gnd, {0});
+
+            Vdd.SetName("V1");
+            Vdd.SetValue(15.0);
+            Circuit.Add(Vdd, {1, 0}); // node 1 = VDD (15 V keeps MN3205 linear at 0.775 V rms)
+
+            Vcv.SetName("Vcv");
+            Vcv.SetValue(4.0);
+            Circuit.Add(Vcv, {2, 0}); // node 2 = CV (f_clk = 82 kHz, T_d ≈ 25 ms for MN3205)
+
+            Vin.SetName("Vin");
+            Vin.SetSourceType(Core::Source::SourceType::AC);
+            Vin.SetAC({.Amplitude = input_amp_volts, .Frequency = 440.0, .Offset = 0.0, .Magnitude = 1.0});
+            Circuit.Add(Vin, {3, 0}); // node 3 = IN
+
+            CIn.SetName("Cin");
+            CIn.SetValue(4.7e-6);
+            Circuit.Add(CIn, {3, 4}); // node 4 = COMP_IN
+
+            Comp.SetName("U1");
+            Comp.SetMode(Core::CompanderMode::COMPRESSOR);
+            Circuit.Add(Comp, {4, 5, 1, 0, 6, 7}); // CRECT=5, VDD=1, GND=0, OUT=6, VREF=7
+
+            CRect1.SetName("Crect1");
+            CRect1.SetValue(1e-6);
+            Circuit.Add(CRect1, {5, 0});
+
+            // AC-couple and re-bias into MN3205's 0.42 * VDD = 3.78 V sweet spot (18k to 4.5 V vs 100k Rin -> 3.81 V)
+            CPre.SetName("Cpre");
+            CPre.SetValue(4.7e-6);
+            Circuit.Add(CPre, {6, 17}); // node 17 = BBD_IN
+            RBias.SetName("Rbias");
+            RBias.SetValue(18e3);
+            Circuit.Add(RBias, {7, 17});
+
+            Bbd.SetName("U2");
+            const Core::BbdModel *mn3205 = Core::FindBbdModel(Core::ComponentType::BBD, "MN3205");
+            REQUIRE(mn3205 != nullptr);
+            Bbd.SetModel(*mn3205);
+            Circuit.Add(Bbd, {17, 2, 1, 0, 8, 9}); // OUT1=8, OUT2=9
+
+            ROut1.SetName("Rout1");
+            ROut1.SetValue(1e3);
+            Circuit.Add(ROut1, {8, 10}); // node 10 = BBD_SUM
+
+            ROut2.SetName("Rout2");
+            ROut2.SetValue(1e3);
+            Circuit.Add(ROut2, {9, 10});
+
+            // Inject synthetic BBD channel noise between the BBD output and the expander input
+            CMid.SetName("Cmid");
+            CMid.SetValue(4.7e-6);
+            Circuit.Add(CMid, {10, 11}); // node 11 = EXP_NOISE_BOT
+
+            VNoise.SetName("Vnoise");
+            VNoise.SetSourceType(Core::Source::SourceType::AC);
+            VNoise.SetAC({.Amplitude = noise_amp_volts, .Frequency = 2000.0, .Offset = 0.0, .Magnitude = 1.0});
+            Circuit.Add(VNoise, {12, 11}); // node 12 = EXP_IN
+
+            Exp.SetName("U3");
+            Exp.SetMode(Core::CompanderMode::EXPANDER);
+            Circuit.Add(Exp, {12, 13, 1, 0, 14, 15}); // CRECT=13, OUT=14, VREF=15
+
+            CRect2.SetName("Crect2");
+            CRect2.SetValue(1e-6);
+            Circuit.Add(CRect2, {13, 0});
+
+            COut.SetName("Cout");
+            COut.SetValue(4.7e-6);
+            Circuit.Add(COut, {14, 16}); // node 16 = OUT
+
+            RLoad.SetName("Rload");
+            RLoad.SetValue(100e3);
+            Circuit.Add(RLoad, {16, 0});
+        }
+    };
+
+    const Core::TransientSettings tran_settings{.StopTime = 0.14, .TimeStep = 50e-6};
+
+    // Strong signal (0.775 V rms, 0 dB compander reference) checks OP and near-unity restoration
+    const CompanderDelayRig loud_rig(0.775 * std::sqrt(2.0), 0.0);
+    const Core::OperatingPointRun op_run = Core::RunOperatingPoint(loud_rig.Circuit);
+    INFO((op_run.Result ? std::string{} : op_run.Result.error()));
+    REQUIRE(op_run.Result.has_value());
+    CHECK_THAT(op_run.Result->NodeVoltages[7], WithinAbs(7.5, 0.1));
+    CHECK_THAT(op_run.Result->NodeVoltages[15], WithinAbs(7.5, 0.1));
+
+    const Core::TransientRun loud_run = Core::RunTransient(loud_rig.Circuit, tran_settings);
+    INFO((loud_run.Result ? std::string{} : loud_run.Result.error()));
+    REQUIRE(loud_run.Result.has_value());
+    const double in_rms = ComputeWindowRms(loud_run.Result->Times, loud_run.Result->NodeVoltages[3], 0.08, 0.13);
+    const double out_rms = ComputeWindowRms(loud_run.Result->Times, loud_run.Result->NodeVoltages[16], 0.08, 0.13);
+    const double restoration_db = 20.0 * std::log10(out_rms / in_rms);
+    INFO("Strong signal: in_rms=" << in_rms << " V, out_rms=" << out_rms << " V, diff=" << restoration_db << " dB");
+    CHECK(std::abs(restoration_db) < 3.0);
+    VerifyWavExport(*loud_run.Result, 16);
+
+    // Compression ratio check: a quiet input (-20 dB below Vref) is boosted significantly by the 2:1 compressor
+    const CompanderDelayRig quiet_comp_rig(0.0775 * std::sqrt(2.0), 0.0);
+    const Core::TransientRun quiet_comp_run = Core::RunTransient(quiet_comp_rig.Circuit, tran_settings);
+    REQUIRE(quiet_comp_run.Result.has_value());
+    const double quiet_in_rms =
+        ComputeWindowAcRms(quiet_comp_run.Result->Times, quiet_comp_run.Result->NodeVoltages[3], 0.08, 0.13);
+    const double quiet_comp_rms =
+        ComputeWindowAcRms(quiet_comp_run.Result->Times, quiet_comp_run.Result->NodeVoltages[6], 0.08, 0.13);
+    const double comp_gain_db = 20.0 * std::log10(quiet_comp_rms / quiet_in_rms);
+    INFO("Compressor boost at -20 dB: " << comp_gain_db << " dB (ideal 2:1 = +10 dB)");
+    CHECK(comp_gain_db > 6.0);
+    CHECK(comp_gain_db < 13.0);
+
+    // Noise-only segment (no audio input, 20 mV peak BBD noise): expander attenuates noise floor by >15 dB
+    constexpr double NOISE_PEAK = 0.02;
+    const CompanderDelayRig noise_rig(0.0, NOISE_PEAK);
+    const Core::TransientRun noise_run = Core::RunTransient(noise_rig.Circuit, tran_settings);
+    REQUIRE(noise_run.Result.has_value());
+    const double noise_in_rms = NOISE_PEAK / std::sqrt(2.0);
+    const double noise_out_rms =
+        ComputeWindowRms(noise_run.Result->Times, noise_run.Result->NodeVoltages[16], 0.08, 0.13);
+    const double noise_reduction_db = 20.0 * std::log10(noise_in_rms / noise_out_rms);
+    INFO("Compander noise reduction: in=" << noise_in_rms << " V, out=" << noise_out_rms
+                                          << " V, reduction=" << noise_reduction_db << " dB");
+    CHECK(noise_reduction_db > 15.0);
 }

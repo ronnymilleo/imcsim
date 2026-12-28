@@ -109,12 +109,12 @@ Five-terminal amplifiers (`OUT`, `+`, `-`, `V+`, `V-`):
 | Category | Built-In Models | Datasheet / Reference Basis |
 | :--- | :--- | :--- |
 | **Diodes / Zeners / LEDs** | `1N4148`, `1N4007`, `1N5819`; `3V3`, `5V1`, `12V`; `Red`, `Green`, `Blue` LED | onsemi `1N914/D`, `1N5817/D`; Diodes Inc `DS28002`; Vishay `BZX55`; Kingbright `WP7113*` |
-| **BJTs** | `2N3904`, `2N2222A`, `BC547B` (NPN); `2N3906`, `2N2907A`, `BC557B` (PNP) | onsemi `2N3904/D`, `P2N2222A/D`, `BC546/D`, `2N3906/D`, `P2N2907A/D`, `BC556B/D` |
+| **BJTs** | `2N3904`, `2N2222A`, `BC547B`, `2N5088`, `BC549C`, `2SC732`, `2SC945`, `2SC2240`, `2SC1815` (NPN); `2N3906`, `2N2907A`, `BC557B`, `2SA733`, `2SA1015` (PNP) | onsemi `2N3904/D`, `P2N2222A/D`, `BC546/D`, `2N3906/D`, `P2N2907A/D`, `BC556B/D`; classic audio & vintage Japanese pedal BJTs |
 | **MOSFETs (Level 1)** | `2N7000`, `BS170`, `IRF540N` (NMOS); `BS250`, `IRF9540N` (PMOS) | onsemi `2N7000TA/D`, `BS170/D`; Fairchild `IRF540N`; Philips `BS250`; IR `PD-91437B` |
 | **Power VDMOS (Nodalys)** | `2N7002`, `BSS138`, `AO3400`, `IRLZ44N` (NMOS); `BSS84`, `AO3401`, `IRF9Z34N` (PMOS) | Representative logic-level & power VDMOS parameters (`RG`, `CGS`, `CGDMIN`/`CGDMAX`, `A`) |
 | **JFETs (NJF / PJF)** | `J201`, `2N5457`, `2N5458`, `BF245B` (NJF); `J175`, `2N5460` (PJF) | Representative SPICE Shichman-Hodges models with $`I_{DSS} = \beta V_{TO}^2`$ |
 | **IGBTs (Nodalys)** | `600V 30A`, `1200V 40A` | Typical trench IGBT classes with co-packaged freewheeling diode |
-| **Op-Amps (Boyle)** | `uA741`, `LM358`, `TL072`, `NE5532`, `OP07`, `Custom` | Classic 741 + TI `SLOS094H` (`Vos`), `SLOS068AB`, `SLOS080W`, `SLOS075K`, `SLOS099H` |
+| **Op-Amps (Boyle)** | `uA741`, `LM358`, `TL072`, `TL062`, `NE5532`, `OP07`, `JRC4558`, `Custom` | Classic 741 + TI `SLOS094H` (`Vos`), `SLOS068AB`, `SLOS080W`, `SLOS075K`, `SLOS099H` |
 | **Fuses** | `100 mA`, `500 mA`, `1 A`, `5 A` Fast; `1 A` Slow-Blow | Littelfuse `217` Series (fast) and `218` Series (slow-blow) |
 
 ## References
