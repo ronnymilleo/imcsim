@@ -25,8 +25,10 @@ constexpr double IDEAL_DIODE_BREAKDOWN_VOLTAGE = 1e6;
 /// their voltage at 5 mA. Ratings are the average forward current and the power dissipation of these datasheets:
 /// onsemi 1N914/D Rev. 6 (1N4148: 200 mA, 500 mW); Diodes Inc DS28002 Rev. 11 (1N4001-1N4007: 1 A, and 1.25 W from
 /// its 100 K/W to ambient and 150 C junction); onsemi 1N5817/D (1N5819: 1 A, and 1.25 W from its 80 C/W and 125 C
-/// junction); Vishay BZX55 document 85604 Rev. 2.0 (500 mW; it gives no forward current limit, so the 200 mA its
-/// forward voltage is specified at stands in); Kingbright WP7113SRD/D V.9A (red: 30 mA, 75 mW), WP7113SGD V.11B
+/// junction); Central/NTE 1N34A (Ge point-contact: 60 V, 50 mA, 80 mW, ~0.31 V at 1 mA); ST BAT41 DS0845
+/// (Schottky: 100 V, 100 mA, 400 mW, 0.45 V max at 1 mA and 1.0 V max at 200 mA); Vishay BZX55 document 85604
+/// Rev. 2.0 (3V3/5V1/12V: 500 mW; it gives no forward current limit, so the 200 mA its forward voltage is specified
+/// at stands in); onsemi 1N4746A/D (18V: 1 W); Kingbright WP7113SRD/D V.9A (red: 30 mA, 75 mW), WP7113SGD V.11B
 /// (green: 25 mA, 62.5 mW) and WP7113QBC/D V.18B (blue: 30 mA, 120 mW).
 constexpr auto DIODE_MODELS = std::to_array<DiodeModel>({
     {"1N4148",
@@ -89,6 +91,35 @@ constexpr auto DIODE_MODELS = std::to_array<DiodeModel>({
       .MaxPower = 1.25},
      ComponentType::DIODE,
      LEDColor::NONE},
+    {"1N34A",
+     "Germanium point-contact diode, 60 V 50 mA",
+     "D1N34A",
+     {.SaturationCurrent = 2.6e-6,
+      .EmissionCoefficient = 1.6,
+      .SeriesResistance = 65.0,
+      .BreakdownVoltage = 60.0,
+      .BreakdownCurrent = 1e-3,
+      .JunctionCapacitance = 1e-12,
+      .JunctionPotential = 0.3,
+      .MaxForwardCurrent = 0.05,
+      .MaxPower = 0.08},
+     ComponentType::DIODE,
+     LEDColor::NONE},
+    {"BAT41",
+     "Small-signal Schottky diode, 100 V 100 mA",
+     "DBAT41",
+     {.SaturationCurrent = 1e-8,
+      .EmissionCoefficient = 1.05,
+      .SeriesResistance = 2.5,
+      .BreakdownVoltage = 100.0,
+      .BreakdownCurrent = 100e-6,
+      .JunctionCapacitance = 10e-12,
+      .JunctionPotential = 0.3,
+      .GradingCoefficient = 0.35,
+      .MaxForwardCurrent = 0.1,
+      .MaxPower = 0.4},
+     ComponentType::DIODE,
+     LEDColor::NONE},
     {"5V1",
      "Zener diode, 5.1 V",
      "DZ5V1",
@@ -126,6 +157,19 @@ constexpr auto DIODE_MODELS = std::to_array<DiodeModel>({
       .JunctionCapacitance = 100e-12,
       .MaxForwardCurrent = 0.2,
       .MaxPower = 0.5},
+     ComponentType::ZENER_DIODE,
+     LEDColor::NONE},
+    {"18V",
+     "Zener diode, 18 V 1 W (1N4746A)",
+     "DZ18V",
+     {.SaturationCurrent = 1e-9,
+      .EmissionCoefficient = 1.5,
+      .SeriesResistance = 1.0,
+      .BreakdownVoltage = 18.0,
+      .BreakdownCurrent = 5e-3,
+      .JunctionCapacitance = 100e-12,
+      .MaxForwardCurrent = 0.2,
+      .MaxPower = 1.0},
      ComponentType::ZENER_DIODE,
      LEDColor::NONE},
     {"Red",
