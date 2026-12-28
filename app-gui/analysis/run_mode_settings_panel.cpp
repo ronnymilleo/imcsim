@@ -7,6 +7,7 @@
 
 #include "analysis/analysis_inputs.h"
 #include "base/theme.h"
+#include "circuit/components/potentiometer.h"
 #include "imgui.h"
 #include "misc/cpp/imgui_stdlib.h"
 #include "results/parameter_step.h"
@@ -243,7 +244,7 @@ void RunModeSettingsPanel::DrawParameterPicker(ParameterStepSettings &step,
         if (!std::ranges::contains(steppable, part)) {
             continue;
         }
-        const bool is_pot = entry.Part->GetType() == Core::ComponentType::POTENTIOMETER;
+        const bool is_pot = Core::IsPotentiometer(entry.Part->GetType());
         const double value = entry.Part->GetValue();
         const std::string label =
             is_pot ? std::format("{} ({}{}, wiper)", part, Core::FormatValue(value), entry.Part->GetUnit())

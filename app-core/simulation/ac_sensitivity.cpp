@@ -5,6 +5,7 @@
 
 #include "simulation/ac_sensitivity.h"
 
+#include "circuit/components/potentiometer.h"
 #include "simulation/monte_carlo.h"
 #include "simulation/sensitivity.h"
 #include "spice/spice_text.h"
@@ -40,32 +41,46 @@ ACPartSensitivity MakePart(const Component &part, const ACElementFigures &figure
             .TolerancePercent = IsVaried(part) ? part.GetTolerance() : std::nullopt};
 }
 
+std::optional<double> AddOptionalAt(const std::optional<double> &sum,
+                                    const std::vector<std::optional<double>> &values,
+                                    const std::size_t index) {
+    if (!sum.has_value() || index >= values.size()) {
+        return std::nullopt;
+    }
+    const std::optional<double> &value = values[index];
+    if (!value.has_value()) {
+        return std::nullopt;
+    }
+    return *sum + *value;
+}
+
 /**
- * @brief   Both halves scale together with the total resistance, so their changes per 1 % add up, at the frequencies
- *          where both have a figure.
+ * @brief   All track halves scale together with the total resistance, so their changes per 1 % add up, at the
+ *          frequencies where every branch has a figure.
  */
 std::optional<ACPartSensitivity> MakePotentiometerPart(const Component &part, const ACElementFiguresByName &elements) {
     const std::string name = ToLower(part.GetName());
-    const auto first = elements.find(std::format("r-{}a", name));
-    const auto second = elements.find(std::format("r-{}b", name));
-    if (first == elements.end() || second == elements.end()) {
-        return std::nullopt;
-    }
-    const auto add = [](const std::vector<std::optional<double>> &one,
-                        const std::vector<std::optional<double>> &other) {
-        std::vector<std::optional<double>> sum;
-        for (std::size_t index = 0; index < one.size(); ++index) {
-            const bool has_both = one[index] && index < other.size() && other[index];
-            sum.push_back(has_both ? std::optional(*one[index] + *other[index]) : std::nullopt);
+    std::vector<const ACElementFigures *> branches;
+    for (const PotentiometerBranch &branch : GetPotentiometerBranches(part.GetType())) {
+        const auto found = elements.find(std::format("r-{}{}", name, branch.Suffix));
+        if (found == elements.end()) {
+            return std::nullopt;
         }
-        return sum;
-    };
-    return MakePart(
-        part,
-        {.Value = part.GetValue(),
-         .MagnitudeDecibelsPerPercent =
-             add(first->second.MagnitudeDecibelsPerPercent, second->second.MagnitudeDecibelsPerPercent),
-         .PhaseDegreesPerPercent = add(first->second.PhaseDegreesPerPercent, second->second.PhaseDegreesPerPercent)});
+        branches.push_back(&found->second);
+    }
+    const std::size_t count = branches.front()->MagnitudeDecibelsPerPercent.size();
+    std::vector<std::optional<double>> mag_sum(count, 0.0);
+    std::vector<std::optional<double>> phase_sum(count, 0.0);
+    for (std::size_t index = 0; index < count; ++index) {
+        for (const ACElementFigures *const figures : branches) {
+            mag_sum[index] = AddOptionalAt(mag_sum[index], figures->MagnitudeDecibelsPerPercent, index);
+            phase_sum[index] = AddOptionalAt(phase_sum[index], figures->PhaseDegreesPerPercent, index);
+        }
+    }
+    return MakePart(part,
+                    {.Value = part.GetValue(),
+                     .MagnitudeDecibelsPerPercent = std::move(mag_sum),
+                     .PhaseDegreesPerPercent = std::move(phase_sum)});
 }
 
 const char *InnerUnit(const char type_letter) {
@@ -129,7 +144,7 @@ std::optional<ACPartSensitivity> MakePartSensitivity(const Component &part, cons
     if (type == ComponentType::SUBCIRCUIT) {
         return MakeBlockPart(part, elements);
     }
-    if (type == ComponentType::POTENTIOMETER) {
+    if (IsPotentiometer(type)) {
         return MakePotentiometerPart(part, elements);
     }
     if (!HasSensitivity(type)) {

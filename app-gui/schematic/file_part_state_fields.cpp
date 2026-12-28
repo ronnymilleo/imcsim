@@ -289,7 +289,7 @@ std::expected<void, std::string> ReadChangeoverSwitchState(const nlohmann::json 
  * @brief   A potentiometer saved without a wiper keeps it in the middle, and without a taper stays linear.
  */
 void WriteWiper(const Core::Component &component, nlohmann::json &object) {
-    if (component.GetType() == Core::ComponentType::POTENTIOMETER) {
+    if (Core::IsPotentiometer(component.GetType())) {
         const auto &pot = static_cast<const Core::Potentiometer &>(component);
         object["wiper"] = pot.GetWiper();
         object["taper"] = Core::GetPotentiometerTaperName(pot.GetTaper());
@@ -297,7 +297,7 @@ void WriteWiper(const Core::Component &component, nlohmann::json &object) {
 }
 
 std::expected<void, std::string> ReadWiper(const nlohmann::json &object, Core::Component &component) {
-    if (component.GetType() != Core::ComponentType::POTENTIOMETER) {
+    if (!Core::IsPotentiometer(component.GetType())) {
         return {};
     }
     auto &pot = static_cast<Core::Potentiometer &>(component);

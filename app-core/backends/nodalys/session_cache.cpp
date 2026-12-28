@@ -19,6 +19,7 @@
 #include <format>
 #include <map>
 #include <set>
+#include <span>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -65,9 +66,10 @@ ReusableElements CollectReusableElements(const Circuit &circuit) {
             for (const ChangeoverBranch &branch : GetChangeoverBranches(type)) {
                 reusable.ValueTokens.emplace(std::format("R-{}{}", name, branch.Suffix), 3);
             }
-        } else if (type == ComponentType::POTENTIOMETER) {
-            reusable.ValueTokens.emplace(std::format("R-{}a", name), 3);
-            reusable.ValueTokens.emplace(std::format("R-{}b", name), 3);
+        } else if (IsPotentiometer(type)) {
+            for (const PotentiometerBranch &branch : GetPotentiometerBranches(type)) {
+                reusable.ValueTokens.emplace(std::format("R-{}{}", name, branch.Suffix), 3);
+            }
             reusable.Potentiometers.insert(name);
         } else if (type == ComponentType::LOGIC_INPUT
                    || (type == ComponentType::VOLTAGE_SOURCE
@@ -176,18 +178,30 @@ void AppendPotentiometerChanges(const Potentiometer &pot,
                                 const std::set<std::string> &changed,
                                 std::vector<Nodalys::LiveChange> &changes) {
     const std::string &name = pot.GetName();
-    if (!changed.contains(name) && !changed.contains(std::format("R-{}a", name))
-        && !changed.contains(std::format("R-{}b", name))) {
+    const std::span<const PotentiometerBranch> branches = GetPotentiometerBranches(pot.GetType());
+    const bool is_changed =
+        changed.contains(name) || std::ranges::any_of(branches, [&name, &changed](const PotentiometerBranch &branch) {
+            return changed.contains(std::format("R-{}{}", name, branch.Suffix));
+        });
+    if (!is_changed) {
         return;
     }
-    const double frac =
-        std::clamp(pot.GetEffectiveWiperFraction(), MIN_POTENTIOMETER_WIPER, 1.0 - MIN_POTENTIOMETER_WIPER);
-    changes.push_back({.Element = std::format("R-{}a", name),
-                       .Quantity = Nodalys::LiveQuantity::RESISTANCE,
-                       .Value = pot.GetValue() * frac});
-    changes.push_back({.Element = std::format("R-{}b", name),
-                       .Quantity = Nodalys::LiveQuantity::RESISTANCE,
-                       .Value = pot.GetValue() * (1.0 - frac)});
+    double first = 0.0;
+    double second = 0.0;
+    if (IsDualPotentiometer(pot.GetType())) {
+        first = pot.GetFirstTrackResistance();
+        second = pot.GetSecondTrackResistance();
+    } else {
+        const double frac =
+            std::clamp(pot.GetEffectiveWiperFraction(), MIN_POTENTIOMETER_WIPER, 1.0 - MIN_POTENTIOMETER_WIPER);
+        first = pot.GetValue() * frac;
+        second = pot.GetValue() * (1.0 - frac);
+    }
+    for (const PotentiometerBranch &branch : branches) {
+        changes.push_back({.Element = std::format("R-{}{}", name, branch.Suffix),
+                           .Quantity = Nodalys::LiveQuantity::RESISTANCE,
+                           .Value = branch.IsSecondTrack ? second : first});
+    }
 }
 
 void AppendChangeoverSwitchChanges(const ChangeoverSwitch &changeover,
@@ -229,7 +243,7 @@ void AppendPartValueChanges(const Component &part,
         changes.push_back({.Element = name,
                            .Quantity = Nodalys::LiveQuantity::DC_VOLTAGE,
                            .Value = static_cast<const LogicInput &>(part).GetVoltage()});
-    } else if (type == ComponentType::POTENTIOMETER) {
+    } else if (IsPotentiometer(type)) {
         AppendPotentiometerChanges(static_cast<const Potentiometer &>(part), changed, changes);
     }
 }

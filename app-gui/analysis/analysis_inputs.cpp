@@ -6,6 +6,7 @@
 
 #include "analysis/analysis_inputs.h"
 
+#include "circuit/components/potentiometer.h"
 #include "schematic/probing.h"
 #include "simulation/analysis_sources.h"
 #include <algorithm>
@@ -205,7 +206,7 @@ std::string GetParameterUnit(const Core::Circuit &circuit, const std::string &pa
     }
     for (const Core::CircuitEntry &entry : circuit.GetEntries()) {
         if (entry.Part->GetName() == part) {
-            return entry.Part->GetType() == Core::ComponentType::POTENTIOMETER ? std::string() : entry.Part->GetUnit();
+            return Core::IsPotentiometer(entry.Part->GetType()) ? std::string() : entry.Part->GetUnit();
         }
     }
     return "";

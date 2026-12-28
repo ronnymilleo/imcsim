@@ -94,11 +94,12 @@ enum class ComponentType {
     LINEAR_REGULATOR,
     CHARGE_PUMP,
     TPDT,
+    DUAL_POTENTIOMETER,
 };
 
 /// Last enumerator of ComponentType, which the table of traits in component.cpp is checked against: a new type goes
 /// before it, or this moves to the new type.
-constexpr ComponentType LAST_COMPONENT_TYPE = ComponentType::TPDT;
+constexpr ComponentType LAST_COMPONENT_TYPE = ComponentType::DUAL_POTENTIOMETER;
 
 /**
  * @enum    ComponentFamily

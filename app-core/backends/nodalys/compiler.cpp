@@ -13,6 +13,7 @@
 #include "circuit/components/behavioral_source.h"
 #include "circuit/components/changeover_switch.h"
 #include "circuit/components/controlled_source.h"
+#include "circuit/components/potentiometer.h"
 #include "circuit/components/subcircuit.h"
 #include "circuit/components/transfer_function_block.h"
 #include "circuit/spice_library.h"
@@ -25,10 +26,27 @@ namespace Core {
 
 namespace {
 
+void AddDualPotentiometer(Nodalys::CircuitBuilder &builder, const EntryContext &entry) {
+    const auto &pot = static_cast<const Potentiometer &>(entry.Part);
+    const double first = ComputeFirstTrackResistance(entry.Value, pot.GetEffectiveWiperFraction());
+    const double second = entry.Value - first;
+    for (const PotentiometerBranch &branch : GetPotentiometerBranches(entry.Type)) {
+        builder.AddResistor(std::format("R-{}{}", entry.Name, branch.Suffix),
+                            entry.Nodes[branch.FirstNode],
+                            entry.Nodes[branch.SecondNode],
+                            branch.IsSecondTrack ? second : first);
+    }
+}
+
 /**
- * @brief   Adds passive parts, lowering SPDT and DPDT changeover switches using netlist-matching branch names.
+ * @brief   Adds passive parts, lowering changeover switches and dual-gang potentiometers using netlist-matching branch
+ *          names.
  */
 std::expected<void, std::string> AddPassiveOrChangeover(Nodalys::CircuitBuilder &builder, const EntryContext &entry) {
+    if (IsDualPotentiometer(entry.Type)) {
+        AddDualPotentiometer(builder, entry);
+        return {};
+    }
     if (!IsChangeoverSwitch(entry.Type)) {
         return AddPassivePart(builder, entry);
     }
@@ -153,6 +171,7 @@ bool HasEffectiveValue(const ComponentType type) {
     case ComponentType::INDUCTOR:
     case ComponentType::VCC:
     case ComponentType::POTENTIOMETER:
+    case ComponentType::DUAL_POTENTIOMETER:
     case ComponentType::VCVS:
     case ComponentType::VCCS:
     case ComponentType::CCCS:

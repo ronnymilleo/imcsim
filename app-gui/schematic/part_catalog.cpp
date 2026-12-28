@@ -54,7 +54,8 @@ constexpr auto TOUCHSTONE_BLOCKS =
     std::to_array({ComponentType::TOUCHSTONE_TWO_PORT, ComponentType::TOUCHSTONE_ONE_PORT});
 constexpr auto TRANSFER_FUNCTIONS = std::to_array({ComponentType::LAPLACE_BLOCK, ComponentType::Z_DOMAIN_BLOCK});
 constexpr auto RF_BLOCK = std::to_array({ComponentType::RF_BLOCK});
-constexpr auto ADJUSTABLE = std::to_array({ComponentType::POTENTIOMETER, ComponentType::TRANSFORMER});
+constexpr auto ADJUSTABLE =
+    std::to_array({ComponentType::POTENTIOMETER, ComponentType::DUAL_POTENTIOMETER, ComponentType::TRANSFORMER});
 constexpr auto SWITCHES = std::to_array({ComponentType::SWITCH,
                                          ComponentType::PUSH_BUTTON,
                                          ComponentType::SPDT,

@@ -20,8 +20,7 @@ namespace Core {
  * @return  True for switches, push buttons, logic inputs and potentiometers, which the user sets by hand.
  */
 bool IsLiveChangeable(const ComponentType type) {
-    return IsSwitch(type) || IsChangeoverSwitch(type) || type == ComponentType::LOGIC_INPUT
-        || type == ComponentType::POTENTIOMETER;
+    return IsSwitch(type) || IsChangeoverSwitch(type) || type == ComponentType::LOGIC_INPUT || IsPotentiometer(type);
 }
 
 /**
@@ -58,14 +57,17 @@ std::vector<LiveChange> DescribeLiveChange(const Component &component) {
         const auto &input = static_cast<const LogicInput &>(component);
         return {{.Element = name, .Quantity = LiveQuantity::DC_VOLTAGE, .Value = input.GetVoltage()}};
     }
-    if (type == ComponentType::POTENTIOMETER) {
+    if (IsPotentiometer(type)) {
         const auto &pot = static_cast<const Potentiometer &>(component);
-        return {{.Element = std::format("R-{}a", name),
-                 .Quantity = LiveQuantity::RESISTANCE,
-                 .Value = pot.GetFirstTrackResistance()},
-                {.Element = std::format("R-{}b", name),
-                 .Quantity = LiveQuantity::RESISTANCE,
-                 .Value = pot.GetSecondTrackResistance()}};
+        const double first = pot.GetFirstTrackResistance();
+        const double second = pot.GetSecondTrackResistance();
+        std::vector<LiveChange> changes;
+        for (const PotentiometerBranch &branch : GetPotentiometerBranches(type)) {
+            changes.push_back({.Element = std::format("R-{}{}", name, branch.Suffix),
+                               .Quantity = LiveQuantity::RESISTANCE,
+                               .Value = branch.IsSecondTrack ? second : first});
+        }
+        return changes;
     }
     return {};
 }

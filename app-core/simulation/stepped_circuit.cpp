@@ -25,14 +25,14 @@ constexpr double ABSOLUTE_ZERO = -273.15;
  */
 bool IsSteppable(const ComponentType type) {
     return type == ComponentType::RESISTOR || type == ComponentType::CAPACITOR || type == ComponentType::INDUCTOR
-        || type == ComponentType::POTENTIOMETER;
+        || IsPotentiometer(type);
 }
 
 /**
  * @brief   Validates a stepped value for the target component (wiper in [0, 1], or positive passive value).
  */
 std::optional<std::string> ValidateParameterValue(const Component &part, const double value) {
-    if (part.GetType() == ComponentType::POTENTIOMETER) {
+    if (IsPotentiometer(part.GetType())) {
         if (!Potentiometer::IsValidWiper(value)) {
             return std::format("{} wiper must be between 0 and 1", part.GetName());
         }
@@ -61,7 +61,8 @@ std::unique_ptr<Component> CopyWithValue(const Component &part, const double val
         copy->SetValue(value);
         return copy;
     }
-    case ComponentType::POTENTIOMETER: {
+    case ComponentType::POTENTIOMETER:
+    case ComponentType::DUAL_POTENTIOMETER: {
         auto copy = std::make_unique<Potentiometer>(static_cast<const Potentiometer &>(part));
         copy->SetWiper(value);
         return copy;

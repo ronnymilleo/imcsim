@@ -6,6 +6,7 @@
 #include "windows/part_editor.h"
 
 #include "base/theme.h"
+#include "circuit/components/potentiometer.h"
 #include "schematic/element_factory.h"
 #include "schematic/live_input.h"
 #include "schematic/part_properties.h"
@@ -238,7 +239,7 @@ void PartEditor::DrawValuedPart(Core::Component &component) {
         ImGui::TextDisabled("The node starts a transient at this voltage; other analyses ignore it");
     } else if (type == Core::ComponentType::NODESET) {
         ImGui::TextDisabled("A guess the operating point starts from, not a held voltage");
-    } else if (type == Core::ComponentType::POTENTIOMETER) {
+    } else if (Core::IsPotentiometer(type)) {
         DrawWiper(static_cast<Core::Potentiometer &>(component), *m_Schematic);
     } else if (component.SupportsInitialCondition()) {
         DrawInitialCondition(component, m_Passives, *m_Schematic);

@@ -20,6 +20,7 @@
 #include "ui_elements/ui_current_source.h"
 #include "ui_elements/ui_diac.h"
 #include "ui_elements/ui_diode.h"
+#include "ui_elements/ui_dual_potentiometer.h"
 #include "ui_elements/ui_flip_flop.h"
 #include "ui_elements/ui_fuse.h"
 #include "ui_elements/ui_gate.h"
@@ -135,6 +136,7 @@ constexpr auto PARTS = std::to_array<PartInfo>({
     {Core::ComponentType::PIN, "Block pin"},
     {Core::ComponentType::LOOP_PROBE, "Loop probe"},
     {Core::ComponentType::POTENTIOMETER, "Potentiometer"},
+    {Core::ComponentType::DUAL_POTENTIOMETER, "Dual-gang potentiometer", "dual pot dual-gang stereo pot potentiometer"},
     {Core::ComponentType::SWITCH, "Switch"},
     {Core::ComponentType::PUSH_BUTTON, "Push button"},
     {Core::ComponentType::SPDT, "SPDT switch", "spdt toggle changeover selector single pole double throw"},
@@ -228,6 +230,7 @@ constexpr auto ELEMENT_FACTORIES = std::to_array<ElementFactory>({
     {.Type = Core::ComponentType::PIN, .Create = &MakeElement<UISubcircuitPin>},
     {.Type = Core::ComponentType::LOOP_PROBE, .Create = &MakeElement<UILoopProbe>},
     {.Type = Core::ComponentType::POTENTIOMETER, .Create = &MakeElement<UIPotentiometer>},
+    {.Type = Core::ComponentType::DUAL_POTENTIOMETER, .Create = &MakeElement<UIDualPotentiometer>},
     {.Type = Core::ComponentType::SWITCH, .Create = &MakeElement<UISwitch>},
     {.Type = Core::ComponentType::PUSH_BUTTON, .Create = &MakeElement<UISwitch>},
     {.Type = Core::ComponentType::SPDT, .Create = &MakeElement<UIChangeoverSwitch>},

@@ -68,6 +68,11 @@ TEST_CASE("FindParts ignores case, spaces and punctuation", "[element_factory]")
     CHECK(GUI::FindParts("3pdt") == std::vector{ComponentType::TPDT});
     CHECK(GUI::FindParts("changeover") == std::vector{ComponentType::SPDT, ComponentType::DPDT, ComponentType::TPDT});
     CHECK(GUI::FindParts("bypass") == std::vector{ComponentType::DPDT, ComponentType::TPDT});
+    CHECK(GUI::FindParts("dual pot") == std::vector{ComponentType::DUAL_POTENTIOMETER});
+    CHECK(GUI::FindParts("dual-gang") == std::vector{ComponentType::DUAL_POTENTIOMETER});
+    CHECK(GUI::FindParts("stereo pot") == std::vector{ComponentType::DUAL_POTENTIOMETER});
+    CHECK(GUI::FindParts("potentiometer")
+          == std::vector{ComponentType::POTENTIOMETER, ComponentType::DUAL_POTENTIOMETER});
     CHECK(GUI::FindParts("and") == std::vector{ComponentType::COMPANDER, ComponentType::AND, ComponentType::NAND});
     CHECK(GUI::FindParts("inverter") == std::vector{ComponentType::CHARGE_PUMP, ComponentType::NOT});
     CHECK(GUI::FindParts("clock") == std::vector{ComponentType::BBD_CLOCK_DRIVER, ComponentType::CLOCK});
@@ -96,7 +101,8 @@ TEST_CASE("FindParts ignores case, spaces and punctuation", "[element_factory]")
     }
     SECTION("an empty query lists every part") {
         const std::vector<ComponentType> all = GUI::FindParts("");
-        CHECK(all.size() == 74);
+        CHECK(all.size() == 75);
+        CHECK(std::ranges::contains(all, ComponentType::DUAL_POTENTIOMETER));
         CHECK(std::ranges::contains(all, ComponentType::BBD));
         CHECK(std::ranges::contains(all, ComponentType::BBD_CLOCK_DRIVER));
         CHECK(std::ranges::contains(all, ComponentType::COMPANDER));
