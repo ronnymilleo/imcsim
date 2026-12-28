@@ -238,11 +238,17 @@ std::expected<void, std::string> ReadSwitchState(const nlohmann::json &object, C
 }
 
 /**
- * @brief   A changeover switch saved without a throw state stays on Throw A.
+ * @brief   A changeover switch saved without a throw state stays on Throw A in two-position mode.
  */
 void WriteChangeoverSwitchState(const Core::Component &component, nlohmann::json &object) {
-    if (Core::IsChangeoverSwitch(component.GetType())) {
-        object["throw_b"] = static_cast<const Core::ChangeoverSwitch &>(component).IsThrowB();
+    if (!Core::IsChangeoverSwitch(component.GetType())) {
+        return;
+    }
+    const auto &changeover = static_cast<const Core::ChangeoverSwitch &>(component);
+    object["throw_b"] = changeover.IsThrowB();
+    if (changeover.IsCenterOff()) {
+        object["center_off"] = true;
+        object["position"] = Core::GetChangeoverPositionName(changeover.GetPosition());
     }
 }
 
@@ -250,14 +256,31 @@ std::expected<void, std::string> ReadChangeoverSwitchState(const nlohmann::json 
     if (!Core::IsChangeoverSwitch(component.GetType())) {
         return {};
     }
+    auto &changeover = static_cast<Core::ChangeoverSwitch &>(component);
+    bool is_center_off = false;
     bool is_throw_b = false;
-    const std::expected<bool, std::string> has_state =
+    std::string position_text;
+    const std::expected<bool, std::string> has_center_off =
+        ReadOptionalBool(object, "center_off", is_center_off, "has a center_off flag that is not true or false");
+    const std::expected<bool, std::string> has_throw_b =
         ReadOptionalBool(object, "throw_b", is_throw_b, "has a throw_b flag that is not true or false");
-    if (!has_state) {
-        return std::unexpected(has_state.error());
+    const std::expected<bool, std::string> has_position =
+        ReadOptionalString(object, "position", position_text, "has a position that is not text");
+    if (const std::expected<void, std::string> error = FirstError({has_center_off, has_throw_b, has_position});
+        !error) {
+        return error;
     }
-    if (*has_state) {
-        static_cast<Core::ChangeoverSwitch &>(component).SetThrowB(is_throw_b);
+    if (*has_center_off) {
+        changeover.SetCenterOff(is_center_off);
+    }
+    if (*has_position) {
+        const std::optional<Core::ChangeoverPosition> parsed = Core::ParseChangeoverPosition(position_text);
+        if (!parsed) {
+            return std::unexpected(std::format("has an unknown switch position \"{}\"", position_text));
+        }
+        changeover.SetPosition(*parsed);
+    } else if (*has_throw_b) {
+        changeover.SetThrowB(is_throw_b);
     }
     return {};
 }

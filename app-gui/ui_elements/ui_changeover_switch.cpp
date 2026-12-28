@@ -77,7 +77,7 @@ void UIChangeoverSwitch::DrawSymbol(SchematicCanvas &canvas,
         DrawPoleSymbol(canvas, view, center_y, color, style);
     }
     if (centers.size() > 1) {
-        const float lever_mid_y = IsThrowB() ? 0.5f * THROW_OFFSET_Y : -0.5f * THROW_OFFSET_Y;
+        const float lever_mid_y = 0.5f * GetLeverOffsetY();
         DrawGangingLine(canvas, view, centers.front() + lever_mid_y, centers.back() + lever_mid_y, color);
     }
 }
@@ -85,7 +85,7 @@ void UIChangeoverSwitch::DrawSymbol(SchematicCanvas &canvas,
 void UIChangeoverSwitch::DrawLabels(SchematicCanvas &canvas, const ViewTransform &view, const ImU32 color) const {
     const float offset_y = LabelOffsetY(PoleCount());
     DrawLabel(canvas, view, {0.0f, -offset_y}, {0.0f, -1.0f}, GetComponent().GetName(), color);
-    DrawLabel(canvas, view, {0.0f, offset_y}, {0.0f, 1.0f}, IsThrowB() ? "throw B" : "throw A", color);
+    DrawLabel(canvas, view, {0.0f, offset_y}, {0.0f, 1.0f}, GetPositionLabel(), color);
 }
 
 std::vector<GridPoint> UIChangeoverSwitch::GetLocalTerminals() const {
@@ -117,8 +117,33 @@ std::size_t UIChangeoverSwitch::PoleCount() const {
     return 1;
 }
 
-bool UIChangeoverSwitch::IsThrowB() const {
-    return static_cast<const Core::ChangeoverSwitch &>(GetComponent()).IsThrowB();
+float UIChangeoverSwitch::GetLeverOffsetY() const {
+    const auto &changeover = static_cast<const Core::ChangeoverSwitch &>(GetComponent());
+    switch (changeover.GetPosition()) {
+    case Core::ChangeoverPosition::THROW_A:
+        return -THROW_OFFSET_Y;
+    case Core::ChangeoverPosition::OFF:
+        return 0.0f;
+    case Core::ChangeoverPosition::THROW_B:
+    default:
+        return THROW_OFFSET_Y;
+    }
+}
+
+const char *UIChangeoverSwitch::GetPositionLabel() const {
+    const auto &changeover = static_cast<const Core::ChangeoverSwitch &>(GetComponent());
+    if (!changeover.IsCenterOff()) {
+        return changeover.IsThrowB() ? "throw B" : "throw A";
+    }
+    switch (changeover.GetPosition()) {
+    case Core::ChangeoverPosition::THROW_A:
+        return "A";
+    case Core::ChangeoverPosition::OFF:
+        return "OFF";
+    case Core::ChangeoverPosition::THROW_B:
+    default:
+        return "B";
+    }
 }
 
 void UIChangeoverSwitch::DrawPoleTerminals(SchematicCanvas &canvas,
@@ -146,7 +171,7 @@ void UIChangeoverSwitch::DrawPoleSymbol(SchematicCanvas &canvas,
                                         const SymbolStyle style) const {
     const float throw_a_y = center_y - THROW_OFFSET_Y;
     const float throw_b_y = center_y + THROW_OFFSET_Y;
-    const float active_y = IsThrowB() ? throw_b_y : throw_a_y;
+    const float active_y = center_y + GetLeverOffsetY();
 
     if (style == SymbolStyle::IEC) {
         // IEC 60617 draws a fixed blade perpendicular to each throw lead and a pivot dot on COM

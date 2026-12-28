@@ -209,32 +209,59 @@ void DrawSwitch(Core::Switch &contact, ElectromechanicalFields &fields, Schemati
 }
 
 /**
- * @brief   Selects Throw A or Throw B for all poles of an SPDT, DPDT or 3PDT switch.
+ * @brief   Selects Throw A, Throw B or (for center-off SPDT/DPDT) Off for all poles of a changeover switch.
  * @param[in,out] changeover  Changeover switch being edited.
  * @param[in,out] schematic   Notified of live or static state changes.
  */
 void DrawChangeoverSwitch(Core::ChangeoverSwitch &changeover, Schematic &schematic) {
-    const bool is_throw_b = changeover.IsThrowB();
+    if (Core::SupportsCenterOff(changeover.GetType())) {
+        bool is_center_off = changeover.IsCenterOff();
+        if (ImGui::Checkbox("Center-Off (On-Off-On)", &is_center_off)) {
+            changeover.SetCenterOff(is_center_off);
+            schematic.MarkLiveChanged(changeover);
+        }
+    }
+    const Core::ChangeoverPosition position = changeover.GetPosition();
+    const bool is_center_off = changeover.IsCenterOff();
     DrawFieldLabel("Position");
-    if (ImGui::RadioButton("Throw A", !is_throw_b) && is_throw_b) {
-        changeover.SetThrowB(false);
+    if (ImGui::RadioButton("Throw A", position == Core::ChangeoverPosition::THROW_A)
+        && position != Core::ChangeoverPosition::THROW_A) {
+        changeover.SetPosition(Core::ChangeoverPosition::THROW_A);
         schematic.MarkLiveChanged(changeover);
+    }
+    if (is_center_off) {
+        ImGui::SameLine();
+        if (ImGui::RadioButton("Off", position == Core::ChangeoverPosition::OFF)
+            && position != Core::ChangeoverPosition::OFF) {
+            changeover.SetPosition(Core::ChangeoverPosition::OFF);
+            schematic.MarkLiveChanged(changeover);
+        }
     }
     ImGui::SameLine();
-    if (ImGui::RadioButton("Throw B", is_throw_b) && !is_throw_b) {
-        changeover.SetThrowB(true);
+    if (ImGui::RadioButton("Throw B", position == Core::ChangeoverPosition::THROW_B)
+        && position != Core::ChangeoverPosition::THROW_B) {
+        changeover.SetPosition(Core::ChangeoverPosition::THROW_B);
         schematic.MarkLiveChanged(changeover);
     }
-    const char *active_throw = changeover.IsThrowB() ? "B" : "A";
+    const bool is_off = position == Core::ChangeoverPosition::OFF;
+    const char *active_throw = position == Core::ChangeoverPosition::THROW_B ? "B" : "A";
     switch (changeover.GetType()) {
     case Core::ComponentType::TPDT:
         ImGui::TextDisabled("All three poles switch together to %s", active_throw);
         break;
     case Core::ComponentType::DPDT:
-        ImGui::TextDisabled("Both poles switch together to %s", active_throw);
+        if (is_off) {
+            ImGui::TextDisabled("Both poles are open in center-off");
+        } else {
+            ImGui::TextDisabled("Both poles switch together to %s", active_throw);
+        }
         break;
     default:
-        ImGui::TextDisabled("Common connects to throw %s", active_throw);
+        if (is_off) {
+            ImGui::TextDisabled("Common is disconnected from both throws");
+        } else {
+            ImGui::TextDisabled("Common connects to throw %s", active_throw);
+        }
         break;
     }
 }

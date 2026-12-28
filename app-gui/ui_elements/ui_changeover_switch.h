@@ -33,7 +33,8 @@ protected:
 
 private:
     std::size_t PoleCount() const;
-    bool IsThrowB() const;
+    float GetLeverOffsetY() const;
+    const char *GetPositionLabel() const;
     void DrawPoleTerminals(SchematicCanvas &canvas, const ViewTransform &view, float center_y, ImU32 color) const;
     void DrawPoleSymbol(SchematicCanvas &canvas,
                         const ViewTransform &view,

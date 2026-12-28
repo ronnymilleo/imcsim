@@ -207,8 +207,12 @@ std::unordered_map<int, std::vector<int>> BuildSignalAdjacency(const Circuit &ci
         if (IsTwoTerminalSignalPart(type) && entry.Nodes.size() >= 2) {
             AddUndirectedSignalEdge(adjacency, entry.Nodes[0], entry.Nodes[1]);
         } else if (IsChangeoverSwitch(type)) {
+            const auto &changeover = static_cast<const ChangeoverSwitch &>(*entry.Part);
+            const ChangeoverPosition position = changeover.GetPosition();
             for (const ChangeoverBranch &branch : GetChangeoverBranches(type)) {
-                if (entry.Nodes.size() > branch.FirstNode && entry.Nodes.size() > branch.SecondNode) {
+                const bool is_closed = branch.IsThrowB ? (position == ChangeoverPosition::THROW_B)
+                                                       : (position == ChangeoverPosition::THROW_A);
+                if (is_closed && entry.Nodes.size() > branch.FirstNode && entry.Nodes.size() > branch.SecondNode) {
                     AddUndirectedSignalEdge(adjacency, entry.Nodes[branch.FirstNode], entry.Nodes[branch.SecondNode]);
                 }
             }
