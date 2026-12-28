@@ -882,6 +882,20 @@ constexpr auto EXAMPLES = std::to_array<Example>({
             "headroom on OUT.",
         .FileName = "guitar_graphic_eq_pedal.imcsim",
     },
+    {
+        .Title = "Guitar OTA compressor pedal (Ross/Dyna Comp)",
+        .Group = "Audio",
+        .Description =
+            "A 9 V single-supply closed-loop OTA compressor inspired by the Ross and MXR Dyna Comp: a 1N5817 "
+            "reverse-polarity Schottky diode and RC-filtered 4.5 V reference (VREF), a 2N5089 emitter-follower input "
+            "buffer, an input attenuator keeping the differential swing inside the linear range of a native LM13700 "
+            "OTA core (U1), a 2N5089 recovery buffer, a closed-loop feedback sidechain envelope detector with Sustain "
+            "(RV1), Attack (RV3), 1N4148 clamp/rectifier diodes and a 2N5089 shunt controlling I_ABC with a minimum "
+            "bias trickle floor, a logarithmic Level pot (RV2), a linear dry/wet Blend control (RV4), and a TL072 "
+            "output buffer. Runs natively on Nodalys: run the transient to inspect envelope compression on OUT and "
+            "I_ABC (or export WAV / Listen), or sweep input amplitude and adjust RV1-RV4 live.",
+        .FileName = "guitar_ota_compressor_pedal.imcsim",
+    },
 });
 
 } // namespace

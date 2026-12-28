@@ -1,7 +1,8 @@
 /**
  * @file    pedal_examples_tests.cpp
- * @brief   Validates the MXR Phase 90 phaser and Boss GE-7 graphic EQ pedal examples on Nodalys: loading, DC bias,
- *          notches, feedback and bias sensitivity, flat and V-curve EQ response, 9 V vs 18 V headroom, and WAV export.
+ * @brief   Validates the MXR Phase 90 phaser, Boss GE-7 graphic EQ, and Ross/Dyna Comp OTA compressor pedal examples
+ *          on Nodalys: loading, DC bias, notches, EQ response, 9 V vs 18 V headroom, closed-loop compression,
+ *          dynamic envelope, Blend control, and WAV export.
  */
 
 #include "circuit/circuit.h"
@@ -34,12 +35,16 @@ namespace {
 
 constexpr std::string_view PHASER_FILE = "guitar_phaser_pedal.imcsim";
 constexpr std::string_view EQ_FILE = "guitar_graphic_eq_pedal.imcsim";
+constexpr std::string_view COMPRESSOR_FILE = "guitar_ota_compressor_pedal.imcsim";
 constexpr double EXPECTED_PHASER_VREF_VOLTS = 4.5;
 constexpr double EXPECTED_PHASER_VZENER_VOLTS = 5.0;
 constexpr double BIAS_TOLERANCE_VOLTS = 0.25;
 constexpr double MIN_NOTCH_PROMINENCE_DB = 8.0;
 constexpr double FLAT_TOLERANCE_DB = 1.5;
 constexpr double MIN_BAND_RANGE_DB = 18.0;
+constexpr double COMPRESSOR_WEAK_AMP_VOLTS = 0.05;
+constexpr double COMPRESSOR_STRONG_AMP_VOLTS = 0.40;
+constexpr double MIN_COMPRESSION_RATIO = 2.0;
 
 /**
  * @struct  Notch
@@ -116,11 +121,32 @@ void SetSourceAmplitude(GUI::Schematic &schematic, const std::string_view name, 
     source.SetAC(ac);
 }
 
-void CheckNoSoaWarnings(const std::vector<std::string> &warnings) {
-    for (const std::string &warning : warnings) {
-        INFO(warning);
-        CHECK_FALSE(warning.contains("exceeds its"));
+void SetSourcePwlBurst(GUI::Schematic &schematic,
+                       const std::string_view name,
+                       const double frequency_hz,
+                       const double sample_step_s,
+                       const double duration_s) {
+    std::vector<Core::PWLPoint> points;
+    const std::size_t count = static_cast<std::size_t>(std::floor(duration_s / sample_step_s)) + 1;
+    points.reserve(count);
+    const double omega = 2.0 * std::numbers::pi * frequency_hz;
+    for (std::size_t i = 0; i < count; ++i) {
+        const double t = static_cast<double>(i) * sample_step_s;
+        double amp = COMPRESSOR_WEAK_AMP_VOLTS;
+        if (t >= 0.10 && t < 0.20) {
+            amp = COMPRESSOR_STRONG_AMP_VOLTS;
+        }
+        points.push_back({.Time = t, .Value = amp * std::sin(omega * t)});
     }
+    auto &source = static_cast<Core::VoltageSource &>(FindComponent(schematic, name));
+    source.SetSourceType(Core::Source::SourceType::PWL);
+    source.SetPWL({.Points = points});
+}
+
+double FindCurrentOrFail(const std::vector<Core::ComponentCurrent> &currents, const std::string_view name) {
+    const auto found = std::ranges::find(currents, name, &Core::ComponentCurrent::Name);
+    REQUIRE(found != currents.end());
+    return found->Current;
 }
 
 double ComputeWindowMean(const std::vector<double> &times,
@@ -137,6 +163,31 @@ double ComputeWindowMean(const std::vector<double> &times,
     }
     REQUIRE(count > 0);
     return sum / static_cast<double>(count);
+}
+
+double ComputeWindowRmsAc(const std::vector<double> &times,
+                          const std::vector<double> &values,
+                          const double start_time,
+                          const double end_time) {
+    const double mean = ComputeWindowMean(times, values, start_time, end_time);
+    double sum_sq = 0.0;
+    std::size_t count = 0;
+    for (std::size_t i = 0; i < times.size(); ++i) {
+        if (times[i] >= start_time && times[i] <= end_time) {
+            const double centered = values[i] - mean;
+            sum_sq += centered * centered;
+            ++count;
+        }
+    }
+    REQUIRE(count > 0);
+    return std::sqrt(sum_sq / static_cast<double>(count));
+}
+
+void CheckNoSoaWarnings(const std::vector<std::string> &warnings) {
+    for (const std::string &warning : warnings) {
+        INFO(warning);
+        CHECK_FALSE(warning.contains("exceeds its"));
+    }
 }
 
 double ComputeBandPeakToPeak(const std::vector<double> &times,
@@ -508,4 +559,140 @@ TEST_CASE("Boss GE-7 stays cleaner on 18 V rail than 9 V rail under high-level i
     CHECK(thd_18v < 5.0);
     CHECK(thd_9v > thd_18v * 3.0);
     CHECK(pp_18v > pp_9v + 1.5);
+}
+
+TEST_CASE("Ross/Dyna Comp OTA compressor biases cleanly, has clean passband, and exports WAV audio",
+          "[pedal_examples]") {
+    const TestSupport::NodalysInUse guard;
+    GUI::Schematic schematic;
+    OpenExampleOrFail(COMPRESSOR_FILE, schematic);
+
+    const std::size_t vref_node = FindNetNode(schematic, "VREF");
+    const std::size_t iabc_node = FindNetNode(schematic, "I_ABC");
+    const std::size_t out_node = FindNetNode(schematic, "OUT");
+
+    const Core::OperatingPointRun op_run = Core::RunOperatingPoint(schematic.GetCircuit());
+    INFO((op_run.Result ? std::string{} : op_run.Result.error()));
+    REQUIRE(op_run.Result.has_value());
+    CheckNoSoaWarnings(op_run.Result->Warnings);
+    const double vref = op_run.Result->NodeVoltages[vref_node];
+    const double v_iabc = op_run.Result->NodeVoltages[iabc_node];
+    const double i_iabc = FindCurrentOrFail(op_run.Result->Currents, "U1.IABC");
+    INFO("OTA Comp OP: VREF=" << vref << " V, V(I_ABC)=" << v_iabc << " V, I(U1.IABC)=" << i_iabc * 1e6 << " uA");
+    CHECK_THAT(vref, WithinAbs(EXPECTED_PHASER_VREF_VOLTS, BIAS_TOLERANCE_VOLTS));
+    CHECK(v_iabc > 1.0);
+    CHECK(i_iabc > 100e-6);
+
+    const Core::ACSweepSettings &ac_settings = schematic.GetSimulationSettings().ACSweep;
+    const Core::ACSweepRun ac_run = Core::RunACSweep(schematic.GetCircuit(), ac_settings);
+    INFO((ac_run.Result ? std::string{} : ac_run.Result.error()));
+    REQUIRE(ac_run.Result.has_value());
+    const double gain_440 = MagnitudeAtFrequency(*ac_run.Result, out_node, 440.0);
+    const double gain_100 = MagnitudeAtFrequency(*ac_run.Result, out_node, 100.0);
+    const double gain_4k = MagnitudeAtFrequency(*ac_run.Result, out_node, 4000.0);
+    const double gain_20k = MagnitudeAtFrequency(*ac_run.Result, out_node, 20000.0);
+    INFO("OTA Comp AC: 100Hz=" << gain_100 << " dB, 440Hz=" << gain_440 << " dB, 4kHz=" << gain_4k
+                               << " dB, 20kHz=" << gain_20k << " dB");
+    CHECK(gain_440 > 12.0);
+    CHECK(std::abs(gain_100 - gain_440) < 3.0);
+    CHECK(std::abs(gain_4k - gain_440) < 3.0);
+    CHECK(gain_20k < gain_440);
+
+    const Core::TransientSettings &tran_settings = schematic.GetSimulationSettings().Transient;
+    const Core::TransientRun tran_run = Core::RunTransient(schematic.GetCircuit(), tran_settings);
+    INFO((tran_run.Result ? std::string{} : tran_run.Result.error()));
+    REQUIRE(tran_run.Result.has_value());
+    CheckNoSoaWarnings(tran_run.Result->Warnings);
+    CHECK(tran_run.Result->Times.size() <= static_cast<std::size_t>(GUI::DEFAULT_WINDOW_POINTS));
+    const double out_mean =
+        ComputeWindowMean(tran_run.Result->Times, tran_run.Result->NodeVoltages[out_node], 0.20, 0.35);
+    const double out_pp =
+        ComputeBandPeakToPeak(tran_run.Result->Times, tran_run.Result->NodeVoltages[out_node], 0.20, 0.35);
+    INFO("OTA Comp default tran: OUT mean=" << out_mean << " V, OUT swing=" << out_pp << " Vpp");
+    CHECK(std::abs(out_mean) < 0.05);
+    CHECK(out_pp > 0.5);
+    VerifyWavExport(*tran_run.Result, out_node);
+}
+
+TEST_CASE("Ross/Dyna Comp compresses steady-state level, drops I_ABC, tracks dynamic bursts, and blends dry/wet",
+          "[pedal_examples]") {
+    const TestSupport::NodalysInUse guard;
+    GUI::Schematic schematic;
+    OpenExampleOrFail(COMPRESSOR_FILE, schematic);
+    const std::size_t out_node = FindNetNode(schematic, "OUT");
+    const std::size_t iabc_node = FindNetNode(schematic, "I_ABC");
+    const Core::TransientSettings steady_settings{.StopTime = 0.20, .TimeStep = 50e-6};
+    const double input_step_db = 20.0 * std::log10(COMPRESSOR_STRONG_AMP_VOLTS / COMPRESSOR_WEAK_AMP_VOLTS);
+
+    const auto measure_steady = [&](const double amp_volts) {
+        SetSourceAmplitude(schematic, "Vin1", amp_volts);
+        const Core::TransientRun run = Core::RunTransient(schematic.GetCircuit(), steady_settings);
+        INFO((run.Result ? std::string{} : run.Result.error()));
+        REQUIRE(run.Result.has_value());
+        CheckNoSoaWarnings(run.Result->Warnings);
+        const double out_rms = ComputeWindowRmsAc(run.Result->Times, run.Result->NodeVoltages[out_node], 0.14, 0.20);
+        const double iabc_v_mean =
+            ComputeWindowMean(run.Result->Times, run.Result->NodeVoltages[iabc_node], 0.14, 0.20);
+        const auto iabc_trace = std::ranges::find(run.Result->Currents, "U1.IABC", &Core::ComponentTrace::Name);
+        REQUIRE(iabc_trace != run.Result->Currents.end());
+        const double iabc_i_mean = ComputeWindowMean(run.Result->Times, iabc_trace->Values, 0.14, 0.20);
+        return std::tuple{out_rms, iabc_v_mean, iabc_i_mean};
+    };
+
+    // Wet (RV4 = 1.0): strong closed-loop compression and clear I_ABC drop
+    SetPotWiper(schematic, "RV4", 1.0);
+    const auto [wet_weak_rms, wet_weak_v, wet_weak_i] = measure_steady(COMPRESSOR_WEAK_AMP_VOLTS);
+    const auto [wet_strong_rms, wet_strong_v, wet_strong_i] = measure_steady(COMPRESSOR_STRONG_AMP_VOLTS);
+    const double wet_delta_db = 20.0 * std::log10(wet_strong_rms / wet_weak_rms);
+    const double wet_ratio = input_step_db / wet_delta_db;
+    INFO("OTA Comp wet: weak=" << wet_weak_rms << " Vrms (Iabc=" << wet_weak_i * 1e6 << " uA, V=" << wet_weak_v
+                               << " V) | strong=" << wet_strong_rms << " Vrms (Iabc=" << wet_strong_i * 1e6
+                               << " uA, V=" << wet_strong_v << " V) | dIn=" << input_step_db
+                               << " dB, dOut=" << wet_delta_db << " dB, ratio=" << wet_ratio << ":1");
+    CHECK(wet_strong_i < wet_weak_i * 0.65);
+    CHECK(wet_strong_v > 1.0);
+    CHECK(wet_strong_i > 10e-6);
+    CHECK(wet_delta_db < input_step_db / MIN_COMPRESSION_RATIO);
+    CHECK(wet_ratio >= MIN_COMPRESSION_RATIO);
+
+    // Dry (RV4 = 0.0): passes uncompressed ~+18 dB step
+    SetPotWiper(schematic, "RV4", 0.0);
+    const Core::ACSweepRun dry_ac = Core::RunACSweep(schematic.GetCircuit(), schematic.GetSimulationSettings().ACSweep);
+    REQUIRE(dry_ac.Result.has_value());
+    const double dry_ac_440 = MagnitudeAtFrequency(*dry_ac.Result, out_node, 440.0);
+    const auto [dry_weak_rms, dry_weak_v, dry_weak_i] = measure_steady(COMPRESSOR_WEAK_AMP_VOLTS);
+    const auto [dry_strong_rms, dry_strong_v, dry_strong_i] = measure_steady(COMPRESSOR_STRONG_AMP_VOLTS);
+    const double dry_delta_db = 20.0 * std::log10(dry_strong_rms / dry_weak_rms);
+    INFO("OTA Comp dry: AC@440=" << dry_ac_440 << " dB | weak=" << dry_weak_rms << " Vrms | strong=" << dry_strong_rms
+                                 << " Vrms | dOut=" << dry_delta_db << " dB");
+    CHECK_THAT(dry_delta_db, WithinAbs(input_step_db, 1.0));
+
+    // Dynamic transient burst (weak -> strong -> weak): attack drops I_ABC and release recovers it
+    SetPotWiper(schematic, "RV4", 1.0);
+    SetSourcePwlBurst(schematic, "Vin1", 440.0, 200e-6, 0.35);
+    const Core::TransientRun burst_run =
+        Core::RunTransient(schematic.GetCircuit(), {.StopTime = 0.35, .TimeStep = 50e-6});
+    INFO((burst_run.Result ? std::string{} : burst_run.Result.error()));
+    REQUIRE(burst_run.Result.has_value());
+    CheckNoSoaWarnings(burst_run.Result->Warnings);
+    const auto burst_iabc = std::ranges::find(burst_run.Result->Currents, "U1.IABC", &Core::ComponentTrace::Name);
+    REQUIRE(burst_iabc != burst_run.Result->Currents.end());
+    const double i_pre = ComputeWindowMean(burst_run.Result->Times, burst_iabc->Values, 0.06, 0.095);
+    const double i_attack = ComputeWindowMean(burst_run.Result->Times, burst_iabc->Values, 0.14, 0.195);
+    const double i_recover = ComputeWindowMean(burst_run.Result->Times, burst_iabc->Values, 0.28, 0.34);
+    const double out_pre =
+        ComputeWindowRmsAc(burst_run.Result->Times, burst_run.Result->NodeVoltages[out_node], 0.06, 0.095);
+    const double out_sustain =
+        ComputeWindowRmsAc(burst_run.Result->Times, burst_run.Result->NodeVoltages[out_node], 0.14, 0.195);
+    const double burst_dc =
+        ComputeWindowMean(burst_run.Result->Times, burst_run.Result->NodeVoltages[out_node], 0.25, 0.35);
+    const double burst_delta_db = 20.0 * std::log10(out_sustain / out_pre);
+    INFO("OTA Comp burst: Iabc pre=" << i_pre * 1e6 << " uA, attack=" << i_attack * 1e6
+                                     << " uA, recover=" << i_recover * 1e6 << " uA | out pre=" << out_pre
+                                     << " Vrms, sustain=" << out_sustain << " Vrms, dOut=" << burst_delta_db
+                                     << " dB, DC=" << burst_dc << " V");
+    CHECK(i_attack < i_pre * 0.65);
+    CHECK(i_recover > i_attack * 1.25);
+    CHECK(burst_delta_db < input_step_db / MIN_COMPRESSION_RATIO);
+    CHECK(std::abs(burst_dc) < 0.05);
 }
