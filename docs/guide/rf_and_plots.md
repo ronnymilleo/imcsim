@@ -63,6 +63,9 @@ window):
 
 ## Audio Export & Audition
 
+For a full walkthrough covering WAV import, cabinet IRs, and export settings, see the
+[Audio WAV Tutorial](../audio_tutorial.md).
+
 On the **Transient** tab, any measured voltage, current, or math trace can be exported as a WAV file or auditioned
 directly through SDL3:
 

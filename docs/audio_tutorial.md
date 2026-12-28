@@ -1,0 +1,180 @@
+# Simulating Audio with WAV Files
+
+This tutorial walks through running a real audio recording through an **imcsim** circuit, auditioning the dry and
+processed signals inside the app, shaping the output with a guitar cabinet impulse response (IR), and exporting the
+result as a WAV file.
+
+For reference details on every waveform, plot control and model, see the [documentation hub](README.md),
+[Passives & Sources](models/passive_and_sources.md), and [RF, Plots & Measurements](guide/rf_and_plots.md).
+
+## 1. Prepare a WAV clip
+
+The **PWL** importer accepts uncompressed **RIFF/WAVE** files (`.wav`):
+
+- **Supported encodings**: `8`, `16`, `24`, or `32`-bit PCM, `32` or `64`-bit IEEE float, and
+  `WAVE_FORMAT_EXTENSIBLE` wrappers for those PCM/float formats. Compressed files (such as MP3, FLAC, or ADPCM) are
+  rejected.
+- **Channels**: Mono and multi-channel files are both accepted. Multi-channel recordings are averaged to mono without
+  changing overall amplitude.
+- **Amplitude normalization**: PCM samples are decoded into `[-1, 1]` and float samples keep their file-native
+  values (which must be finite). Every sample is then multiplied by the **Peak** field before being stored as PWL
+  points.
+- **Hard limits**: At least `2` frames and at most `10,000,000` frames per file (~`226.8 s` at `44.1 kHz`, or
+  ~`208.3 s` at `48 kHz`).
+
+> **Recommended clip length**: Use a **`0.5`–`3 s`** clip while tweaking circuits. Every audio sample becomes a PWL
+> breakpoint in the simulation and a JSON entry inside the `.imcsim` file, so shorter clips simulate much faster and
+> keep saved schematics small.
+
+If you do not have a WAV clip handy, the **Load preset...** menu in the **PWL** editor includes three built-in test
+signals scaled by the same **Peak** field:
+
+- **Guitar chord (A major)** — synthesized damped A2–E4 chord (`0.25 s` at `16 kHz`)
+- **Guitar note (A3, 3 s)** — recorded clean electric guitar note (`3.0 s` at `44.1 kHz`, CC0)
+- **Log chirp (80 Hz - 8 kHz)** — Hann-faded logarithmic sweep (`0.20 s` at `16 kHz`)
+
+## 2. Load an audio example and import your WAV
+
+Open one of the ready-made circuits from **File > Examples > Audio**:
+
+- **`Guitar distortion pedal`** — A 9 V single-supply overdrive/distortion pedal with a `2N5458` JFET buffer, op-amp
+  clipping stage, **Drive** (`RV1`), **Tone** (`RV2`) and **Level** (`RV3`) potentiometers, a silicon diode / LED
+  selector (`SW2`), and a DPDT true-bypass switch (`SW1`). Runs on both **Nodalys** and **ngspice** (Nodalys lets
+  you adjust pots and switches live).
+- **`Single-ended Class-A tube guitar amplifier`** — A `12AX7` triode preamp driving an `EL84` power pentode into a
+  25:1 output transformer and 8 Ω speaker load. Runs natively on **Nodalys** only (`ngspice` refuses vacuum tubes).
+
+Other circuits under **File > Examples > Audio** work the same way, including `Guitar tone stacks (Fender, Marshall,
+Vox)`, `Guitar BBD chorus pedal`, `Guitar BBD analog delay pedal`, `Guitar BBD flanger pedal`, `Guitar phaser pedal
+(MXR Phase 90)`, and `Guitar 7-band graphic EQ pedal (Boss GE-7)`.
+
+To replace the built-in test sine wave with your audio clip:
+
+1. Double-click the input voltage source **`Vin1`** (or select it and press `Enter`) to open its properties.
+2. Switch the waveform radio button from **AC** to **PWL**.
+3. Set the **Peak** field *before* importing so the samples are scaled to a realistic circuit level (the default is
+   `1 V`, and the value must be positive):
+   - **Passive guitar pickup (soft to hard picking)**: `0.1` to `0.5 V` (`100m` to `500m`). The distortion pedal
+     starts with a `0.35 V` sine and the tube amp starts with a `0.1 V` sine.
+   - **Consumer line level (`-10 dBV`)**: ~`0.45 V` peak.
+   - **Professional line level (`+4 dBu`)**: ~`1.74 V` peak.
+4. Click **Import WAV...** and choose your `.wav` file (or click **Load preset...** and select **`Guitar note (A3,
+   3 s)`** or **`Guitar chord (A major)`**).
+
+Changing **Peak** does not rescale points that are already loaded; if you want a different input level, change
+**Peak** and import the WAV (or pick the preset) again.
+
+### How PWL audio is stored in `.imcsim`
+
+Imported points are embedded directly inside the schematic file as a JSON `"pwl"` array of `{"time", "value"}` pairs,
+so the schematic does not depend on the original `.wav` file afterward.
+
+When a source holds **`64` points or fewer**, you can edit them directly in the **Points** text field. Once a source
+exceeds `64` points, the editor collapses the list into a compact summary (for example, `44100 points (0 to 1s, -0.35
+to 0.35V)`) and shows a **Reset points** button. Clicking **Reset points** clears the imported audio and restores the
+default three-point PWL waveform so you can start over cleanly.
+
+## 3. Configure Transient analysis for audio
+
+Click the analysis button in the command bar (before **Live** and **Run**), select **Transient**, and configure:
+
+- **`Stop time`**: Click **Suggest** to match the full span of the imported PWL clip automatically, or enter a
+  shorter duration (such as `0.25`–`1` s) while dialing in gain and tone.
+- **`Time step`**: Set a maximum step appropriate for audio waveforms and nonlinear clipping:
+  - **`10u`–`25u` s** works well for most audio circuits. At `44.1 kHz` one sample period is ~`22.7 µs`, so `10u`–`20u`
+    captures diode knees and tube saturation cleanly without missing fast transients.
+  - Use **`50u` s** (the default in the tube amp example) for quick drafts on slower clips, then tighten to `10u`–`20u`
+    for final renders.
+- **Engine choice**:
+  - Use **Nodalys** for vacuum tube amps, BBD pedals, or whenever you want live knob/switch tweaking during playback.
+  - Both **Nodalys** and **ngspice** run the `Guitar distortion pedal` example.
+- **Probes for dry/wet A/B**: Both examples already probe **`IN`** (dry) and **`OUT`** (wet). Press `P` to add extra
+  node voltage probes on intermediate stages (for example **`CLIP`** on the distortion pedal or **`PRE_OUT`** on the
+  tube amp) so you can compare them directly in the audio strip.
+
+Press `F5` (or click **Run**) to simulate.
+
+## 4. Audition directly in the app
+
+After the transient finishes, use the audio audition strip directly beneath the transient playback bar on the
+**Transient** tab:
+
+- **Listen / Stop**: Plays the selected trace at `1.0x` real-time speed through SDL3 audio. Playback resamples to
+  `44.1 kHz` mono float, uses linear interpolation, removes the DC offset, and peak-normalizes to `-1.0 dBFS`.
+- **Trace selector**: Pick any measured voltage, current, or math channel (for example `V(IN)` vs `V(OUT)`). Switch
+  traces *while playing* to restart immediately on the new node for dry/wet A/B comparison.
+- **Span selector**: Choose **`Whole run`** or **`Visible / cursor`**. Zoom into a riff or place cursors A & B to
+  audition just that section; switching spans while playing updates playback right away.
+- **Loop**: Repeats the selected span continuously and can be toggled live without restarting.
+- **Mute**: Silences the output immediately while keeping playback and the playhead running.
+- **Volume slider (`0%`–`100%`)**: Adjusts output level live.
+- **Peak readout**: Displays the pre-normalization AC peak and target headroom (for example `Peak 1.2V -> -1 dBFS`, or
+  `Silent` for a flat trace).
+- **Playhead tracking**: While audio plays, the shared transient playhead moves across the plot and schematic in sync
+  with the audio stream. Playback stops automatically if you start a new simulation or replace the transient results.
+
+## 5. Apply Cabinet / Amp IR convolution
+
+The second row of the audition strip adds optional impulse response convolution—ideal for taming harsh diode clipping
+or direct tube power-amp output across a speaker load resistor:
+
+- **When to use it**: Turn **Cab IR** on when listening to direct distortion/overdrive outputs or the 8 Ω load of the
+  tube amp, where a real guitar speaker cabinet rolls off fizzy highs and shapes the midrange. Leave it off when
+  checking pure circuit behavior, clean buffers, or delay/chorus timing.
+- **Bundled default**: **imcsim** ships with a CC0 1.0 **`4x12 British (Greenback SM57)`** cabinet IR (`48 kHz`,
+  24-bit mono PCM, ~`199 ms`). It starts **loaded and bypassed** (`Cab IR` unchecked) so circuits sound uncolored
+  until you enable it.
+- **Controls**:
+  - **Cab IR**: Enables or bypasses convolution. Toggle it *while playing* for instant dry/wet comparison.
+  - **Load IR...**: Loads any custom uncompressed mono or stereo `.wav` impulse response (`8`/`16`/`24`/`32`-bit PCM
+    or `32`/`64`-bit IEEE float, including `WAVE_FORMAT_EXTENSIBLE`).
+  - **Default**: Restores and enables the bundled `4x12 British (Greenback SM57)` IR (disabled when the built-in IR
+    is already active).
+  - **Clear**: Unloads the IR completely and plays dry.
+- **Processing & limits**:
+  - IRs must be non-silent, contain only finite samples, have at least `1` frame, and be at most **`2.0 s`** long
+    (and at most `10,000,000` frames).
+  - When an IR's sample rate differs from the playback or export rate, it is resampled using Blackman-windowed sinc
+    interpolation that preserves DC gain and passband magnitude `|H(f)|`.
+  - Convolution runs via overlap-add FFT *after* DC offset removal and *before* peak normalization or scaling, and is
+    truncated to the original trace length so timing and playhead alignment never drift.
+
+## 6. Export processed audio (`Export...` > `Save WAV...`)
+
+On the **Transient** tab, click **Export...** at the right of the Output tab bar and choose **Save WAV...** to open
+the **Export WAV audio** modal:
+
+| Control | Options / Default | What it does |
+| :--- | :--- | :--- |
+| **Trace** | Any probed voltage, current, or math channel | Selects the trace to render into a mono `.wav` file |
+| **Span** | **Whole run** (default) or **Visible / cursor span** | Exports the entire transient or only the zoomed/cursor region |
+| **Sample rate** | **`44.1 kHz`** (default) or **`48 kHz`** | Uniform output sample rate |
+| **Bit depth** | **`16-bit PCM`** (default) or **`32-bit float`** | Integer PCM for broad compatibility, or float for headroom and DAW post-processing |
+| **Interpolation** | **`Linear`** (default) or **`Cubic`** | Resamples the non-uniform solver timeline; **Cubic** uses monotone PCHIP slopes to avoid overshoot |
+| **Remove DC offset** | Checked by default | Subtracts the resampled mean before convolution and scaling |
+| **Apply cabinet IR** | Initialized from the audition strip's **Cab IR** toggle | Convolves the export with the currently loaded IR (disabled when **No IR loaded**) |
+| **Scaling** | **Peak normalize** (default) or **Fixed full scale** | Normalizes the trace peak or divides by a fixed voltage/current reference |
+| **Headroom (dBFS)** | Default **`-1.00`** (`Peak normalize`) | Target peak level in dBFS; must be finite and `<= 0` |
+| **Full scale (`<unit>`)** | Default **`1.0`** (`Fixed full scale`) | Value that maps to `0 dBFS`; samples outside `[-1, 1]` are clamped and counted |
+
+Before saving, the modal shows a live preview of the output sample count (or a red warning such as `Warning: N of M
+samples will clip` under **Fixed full scale**). Exported files are mono RIFF/WAVE and share the `10,000,000` sample
+limit (and the standard 4 GiB RIFF size limit). Click **Save WAV...** to choose the output path.
+
+## 7. Practical tips & troubleshooting
+
+- **Long clips and large `.imcsim` files**: Because every PWL point is stored inline as JSON, a 1 s `44.1 kHz` stereo
+  clip averaged to mono creates `44,100` JSON entries (several megabytes). Trim clips to the phrase you need (`0.5`–`3
+  s`) or downsample to `16`–`22.05 kHz` if you are testing bass/midrange circuits and want smaller schematic files.
+- **DC offset on biased nodes**: Single-supply pedal nodes such as `CLIP` or `PRE_OUT` sit on top of a DC bias (for
+  example `4.5 V` or `120+ V`). Keep **Remove DC offset** checked during WAV export (it is always on in **Listen**)
+  so bias voltage does not consume all headroom or produce a click at playback start/end.
+- **Clipping and headroom**: Use **Peak normalize** with `-1.00 dBFS` headroom for everyday renders. Switch to **Fixed
+  full scale** only when you want to compare absolute output levels between multiple exports (for example before and
+  after toggling `SW2` from silicon diodes to LEDs); watch the modal's clipping warning and raise **Full scale** if
+  needed, or export as **32-bit float**.
+- **Pair with the Spectrum tab**: Open the **Spectrum** tab after running a transient to inspect the harmonic profile
+  and **THD** of the exact same probed trace over the visible or cursor span. Compare `V(IN)` vs `V(OUT)` on the
+  distortion pedal or tube amp to see how even and odd harmonics develop as you raise **Peak** or **Drive**.
+- **Missing audio output in Listen**: If **Listen** is disabled, hover it to view the tooltip (for example, no audio
+  playback device detected, a simulation is currently running, or no trace is measured).
