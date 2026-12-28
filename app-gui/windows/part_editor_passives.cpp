@@ -193,7 +193,8 @@ void DrawWiper(Core::Potentiometer &pot, Schematic &schematic) {
     if (ImGui::BeginCombo("##taper", Core::GetPotentiometerTaperLabel(current_taper))) {
         for (const Core::PotentiometerTaper candidate : {Core::PotentiometerTaper::LINEAR,
                                                          Core::PotentiometerTaper::LOGARITHMIC,
-                                                         Core::PotentiometerTaper::REVERSE_LOG}) {
+                                                         Core::PotentiometerTaper::REVERSE_LOG,
+                                                         Core::PotentiometerTaper::W_TAPER}) {
             if (ImGui::Selectable(Core::GetPotentiometerTaperLabel(candidate), candidate == current_taper)
                 && candidate != current_taper) {
                 pot.SetTaper(candidate);

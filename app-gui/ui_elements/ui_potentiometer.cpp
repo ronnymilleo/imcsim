@@ -47,7 +47,7 @@ void UIPotentiometer::DrawSymbol(SchematicCanvas &canvas,
 }
 
 /**
- * @brief   One line with the name, value, optional taper code (A/C) and wiper position, such as "RV1 10k 25%" or
+ * @brief   One line with the name, value, optional taper code (A/C/W) and wiper position, such as "RV1 10k 25%" or
  *          "RV1 10k A 25%", so that the parts of the label never overlap whichever way the part is turned.
  * @param[in,out] canvas  Where it is drawn: the editor window or an exported image.
  * @param[in]     view    Transform of the current frame.
@@ -60,6 +60,8 @@ void UIPotentiometer::DrawLabels(SchematicCanvas &canvas, const ViewTransform &v
         taper_code = " A";
     } else if (pot.GetTaper() == Core::PotentiometerTaper::REVERSE_LOG) {
         taper_code = " C";
+    } else if (pot.GetTaper() == Core::PotentiometerTaper::W_TAPER) {
+        taper_code = " W";
     }
     DrawLabel(canvas,
               view,

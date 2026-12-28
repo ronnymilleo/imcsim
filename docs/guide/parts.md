@@ -28,8 +28,8 @@ datasheets.
 ## Potentiometers & Switches
 
 - **Potentiometer**: Value sets total end-to-end resistance; **Wiper** slider sets tap position from `0%` (terminal
-  1) to `100%` (terminal 2), and **Taper** selects **Linear (B)**, **Logarithmic (A)**, or **Reverse-log (C)** (shown
-  as `A` / `C` in the canvas label). During a live run, scroll the mouse wheel over the part or its **Wiper** field to
+  1) to `100%` (terminal 2), and **Taper** selects **Linear (B)**, **Logarithmic (A)**, **Reverse-log (C)**, or **S-curve
+  (W)** (shown as `A` / `C` / `W` in the canvas label). During a live run, scroll the mouse wheel over the part or its **Wiper** field to
   step by 5% without stopping the simulation.
 - **Mechanical Switch & Push Button**: Switches start open with a **Closed** checkbox. Push buttons default to
   **Normally open** and support a **Normally closed** toggle, press-and-hold in live mode, and an optional **Timed

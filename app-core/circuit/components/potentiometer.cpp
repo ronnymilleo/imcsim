@@ -21,6 +21,9 @@ constexpr double MIN_TRACK_RESISTANCE = 1e-3;
 /// Base of the smooth audio curve (81^0.5 - 1) / 80 = 0.10 (-20 dB at the midpoint).
 constexpr double AUDIO_TAPER_BASE = 81.0;
 constexpr double AUDIO_TAPER_DENOMINATOR = AUDIO_TAPER_BASE - 1.0;
+/// Base of the symmetric S-curve: 0.5 * (16^(2 * 0.25) - 1) / 15 = 0.10 at 25% and 0.90 at 75%.
+constexpr double W_TAPER_BASE = 16.0;
+constexpr double W_TAPER_DENOMINATOR = W_TAPER_BASE - 1.0;
 
 constexpr auto SINGLE_POTENTIOMETER_BRANCHES = std::to_array<PotentiometerBranch>({
     {.Suffix = "a", .FirstNode = 0, .SecondNode = 2, .IsSecondTrack = false},
@@ -45,6 +48,22 @@ double EvaluateAudioCurve(const double position) {
         return 1.0;
     }
     return (std::pow(AUDIO_TAPER_BASE, position) - 1.0) / AUDIO_TAPER_DENOMINATOR;
+}
+
+/**
+ * @brief   Evaluates the normalized C1-smooth symmetric S-curve (W-taper) for a clamped position in [0, 1].
+ */
+double EvaluateWTaperCurve(const double position) {
+    if (position <= 0.0) {
+        return 0.0;
+    }
+    if (position >= 1.0) {
+        return 1.0;
+    }
+    if (position <= 0.5) {
+        return 0.5 * (std::pow(W_TAPER_BASE, 2.0 * position) - 1.0) / W_TAPER_DENOMINATOR;
+    }
+    return 1.0 - 0.5 * (std::pow(W_TAPER_BASE, 2.0 * (1.0 - position)) - 1.0) / W_TAPER_DENOMINATOR;
 }
 
 } // namespace
@@ -167,7 +186,7 @@ std::span<const PotentiometerBranch> GetPotentiometerBranches(const ComponentTyp
 /**
  * @brief   Returns the stable identifier used in netlists and JSON files for a taper.
  * @param[in] taper  Taper curve to name.
- * @return  "linear", "log", or "reverse_log".
+ * @return  "linear", "log", "reverse_log", or "w_taper".
  */
 const char *GetPotentiometerTaperName(const PotentiometerTaper taper) {
     switch (taper) {
@@ -177,6 +196,8 @@ const char *GetPotentiometerTaperName(const PotentiometerTaper taper) {
         return "log";
     case PotentiometerTaper::REVERSE_LOG:
         return "reverse_log";
+    case PotentiometerTaper::W_TAPER:
+        return "w_taper";
     default:
         return "linear";
     }
@@ -185,7 +206,7 @@ const char *GetPotentiometerTaperName(const PotentiometerTaper taper) {
 /**
  * @brief   Returns the human-readable label for a taper curve shown in the UI.
  * @param[in] taper  Taper curve to label.
- * @return  "Linear (B)", "Logarithmic (A)", or "Reverse-log (C)".
+ * @return  "Linear (B)", "Logarithmic (A)", "Reverse-log (C)", or "S-curve (W)".
  */
 const char *GetPotentiometerTaperLabel(const PotentiometerTaper taper) {
     switch (taper) {
@@ -195,6 +216,8 @@ const char *GetPotentiometerTaperLabel(const PotentiometerTaper taper) {
         return "Logarithmic (A)";
     case PotentiometerTaper::REVERSE_LOG:
         return "Reverse-log (C)";
+    case PotentiometerTaper::W_TAPER:
+        return "S-curve (W)";
     default:
         return "Linear (B)";
     }
@@ -202,7 +225,7 @@ const char *GetPotentiometerTaperLabel(const PotentiometerTaper taper) {
 
 /**
  * @brief   Parses a serialized taper identifier into a PotentiometerTaper value.
- * @param[in] text  Serialized taper name ("linear", "log", or "reverse_log").
+ * @param[in] text  Serialized taper name ("linear", "log", "reverse_log", or "w_taper").
  * @return  The matching taper, or std::nullopt when the text is unrecognized.
  */
 std::optional<PotentiometerTaper> ParsePotentiometerTaper(const std::string_view text) {
@@ -214,6 +237,9 @@ std::optional<PotentiometerTaper> ParsePotentiometerTaper(const std::string_view
     }
     if (text == "reverse_log") {
         return PotentiometerTaper::REVERSE_LOG;
+    }
+    if (text == "w_taper") {
+        return PotentiometerTaper::W_TAPER;
     }
     return std::nullopt;
 }
@@ -233,6 +259,8 @@ double ComputeTaperFraction(const double position, const PotentiometerTaper tape
         return EvaluateAudioCurve(clamped);
     case PotentiometerTaper::REVERSE_LOG:
         return 1.0 - EvaluateAudioCurve(1.0 - clamped);
+    case PotentiometerTaper::W_TAPER:
+        return EvaluateWTaperCurve(clamped);
     default:
         return clamped;
     }

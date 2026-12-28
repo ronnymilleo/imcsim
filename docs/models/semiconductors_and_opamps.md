@@ -102,7 +102,7 @@ Five-terminal amplifiers (`OUT`, `+`, `-`, `V+`, `V-`):
 | `Avol`, `CMRR` | Second-stage gain $`G_B = A_{\text{vol}} / (G_A R_2 R_{O2})`$; $G_{\text{CM}} = G_A / \text{CMRR}$ |
 | `Rout`, `Isc`, Headrooms, `Iq`, `Vos` | `RO2`, current-limiter threshold, `V+`/`V-` swing limits, quiescent supply current, positive `Vos` source |
 
-- **Boyle Limitations:** Actual `GBW` measures ~10% low due to the second phase-margin pole; `LM358` omits crossover distortion and sinks to ~50 mV above `V-` into `10 kOhm`; omits `Ios`, temperature drift, input common-mode range limits, PSRR, >2 poles, supply-pin load return, and datasheet noise densities (noise comes from internal resistors/input transistors).
+- **Boyle Limitations:** Actual `GBW` measures ~10% low due to the second phase-margin pole; `LM358` and `LM324` omit crossover distortion and sink to ~50 mV above `V-` into `10 kOhm`; omits `Ios`, temperature drift, input common-mode range limits, PSRR, >2 poles, supply-pin load return, and datasheet noise densities (noise comes from internal resistors/input transistors).
 
 ## Analog Voltage Comparators (`COMPARATOR`)
 
@@ -130,7 +130,7 @@ Five-terminal amplifiers (`OUT`, `+`, `-`, `V+`, `V-`):
 | **Power VDMOS (Nodalys)** | `2N7002`, `BSS138`, `AO3400`, `IRLZ44N` (NMOS); `BSS84`, `AO3401`, `IRF9Z34N` (PMOS) | Representative logic-level & power VDMOS parameters (`RG`, `CGS`, `CGDMIN`/`CGDMAX`, `A`) |
 | **JFETs (NJF / PJF)** | `J201`, `2N5457`, `2N5458`, `BF245B` (NJF); `J175`, `2N5460` (PJF) | Representative SPICE Shichman-Hodges models with $`I_{DSS} = \beta V_{TO}^2`$ |
 | **IGBTs (Nodalys)** | `600V 30A`, `1200V 40A` | Typical trench IGBT classes with co-packaged freewheeling diode |
-| **Op-Amps (Boyle)** | `uA741`, `LM358`, `TL072`, `TL062`, `NE5532`, `OP07`, `JRC4558`, `Custom` | Classic 741 + TI `SLOS094H` (`Vos`), `SLOS068AB`, `SLOS080W`, `SLOS075K`, `SLOS099H` |
+| **Op-Amps (Boyle)** | `uA741`, `LM358`, `LM324`, `TL072`, `TL062`, `NE5532`, `OP07`, `JRC4558`, `Custom` | Classic 741 + TI `SLOS094H` (`Vos`), `SLOS068AB`, `LM324`, `SLOS080W`, `SLOS075K`, `SLOS099H` |
 | **Comparators (Nodalys)** | `LM311`, `LM393`, `TLV3501`, `Custom` | TI `LM311`, `LM393`, and `TLV3501` datasheets (`OpenLoopGain`, `Rsink`, `MaxSinkCurrent`, `HysteresisVoltage`, `PropagationDelaySeconds`) |
 | **Fuses** | `100 mA`, `500 mA`, `1 A`, `5 A` Fast; `1 A` Slow-Blow | Littelfuse `217` Series (fast) and `218` Series (slow-blow) |
 
