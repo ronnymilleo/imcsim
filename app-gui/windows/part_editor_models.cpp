@@ -200,6 +200,17 @@ constexpr auto COMPANDER_FIELDS = std::to_array<ParameterField<Core::CompanderPa
     {"Supply current", &Core::CompanderParameters::SupplyCurrent, "A"},
 });
 
+constexpr auto OTA_FIELDS = std::to_array<ParameterField<Core::OtaParameters>>({
+    {"gm / Iabc", &Core::OtaParameters::TransconductancePerAmp, "1/V"},
+    {"Bias drop", &Core::OtaParameters::BiasPinDrop, "V"},
+    {"Bias pin R", &Core::OtaParameters::BiasPinResistance, "Ohm"},
+    {"Iabc max", &Core::OtaParameters::MaxBiasCurrent, "A"},
+    {"Rin", &Core::OtaParameters::InputResistance, "Ohm"},
+    {"Rout", &Core::OtaParameters::OutputResistance, "Ohm"},
+    {"Headroom", &Core::OtaParameters::Headroom, "V"},
+    {"Supply current", &Core::OtaParameters::SupplyCurrent, "A"},
+});
+
 constexpr auto LINEAR_REGULATOR_FIELDS = std::to_array<ParameterField<Core::LinearRegulatorParameters>>({
     {"Vreg", &Core::LinearRegulatorParameters::RegulatedVoltage, "V"},
     {"Dropout", &Core::LinearRegulatorParameters::DropoutVoltage, "V"},
@@ -785,6 +796,26 @@ void DrawCompander(Core::Compander &compander, ModelFields &fields, Schematic &s
     }
     DrawCompanderMode(compander, schematic);
     ImGui::TextDisabled("Nodalys simulates the compander; ngspice refuses it");
+}
+
+/**
+ * @brief   An OTA runs on Nodalys only; lets the user pick LM13700/CA3080/CA3094, toggle linearizing diodes, or edit
+ *          custom fields.
+ * @param[in,out] ota        OTA component being edited.
+ * @param[in,out] fields     Custom parameter fields for the OTA.
+ * @param[in,out] schematic  Marked modified when model, linearizing diodes, or parameters change.
+ */
+void DrawOta(Core::Ota &ota, ModelFields &fields, Schematic &schematic) {
+    if (DrawModelChoice(ota, Core::GetOtaModels(), Core::CUSTOM_OTA_MODEL_NAME, OTA_FIELDS, fields.Ota)) {
+        schematic.MarkModified();
+    }
+    bool has_diodes = ota.HasLinearizingDiodes();
+    if (ImGui::Checkbox("Linearizing diodes (~3x input range)", &has_diodes)) {
+        ota.SetLinearizingDiodes(has_diodes);
+        schematic.MarkModified();
+    }
+    ImGui::TextDisabled("gm = %.1f * Iabc (or /3 with linearizing diodes); Nodalys only",
+                        ota.GetParameters().TransconductancePerAmp);
 }
 
 /**

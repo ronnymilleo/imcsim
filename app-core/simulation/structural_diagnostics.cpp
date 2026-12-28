@@ -72,6 +72,9 @@ constexpr DcEdgePattern DC_BBD_CLOCK_PATHS{.MinNodes = 7, .PairCount = 4, .Pairs
 constexpr DcEdgePattern DC_COMPANDER_PATHS{.MinNodes = 6,
                                            .PairCount = 5,
                                            .Pairs = {{{0, 5}, {1, 3}, {2, 3}, {4, 3}, {5, 3}}}};
+constexpr DcEdgePattern DC_OTA_PATHS{.MinNodes = 6,
+                                     .PairCount = 5,
+                                     .Pairs = {{{0, 1}, {2, 4}, {3, 4}, {5, 3}, {5, 4}}}};
 constexpr DcEdgePattern DC_LINEAR_REGULATOR_PATHS{.MinNodes = 3, .PairCount = 2, .Pairs = {{{0, 1}, {2, 1}}}};
 constexpr DcEdgePattern DC_CHARGE_PUMP_PATHS{.MinNodes = 5,
                                              .PairCount = 4,
@@ -125,6 +128,8 @@ constexpr auto DC_EDGE_RULES = std::to_array<DcEdgeRule>({
     {.Type = ComponentType::BBD_CLOCK_DRIVER, .Pattern = DC_BBD_CLOCK_PATHS},
     // Compander conducts DC from IN to VREF and from CRECT, VDD, OUT, and VREF to GND
     {.Type = ComponentType::COMPANDER, .Pattern = DC_COMPANDER_PATHS},
+    // OTA conducts DC between IN+/IN-, from I_ABC and VDD to VEE, and symmetrically from OUT to VDD and VEE
+    {.Type = ComponentType::OTA, .Pattern = DC_OTA_PATHS},
     // Linear regulator conducts DC between IN, OUT, and REF (GND or ADJ)
     {.Type = ComponentType::LINEAR_REGULATOR, .Pattern = DC_LINEAR_REGULATOR_PATHS},
     // Charge pump ties VDD, CAP_P, CAP_N, and VOUT to GND via supply, bleed, or switch paths
