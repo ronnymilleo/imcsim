@@ -901,6 +901,67 @@
           "label": "Enter to place Diode"
         }
       ]
+    },
+    {
+      "name": "audio_tutorial_pwl",
+      "output": "audio_tutorial_pwl.png",
+      "width": 1280,
+      "height": 800,
+      "theme": "Graphite",
+      "engine": "Nodalys",
+      "ini_file": "fixtures/tabs_1280x800.ini",
+      "steps": [
+        { "action": "open_file", "path": "fixtures/audio_distortion_pwl.imcsim" },
+        { "action": "focus_window", "window": "Schematic" },
+        { "action": "click_component", "component": "Vin1" },
+        { "action": "focus_window", "window": "Properties" },
+        { "action": "park_pointer" }
+      ],
+      "crop": {
+        "x": 0,
+        "y": 97,
+        "width": 760,
+        "height": 300
+      }
+    },
+    {
+      "name": "audio_tutorial_listen",
+      "output": "audio_tutorial_listen.png",
+      "width": 1520,
+      "height": 820,
+      "theme": "Graphite",
+      "engine": "Nodalys",
+      "ini_file": "fixtures/tabs_1280x800.ini",
+      "steps": [
+        { "action": "open_example", "name": "guitar_distortion_pedal" },
+        { "action": "run" },
+        { "action": "set_playhead", "fraction": 0.45 },
+        { "action": "focus_window", "window": "Output" },
+        { "action": "park_pointer" }
+      ],
+      "crop": {
+        "window": "Output"
+      }
+    },
+    {
+      "name": "audio_tutorial_export",
+      "output": "audio_tutorial_export.png",
+      "width": 1920,
+      "height": 1080,
+      "theme": "Graphite",
+      "engine": "Nodalys",
+      "steps": [
+        { "action": "open_example", "name": "guitar_distortion_pedal" },
+        { "action": "run" },
+        { "action": "open_export_popup" },
+        { "action": "click", "anchor": { "pixel": [1270, 344] } },
+        { "action": "wait_frames", "count": 3 },
+        { "action": "park_pointer" }
+      ],
+      "crop": {
+        "window": "Export WAV audio",
+        "padding": 2
+      }
     }
   ]
 }

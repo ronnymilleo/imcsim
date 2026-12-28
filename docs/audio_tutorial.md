@@ -64,6 +64,8 @@ To replace the built-in test sine wave with your audio clip:
 Changing **Peak** does not rescale points that are already loaded; if you want a different input level, change
 **Peak** and import the WAV (or pick the preset) again.
 
+![PWL source properties with Peak scaling, presets, summary readout, and WAV import](images/audio_tutorial_pwl.png)
+
 ### How PWL audio is stored in `.imcsim`
 
 Imported points are embedded directly inside the schematic file as a JSON `"pwl"` array of `{"time", "value"}` pairs,
@@ -113,6 +115,8 @@ After the transient finishes, use the audio audition strip directly beneath the 
 - **Playhead tracking**: While audio plays, the shared transient playhead moves across the plot and schematic in sync
   with the audio stream. Playback stops automatically if you start a new simulation or replace the transient results.
 
+![Transient output with Listen audition controls, playhead, and Cab IR convolution](images/audio_tutorial_listen.png)
+
 ## 5. Apply Cabinet / Amp IR convolution
 
 The second row of the audition strip adds optional impulse response convolution—ideal for taming harsh diode clipping
@@ -143,6 +147,8 @@ or direct tube power-amp output across a speaker load resistor:
 
 On the **Transient** tab, click **Export...** at the right of the Output tab bar and choose **Save WAV...** to open
 the **Export WAV audio** modal:
+
+![Export WAV audio dialog with sample rate, bit depth, normalization, and Cab IR options](images/audio_tutorial_export.png)
 
 | Control | Options / Default | What it does |
 | :--- | :--- | :--- |

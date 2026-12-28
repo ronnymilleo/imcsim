@@ -42,6 +42,8 @@ All shots live in `tools/docs_images/shots.json`:
   - `tutorial_build.png`, `tutorial_search.png`, `tutorial_properties.png`, `tutorial_probe.png`, `tutorial_run.png`,
     `tutorial_value.png`, `tutorial_cursors.png`, `tutorial_math.png`, `tutorial_xy.png`, `tutorial_heat_map.png`,
     `tutorial_export.png` and `tutorial_bom.png`.
+- **Audio WAV tutorial** (`docs/audio_tutorial.md`, clean):
+  - `audio_tutorial_pwl.png`, `audio_tutorial_listen.png` and `audio_tutorial_export.png`.
 - **User guide crops** (`docs/guide/editor.md`, clean):
   - `blocks_contents.png`, `blocks_dialog.png` and `spice_import.png`.
 - **Theme gallery** (`docs/themes.md`, `1280x800` using `fixtures/tabs_1280x800.ini`):
