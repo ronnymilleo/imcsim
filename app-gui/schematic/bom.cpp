@@ -13,6 +13,7 @@
 #include "circuit/components/charge_pump.h"
 #include "circuit/components/clock.h"
 #include "circuit/components/compander.h"
+#include "circuit/components/comparator.h"
 #include "circuit/components/component.h"
 #include "circuit/components/diac.h"
 #include "circuit/components/diode.h"
@@ -140,6 +141,7 @@ bool IsBomComponent(const Core::ComponentType type) {
     case Core::ComponentType::BBD_CLOCK_DRIVER:
     case Core::ComponentType::COMPANDER:
     case Core::ComponentType::OTA:
+    case Core::ComponentType::COMPARATOR:
     case Core::ComponentType::LINEAR_REGULATOR:
     case Core::ComponentType::CHARGE_PUMP:
         return true;
@@ -232,6 +234,8 @@ std::string FormatValueOrModel(const Core::Component &component) {
         return FormatModeledPart<Core::Compander>(component);
     case Core::ComponentType::OTA:
         return FormatModeledPart<Core::Ota>(component);
+    case Core::ComponentType::COMPARATOR:
+        return FormatModeledPart<Core::Comparator>(component);
     case Core::ComponentType::LINEAR_REGULATOR:
         return FormatModeledPart<Core::LinearRegulator>(component);
     case Core::ComponentType::CHARGE_PUMP:

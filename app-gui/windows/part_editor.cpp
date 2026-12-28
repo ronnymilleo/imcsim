@@ -273,6 +273,8 @@ bool PartEditor::DrawModeledPart(Core::Component &component) {
         DrawCompander(static_cast<Core::Compander &>(component), m_Models, *m_Schematic);
     } else if (Core::IsOta(type)) {
         DrawOta(static_cast<Core::Ota &>(component), m_Models, *m_Schematic);
+    } else if (Core::IsComparator(type)) {
+        DrawComparator(static_cast<Core::Comparator &>(component), m_Models, *m_Schematic);
     } else if (Core::IsLinearRegulator(type)) {
         DrawLinearRegulator(static_cast<Core::LinearRegulator &>(component), m_Models, *m_Schematic);
     } else if (Core::IsChargePump(type)) {

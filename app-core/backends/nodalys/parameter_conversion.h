@@ -14,6 +14,7 @@
 #include "circuit/components/charge_pump.h"
 #include "circuit/components/clock.h"
 #include "circuit/components/compander.h"
+#include "circuit/components/comparator.h"
 #include "circuit/components/diac.h"
 #include "circuit/components/diode.h"
 #include "circuit/components/fuse.h"
@@ -85,6 +86,9 @@ Nodalys::CompanderParameters ToNodalysCompanderParameters(const CompanderParamet
 
 // Operational transconductance amplifiers
 Nodalys::OtaParameters ToNodalysOtaParameters(const OtaParameters &parameters);
+
+// Analog voltage comparators
+Nodalys::ComparatorParameters ToNodalysComparatorParameters(const ComparatorParameters &parameters);
 
 // Power management
 Nodalys::LinearRegulatorParameters ToNodalysLinearRegulatorParameters(const LinearRegulatorParameters &parameters);

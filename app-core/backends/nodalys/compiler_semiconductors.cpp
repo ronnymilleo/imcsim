@@ -12,6 +12,7 @@
 #include "circuit/components/bjt.h"
 #include "circuit/components/charge_pump.h"
 #include "circuit/components/compander.h"
+#include "circuit/components/comparator.h"
 #include "circuit/components/diode.h"
 #include "circuit/components/igbt.h"
 #include "circuit/components/jfet.h"
@@ -178,6 +179,19 @@ std::expected<void, std::string> AddOtaPart(Nodalys::CircuitBuilder &builder, co
     return {};
 }
 
+std::expected<void, std::string> AddComparatorPart(Nodalys::CircuitBuilder &builder, const EntryContext &entry) {
+    const std::vector<int> &nodes = entry.Nodes;
+    builder.AddComparator(
+        entry.Name,
+        nodes[0],
+        nodes[1],
+        nodes[2],
+        nodes[3],
+        nodes[4],
+        ToNodalysComparatorParameters(static_cast<const Comparator &>(entry.Part).GetEffectiveParameters()));
+    return {};
+}
+
 std::expected<void, std::string> AddAudioPart(Nodalys::CircuitBuilder &builder, const EntryContext &entry) {
     switch (entry.Type) {
     case ComponentType::BBD:
@@ -251,6 +265,8 @@ AddSemiconductor(Nodalys::CircuitBuilder &builder, const Circuit &top_circuit, c
     case ComponentType::COMPANDER:
     case ComponentType::OTA:
         return AddAudioPart(builder, entry);
+    case ComponentType::COMPARATOR:
+        return AddComparatorPart(builder, entry);
     case ComponentType::LINEAR_REGULATOR:
         return AddLinearRegulatorPart(builder, entry);
     case ComponentType::CHARGE_PUMP:

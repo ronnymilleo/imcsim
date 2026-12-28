@@ -104,6 +104,22 @@ Five-terminal amplifiers (`OUT`, `+`, `-`, `V+`, `V-`):
 
 - **Boyle Limitations:** Actual `GBW` measures ~10% low due to the second phase-margin pole; `LM358` omits crossover distortion and sinks to ~50 mV above `V-` into `10 kOhm`; omits `Ios`, temperature drift, input common-mode range limits, PSRR, >2 poles, supply-pin load return, and datasheet noise densities (noise comes from internal resistors/input transistors).
 
+## Analog Voltage Comparators (`COMPARATOR`)
+
+**Nodalys-only** five-terminal analog voltage comparator (`IN+`, `IN-`, `VDD`, `VEE`, `OUT`); `ngspice` refuses the part and netlist export writes a descriptive `imcsim_comparator` subcircuit.
+
+| Parameter | Meaning | Notes |
+| :--- | :--- | :--- |
+| `OutputStage` | `OPEN_COLLECTOR` or `PUSH_PULL` | Toggled independently of the selected preset |
+| `OpenLoopGain` | Small-signal differential gain at threshold (`V/V`) | Sets the smooth `tanh` transition width |
+| `InputResistance` | Differential resistance between `IN+` and `IN-` | Unconditional DC path |
+| `SinkResistance`, `MaxSinkCurrent` | On-state drive resistance and smooth current limit | Applied to sink (and source in push-pull) |
+| `PullUpLeakageResistance` | Off-state leakage from `OUT` to `VEE` | Keeps open-collector `OUT` non-singular |
+| `NegativeHeadroom`, `PositiveHeadroom` | Saturation drop above `VEE` / below `VDD` | Softplus-gated to prevent reverse conduction |
+| `HysteresisVoltage` | Built-in input hysteresis band width (`V`) | Regenerative internal state node; disables `.hb` when nonzero |
+| `PropagationDelaySeconds` | First-order RC switching delay (`s`) | Breaks algebraic loops in relaxation oscillators |
+| `SupplyCurrent` | Quiescent supply current from `VDD` to `VEE` | Smoothly gated off when `VDD <= VEE` |
+
 ## Ready Models & Datasheets
 
 | Category | Built-In Models | Datasheet / Reference Basis |
@@ -115,6 +131,7 @@ Five-terminal amplifiers (`OUT`, `+`, `-`, `V+`, `V-`):
 | **JFETs (NJF / PJF)** | `J201`, `2N5457`, `2N5458`, `BF245B` (NJF); `J175`, `2N5460` (PJF) | Representative SPICE Shichman-Hodges models with $`I_{DSS} = \beta V_{TO}^2`$ |
 | **IGBTs (Nodalys)** | `600V 30A`, `1200V 40A` | Typical trench IGBT classes with co-packaged freewheeling diode |
 | **Op-Amps (Boyle)** | `uA741`, `LM358`, `TL072`, `TL062`, `NE5532`, `OP07`, `JRC4558`, `Custom` | Classic 741 + TI `SLOS094H` (`Vos`), `SLOS068AB`, `SLOS080W`, `SLOS075K`, `SLOS099H` |
+| **Comparators (Nodalys)** | `LM311`, `LM393`, `TLV3501`, `Custom` | TI `LM311`, `LM393`, and `TLV3501` datasheets (`OpenLoopGain`, `Rsink`, `MaxSinkCurrent`, `HysteresisVoltage`, `PropagationDelaySeconds`) |
 | **Fuses** | `100 mA`, `500 mA`, `1 A`, `5 A` Fast; `1 A` Slow-Blow | Littelfuse `217` Series (fast) and `218` Series (slow-blow) |
 
 ## References

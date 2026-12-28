@@ -16,6 +16,7 @@
 #include "circuit/components/charge_pump.h"
 #include "circuit/components/clock.h"
 #include "circuit/components/compander.h"
+#include "circuit/components/comparator.h"
 #include "circuit/components/component.h"
 #include "circuit/components/controlled_source.h"
 #include "circuit/components/diac.h"
@@ -358,6 +359,34 @@ FormatOta(const Ota &ota, const std::vector<int> &nodes, std::vector<std::string
                        f.LinearizingDiodes ? 1 : 0);
 }
 
+std::string FormatComparator(const Comparator &comparator,
+                             const std::vector<int> &nodes,
+                             std::vector<std::string> &model_names,
+                             std::string &models) {
+    const ComparatorParameters f = comparator.GetEffectiveParameters();
+    AddModelLine(GetComparatorSubcircuitName(), FormatComparatorSubcircuit(), model_names, models);
+    return std::format("X-{} {} {} {} {} {} {} STAGE={} AVOL={} RIN={} RSINK={} ISINK={} RLEAK={} VNH={} VPH={} "
+                       "VHYST={} TPD={} IQ={}\n",
+                       comparator.GetName(),
+                       nodes[0],
+                       nodes[1],
+                       nodes[2],
+                       nodes[3],
+                       nodes[4],
+                       GetComparatorSubcircuitName(),
+                       f.OutputStage == ComparatorOutputStage::PUSH_PULL ? 1 : 0,
+                       FormatSpiceValue(f.OpenLoopGain),
+                       FormatSpiceValue(f.InputResistance),
+                       FormatSpiceValue(f.SinkResistance),
+                       FormatSpiceValue(f.MaxSinkCurrent),
+                       FormatSpiceValue(f.PullUpLeakageResistance),
+                       FormatSpiceValue(f.NegativeHeadroom),
+                       FormatSpiceValue(f.PositiveHeadroom),
+                       FormatSpiceValue(f.HysteresisVoltage),
+                       FormatSpiceValue(f.PropagationDelaySeconds),
+                       FormatSpiceValue(f.SupplyCurrent));
+}
+
 std::string FormatLinearRegulator(const LinearRegulator &regulator,
                                   const std::vector<int> &nodes,
                                   std::vector<std::string> &model_names,
@@ -572,6 +601,9 @@ std::string FormatModeledPart(const Circuit &circuit,
     }
     if (IsOta(type)) {
         return FormatOta(static_cast<const Ota &>(component), nodes, model_names, models);
+    }
+    if (IsComparator(type)) {
+        return FormatComparator(static_cast<const Comparator &>(component), nodes, model_names, models);
     }
     if (IsLinearRegulator(type)) {
         return FormatLinearRegulator(static_cast<const LinearRegulator &>(component), nodes, model_names, models);
@@ -1259,7 +1291,7 @@ bool WritesNoElement(const ComponentType type) {
 bool IsWrittenAsSubcircuit(const ComponentType type) {
     return type == ComponentType::OP_AMP || type == ComponentType::FUSE || IsThyristor(type)
         || type == ComponentType::DIAC || IsIGBT(type) || IsTriode(type) || IsPentode(type) || IsBbd(type)
-        || IsBbdClockDriver(type) || IsCompander(type) || IsOta(type) || IsLinearRegulator(type);
+        || IsBbdClockDriver(type) || IsCompander(type) || IsOta(type) || IsComparator(type) || IsLinearRegulator(type);
 }
 
 /**

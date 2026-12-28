@@ -145,6 +145,11 @@ datasheets.
   `Custom` parameters. Switch **Mode** between **Compressor (2:1)** and **Expander (1:2)** without changing the
   selected model; attach an external timing capacitor (typically `1 uF`) from `CRECT` to `GND`. See
   [Bucket-Brigade Delay Lines](../models/bbd.md).
+- **Analog voltage comparator (`COMPARATOR`)**: Five-terminal comparator (`IN+`, `IN-`, `VDD`, `VEE`, `OUT`) simulated
+  natively on **Nodalys** (`ngspice` refuses it). Ships with `LM311` (open-collector, 165 ns), `LM393` (open-collector,
+  300 ns, low power), and `TLV3501` (push-pull, 4.5 ns, 6 mV built-in hysteresis) presets plus `Custom` parameters.
+  Toggle **Output stage** between **Open-collector** and **Push-pull** without changing the selected model. See
+  [Semiconductors & Op-Amps](../models/semiconductors_and_opamps.md).
 - **Linear voltage regulator (`LINEAR_REGULATOR`)**: Three-terminal regulator (`IN`, `GND`/`ADJ`, `OUT`) simulated
   natively on **Nodalys** (`ngspice` refuses it). Ships with fixed positive (`78L15`, `78L12`, `78L05`, `7815`,
   `7812`, `7805`), fixed negative (`7915`, `7912`), and adjustable (`LM317`, pin labeled `ADJ`) presets plus `Custom`
