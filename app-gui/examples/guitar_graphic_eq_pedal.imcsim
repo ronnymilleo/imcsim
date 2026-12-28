@@ -3141,5 +3141,64 @@
       ]
     ],
     "currents": []
+  },
+  "easy_control": {
+    "style": "vertical_fader",
+    "show_groups": true,
+    "entries": [
+      {
+        "component": "RV1",
+        "label": "100 Hz",
+        "group": "EQ Bands",
+        "bipolar": true
+      },
+      {
+        "component": "RV2",
+        "label": "200 Hz",
+        "group": "EQ Bands",
+        "bipolar": true
+      },
+      {
+        "component": "RV3",
+        "label": "400 Hz",
+        "group": "EQ Bands",
+        "bipolar": true
+      },
+      {
+        "component": "RV4",
+        "label": "800 Hz",
+        "group": "EQ Bands",
+        "bipolar": true
+      },
+      {
+        "component": "RV5",
+        "label": "1.6 kHz",
+        "group": "EQ Bands",
+        "bipolar": true
+      },
+      {
+        "component": "RV6",
+        "label": "3.2 kHz",
+        "group": "EQ Bands",
+        "bipolar": true
+      },
+      {
+        "component": "RV7",
+        "label": "6.4 kHz",
+        "group": "EQ Bands",
+        "bipolar": true
+      },
+      {
+        "component": "RV8",
+        "label": "Level",
+        "group": "Output",
+        "bipolar": true
+      },
+      {
+        "component": "SW1",
+        "label": "18V / 9V",
+        "group": "Power"
+      }
+    ]
   }
 }

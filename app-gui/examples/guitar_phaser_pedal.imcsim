@@ -2952,5 +2952,32 @@
       ]
     ],
     "currents": []
+  },
+  "easy_control": {
+    "style": "knob",
+    "show_groups": true,
+    "entries": [
+      {
+        "component": "RV1",
+        "label": "Speed",
+        "group": "Controls"
+      },
+      {
+        "component": "RV2",
+        "label": "Bias Trim",
+        "group": "Internal",
+        "hidden": true
+      },
+      {
+        "component": "SW1",
+        "label": "Phase 90 / 45",
+        "group": "Switches"
+      },
+      {
+        "component": "SW2",
+        "label": "Block / Script",
+        "group": "Switches"
+      }
+    ]
   }
 }

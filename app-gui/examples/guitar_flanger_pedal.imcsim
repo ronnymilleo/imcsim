@@ -2203,5 +2203,47 @@
       ]
     ],
     "currents": []
+  },
+  "easy_control": {
+    "style": "knob",
+    "show_groups": true,
+    "entries": [
+      {
+        "component": "RV1",
+        "label": "Rate",
+        "group": "Controls"
+      },
+      {
+        "component": "RV2",
+        "label": "Depth",
+        "group": "Controls"
+      },
+      {
+        "component": "RV3",
+        "label": "Manual",
+        "group": "Controls"
+      },
+      {
+        "component": "RV4",
+        "label": "Resonance",
+        "group": "Controls"
+      },
+      {
+        "component": "RV5",
+        "label": "Clock Trim",
+        "group": "Internal",
+        "hidden": true
+      },
+      {
+        "component": "SW1",
+        "label": "Filter Matrix",
+        "group": "Switches"
+      },
+      {
+        "component": "SW2",
+        "label": "Phase",
+        "group": "Switches"
+      }
+    ]
   }
 }

@@ -1521,5 +1521,27 @@
       ]
     ],
     "currents": []
+  },
+  "easy_control": {
+    "style": "knob",
+    "show_groups": true,
+    "entries": [
+      {
+        "component": "RV1",
+        "label": "Rate",
+        "group": "Modulation"
+      },
+      {
+        "component": "RV2",
+        "label": "Depth",
+        "group": "Modulation"
+      },
+      {
+        "component": "RV3",
+        "label": "Clock Trim",
+        "group": "Internal",
+        "hidden": true
+      }
+    ]
   }
 }

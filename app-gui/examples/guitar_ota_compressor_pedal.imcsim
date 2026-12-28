@@ -1706,5 +1706,31 @@
       ]
     ],
     "currents": []
+  },
+  "easy_control": {
+    "style": "knob",
+    "show_groups": true,
+    "entries": [
+      {
+        "component": "RV1",
+        "label": "Sustain",
+        "group": "Compression"
+      },
+      {
+        "component": "RV3",
+        "label": "Attack",
+        "group": "Compression"
+      },
+      {
+        "component": "RV2",
+        "label": "Level",
+        "group": "Output"
+      },
+      {
+        "component": "RV4",
+        "label": "Blend",
+        "group": "Output"
+      }
+    ]
   }
 }
