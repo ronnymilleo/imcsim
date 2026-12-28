@@ -96,6 +96,13 @@ Click the analysis button in the command bar (before **Live** and **Run**), sele
 
 Press `F5` (or click **Run**) to simulate.
 
+> **Tip — Dialing in pedal settings with Easy Control**: Switch to the **Easy Control** tab next to **Schematic** to
+> tweak **Drive**, **Tone**, **Level**, EQ faders, and switches from one front panel without hunting through the
+> schematic, then click **Run** (`F5`) in the toolbar to re-simulate your WAV clip. All built-in pedal examples ship
+> with curated labels and hidden internal trimpots (see [Easy Control](guide/editor.md#easy-control)).
+
+![Easy Control panel in Knobs style on the guitar distortion pedal, with style switcher, Customize, Reset all, Run, and Locate](images/easy_control_knobs.png)
+
 ## 4. Audition directly in the app
 
 After the transient finishes, use the audio audition strip directly beneath the transient playback bar on the

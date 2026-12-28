@@ -19,8 +19,12 @@ New to imcsim? The [tutorial](docs/tutorial.md) builds, simulates and exports a 
 
 ### Editor & Schematics
 
-- **Dockable ImGui interface**: schematic canvas, plots, properties, analysis settings and netlist float or dock in
-  tabs and keep their layout across sessions, with a command bar, part rail and quick search (`Space`).
+- **Dockable ImGui interface**: schematic canvas, **Easy Control** and plots open as three central tabs by default
+  (float or dock them anywhere and keep layouts across sessions), with a command bar, part rail and quick search
+  (`Space`).
+- **Easy Control panel**: auto-discovers potentiometers, switches, `SPDT`/`DPDT`/`3PDT` changeover switches, push
+  buttons and logic inputs in a customizable front panel (knobs, vertical or horizontal faders, groups, custom labels,
+  hidden trimpots and bipolar readouts) saved per schematic—ready to tweak live or re-simulate with `Run` (`F5`).
 - **Drafting & organization**: IEC and ANSI symbols, optional terminal numbers, E6–E192 standard values, net labels,
   physical buses, multi-selection, undo/redo and JSON schematics saved with all analysis settings.
 - **Hierarchy & reuse**: reusable schematic blocks with edge pins and instance parameters, nested block editing,

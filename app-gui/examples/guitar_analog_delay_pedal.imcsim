@@ -1016,5 +1016,32 @@
       ]
     ],
     "currents": []
+  },
+  "easy_control": {
+    "style": "knob",
+    "show_groups": true,
+    "entries": [
+      {
+        "component": "RV1",
+        "label": "Time",
+        "group": "Delay"
+      },
+      {
+        "component": "RV2",
+        "label": "Repeats",
+        "group": "Delay"
+      },
+      {
+        "component": "RV3",
+        "label": "Mix",
+        "group": "Delay"
+      },
+      {
+        "component": "RV4",
+        "label": "Clock Trim",
+        "group": "Internal",
+        "hidden": true
+      }
+    ]
   }
 }
