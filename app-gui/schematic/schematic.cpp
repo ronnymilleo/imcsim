@@ -324,6 +324,7 @@ std::expected<void, std::string> Schematic::RenameElement(const std::size_t inde
     component.SetName(name);
     RenameCurrentReferences(m_Elements, old_name, name);
     m_Measurements.RenamePart(old_name, name);
+    RenameEasyControlPart(m_EasyControl, old_name, name);
     MarkModified();
     return {};
 }
@@ -344,6 +345,7 @@ void Schematic::Clear() {
  * @param[in] subcircuits  New block definitions.
  * @param[in] models       New library models.
  * @param[in] annotations  New text notes.
+ * @param[in] easy_control New Easy Control layout settings and overrides.
  * @note    The schematic becomes unmodified and the undo history starts over; the file path is kept.
  */
 void Schematic::Replace(std::vector<std::unique_ptr<UIElement>> elements,
@@ -351,13 +353,15 @@ void Schematic::Replace(std::vector<std::unique_ptr<UIElement>> elements,
                         SimulationSettings settings,
                         std::vector<SavedSubcircuit> subcircuits,
                         std::vector<Core::LibraryModel> models,
-                        std::vector<TextAnnotation> annotations) {
+                        std::vector<TextAnnotation> annotations,
+                        EasyControlLayout easy_control) {
     ClearSelection();
     m_Elements = std::move(elements);
     m_Wires = std::move(wires);
     m_Annotations = std::move(annotations);
     m_Blocks = BlockLibrary(std::move(subcircuits), std::move(models));
     m_SimulationSettings = std::move(settings);
+    m_EasyControl = std::move(easy_control);
     ++m_SimulationSettingsVersion;
     ++m_DocumentVersion;
     InvalidateDerivedData();
@@ -791,6 +795,27 @@ std::size_t Schematic::GetSimulationSettingsVersion() const {
 }
 
 /**
+ * @brief   Returns the document's Easy Control presentation settings and per-component overrides.
+ * @return  The active Easy Control layout.
+ */
+const EasyControlLayout &Schematic::GetEasyControl() const {
+    return m_EasyControl;
+}
+
+/**
+ * @brief   Replaces the document's Easy Control layout settings.
+ * @param[in] layout  New layout; does nothing when equal to the current one.
+ * @note    Counts as unsaved and undoable without invalidating simulation results or circuit version.
+ */
+void Schematic::SetEasyControl(EasyControlLayout layout) {
+    if (layout == m_EasyControl) {
+        return;
+    }
+    m_EasyControl = std::move(layout);
+    MarkAnnotationModified();
+}
+
+/**
  * @brief   Tells whether there are unsaved changes.
  * @return  True after any change since the last save, open or clear.
  */
@@ -1086,7 +1111,8 @@ std::string Schematic::TakeSnapshot() const {
                          {},
                          m_Blocks.GetSubcircuits(),
                          m_Blocks.GetLibraryModels(),
-                         m_Annotations);
+                         m_Annotations,
+                         m_EasyControl);
 }
 
 /**
@@ -1106,6 +1132,7 @@ void Schematic::RestoreSnapshot(const std::string &snapshot) {
         m_SimulationSettings = std::move(loaded->Settings);
         ++m_SimulationSettingsVersion;
     }
+    m_EasyControl = std::move(loaded->EasyControl);
     m_Modified = !m_History.IsAtSavedState();
     InvalidateDerivedData();
 }

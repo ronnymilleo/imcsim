@@ -320,7 +320,8 @@ void SchematicFileActions::OpenFile(const std::filesystem::path &path) {
                         std::move(loaded->Settings),
                         std::move(loaded->Subcircuits),
                         std::move(loaded->Models),
-                        std::move(loaded->Annotations));
+                        std::move(loaded->Annotations),
+                        std::move(loaded->EasyControl));
     m_Schematic.RestoreMeasurements(loaded->Measurements);
     m_Schematic.MarkSaved(path);
     m_Hooks.FrameSchematic();
@@ -344,7 +345,8 @@ void SchematicFileActions::OpenExample(const Example &example) {
                         std::move(loaded->Settings),
                         std::move(loaded->Subcircuits),
                         std::move(loaded->Models),
-                        std::move(loaded->Annotations));
+                        std::move(loaded->Annotations),
+                        std::move(loaded->EasyControl));
     m_Schematic.RestoreMeasurements(loaded->Measurements);
     m_Hooks.FrameSchematic();
 }
@@ -403,7 +405,8 @@ void SchematicFileActions::SaveFile(std::filesystem::path path) {
                                                      m_Schematic.SaveMeasurements(),
                                                      m_Schematic.GetSubcircuits(),
                                                      m_Schematic.GetLibraryModels(),
-                                                     m_Schematic.GetAnnotations()));
+                                                     m_Schematic.GetAnnotations(),
+                                                     m_Schematic.GetEasyControl()));
     if (!written) {
         ShowMessages("Could not save the schematic", {written.error()});
         return;
