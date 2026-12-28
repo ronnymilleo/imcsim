@@ -281,14 +281,14 @@ TEST_CASE("MXR Phase 90 phaser biases cleanly, swings LFO_GATE, and exports WAV 
     CheckNoSoaWarnings(tran_run.Result->Warnings);
     CHECK(tran_run.Result->Times.size() <= static_cast<std::size_t>(GUI::DEFAULT_WINDOW_POINTS));
 
-    const double lfo_swing =
-        ComputeBandPeakToPeak(tran_run.Result->Times, tran_run.Result->NodeVoltages[lfo_node], 0.02, 0.35);
+    const double lfo_swing = ComputeBandPeakToPeak(
+        tran_run.Result->Times, tran_run.Result->NodeVoltages[lfo_node], 0.02, tran_settings.StopTime);
     const double out_mean =
-        ComputeWindowMean(tran_run.Result->Times, tran_run.Result->NodeVoltages[out_node], 0.20, 0.35);
-    const double out_swing =
-        ComputeBandPeakToPeak(tran_run.Result->Times, tran_run.Result->NodeVoltages[out_node], 0.05, 0.35);
-    INFO("Phase 90 tran: LFO_GATE swing=" << lfo_swing << " Vpp, OUT mean (0.20-0.35s)=" << out_mean
-                                          << " V, OUT swing=" << out_swing << " Vpp");
+        ComputeWindowMean(tran_run.Result->Times, tran_run.Result->NodeVoltages[out_node], 0.10, tran_settings.StopTime);
+    const double out_swing = ComputeBandPeakToPeak(
+        tran_run.Result->Times, tran_run.Result->NodeVoltages[out_node], 0.05, tran_settings.StopTime);
+    INFO("Phase 90 tran: LFO_GATE swing=" << lfo_swing << " Vpp, OUT mean (0.10-" << tran_settings.StopTime
+                                          << "s)=" << out_mean << " V, OUT swing=" << out_swing << " Vpp");
     CHECK(lfo_swing > 0.3);
     CHECK(out_swing > 0.1);
     // Low-frequency bleed stays under 50 mV after output coupling cap C6 (1 uF, 100 kOhm) settles

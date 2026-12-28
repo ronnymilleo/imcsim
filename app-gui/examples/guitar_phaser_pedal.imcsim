@@ -1004,6 +1004,13 @@
       "x": 73,
       "y": 47,
       "rotation": 0
+    },
+    {
+      "type": "InitialVoltage",
+      "value": 1.5,
+      "x": 28,
+      "y": 44,
+      "rotation": 0
     }
   ],
   "wires": [
@@ -2902,7 +2909,7 @@
     "analysis": "transient",
     "transient": {
       "step": 5e-05,
-      "stop": 0.35
+      "stop": 0.2
     },
     "ac_sweep": {
       "start": 20.0,
