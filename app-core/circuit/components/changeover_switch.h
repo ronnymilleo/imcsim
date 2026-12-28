@@ -9,10 +9,21 @@
 #include "circuit/components/component.h"
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string_view>
 
 namespace Core {
+
+/**
+ * @enum    ChangeoverPosition
+ * @brief   Active contact position of an SPDT, DPDT or 3PDT changeover switch.
+ */
+enum class ChangeoverPosition {
+    THROW_A, ///< Throw A conducts and Throw B is open.
+    OFF,     ///< Both throws are open (center-off mode only).
+    THROW_B, ///< Throw B conducts and Throw A is open.
+};
 
 /**
  * @struct  ChangeoverBranch
@@ -30,7 +41,8 @@ struct ChangeoverBranch {
  * @brief   A manual single-, double- or triple-pole double-throw switch with ganged poles.
  * @details Terminal order is `(COM, A, B)` for `SPDT`, `(COM1, A1, B1, COM2, A2, B2)` for `DPDT` and
  *          `(COM1, A1, B1, COM2, A2, B2, COM3, A3, B3)` for `TPDT`. All poles switch together between Throw A (default)
- *          and Throw B. The part has no numeric value.
+ *          and Throw B, and SPDT/DPDT switches may enable a center-off (On-Off-On) position where both throws are open.
+ *          The part has no numeric value.
  */
 class ChangeoverSwitch : public Component {
 public:
@@ -39,6 +51,11 @@ public:
 
     std::unique_ptr<Component> Clone() const override;
 
+    bool IsCenterOff() const;
+    void SetCenterOff(bool enabled);
+    ChangeoverPosition GetPosition() const;
+    void SetPosition(ChangeoverPosition position);
+    bool IsOff() const;
     bool IsThrowB() const;
     void SetThrowB(bool throw_b);
     void Toggle();
@@ -46,11 +63,15 @@ public:
     double GetThrowBResistance() const;
 
 private:
-    bool m_IsThrowB = false; ///< False when Throw A is active, true when Throw B is active.
+    ChangeoverPosition m_Position = ChangeoverPosition::THROW_A; ///< Active throw, or OFF when center-off is enabled.
+    bool m_IsCenterOff = false;                                  ///< True when the switch uses On-Off-On cycling.
 };
 
 bool IsChangeoverSwitch(ComponentType type);
+bool SupportsCenterOff(ComponentType type);
 std::span<const ChangeoverBranch> GetChangeoverBranches(ComponentType type);
+std::string_view GetChangeoverPositionName(ChangeoverPosition position);
+std::optional<ChangeoverPosition> ParseChangeoverPosition(std::string_view name);
 
 } // namespace Core
 
