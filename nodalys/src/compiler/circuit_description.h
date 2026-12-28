@@ -8,6 +8,7 @@
 
 #include "compiler/audio_specs.h"
 #include "compiler/charge_pump_spec.h"
+#include "compiler/comparator_spec.h"
 #include "compiler/digital_specs.h"
 #include "compiler/linear_regulator_spec.h"
 #include "compiler/rf_specs.h"
@@ -385,6 +386,7 @@ struct CircuitDescription {
                                      MutualInductanceSpec,
                                      NodesetSpec,
                                      OtaSpec,
+                                     ComparatorSpec,
                                      PentodeSpec,
                                      PotentiometerSpec,
                                      RelaySpec,

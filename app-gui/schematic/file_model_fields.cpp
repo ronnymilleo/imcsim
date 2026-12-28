@@ -10,6 +10,7 @@
 #include "circuit/components/bjt.h"
 #include "circuit/components/charge_pump.h"
 #include "circuit/components/compander.h"
+#include "circuit/components/comparator.h"
 #include "circuit/components/diode.h"
 #include "circuit/components/igbt.h"
 #include "circuit/components/jfet.h"
@@ -218,6 +219,19 @@ constexpr auto OTA_KEYS = std::to_array<ParameterKey<Core::OtaParameters>>({
     {"supply_current", &Core::OtaParameters::SupplyCurrent},
 });
 
+constexpr auto COMPARATOR_KEYS = std::to_array<ParameterKey<Core::ComparatorParameters>>({
+    {"open_loop_gain", &Core::ComparatorParameters::OpenLoopGain},
+    {"input_resistance", &Core::ComparatorParameters::InputResistance},
+    {"sink_resistance", &Core::ComparatorParameters::SinkResistance},
+    {"max_sink_current", &Core::ComparatorParameters::MaxSinkCurrent},
+    {"pull_up_leakage_resistance", &Core::ComparatorParameters::PullUpLeakageResistance},
+    {"negative_headroom", &Core::ComparatorParameters::NegativeHeadroom},
+    {"positive_headroom", &Core::ComparatorParameters::PositiveHeadroom},
+    {"hysteresis_voltage", &Core::ComparatorParameters::HysteresisVoltage},
+    {"propagation_delay", &Core::ComparatorParameters::PropagationDelaySeconds},
+    {"supply_current", &Core::ComparatorParameters::SupplyCurrent},
+});
+
 constexpr auto LINEAR_REGULATOR_KEYS = std::to_array<ParameterKey<Core::LinearRegulatorParameters>>({
     {"vreg", &Core::LinearRegulatorParameters::RegulatedVoltage},
     {"vdo", &Core::LinearRegulatorParameters::DropoutVoltage},
@@ -294,6 +308,8 @@ constexpr auto BBD_CLOCK_MODELS = MakeModelCodec<Core::BbdClockDriver>(BBD_CLOCK
 constexpr auto COMPANDER_MODELS =
     MakeModelCodec<Core::Compander>(COMPANDER_KEYS, Core::CUSTOM_COMPANDER_MODEL_NAME, &Core::FindCompanderModel);
 constexpr auto OTA_MODELS = MakeModelCodec<Core::Ota>(OTA_KEYS, Core::CUSTOM_OTA_MODEL_NAME, &Core::FindOtaModel);
+constexpr auto COMPARATOR_MODELS =
+    MakeModelCodec<Core::Comparator>(COMPARATOR_KEYS, Core::CUSTOM_COMPARATOR_MODEL_NAME, &Core::FindComparatorModel);
 constexpr auto LINEAR_REGULATOR_MODELS = MakeModelCodec<Core::LinearRegulator>(LINEAR_REGULATOR_KEYS,
                                                                                Core::CUSTOM_LINEAR_REGULATOR_MODEL_NAME,
                                                                                &Core::FindLinearRegulatorModel);
@@ -599,6 +615,49 @@ std::expected<void, std::string> ReadOtaModel(const nlohmann::json &object, Core
     return {};
 }
 
+void WriteComparatorModel(const Core::Component &component, nlohmann::json &object) {
+    WriteModel<COMPARATOR_MODELS>(component, object);
+    const auto &comparator = static_cast<const Core::Comparator &>(component);
+    object["output_stage"] = Core::GetComparatorOutputStageName(comparator.GetOutputStage());
+}
+
+std::expected<void, std::string> ReadComparatorOutputStageField(const nlohmann::json &object,
+                                                                Core::ComparatorOutputStage &stage) {
+    if (!object.contains("output_stage")) {
+        return {};
+    }
+    const std::optional<std::string> name = ReadString(object, "output_stage");
+    const std::optional<Core::ComparatorOutputStage> parsed =
+        name ? Core::ParseComparatorOutputStage(*name) : std::optional<Core::ComparatorOutputStage>{};
+    if (!parsed) {
+        return std::unexpected("has no valid comparator output_stage");
+    }
+    stage = *parsed;
+    return {};
+}
+
+std::expected<void, std::string> ReadComparatorModel(const nlohmann::json &object, Core::Component &component) {
+    if (const auto read = ReadModel<COMPARATOR_MODELS>(object, component); !read) {
+        return read;
+    }
+    auto &comparator = static_cast<Core::Comparator &>(component);
+    Core::ComparatorOutputStage stage = comparator.GetOutputStage();
+    if (const auto read = ReadComparatorOutputStageField(object, stage); !read) {
+        return read;
+    }
+    comparator.SetOutputStage(stage);
+    if (!comparator.IsCustom()) {
+        return {};
+    }
+    Core::ComparatorParameters parameters = comparator.GetParameters();
+    parameters.OutputStage = stage;
+    if (!Core::Comparator::IsValidParameters(parameters)) {
+        return std::unexpected("has model parameters out of range");
+    }
+    comparator.SetCustomParameters(parameters);
+    return {};
+}
+
 void WriteLinearRegulatorModel(const Core::Component &component, nlohmann::json &object) {
     WriteModel<LINEAR_REGULATOR_MODELS>(component, object);
     const auto &regulator = static_cast<const Core::LinearRegulator &>(component);
@@ -776,6 +835,7 @@ constexpr auto MODEL_CODECS = std::to_array<ModelFieldCodec>({
     {&Core::IsBbdClockDriver, &WriteBbdClockDriverModel, &ReadBbdClockDriverModel},
     {&Core::IsCompander, &WriteCompanderModel, &ReadCompanderModel},
     {&Core::IsOta, &WriteOtaModel, &ReadOtaModel},
+    {&Core::IsComparator, &WriteComparatorModel, &ReadComparatorModel},
     {&Core::IsLinearRegulator, &WriteLinearRegulatorModel, &ReadLinearRegulatorModel},
     {&Core::IsChargePump, &WriteChargePumpModel, &ReadChargePumpModel},
     {&IsOpAmp, &WriteOpAmpModel, &ReadOpAmpModel},

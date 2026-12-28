@@ -12,6 +12,7 @@
 #include "circuit/components/bjt.h"
 #include "circuit/components/charge_pump.h"
 #include "circuit/components/compander.h"
+#include "circuit/components/comparator.h"
 #include "circuit/components/component.h"
 #include "circuit/components/diode.h"
 #include "circuit/components/igbt.h"
@@ -45,6 +46,7 @@ struct ModelFields {
     std::array<ValueField, 12> BbdClockDriver;
     std::array<ValueField, 8> Compander;
     std::array<ValueField, 8> Ota;
+    std::array<ValueField, 10> Comparator;
     std::array<ValueField, 6> LinearRegulator;
     std::array<ValueField, 6> ChargePump;
     std::array<ValueField, 12> OpAmp;
@@ -65,6 +67,7 @@ void DrawBbd(Core::Bbd &bbd, ModelFields &fields, Schematic &schematic);
 void DrawBbdClockDriver(Core::BbdClockDriver &driver, ModelFields &fields, Schematic &schematic);
 void DrawCompander(Core::Compander &compander, ModelFields &fields, Schematic &schematic);
 void DrawOta(Core::Ota &ota, ModelFields &fields, Schematic &schematic);
+void DrawComparator(Core::Comparator &comparator, ModelFields &fields, Schematic &schematic);
 void DrawLinearRegulator(Core::LinearRegulator &regulator, ModelFields &fields, Schematic &schematic);
 void DrawChargePump(Core::ChargePump &pump, ModelFields &fields, Schematic &schematic);
 void DrawOpAmp(Core::OpAmp &op_amp, ModelFields &fields, ValueField &main_value, Schematic &schematic);

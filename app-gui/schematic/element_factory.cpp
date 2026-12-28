@@ -15,6 +15,7 @@
 #include "ui_elements/ui_charge_pump.h"
 #include "ui_elements/ui_clock.h"
 #include "ui_elements/ui_compander.h"
+#include "ui_elements/ui_comparator.h"
 #include "ui_elements/ui_controlled_source.h"
 #include "ui_elements/ui_controlled_switch.h"
 #include "ui_elements/ui_current_source.h"
@@ -120,6 +121,9 @@ constexpr auto PARTS = std::to_array<PartInfo>({
     {Core::ComponentType::OTA,
      "OTA (transconductance amp)",
      "ota operational transconductance amplifier lm13700 ca3080 ca3094 vca vcf iabc audio synth"},
+    {Core::ComponentType::COMPARATOR,
+     "Comparator",
+     "comparator lm311 lm393 lm339 tlv3501 open collector push pull hysteresis voltage"},
     {Core::ComponentType::LINEAR_REGULATOR,
      "Linear regulator",
      "linear voltage regulator ldo 7805 7812 7815 78l05 78l12 78l15 7912 7915 lm317 power supply"},
@@ -218,6 +222,7 @@ constexpr auto ELEMENT_FACTORIES = std::to_array<ElementFactory>({
     {.Type = Core::ComponentType::BBD_CLOCK_DRIVER, .Create = &MakeElement<UIBbdClockDriver>},
     {.Type = Core::ComponentType::COMPANDER, .Create = &MakeElement<UICompander>},
     {.Type = Core::ComponentType::OTA, .Create = &MakeElement<UIOta>},
+    {.Type = Core::ComponentType::COMPARATOR, .Create = &MakeElement<UIComparator>},
     {.Type = Core::ComponentType::LINEAR_REGULATOR, .Create = &MakeElement<UILinearRegulator>},
     {.Type = Core::ComponentType::CHARGE_PUMP, .Create = &MakeElement<UIChargePump>},
     {.Type = Core::ComponentType::VCVS, .Create = &MakeElement<UIControlledSource>},

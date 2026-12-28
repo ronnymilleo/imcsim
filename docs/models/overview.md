@@ -15,7 +15,7 @@ This reference documents the physical models, parameters, engine differences, an
 | **DC & Sweeps** | `.op`, `.dc`, stepped parameters and temperature | `.op`, `.dc`, stepped parameters and temperature |
 | **Small-Signal** | `.ac`, `.tf`, `.noise`, `.pz` (QZ pencil), `.sens` (DC & AC adjoint), `.sp` (1+ ports, $Z$ & $Y$ matrices) | `.ac`, `.tf` (refused with `.nodeset`), `.noise`, `.pz` (refused with digital), `.sens` (DC only), `.sp` (2+ ports, 3+ linear points) |
 | **Harmonic Balance** | Native AFT Newton-Raphson (single- & two-tone, up to 4000 unknowns) | Not supported |
-| **Native-Only Parts** | Power `VDMOS`, `IGBT`, `TRIAC`, `GTO`, `DIAC`, `Triode`, `Pentode`, `BBD`, `BBD_CLOCK_DRIVER`, `COMPANDER`, `LINEAR_REGULATOR`, `CHARGE_PUMP`, `TL`, `SNP`, `RF`, `LAPLACE`/`ZDOMAIN`, `TriStateBuffer`, `OPEN_DRAIN` | Refused with reason (except `OPEN_DRAIN`, which runs as push-pull `dac_bridge`) |
+| **Native-Only Parts** | Power `VDMOS`, `IGBT`, `TRIAC`, `GTO`, `DIAC`, `Triode`, `Pentode`, `BBD`, `BBD_CLOCK_DRIVER`, `COMPANDER`, `COMPARATOR`, `LINEAR_REGULATOR`, `CHARGE_PUMP`, `TL`, `SNP`, `RF`, `LAPLACE`/`ZDOMAIN`, `TriStateBuffer`, `OPEN_DRAIN` | Refused with reason (except `OPEN_DRAIN`, which runs as push-pull `dac_bridge`) |
 
 ### Cross-Analysis Behavior & Caveats
 

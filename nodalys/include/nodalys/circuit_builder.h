@@ -276,6 +276,15 @@ public:
                            NodeId out,
                            const OtaParameters &params = {});
 
+    // Analog Voltage Comparators
+    CircuitBuilder &AddComparator(std::string name,
+                                  NodeId in_pos,
+                                  NodeId in_neg,
+                                  NodeId vdd,
+                                  NodeId vee,
+                                  NodeId out,
+                                  const ComparatorParameters &params = {});
+
     // Power Management
     CircuitBuilder &AddLinearRegulator(std::string name,
                                        NodeId in,

@@ -211,6 +211,19 @@ constexpr auto OTA_FIELDS = std::to_array<ParameterField<Core::OtaParameters>>({
     {"Supply current", &Core::OtaParameters::SupplyCurrent, "A"},
 });
 
+constexpr auto COMPARATOR_FIELDS = std::to_array<ParameterField<Core::ComparatorParameters>>({
+    {"Avol", &Core::ComparatorParameters::OpenLoopGain, "V/V"},
+    {"Rin", &Core::ComparatorParameters::InputResistance, "Ohm"},
+    {"Rsink", &Core::ComparatorParameters::SinkResistance, "Ohm"},
+    {"Isink max", &Core::ComparatorParameters::MaxSinkCurrent, "A"},
+    {"Rleak", &Core::ComparatorParameters::PullUpLeakageResistance, "Ohm"},
+    {"Neg headroom", &Core::ComparatorParameters::NegativeHeadroom, "V"},
+    {"Pos headroom", &Core::ComparatorParameters::PositiveHeadroom, "V"},
+    {"Hysteresis", &Core::ComparatorParameters::HysteresisVoltage, "V"},
+    {"t_pd", &Core::ComparatorParameters::PropagationDelaySeconds, "s"},
+    {"Supply current", &Core::ComparatorParameters::SupplyCurrent, "A"},
+});
+
 constexpr auto LINEAR_REGULATOR_FIELDS = std::to_array<ParameterField<Core::LinearRegulatorParameters>>({
     {"Vreg", &Core::LinearRegulatorParameters::RegulatedVoltage, "V"},
     {"Dropout", &Core::LinearRegulatorParameters::DropoutVoltage, "V"},
@@ -427,6 +440,22 @@ void DrawCompanderMode(Core::Compander &compander, Schematic &schematic) {
         const bool is_selected = mode == current;
         if (ImGui::Selectable(Core::GetCompanderModeLabel(mode), is_selected) && !is_selected) {
             compander.SetMode(mode);
+            schematic.MarkModified();
+        }
+    }
+    ImGui::EndCombo();
+}
+
+void DrawComparatorOutputStage(Core::Comparator &comparator, Schematic &schematic) {
+    const Core::ComparatorOutputStage current = comparator.GetOutputStage();
+    DrawFieldLabel("Output stage");
+    if (!ImGui::BeginCombo("##comparator_output_stage", Core::GetComparatorOutputStageLabel(current))) {
+        return;
+    }
+    for (const Core::ComparatorOutputStage stage : Core::GetComparatorOutputStages()) {
+        const bool is_selected = stage == current;
+        if (ImGui::Selectable(Core::GetComparatorOutputStageLabel(stage), is_selected) && !is_selected) {
+            comparator.SetOutputStage(stage);
             schematic.MarkModified();
         }
     }
@@ -816,6 +845,24 @@ void DrawOta(Core::Ota &ota, ModelFields &fields, Schematic &schematic) {
     }
     ImGui::TextDisabled("gm = %.1f * Iabc (or /3 with linearizing diodes); Nodalys only",
                         ota.GetParameters().TransconductancePerAmp);
+}
+
+/**
+ * @brief   A comparator runs on Nodalys only; lets the user pick LM311/LM393/TLV3501, output stage, or custom fields.
+ * @param[in,out] comparator  Comparator component being edited.
+ * @param[in,out] fields      Custom parameter fields for the comparator.
+ * @param[in,out] schematic   Marked modified when model, output stage, or parameters change.
+ */
+void DrawComparator(Core::Comparator &comparator, ModelFields &fields, Schematic &schematic) {
+    if (DrawModelChoice(comparator,
+                        Core::GetComparatorModels(),
+                        Core::CUSTOM_COMPARATOR_MODEL_NAME,
+                        COMPARATOR_FIELDS,
+                        fields.Comparator)) {
+        schematic.MarkModified();
+    }
+    DrawComparatorOutputStage(comparator, schematic);
+    ImGui::TextDisabled("Nodalys simulates the comparator; ngspice refuses it");
 }
 
 /**

@@ -11,6 +11,7 @@
 #include "circuit/components/changeover_switch.h"
 #include "circuit/components/charge_pump.h"
 #include "circuit/components/compander.h"
+#include "circuit/components/comparator.h"
 #include "circuit/components/diode.h"
 #include "circuit/components/igbt.h"
 #include "circuit/components/jfet.h"
@@ -82,6 +83,7 @@ constexpr auto MODELED_PROPERTIES = std::to_array<ModeledPropertyEntry>({
     {&Core::IsBbdClockDriver, &IsCustomModel<Core::BbdClockDriver>},
     {&Core::IsCompander, &IsCustomModel<Core::Compander>},
     {&Core::IsOta, &IsCustomModel<Core::Ota>},
+    {&Core::IsComparator, &IsCustomModel<Core::Comparator>},
     {&Core::IsLinearRegulator, &IsCustomModel<Core::LinearRegulator>},
     {&Core::IsChargePump, &IsCustomModel<Core::ChargePump>},
     {&IsOpAmpType, &ShowsOpAmpValues},
