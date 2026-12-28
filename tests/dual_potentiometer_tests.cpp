@@ -186,7 +186,8 @@ TEST_CASE("Dual-gang potentiometer matches between Nodalys and ngspice across ta
 
     for (const Core::PotentiometerTaper taper : {Core::PotentiometerTaper::LINEAR,
                                                  Core::PotentiometerTaper::LOGARITHMIC,
-                                                 Core::PotentiometerTaper::REVERSE_LOG}) {
+                                                 Core::PotentiometerTaper::REVERSE_LOG,
+                                                 Core::PotentiometerTaper::W_TAPER}) {
         for (const double wiper : {0.0, 0.25, 0.5, 0.75, 1.0}) {
             CAPTURE(Core::GetPotentiometerTaperName(taper), wiper);
             DualPotLoadedFixture fixture(taper, wiper);
@@ -394,5 +395,30 @@ TEST_CASE("Dual-gang potentiometer persists in JSON, appears in BOM, and draws c
         CHECK(std::ranges::contains(canvas.Texts, "RV1"));
         CHECK(std::ranges::contains(canvas.Texts, "50k C 35%"));
     }
+
+    // W-taper dual potentiometer BOM label, JSON round-trip, and canvas code
+    symbol_pot.SetTaper(Core::PotentiometerTaper::W_TAPER);
+    RecordingCanvas w_canvas;
+    symbol.Draw(w_canvas, view, 0xFFFFFFFF, GUI::SymbolStyle::IEC);
+    CHECK(std::ranges::contains(w_canvas.Texts, "50k W 35%"));
+
+    GUI::Schematic w_schematic;
+    std::unique_ptr<GUI::UIElement> w_element =
+        GUI::CreateElement(Core::ComponentType::DUAL_POTENTIOMETER, {10, 10}, GUI::Rotation::R0);
+    auto &w_pot = static_cast<Core::Potentiometer &>(w_element->GetComponent());
+    w_pot.SetName("RV2");
+    w_pot.SetValue(25e3);
+    w_pot.SetWiper(0.25);
+    w_pot.SetTaper(Core::PotentiometerTaper::W_TAPER);
+    w_schematic.AddElement(std::move(w_element));
+    const std::vector<GUI::BomRow> w_bom = GUI::BuildBillOfMaterials(w_schematic);
+    REQUIRE(w_bom.size() == 1);
+    CHECK(w_bom[0].ValueOrModel == "25k S-curve (W)");
+    const auto w_loaded = GUI::LoadSchematic(GUI::SaveSchematic(w_schematic.GetElements(), {}, {}, {}));
+    REQUIRE(w_loaded.has_value());
+    REQUIRE(w_loaded->Elements.size() == 1);
+    const auto &w_loaded_pot = static_cast<const Core::Potentiometer &>(w_loaded->Elements[0]->GetComponent());
+    CHECK(w_loaded_pot.GetTaper() == Core::PotentiometerTaper::W_TAPER);
+    CHECK(w_loaded_pot.GetWiper() == 0.25);
     imgui.FinishFrame();
 }

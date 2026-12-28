@@ -36,6 +36,9 @@ const char *TaperCode(const Core::PotentiometerTaper taper) {
     if (taper == Core::PotentiometerTaper::REVERSE_LOG) {
         return " C";
     }
+    if (taper == Core::PotentiometerTaper::W_TAPER) {
+        return " W";
+    }
     return "";
 }
 

@@ -9,7 +9,7 @@
 | **Resistor** | `R` | Ideal linear resistance ($V = I R$, positive) | Parasitic `L`/`C`, tempco, voltage/power rating |
 | **Capacitor** | `C` | Ideal $`I = C\,dV/dt`$; optional `IC=` initial voltage | ESR, leakage, dielectric effects, voltage rating |
 | **Inductor** | `L` | Ideal $`V = L\,dI/dt`$; optional `IC=` initial current | Winding resistance, core loss, saturation, mutual coupling |
-| **Potentiometer** | Two `R` | `10 kOhm` total, wiper `0`–`1` (`0.5` default), taper **Linear (B)**, **Logarithmic (A)** $`(81^x - 1)/80`$ (`0.10` / `-20 dB` at midpoint), or **Reverse-log (C)** $`1 - (81^{1-x} - 1)/80`$. Track halves clamp at `1 mOhm` | Wiper contact resistance, mechanical detents, power rating |
+| **Potentiometer** | Two `R` | `10 kOhm` total, wiper `0`–`1` (`0.5` default), taper **Linear (B)**, **Logarithmic (A)** $`(81^x - 1)/80`$ (`0.10` / `-20 dB` at midpoint), **Reverse-log (C)** $`1 - (81^{1-x} - 1)/80`$, or **S-curve (W)** $`0.5(16^{2x} - 1)/15`$ for $x \le 0.5$ mirrored around `0.5` (`0.10` at `0.25`, `0.50` at `0.50`, `0.90` at `0.75`). Track halves clamp at `1 mOhm` | Wiper contact resistance, mechanical detents, power rating |
 
 - **Initial Conditions (`IC=`):** If any `C` or `L` specifies `IC=`, transient runs with `uic` (skipping the operating point; every `C`/`L` without `IC=` starts at zero). Otherwise, transient starts from the DC operating point.
 

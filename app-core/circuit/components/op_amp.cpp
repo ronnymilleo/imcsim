@@ -91,6 +91,26 @@ constexpr auto MODELS = std::to_array<OpAmpModel>({
       .NegativeHeadroom = 5e-3,
       .SupplyCurrent = 350e-6,
       .InputOffsetVoltage = 3e-3}},
+    // TI LM324 datasheet, quad single-supply PNP-input op-amp: AOL 100 V/mV, GBW 1.0 MHz, SR 0.5 V/us, IB 20 nA,
+    // VOS 3 mV, CMRR 80 dB, ISC 40 mA, IQ 350 uA per amplifier, output 1.5 V from V+ and 5 mV from V-. Phase margin
+    // and output resistance keep the defaults of the uA741
+    {"LM324",
+     "Single-supply quad op-amp with a PNP input that takes inputs down to its negative supply, as a Boyle "
+     "macromodel with TI datasheet values: 100 dB of gain, 1.0 MHz, 0.5 V/us, 20 nA of bias current, 3 mV of offset, "
+     "and an output 1.5 V short of V+ and 5 mV short of V-.",
+     "imcsim_LM324",
+     false,
+     {.InputStage = OpAmpInputStage::PNP,
+      .OpenLoopGainDecibels = 100.0,
+      .GainBandwidth = 1.0e6,
+      .SlewRate = 0.5,
+      .InputBiasCurrent = 20e-9,
+      .CommonModeRejectionDecibels = 80.0,
+      .ShortCircuitCurrent = 40e-3,
+      .PositiveHeadroom = 1.5,
+      .NegativeHeadroom = 5e-3,
+      .SupplyCurrent = 350e-6,
+      .InputOffsetVoltage = 3e-3}},
     // TI TL07xx datasheet, SLOS080W (July 2025), tables 5.8 and 5.9 for the TL07xC and TL07xI at +-15 V: AOL 200
     // V/mV, GBW 5.25 MHz, SR 20 V/us, phase margin 56 degrees, IB 65 pA, VOS 3 mV, CMRR 100 dB, ZO 125 Ohm, VOM +-13.5
     // V into 10k, IQ 1.4 mA per amplifier; the short-circuit current, 26 mA, is that of the TL07xH table

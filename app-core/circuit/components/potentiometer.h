@@ -23,6 +23,7 @@ enum class PotentiometerTaper {
     LINEAR,      ///< Proportional resistance change (B-taper): f(0.5) = 0.50.
     LOGARITHMIC, ///< Exponential audio curve (A-taper): f(0.5) = 0.10 (-20 dB).
     REVERSE_LOG, ///< Mirrored audio curve (C-taper): f(0.5) = 0.90.
+    W_TAPER,     ///< Symmetric S-curve (W-taper): f(0.25) = 0.10, f(0.5) = 0.50, f(0.75) = 0.90.
 };
 
 /**
