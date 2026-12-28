@@ -9,6 +9,7 @@
       "height": 1080,
       "theme": "Graphite",
       "engine": "Nodalys",
+      "ini_file": "fixtures/split_1920x1080.ini",
       "live_effects": ["Heat Glow", "LED Glow", "Fuse"],
       "steps": [
         { "action": "open_example", "name": "tube_guitar_amplifier" },
@@ -25,6 +26,7 @@
       "height": 1080,
       "theme": "Graphite",
       "engine": "Nodalys",
+      "ini_file": "fixtures/split_1920x1080.ini",
       "steps": [
         { "action": "open_example", "name": "guitar_tone_stacks" },
         { "action": "run" },
@@ -38,6 +40,7 @@
       "height": 1080,
       "theme": "Graphite",
       "engine": "Nodalys",
+      "ini_file": "fixtures/split_1920x1080.ini",
       "steps": [
         { "action": "open_example", "name": "hb_load_pull_amplifier" },
         { "action": "zoom_canvas", "steps": 1 },
@@ -52,6 +55,7 @@
       "height": 1080,
       "theme": "Graphite",
       "engine": "Nodalys",
+      "ini_file": "fixtures/split_1920x1080.ini",
       "steps": [
         { "action": "open_example", "name": "hybrid_pi_model" },
         { "action": "select_analysis", "analysis": "AC sweep" },
@@ -66,6 +70,7 @@
       "height": 1080,
       "theme": "Graphite",
       "engine": "Nodalys",
+      "ini_file": "fixtures/split_1920x1080.ini",
       "steps": [
         { "action": "open_example", "name": "bjt_output_characteristics" },
         { "action": "select_analysis", "analysis": "DC sweep" },
@@ -79,6 +84,7 @@
       "width": 1920,
       "height": 1080,
       "theme": "Graphite",
+      "ini_file": "fixtures/split_1920x1080.ini",
       "steps": [
         { "action": "open_file", "path": "fixtures/tutorial_rc.imcsim" },
         { "action": "zoom_canvas", "steps": 2 },
@@ -137,6 +143,7 @@
       "width": 1920,
       "height": 1080,
       "theme": "Graphite",
+      "ini_file": "fixtures/split_1920x1080.ini",
       "steps": [
         { "action": "open_file", "path": "fixtures/rectifier.imcsim" },
         { "action": "zoom_canvas", "steps": 2 },
@@ -176,6 +183,7 @@
       "width": 1920,
       "height": 1080,
       "theme": "Graphite",
+      "ini_file": "fixtures/split_1920x1080.ini",
       "steps": [
         { "action": "open_file", "path": "fixtures/rectifier_probed.imcsim" },
         { "action": "zoom_canvas", "steps": 2 },
@@ -229,6 +237,7 @@
       "height": 1080,
       "theme": "Graphite",
       "engine": "Nodalys",
+      "ini_file": "fixtures/split_1920x1080.ini",
       "steps": [
         { "action": "open_file", "path": "fixtures/rectifier_probed.imcsim" },
         { "action": "zoom_canvas", "steps": 2 },
@@ -270,6 +279,7 @@
       "height": 1080,
       "theme": "Graphite",
       "engine": "Nodalys",
+      "ini_file": "fixtures/split_1920x1080.ini",
       "steps": [
         { "action": "open_file", "path": "fixtures/rectifier_probed.imcsim" },
         { "action": "zoom_canvas", "steps": 2 },
@@ -313,6 +323,7 @@
       "height": 1080,
       "theme": "Graphite",
       "engine": "Nodalys",
+      "ini_file": "fixtures/split_1920x1080.ini",
       "steps": [
         { "action": "open_file", "path": "fixtures/rectifier_220.imcsim" },
         { "action": "zoom_canvas", "steps": 2 },
@@ -367,6 +378,7 @@
       "height": 1080,
       "theme": "Graphite",
       "engine": "Nodalys",
+      "ini_file": "fixtures/split_1920x1080.ini",
       "steps": [
         { "action": "open_file", "path": "fixtures/rectifier_math.imcsim" },
         { "action": "zoom_canvas", "steps": 2 },
@@ -408,6 +420,7 @@
       "height": 1080,
       "theme": "Graphite",
       "engine": "Nodalys",
+      "ini_file": "fixtures/split_1920x1080.ini",
       "steps": [
         { "action": "open_example", "name": "rc_low_pass_filter" },
         { "action": "select_analysis", "analysis": "Transient" },
@@ -458,6 +471,7 @@
       "theme": "Graphite",
       "wire_colors": "Voltage",
       "engine": "Nodalys",
+      "ini_file": "fixtures/split_1920x1080.ini",
       "steps": [
         { "action": "open_file", "path": "fixtures/divider.imcsim" },
         { "action": "pan_canvas", "dx": 0, "dy": 220 },
@@ -476,6 +490,7 @@
       "height": 1080,
       "theme": "Graphite",
       "engine": "Nodalys",
+      "ini_file": "fixtures/split_1920x1080.ini",
       "steps": [
         { "action": "open_file", "path": "fixtures/rectifier_math.imcsim" },
         { "action": "run" },
@@ -867,6 +882,7 @@
       "width": 1920,
       "height": 1080,
       "theme": "Graphite",
+      "ini_file": "fixtures/split_1920x1080.ini",
       "steps": [
         { "action": "open_file", "path": "fixtures/rectifier_start.imcsim" },
         { "action": "zoom_canvas", "steps": 2 },
