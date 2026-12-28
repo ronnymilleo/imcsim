@@ -917,6 +917,65 @@
         { "action": "focus_window", "window": "Properties" },
         { "action": "park_pointer" }
       ],
+      "annotations": [
+        {
+          "type": "box",
+          "from": { "pixel": [468, 206] },
+          "to": { "pixel": [536, 231] },
+          "padding": 2,
+          "filled": true
+        },
+        {
+          "type": "arrow",
+          "from": { "pixel": [538, 174] },
+          "to": { "pixel": [504, 203] },
+          "tip_gap": 3
+        },
+        {
+          "type": "callout",
+          "at": { "pixel": [546, 174] },
+          "number": 1,
+          "label": "Select PWL"
+        },
+        {
+          "type": "box",
+          "from": { "pixel": [133, 303] },
+          "to": { "pixel": [274, 336] },
+          "padding": 2,
+          "filled": true
+        },
+        {
+          "type": "arrow",
+          "from": { "pixel": [392, 319] },
+          "to": { "pixel": [296, 319] },
+          "tip_gap": 4
+        },
+        {
+          "type": "callout",
+          "at": { "pixel": [400, 319] },
+          "number": 2,
+          "label": "Set Peak before importing"
+        },
+        {
+          "type": "box",
+          "from": { "pixel": [132, 344] },
+          "to": { "pixel": [372, 375] },
+          "padding": 2,
+          "filled": true
+        },
+        {
+          "type": "arrow",
+          "from": { "pixel": [392, 360] },
+          "to": { "pixel": [376, 360] },
+          "tip_gap": 4
+        },
+        {
+          "type": "callout",
+          "at": { "pixel": [400, 360] },
+          "number": 3,
+          "label": "Import WAV or load preset"
+        }
+      ],
       "crop": {
         "x": 0,
         "y": 97,
@@ -938,6 +997,46 @@
         { "action": "set_playhead", "fraction": 0.45 },
         { "action": "focus_window", "window": "Output" },
         { "action": "park_pointer" }
+      ],
+      "annotations": [
+        {
+          "type": "box",
+          "from": { "pixel": [159, 479] },
+          "to": { "pixel": [224, 509] },
+          "padding": 2,
+          "filled": true
+        },
+        {
+          "type": "arrow",
+          "from": { "pixel": [815, 622] },
+          "to": { "pixel": [228, 504] },
+          "tip_gap": 4
+        },
+        {
+          "type": "callout",
+          "at": { "pixel": [823, 622] },
+          "number": 1,
+          "label": "Listen & switch traces live"
+        },
+        {
+          "type": "box",
+          "from": { "pixel": [786, 479] },
+          "to": { "pixel": [964, 509] },
+          "padding": 2,
+          "filled": true
+        },
+        {
+          "type": "arrow",
+          "from": { "pixel": [875, 558] },
+          "to": { "pixel": [875, 513] },
+          "tip_gap": 4
+        },
+        {
+          "type": "callout",
+          "at": { "pixel": [823, 578] },
+          "number": 2,
+          "label": "Toggle Cab IR or load WAV IR"
+        }
       ],
       "crop": {
         "window": "Output"
