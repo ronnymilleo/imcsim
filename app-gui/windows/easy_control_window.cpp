@@ -26,11 +26,11 @@ namespace {
 
 constexpr float DEFAULT_WIPER = 0.5f;
 constexpr double WIPER_EPSILON = 1e-4;
-constexpr float KNOB_RADIUS = 26.0f;
+constexpr float KNOB_RADIUS = 30.0f;
 constexpr float VERTICAL_FADER_WIDTH = 28.0f;
 constexpr float VERTICAL_FADER_HEIGHT = 112.0f;
-constexpr float KNOB_CARD_WIDTH = 140.0f;
-constexpr float VERTICAL_CARD_WIDTH = 104.0f;
+constexpr float KNOB_CARD_WIDTH = 152.0f;
+constexpr float VERTICAL_CARD_WIDTH = 116.0f;
 constexpr float HORIZONTAL_CARD_WIDTH = 224.0f;
 constexpr float SWITCH_CARD_WIDTH = 176.0f;
 constexpr float CUSTOMIZE_MIN_CARD_WIDTH = 196.0f;
@@ -75,6 +75,21 @@ void DrawCenteredDisabled(const char *text) {
         ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (avail - width) * 0.5f);
     }
     ImGui::TextDisabled("%s", text);
+}
+
+const char *GetShortTaperCode(const Core::PotentiometerTaper taper) {
+    switch (taper) {
+    case Core::PotentiometerTaper::LINEAR:
+        return "B";
+    case Core::PotentiometerTaper::LOGARITHMIC:
+        return "A";
+    case Core::PotentiometerTaper::REVERSE_LOG:
+        return "C";
+    case Core::PotentiometerTaper::W_TAPER:
+        return "W";
+    default:
+        return "B";
+    }
 }
 
 void DrawPotentiometerControl(Core::Potentiometer &pot,
@@ -129,7 +144,7 @@ void DrawPotentiometerControl(Core::Potentiometer &pot,
     const std::string meta = std::format("{} · {} {}{}",
                                          item.ComponentName,
                                          Core::FormatValue(pot.GetValue()),
-                                         Core::GetPotentiometerTaperLabel(pot.GetTaper()),
+                                         GetShortTaperCode(pot.GetTaper()),
                                          suffix);
     DrawCenteredDisabled(meta.c_str());
 }
@@ -518,6 +533,16 @@ void EasyControlWindow::DrawControlCard(const EasyControlItem &item,
         if (m_IsCustomizing) {
             ImGui::Separator();
             DrawCardCustomizeFields(item, layout, position, total_count);
+        } else if (m_OnLocate) {
+            const float button_width = ImGui::CalcTextSize("Locate").x + ImGui::GetStyle().FramePadding.x * 2.0f;
+            const float avail = ImGui::GetContentRegionAvail().x;
+            if (button_width < avail) {
+                ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (avail - button_width) * 0.5f);
+            }
+            const std::string locate_id = std::format("Locate##ec_loc_{}", item.ComponentName);
+            if (ImGui::SmallButton(locate_id.c_str())) {
+                m_OnLocate(item.ElementIndex);
+            }
         }
     }
     ImGui::EndChild();
@@ -525,21 +550,7 @@ void EasyControlWindow::DrawControlCard(const EasyControlItem &item,
 }
 
 void EasyControlWindow::DrawCardHeader(const EasyControlItem &item) {
-    ImGui::TextUnformatted(item.DisplayLabel.c_str());
-    if (m_IsCustomizing || !m_OnLocate) {
-        return;
-    }
-    const float button_width = ImGui::CalcTextSize("Locate").x + ImGui::GetStyle().FramePadding.x * 2.0f;
-    const float avail = ImGui::GetContentRegionAvail().x;
-    if (avail > button_width) {
-        ImGui::SameLine(ImGui::GetCursorPosX() + avail - button_width);
-    } else {
-        ImGui::SameLine();
-    }
-    const std::string id = std::format("Locate##ec_loc_{}", item.ComponentName);
-    if (ImGui::SmallButton(id.c_str())) {
-        m_OnLocate(item.ElementIndex);
-    }
+    DrawCenteredText(item.DisplayLabel.c_str());
 }
 
 void EasyControlWindow::DrawCardCustomizeFields(const EasyControlItem &item,
