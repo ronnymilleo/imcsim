@@ -6,6 +6,7 @@
 #include "backends/nodalys/nodalys_results.h"
 
 #include "backends/nodalys/changeover_currents.h"
+#include "backends/nodalys/potentiometer_currents.h"
 #include "simulation/ac_sensitivity.h"
 #include "simulation/pole_zero.h"
 #include "simulation/ratings.h"
@@ -102,6 +103,7 @@ OperatingPoint ToOperatingPoint(const Circuit &circuit, Nodalys::OperatingPointR
                                      .IsLimited = iteration.IsLimited});
     }
     AddChangeoverCurrents(circuit, point.Currents);
+    AddDualPotentiometerCurrents(circuit, point.Currents);
     AddRatingWarnings(circuit, point);
     return point;
 }
@@ -138,6 +140,7 @@ ToFinishedTransient(const Circuit &circuit, Nodalys::TransientResult result, con
             "first");
     }
     AddChangeoverCurrents(circuit, transient.Currents);
+    AddDualPotentiometerCurrents(circuit, transient.Currents);
     AddRatingWarnings(circuit, transient);
     return transient;
 }
@@ -175,6 +178,7 @@ DCSweep ToDCSweep(const Circuit &circuit, Nodalys::DcSweepResult result) {
     DCSweep sweep = ToDCSweep(std::move(result), circuit.GetNodeCount());
     for (DCSweepCurve &curve : sweep.Curves) {
         AddChangeoverCurrents(circuit, curve.Currents);
+        AddDualPotentiometerCurrents(circuit, curve.Currents);
     }
     return sweep;
 }
@@ -205,6 +209,7 @@ ACSweep ToACSweep(Nodalys::AcSweepResult result, const int node_count) {
 ACSweep ToACSweep(const Circuit &circuit, Nodalys::AcSweepResult result) {
     ACSweep sweep = ToACSweep(std::move(result), circuit.GetNodeCount());
     AddChangeoverAcCurrents(circuit, sweep.CurrentMagnitudesDecibels, sweep.CurrentPhasesDegrees);
+    AddDualPotentiometerAcCurrents(circuit, sweep.CurrentMagnitudesDecibels, sweep.CurrentPhasesDegrees);
     return sweep;
 }
 

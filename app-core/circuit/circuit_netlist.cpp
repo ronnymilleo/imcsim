@@ -740,21 +740,24 @@ std::string FormatOpAmpPart(const OpAmp &op_amp, const std::vector<int> &nodes, 
  *          a minimum and would otherwise hide an edit near either end from model reuse.
  */
 std::string FormatPotentiometer(const Potentiometer &pot, const std::vector<int> &nodes) {
-    return std::format("R-{}a {} {} {}\n",
-                       pot.GetName(),
-                       nodes[0],
-                       nodes[2],
-                       FormatSpiceValue(pot.GetFirstTrackResistance()))
-         + std::format("R-{}b {} {} {}\n",
-                       pot.GetName(),
-                       nodes[2],
-                       nodes[1],
-                       FormatSpiceValue(pot.GetSecondTrackResistance()))
-         + std::format("* {} potentiometer R={} WIPER={} TAPER={}\n",
-                       pot.GetName(),
-                       pot.GetValue(),
-                       pot.GetWiper(),
-                       GetPotentiometerTaperName(pot.GetTaper()));
+    std::string lines;
+    const double first = pot.GetFirstTrackResistance();
+    const double second = pot.GetSecondTrackResistance();
+    for (const PotentiometerBranch &branch : GetPotentiometerBranches(pot.GetType())) {
+        const double resistance = branch.IsSecondTrack ? second : first;
+        lines += std::format("R-{}{} {} {} {}\n",
+                             pot.GetName(),
+                             branch.Suffix,
+                             nodes[branch.FirstNode],
+                             nodes[branch.SecondNode],
+                             FormatSpiceValue(resistance));
+    }
+    lines += std::format("* {} potentiometer R={} WIPER={} TAPER={}\n",
+                         pot.GetName(),
+                         pot.GetValue(),
+                         pot.GetWiper(),
+                         GetPotentiometerTaperName(pot.GetTaper()));
+    return lines;
 }
 
 std::string
@@ -1072,6 +1075,7 @@ std::string FormatPassivePart(const Component &component, const std::vector<int>
     case ComponentType::INDUCTOR:
         return FormatReactivePart(component, nodes);
     case ComponentType::POTENTIOMETER:
+    case ComponentType::DUAL_POTENTIOMETER:
         return FormatPotentiometer(static_cast<const Potentiometer &>(component), nodes);
     case ComponentType::SWITCH:
     case ComponentType::PUSH_BUTTON: {
@@ -1259,6 +1263,15 @@ std::vector<std::string> GetChangeoverElementNames(const Component &component) {
     return names;
 }
 
+std::vector<std::string> GetPotentiometerElementNames(const Component &component) {
+    const std::string &name = component.GetName();
+    std::vector<std::string> names;
+    for (const PotentiometerBranch &branch : GetPotentiometerBranches(component.GetType())) {
+        names.push_back(std::format("R-{}{}", name, branch.Suffix));
+    }
+    return names;
+}
+
 } // namespace
 
 /**
@@ -1360,8 +1373,8 @@ std::vector<std::string> GetElementNames(const Component &component) {
     if (IsWrittenAsSubcircuit(type)) {
         return {std::format("X-{}", name)};
     }
-    if (type == ComponentType::POTENTIOMETER) {
-        return {std::format("R-{}a", name), std::format("R-{}b", name)};
+    if (IsPotentiometer(type)) {
+        return GetPotentiometerElementNames(component);
     }
     if (IsSwitch(type)) {
         return GetSwitchElementNames(component);

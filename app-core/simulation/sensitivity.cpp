@@ -6,6 +6,7 @@
 #include "simulation/sensitivity.h"
 
 #include "circuit/components/controlled_source.h"
+#include "circuit/components/potentiometer.h"
 #include "circuit/components/source.h"
 #include "simulation/monte_carlo.h"
 #include "spice/spice_text.h"
@@ -93,13 +94,13 @@ PartSensitivity MakeValuePart(const Component &part, const SensitivityVectors &v
 }
 
 /**
- * @brief   Both halves scale together with the total resistance, so their changes per 100 % add up.
+ * @brief   All track halves scale together with the total resistance, so their changes per 100 % add up.
  */
 PartSensitivity MakePotentiometerPart(const Component &part, const SensitivityVectors &vectors) {
     const std::string name = ToLower(part.GetName());
     double normalized = 0.0;
-    for (const char half : {'a', 'b'}) {
-        normalized += Find(vectors, std::format("r-{}{}{}", name, half, SCALE_SUFFIX)).value_or(0.0);
+    for (const PotentiometerBranch &branch : GetPotentiometerBranches(part.GetType())) {
+        normalized += Find(vectors, std::format("r-{}{}{}", name, branch.Suffix, SCALE_SUFFIX)).value_or(0.0);
     }
     const double value = part.GetValue();
     return MakePart(part, value > 0.0 ? normalized / value : 0.0, normalized);
@@ -222,7 +223,7 @@ std::optional<PartSensitivity> MakePartSensitivity(const Component &part, const 
     if (type == ComponentType::SUBCIRCUIT) {
         return MakeBlockPart(part, vectors);
     }
-    if (type == ComponentType::POTENTIOMETER) {
+    if (IsPotentiometer(type)) {
         return MakePotentiometerPart(part, vectors);
     }
     if (HasSensitivity(type)) {

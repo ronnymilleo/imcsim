@@ -25,7 +25,7 @@ flowchart TD
     app_core[app-core]
     nodalys[nodalys]
     app_core -->|14| nodalys
-    app_gui -->|511| app_core
+    app_gui -->|514| app_core
     app_gui -->|1| nodalys
 ```
 
@@ -37,11 +37,11 @@ flowchart TD
     app_core_circuit[circuit]
     app_core_simulation[simulation]
     app_core_backends[backends]
-    app_core_backends -->|121| app_core_circuit
+    app_core_backends -->|122| app_core_circuit
     app_core_backends -->|60| app_core_simulation
     app_core_backends -->|4| app_core_spice
     app_core_circuit -->|16| app_core_spice
-    app_core_simulation -->|101| app_core_circuit
+    app_core_simulation -->|103| app_core_circuit
     app_core_simulation -->|9| app_core_spice
 ```
 

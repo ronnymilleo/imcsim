@@ -662,6 +662,14 @@ constexpr auto COMPONENT_TRAITS = std::to_array<ComponentTraits>({
         .AcceptedValues = ValueRule::NONE,
         .Family = ComponentFamily::PASSIVE,
     },
+    {
+        .Type = ComponentType::DUAL_POTENTIOMETER,
+        .TypeName = "DualPotentiometer",
+        .NamePrefix = "RV",
+        .Unit = "Ohm",
+        .AcceptedValues = ValueRule::POSITIVE,
+        .Family = ComponentFamily::PASSIVE,
+    },
 });
 
 /**

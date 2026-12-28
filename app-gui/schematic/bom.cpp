@@ -95,6 +95,7 @@ bool IsBomComponent(const Core::ComponentType type) {
     case Core::ComponentType::OP_AMP:
     case Core::ComponentType::SUBCIRCUIT:
     case Core::ComponentType::POTENTIOMETER:
+    case Core::ComponentType::DUAL_POTENTIOMETER:
     case Core::ComponentType::SWITCH:
     case Core::ComponentType::PUSH_BUTTON:
     case Core::ComponentType::V_SWITCH:
@@ -179,7 +180,8 @@ std::string FormatValueOrModel(const Core::Component &component) {
     case Core::ComponentType::CAPACITOR:
     case Core::ComponentType::INDUCTOR:
         return GetValueLabel(component);
-    case Core::ComponentType::POTENTIOMETER: {
+    case Core::ComponentType::POTENTIOMETER:
+    case Core::ComponentType::DUAL_POTENTIOMETER: {
         const auto &pot = static_cast<const Core::Potentiometer &>(component);
         return std::format("{} {}", GetValueLabel(component), Core::GetPotentiometerTaperLabel(pot.GetTaper()));
     }

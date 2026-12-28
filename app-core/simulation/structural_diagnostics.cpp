@@ -76,6 +76,9 @@ constexpr DcEdgePattern DC_LINEAR_REGULATOR_PATHS{.MinNodes = 3, .PairCount = 2,
 constexpr DcEdgePattern DC_CHARGE_PUMP_PATHS{.MinNodes = 5,
                                              .PairCount = 4,
                                              .Pairs = {{{0, 1}, {2, 1}, {3, 1}, {4, 1}}}};
+constexpr DcEdgePattern DC_DUAL_POTENTIOMETER_PATHS{.MinNodes = 6,
+                                                    .PairCount = 4,
+                                                    .Pairs = {{{0, 2}, {2, 1}, {3, 5}, {5, 4}}}};
 
 constexpr auto DC_EDGE_RULES = std::to_array<DcEdgeRule>({
     // Open at DC: ideal capacitors, current sources, read-only displays
@@ -128,6 +131,7 @@ constexpr auto DC_EDGE_RULES = std::to_array<DcEdgeRule>({
     {.Type = ComponentType::CHARGE_PUMP, .Pattern = DC_CHARGE_PUMP_PATHS},
     {.Type = ComponentType::DPDT, .Pattern = DC_DPDT_CONTACTS},
     {.Type = ComponentType::TPDT, .Pattern = DC_TPDT_CONTACTS},
+    {.Type = ComponentType::DUAL_POTENTIOMETER, .Pattern = DC_DUAL_POTENTIOMETER_PATHS},
 });
 
 class DisjointSet {
