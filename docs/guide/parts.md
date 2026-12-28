@@ -114,8 +114,8 @@ datasheets.
 ## Sources & Digital Parts
 
 - **PWL sources**: Enter `(time, value)` points as text or click **Import CSV...** / **Import WAV...** (scaled to
-  **WAV peak**). Points save inside the schematic; tables over 64 points summarize with **Reset points**. See
-  [Passive & Sources](../models/passive_and_sources.md).
+  **Peak**). Points save inside the schematic; tables over 64 points summarize with **Reset points**. See
+  [Passive & Sources](../models/passive_and_sources.md) and the [Audio WAV Tutorial](../audio_tutorial.md).
 - **Logic gates & flip-flops**: Thresholds are 70% (high) and 30% (low) of **Logic level**; unconnected inputs read
   `0`. `AND`, `OR`, `NAND`, `NOR`, `XOR`, and `XNOR` support **Inputs** from `2` to `8`. Increasing inputs extends
   the body downward and shifts the centered output pin (redraw its wire); decreasing removes bottom pins and leaves

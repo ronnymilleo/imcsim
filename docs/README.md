@@ -9,6 +9,7 @@ This hub indexes all guides, device model references, build instructions and eng
 | Document | Description |
 | :--- | :--- |
 | [Tutorial](tutorial.md) | Step-by-step walkthrough that builds, simulates and exports a half-wave rectifier in ~10 minutes |
+| [Audio WAV Tutorial](audio_tutorial.md) | Step-by-step guide to importing WAV clips, auditioning with cabinet IRs and exporting processed audio |
 | [Building from Source & Packaging](building.md) | Dependencies, CMake/Ninja builds on Linux, macOS and Windows, AUR, tests and settings paths |
 | [Themes](themes.md) | Side-by-side comparison of all 9 built-in themes (7 dark and 2 light) |
 
