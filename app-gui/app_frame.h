@@ -17,6 +17,7 @@
 #include "schematic/preferences.h"
 #include "schematic/schematic.h"
 #include "windows/bom_window.h"
+#include "windows/easy_control_window.h"
 #include "windows/editor_window.h"
 #include "windows/explain_window.h"
 #include "windows/link_budget_window.h"
@@ -72,6 +73,8 @@ public:
     const AnalysisControls &GetAnalysisControls() const;
     EditorWindow &GetEditorWindow();
     const EditorWindow &GetEditorWindow() const;
+    EasyControlWindow &GetEasyControlWindow();
+    const EasyControlWindow &GetEasyControlWindow() const;
     OutputWindow &GetOutputWindow();
     const OutputWindow &GetOutputWindow() const;
     TransientPlayback &GetPlayback();
@@ -113,6 +116,7 @@ private:
     PartEditor m_PartEditor{m_Schematic, m_Preferences};
     TransientPlayback m_Playback;
     EditorWindow m_EditorWindow;
+    EasyControlWindow m_EasyControlWindow;
     PropertiesWindow m_PropertiesWindow{m_PartEditor};
     NetlistWindow m_NetlistWindow{m_Schematic};
     SimulationWindow m_SimulationWindow{m_Schematic, m_AnalysisControls, m_AnalysisSettings};
