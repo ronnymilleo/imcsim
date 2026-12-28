@@ -45,8 +45,10 @@ All shots live in `tools/docs_images/shots.json`:
 - **Audio WAV tutorial** (`docs/audio_tutorial.md`):
   - `audio_tutorial_pwl.png` and `audio_tutorial_listen.png` (with declarative callout badges, arrows and highlight
     boxes), and `audio_tutorial_export.png` (clean).
-- **User guide crops** (`docs/guide/editor.md`, clean):
-  - `blocks_contents.png`, `blocks_dialog.png` and `spice_import.png`.
+- **User guide crops & showcases** (`docs/guide/editor.md`):
+  - `blocks_contents.png`, `blocks_dialog.png` and `spice_import.png` (clean).
+  - `easy_control_knobs.png` and `easy_control_faders.png` (with declarative callout badges, arrows and highlight
+    boxes).
 - **Theme gallery** (`docs/themes.md`, `1280x800` using `fixtures/tabs_1280x800.ini`):
   - `theme_<slug>_output.png` and `theme_<slug>_schematic.png` across all 9 built-in themes (`Graphite`, `Ember`,
     `Phosphor`, `Oscilloscope`, `Cyber Slate`, `Blueprint`, `Amber`, `Paper`, `Vintage`).
