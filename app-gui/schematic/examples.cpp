@@ -855,6 +855,33 @@ constexpr auto EXAMPLES = std::to_array<Example>({
             "compare positive and negative comb-filter notches on OUT.",
         .FileName = "guitar_flanger_pedal.imcsim",
     },
+    {
+        .Title = "Guitar phaser pedal (MXR Phase 90)",
+        .Group = "Audio",
+        .Description =
+            "A 9 V single-supply 4-stage JFET all-pass phaser inspired by the MXR Phase 90: a TL072 input buffer, "
+            "a switchable feedback summer (SW2, closed = Block Logo, open = Script Logo), four TL072 all-pass stages "
+            "modulated by matched 2N5952 JFETs, an SPDT Phase 90 / Phase 45 selector (SW1, 4 stages / 2 notches vs "
+            "2 stages / 1 notch), a 1:1 dry/wet summing mixer (TL072), and a TL062 triangle LFO with a reverse-log "
+            "Speed potentiometer (RV1), 2N5088 emitter follower, and 5.1 V Zener-regulated Bias trimpot (RV2). "
+            "Runs natively on Nodalys: run the transient to hear the swept phaser notches (or export WAV / Listen), "
+            "or run the AC sweep to inspect Phase 90 and Phase 45 notches on OUT.",
+        .FileName = "guitar_phaser_pedal.imcsim",
+    },
+    {
+        .Title = "Guitar 7-band graphic EQ pedal (Boss GE-7)",
+        .Group = "Audio",
+        .Description =
+            "A 7-band active gyrator graphic EQ inspired by the Boss GE-7 with selectable 9 V / 18 V internal "
+            "charge-pump headroom: a 1N5817 reverse-polarity Schottky diode, a TC1044SCPA voltage doubler with "
+            "18 V Zener rail protection and an SPDT 18 V / 9 V selector (SW1), a 2N5088 + TL072 input buffer, a "
+            "TL072 differential EQ bridge summer, six active gyrator bands (100 Hz, 200 Hz, 400 Hz, 800 Hz, 1.6 kHz, "
+            "3.2 kHz), a 6.4 kHz passive RC shelf, and an active Master Level stage (RV8, TL072, 2N5088). Default "
+            "faders form a classic V curve; centering all faders at 0.5 yields a flat 0 dB response. Runs natively "
+            "on Nodalys: run the AC sweep to inspect the EQ curve, or run the transient to compare 18 V vs 9 V "
+            "headroom on OUT.",
+        .FileName = "guitar_graphic_eq_pedal.imcsim",
+    },
 });
 
 } // namespace
