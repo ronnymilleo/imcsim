@@ -28,6 +28,7 @@
 #include "circuit/components/logic_part.h"
 #include "circuit/components/mosfet.h"
 #include "circuit/components/op_amp.h"
+#include "circuit/components/ota.h"
 #include "circuit/components/pentode.h"
 #include "circuit/components/potentiometer.h"
 #include "circuit/components/relay.h"
@@ -332,6 +333,31 @@ std::string FormatCompander(const Compander &compander,
                        FormatSpiceValue(f.SupplyCurrent));
 }
 
+std::string
+FormatOta(const Ota &ota, const std::vector<int> &nodes, std::vector<std::string> &model_names, std::string &models) {
+    const OtaParameters f = ota.GetEffectiveParameters();
+    AddModelLine(GetOtaSubcircuitName(), FormatOtaSubcircuit(), model_names, models);
+    return std::format("X-{} {} {} {} {} {} {} {} GMK={} VBIAS={} RBIAS={} IABCMAX={} RIN={} ROUT={} VHR={} IQ={} "
+                       "LINDIODES={}\n",
+                       ota.GetName(),
+                       nodes[0],
+                       nodes[1],
+                       nodes[2],
+                       nodes[3],
+                       nodes[4],
+                       nodes[5],
+                       GetOtaSubcircuitName(),
+                       FormatSpiceValue(f.TransconductancePerAmp),
+                       FormatSpiceValue(f.BiasPinDrop),
+                       FormatSpiceValue(f.BiasPinResistance),
+                       FormatSpiceValue(f.MaxBiasCurrent),
+                       FormatSpiceValue(f.InputResistance),
+                       FormatSpiceValue(f.OutputResistance),
+                       FormatSpiceValue(f.Headroom),
+                       FormatSpiceValue(f.SupplyCurrent),
+                       f.LinearizingDiodes ? 1 : 0);
+}
+
 std::string FormatLinearRegulator(const LinearRegulator &regulator,
                                   const std::vector<int> &nodes,
                                   std::vector<std::string> &model_names,
@@ -543,6 +569,9 @@ std::string FormatModeledPart(const Circuit &circuit,
     }
     if (IsCompander(type)) {
         return FormatCompander(static_cast<const Compander &>(component), nodes, model_names, models);
+    }
+    if (IsOta(type)) {
+        return FormatOta(static_cast<const Ota &>(component), nodes, model_names, models);
     }
     if (IsLinearRegulator(type)) {
         return FormatLinearRegulator(static_cast<const LinearRegulator &>(component), nodes, model_names, models);
@@ -1230,7 +1259,7 @@ bool WritesNoElement(const ComponentType type) {
 bool IsWrittenAsSubcircuit(const ComponentType type) {
     return type == ComponentType::OP_AMP || type == ComponentType::FUSE || IsThyristor(type)
         || type == ComponentType::DIAC || IsIGBT(type) || IsTriode(type) || IsPentode(type) || IsBbd(type)
-        || IsBbdClockDriver(type) || IsCompander(type) || IsLinearRegulator(type);
+        || IsBbdClockDriver(type) || IsCompander(type) || IsOta(type) || IsLinearRegulator(type);
 }
 
 /**

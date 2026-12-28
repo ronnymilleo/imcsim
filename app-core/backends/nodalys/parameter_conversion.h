@@ -22,6 +22,7 @@
 #include "circuit/components/linear_regulator.h"
 #include "circuit/components/mosfet.h"
 #include "circuit/components/op_amp.h"
+#include "circuit/components/ota.h"
 #include "circuit/components/pentode.h"
 #include "circuit/components/rf_block.h"
 #include "circuit/components/source.h"
@@ -81,6 +82,9 @@ Nodalys::BbdClockDriverParameters ToNodalysBbdClockDriverParameters(const BbdClo
 
 // Audio companders
 Nodalys::CompanderParameters ToNodalysCompanderParameters(const CompanderParameters &parameters);
+
+// Operational transconductance amplifiers
+Nodalys::OtaParameters ToNodalysOtaParameters(const OtaParameters &parameters);
 
 // Power management
 Nodalys::LinearRegulatorParameters ToNodalysLinearRegulatorParameters(const LinearRegulatorParameters &parameters);

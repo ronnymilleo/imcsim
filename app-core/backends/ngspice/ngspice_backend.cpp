@@ -554,6 +554,9 @@ const BackendCapabilities &NgspiceBackend::GetCapabilities() const {
                                  {ComponentType::COMPANDER,
                                   "Companders are simulated natively by Nodalys; switch the simulator backend to "
                                   "Nodalys"},
+                                 {ComponentType::OTA,
+                                  "Operational transconductance amplifiers are simulated natively by Nodalys; switch "
+                                  "the simulator backend to Nodalys"},
                                  {ComponentType::LINEAR_REGULATOR,
                                   "Linear voltage regulators are simulated natively by Nodalys; switch the simulator "
                                   "backend to Nodalys"},

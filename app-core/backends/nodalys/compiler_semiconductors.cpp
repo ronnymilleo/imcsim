@@ -17,6 +17,7 @@
 #include "circuit/components/jfet.h"
 #include "circuit/components/linear_regulator.h"
 #include "circuit/components/mosfet.h"
+#include "circuit/components/ota.h"
 #include "circuit/components/pentode.h"
 #include "circuit/components/triode.h"
 #include <expected>
@@ -164,6 +165,19 @@ std::expected<void, std::string> AddCompanderPart(Nodalys::CircuitBuilder &build
     return {};
 }
 
+std::expected<void, std::string> AddOtaPart(Nodalys::CircuitBuilder &builder, const EntryContext &entry) {
+    const std::vector<int> &nodes = entry.Nodes;
+    builder.AddOta(entry.Name,
+                   nodes[0],
+                   nodes[1],
+                   nodes[2],
+                   nodes[3],
+                   nodes[4],
+                   nodes[5],
+                   ToNodalysOtaParameters(static_cast<const Ota &>(entry.Part).GetEffectiveParameters()));
+    return {};
+}
+
 std::expected<void, std::string> AddAudioPart(Nodalys::CircuitBuilder &builder, const EntryContext &entry) {
     switch (entry.Type) {
     case ComponentType::BBD:
@@ -172,6 +186,8 @@ std::expected<void, std::string> AddAudioPart(Nodalys::CircuitBuilder &builder, 
         return AddBbdClockDriverPart(builder, entry);
     case ComponentType::COMPANDER:
         return AddCompanderPart(builder, entry);
+    case ComponentType::OTA:
+        return AddOtaPart(builder, entry);
     default:
         return std::unexpected(NoDeviceMessage(entry));
     }
@@ -233,6 +249,7 @@ AddSemiconductor(Nodalys::CircuitBuilder &builder, const Circuit &top_circuit, c
     case ComponentType::BBD:
     case ComponentType::BBD_CLOCK_DRIVER:
     case ComponentType::COMPANDER:
+    case ComponentType::OTA:
         return AddAudioPart(builder, entry);
     case ComponentType::LINEAR_REGULATOR:
         return AddLinearRegulatorPart(builder, entry);

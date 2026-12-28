@@ -384,6 +384,7 @@ struct CircuitDescription {
                                      MosfetSpec,
                                      MutualInductanceSpec,
                                      NodesetSpec,
+                                     OtaSpec,
                                      PentodeSpec,
                                      PotentiometerSpec,
                                      RelaySpec,

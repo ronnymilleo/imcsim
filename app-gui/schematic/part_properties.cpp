@@ -18,6 +18,7 @@
 #include "circuit/components/logic_part.h"
 #include "circuit/components/mosfet.h"
 #include "circuit/components/op_amp.h"
+#include "circuit/components/ota.h"
 #include "circuit/components/pentode.h"
 #include "circuit/components/source.h"
 #include "circuit/components/switch.h"
@@ -80,6 +81,7 @@ constexpr auto MODELED_PROPERTIES = std::to_array<ModeledPropertyEntry>({
     {&Core::IsBbd, &IsCustomModel<Core::Bbd>},
     {&Core::IsBbdClockDriver, &IsCustomModel<Core::BbdClockDriver>},
     {&Core::IsCompander, &IsCustomModel<Core::Compander>},
+    {&Core::IsOta, &IsCustomModel<Core::Ota>},
     {&Core::IsLinearRegulator, &IsCustomModel<Core::LinearRegulator>},
     {&Core::IsChargePump, &IsCustomModel<Core::ChargePump>},
     {&IsOpAmpType, &ShowsOpAmpValues},

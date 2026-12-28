@@ -1,0 +1,86 @@
+/**
+ * @file    ota_device.h
+ * @brief   Smooth differentiable operational transconductance amplifier (LM13700 / CA3080 / CA3094) device for Nodalys.
+ */
+
+#ifndef NODALYS_OTA_DEVICE_H
+#define NODALYS_OTA_DEVICE_H
+
+#include "devices/device.h"
+#include "nodalys/ota_types.h"
+#include <complex>
+#include <memory>
+#include <vector>
+
+namespace Nodalys {
+
+/**
+ * @class   OtaDevice
+ * @brief   Six-terminal operational transconductance amplifier (`IN+`, `IN-`, `I_ABC`, `VDD`, `VEE`, `OUT`).
+ * @details Purely algebraic smooth \f$C^\infty\f$ compact model supporting OP, DC, AC, PZ, transient, noise (noiseless
+ *          default), and Harmonic Balance. Terminal currents sum identically to zero across all six pins.
+ */
+class OtaDevice : public Device, public NonlinearDevice {
+public:
+    OtaDevice(int in_pos_node,
+              int in_neg_node,
+              int i_abc_node,
+              int vdd_node,
+              int vee_node,
+              int out_node,
+              const OtaParameters &params);
+
+    void Stamp(MnaSystem &sys, const std::vector<double> &x, const TimeContext &time) override;
+    double TerminalCurrent(int terminal, const std::vector<double> &x) const override;
+    std::complex<double> AcTerminalCurrent(int terminal,
+                                           const std::vector<double> &x_dc,
+                                           const std::vector<std::complex<double>> &x_ac,
+                                           double omega) const override;
+
+    // NonlinearDevice role
+    bool Limit(std::vector<double> &x_new, const std::vector<double> &x_old) const override;
+    [[nodiscard]] DeviceRoles GetRoles() override;
+    [[nodiscard]] std::unique_ptr<Device> Clone() const override;
+
+private:
+    /// Evaluated branch currents and exact partial derivatives at one operating point.
+    struct Evaluation {
+        double SupplyCurrent = 0.0;
+        double SupplyConductance = 0.0;
+
+        double BiasPinCurrent = 0.0;
+        double BiasPinConductance = 0.0;
+
+        double InputCurrent = 0.0;
+
+        double SrcCurrent = 0.0;
+        double SrcGmIn = 0.0;
+        double SrcGmBias = 0.0;
+        double SrcGmSup = 0.0;
+        double SrcGClamp = 0.0;
+
+        double SnkCurrent = 0.0;
+        double SnkGmIn = 0.0;
+        double SnkGmBias = 0.0;
+        double SnkGmSup = 0.0;
+        double SnkGClamp = 0.0;
+    };
+
+    int m_InPosNode;
+    int m_InNegNode;
+    int m_IabcNode;
+    int m_VddNode;
+    int m_VeeNode;
+    int m_OutNode;
+    OtaParameters m_Params;
+    double m_InputConductance = 0.0;
+    double m_HalfOutputConductance = 0.0;
+    double m_BiasPinConductance = 0.0;
+    double m_EffectiveTransconductance = 0.0;
+
+    [[nodiscard]] Evaluation Evaluate(const std::vector<double> &x) const;
+};
+
+} // namespace Nodalys
+
+#endif // NODALYS_OTA_DEVICE_H

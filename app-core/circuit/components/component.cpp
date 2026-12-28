@@ -670,6 +670,14 @@ constexpr auto COMPONENT_TRAITS = std::to_array<ComponentTraits>({
         .AcceptedValues = ValueRule::POSITIVE,
         .Family = ComponentFamily::PASSIVE,
     },
+    {
+        .Type = ComponentType::OTA,
+        .TypeName = "OTA",
+        .NamePrefix = "U",
+        .Unit = "",
+        .AcceptedValues = ValueRule::NONE,
+        .Family = ComponentFamily::SEMICONDUCTOR,
+    },
 });
 
 /**

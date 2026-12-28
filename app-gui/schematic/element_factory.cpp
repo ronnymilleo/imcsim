@@ -37,6 +37,7 @@
 #include "ui_elements/ui_net_label.h"
 #include "ui_elements/ui_nodeset.h"
 #include "ui_elements/ui_op_amp.h"
+#include "ui_elements/ui_ota.h"
 #include "ui_elements/ui_pentode.h"
 #include "ui_elements/ui_potentiometer.h"
 #include "ui_elements/ui_resistor.h"
@@ -116,6 +117,9 @@ constexpr auto PARTS = std::to_array<PartInfo>({
     {Core::ComponentType::COMPANDER,
      "Compander",
      "compander compressor expander ne570 sa571 v571 bbd delay audio noise reduction crect"},
+    {Core::ComponentType::OTA,
+     "OTA (transconductance amp)",
+     "ota operational transconductance amplifier lm13700 ca3080 ca3094 vca vcf iabc audio synth"},
     {Core::ComponentType::LINEAR_REGULATOR,
      "Linear regulator",
      "linear voltage regulator ldo 7805 7812 7815 78l05 78l12 78l15 7912 7915 lm317 power supply"},
@@ -213,6 +217,7 @@ constexpr auto ELEMENT_FACTORIES = std::to_array<ElementFactory>({
     {.Type = Core::ComponentType::BBD, .Create = &MakeElement<UIBbd>},
     {.Type = Core::ComponentType::BBD_CLOCK_DRIVER, .Create = &MakeElement<UIBbdClockDriver>},
     {.Type = Core::ComponentType::COMPANDER, .Create = &MakeElement<UICompander>},
+    {.Type = Core::ComponentType::OTA, .Create = &MakeElement<UIOta>},
     {.Type = Core::ComponentType::LINEAR_REGULATOR, .Create = &MakeElement<UILinearRegulator>},
     {.Type = Core::ComponentType::CHARGE_PUMP, .Create = &MakeElement<UIChargePump>},
     {.Type = Core::ComponentType::VCVS, .Create = &MakeElement<UIControlledSource>},

@@ -1,0 +1,299 @@
+/**
+ * @file    ota_tests.cpp
+ * @brief   Integration tests for the operational transconductance amplifier (LM13700 / CA3080 / CA3094) part: model
+ *          catalog, linearizing-diode preservation, validation, parameter conversion, JSON round-trip, netlist
+ *          subcircuit, BOM, UI symbol, ngspice refusal, headless PartEditor, and Nodalys backend simulation.
+ */
+
+#include "backends/ngspice/ngspice_backend.h"
+#include "backends/nodalys/parameter_conversion.h"
+#include "circuit/circuit.h"
+#include "circuit/circuit_currents.h"
+#include "circuit/circuit_netlist.h"
+#include "circuit/components/current_source.h"
+#include "circuit/components/ground.h"
+#include "circuit/components/ota.h"
+#include "circuit/components/resistor.h"
+#include "circuit/components/voltage_source.h"
+#include "headless_imgui.h"
+#include "imgui.h"
+#include "nodalys_in_use.h"
+#include "schematic/bom.h"
+#include "schematic/element_factory.h"
+#include "schematic/preferences.h"
+#include "schematic/schematic.h"
+#include "schematic/schematic_file.h"
+#include "schematic_loading.h"
+#include "simulation/simulation_backend.h"
+#include "simulation/simulator.h"
+#include "ui_elements/ui_ota.h"
+#include "windows/part_editor.h"
+#include <algorithm>
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
+#include <cmath>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <vector>
+
+using Catch::Matchers::WithinAbs;
+using Catch::Matchers::WithinRel;
+
+namespace {
+
+double FindCurrent(const Core::OperatingPoint &result, const std::string_view name) {
+    const auto it = std::ranges::find(result.Currents, name, &Core::ComponentCurrent::Name);
+    REQUIRE(it != result.Currents.end());
+    return it->Current;
+}
+
+} // namespace
+
+TEST_CASE("OTA catalog includes LM13700, CA3080, and CA3094 and preserves preset on linearizing-diode toggle",
+          "[ota][component]") {
+    Core::Ota ota;
+    CHECK(ota.GetType() == Core::ComponentType::OTA);
+    CHECK(Core::IsOta(Core::ComponentType::OTA));
+    CHECK(std::string_view(Core::GetTypeName(Core::ComponentType::OTA)) == "OTA");
+    CHECK(Core::ParseComponentType("OTA") == Core::ComponentType::OTA);
+    CHECK(std::string_view(ota.GetModelName()) == "LM13700");
+    CHECK_FALSE(ota.HasLinearizingDiodes());
+    CHECK_FALSE(ota.IsCustom());
+    CHECK(Core::GetOtaModels().size() == 3);
+
+    const Core::OtaModel *lm13700 = Core::FindOtaModel(Core::ComponentType::OTA, "LM13700");
+    const Core::OtaModel *ca3080 = Core::FindOtaModel(Core::ComponentType::OTA, "CA3080");
+    const Core::OtaModel *ca3094 = Core::FindOtaModel(Core::ComponentType::OTA, "CA3094");
+    REQUIRE(lm13700 != nullptr);
+    REQUIRE(ca3080 != nullptr);
+    REQUIRE(ca3094 != nullptr);
+    CHECK_THAT(lm13700->Parameters.BiasPinDrop, WithinRel(1.2, 1e-12));
+    CHECK_THAT(lm13700->Parameters.SupplyCurrent, WithinRel(1.3e-3, 1e-12));
+    CHECK_THAT(ca3080->Parameters.BiasPinDrop, WithinRel(0.65, 1e-12));
+    CHECK_THAT(ca3080->Parameters.Headroom, WithinRel(1.0, 1e-12));
+    CHECK_THAT(ca3080->Parameters.SupplyCurrent, WithinRel(0.8e-3, 1e-12));
+    CHECK_THAT(ca3094->Parameters.OutputResistance, WithinRel(5.0e6, 1e-12));
+    CHECK_THAT(ca3094->Parameters.SupplyCurrent, WithinRel(1.0e-3, 1e-12));
+    CHECK(Core::FindOtaModel(Core::ComponentType::OTA, "UNKNOWN") == nullptr);
+
+    ota.SetLinearizingDiodes(true);
+    CHECK_FALSE(ota.IsCustom());
+    CHECK(std::string_view(ota.GetModelName()) == "LM13700");
+    CHECK(ota.HasLinearizingDiodes());
+    CHECK(ota.GetEffectiveParameters().LinearizingDiodes);
+
+    ota.SetModel(*ca3080);
+    CHECK(std::string_view(ota.GetModelName()) == "CA3080");
+    CHECK(ota.HasLinearizingDiodes());
+
+    const auto clone = ota.Clone();
+    const auto &cloned_ota = static_cast<const Core::Ota &>(*clone);
+    CHECK(std::string_view(cloned_ota.GetModelName()) == "CA3080");
+    CHECK(cloned_ota.HasLinearizingDiodes());
+
+    Core::OtaParameters custom = ca3094->Parameters;
+    custom.LinearizingDiodes = true;
+    custom.TransconductancePerAmp = 20.0;
+    CHECK(Core::Ota::IsValidParameters(custom));
+
+    const Nodalys::OtaParameters nodalys_params = Core::ToNodalysOtaParameters(custom);
+    CHECK(nodalys_params.LinearizingDiodes);
+    CHECK_THAT(nodalys_params.TransconductancePerAmp, WithinRel(20.0, 1e-12));
+
+    custom.TransconductancePerAmp = 0.0;
+    CHECK_FALSE(Core::Ota::IsValidParameters(custom));
+    custom = ca3094->Parameters;
+    custom.MaxBiasCurrent = -1e-3;
+    CHECK_FALSE(Core::Ota::IsValidParameters(custom));
+    custom = ca3094->Parameters;
+    custom.Headroom = -0.1;
+    CHECK_FALSE(Core::Ota::IsValidParameters(custom));
+}
+
+TEST_CASE("OTA netlist, probes, BOM, symbol, and ngspice refusal behave as expected", "[ota]") {
+    Core::Circuit circuit;
+    Core::Ota ota;
+    ota.SetName("U1");
+    ota.SetLinearizingDiodes(true);
+    const std::vector<Core::CurrentProbe> probes = Core::GetCurrentProbes(ota);
+    REQUIRE(probes.size() == 6);
+    CHECK(std::string_view(probes[0].Label) == "INP");
+    CHECK(std::string_view(probes[1].Label) == "INN");
+    CHECK(std::string_view(probes[2].Label) == "IABC");
+    CHECK(std::string_view(probes[3].Label) == "VDD");
+    CHECK(std::string_view(probes[4].Label) == "VEE");
+    CHECK(std::string_view(probes[5].Label) == "OUT");
+
+    Core::Ground gnd;
+    circuit.Add(ota, {1, 2, 3, 4, 5, 6});
+    circuit.Add(gnd, {0});
+    const std::string netlist = circuit.ToSpiceNetlist();
+    CHECK(netlist.find(".subckt imcsim_ota") != std::string::npos);
+    CHECK(netlist.find("X-U1 1 2 3 4 5 6 imcsim_ota") != std::string::npos);
+    CHECK(netlist.find("LINDIODES=1") != std::string::npos);
+
+    Core::NgspiceBackend ngspice;
+    const auto op_refusal =
+        Core::FindUnsupported(ngspice, {Core::ComponentType::OTA}, Core::AnalysisKind::OPERATING_POINT);
+    REQUIRE(op_refusal.has_value());
+    CHECK(op_refusal->find("Nodalys") != std::string::npos);
+    const auto tran_refusal = Core::FindUnsupported(ngspice, {Core::ComponentType::OTA}, Core::AnalysisKind::TRANSIENT);
+    REQUIRE(tran_refusal.has_value());
+
+    GUI::Schematic schematic;
+    schematic.AddElement(GUI::CreateElement(Core::ComponentType::OTA, {0, 0}, GUI::Rotation::R0));
+    const std::vector<GUI::BomRow> rows = GUI::BuildBillOfMaterials(schematic);
+    REQUIRE(rows.size() == 1);
+    CHECK(rows[0].Quantity == 1);
+    CHECK(rows[0].ValueOrModel == "LM13700");
+
+    auto element = GUI::CreateElement(Core::ComponentType::OTA, {0, 0}, GUI::Rotation::R0);
+    const std::vector<GUI::GridPoint> terminals = element->GetTerminals();
+    REQUIRE(terminals.size() == 6);
+    CHECK(terminals[0] == GUI::GridPoint{-4, -1}); // IN+
+    CHECK(terminals[1] == GUI::GridPoint{-4, 1});  // IN-
+    CHECK(terminals[2] == GUI::GridPoint{-1, 3});  // I_ABC
+    CHECK(terminals[3] == GUI::GridPoint{0, -3});  // VDD
+    CHECK(terminals[4] == GUI::GridPoint{1, 3});   // VEE
+    CHECK(terminals[5] == GUI::GridPoint{4, 0});   // OUT
+}
+
+TEST_CASE("OTA serializes built-in models, linearizing diodes, and custom parameters in JSON", "[ota][file]") {
+    std::vector<std::unique_ptr<GUI::UIElement>> elements;
+    elements.push_back(GUI::CreateElement(Core::ComponentType::OTA, {0, 0}, GUI::Rotation::R0));
+    elements.back()->GetComponent().SetName("U1");
+
+    auto ca3080 = GUI::CreateElement(Core::ComponentType::OTA, {12, 0}, GUI::Rotation::R90);
+    ca3080->GetComponent().SetName("U2");
+    auto &u2 = static_cast<Core::Ota &>(ca3080->GetComponent());
+    u2.SetModel(*Core::FindOtaModel(Core::ComponentType::OTA, "CA3080"));
+    u2.SetLinearizingDiodes(true);
+    elements.push_back(std::move(ca3080));
+
+    auto custom = GUI::CreateElement(Core::ComponentType::OTA, {24, 0}, GUI::Rotation::R0);
+    custom->GetComponent().SetName("U3");
+    auto &u3 = static_cast<Core::Ota &>(custom->GetComponent());
+    Core::OtaParameters params = u3.GetParameters();
+    params.TransconductancePerAmp = 18.0;
+    params.OutputResistance = 10.0e6;
+    u3.SetCustomParameters(params);
+    u3.SetLinearizingDiodes(true);
+    elements.push_back(std::move(custom));
+
+    const std::string saved = GUI::SaveSchematic(elements, {}, {}, {});
+    CHECK(saved.find("\"linearizing_diodes\": true") != std::string::npos);
+
+    const GUI::LoadedSchematic loaded = LoadOrFail(saved);
+    CHECK(loaded.Warnings.empty());
+    REQUIRE(loaded.Elements.size() == 3);
+
+    const auto &l1 = static_cast<const Core::Ota &>(loaded.Elements[0]->GetComponent());
+    CHECK(std::string_view(l1.GetModelName()) == "LM13700");
+    CHECK_FALSE(l1.HasLinearizingDiodes());
+    CHECK_FALSE(l1.IsCustom());
+
+    const auto &l2 = static_cast<const Core::Ota &>(loaded.Elements[1]->GetComponent());
+    CHECK(std::string_view(l2.GetModelName()) == "CA3080");
+    CHECK(l2.HasLinearizingDiodes());
+    CHECK_FALSE(l2.IsCustom());
+
+    const auto &l3 = static_cast<const Core::Ota &>(loaded.Elements[2]->GetComponent());
+    CHECK(l3.IsCustom());
+    CHECK(l3.HasLinearizingDiodes());
+    CHECK_THAT(l3.GetParameters().TransconductancePerAmp, WithinRel(18.0, 1e-12));
+    CHECK_THAT(l3.GetParameters().OutputResistance, WithinRel(10.0e6, 1e-12));
+
+    std::string invalid_flag = saved;
+    const std::size_t pos = invalid_flag.find("true");
+    REQUIRE(pos != std::string::npos);
+    invalid_flag.replace(pos, std::string("true").size(), "\"yes\"");
+    const auto bad_read = GUI::LoadSchematic(invalid_flag);
+    REQUIRE(bad_read.has_value());
+    CHECK(bad_read->Elements.size() == 2);
+    REQUIRE(bad_read->Warnings.size() == 1);
+    CHECK(bad_read->Warnings.front().find("linearizing_diodes") != std::string::npos);
+}
+
+TEST_CASE("Nodalys backend simulates Core::Ota in OP and AC", "[ota][backend]") {
+    const TestSupport::NodalysInUse nodalys_in_use;
+
+    Core::Circuit circuit;
+    Core::VoltageSource vdd;
+    vdd.SetName("Vdd");
+    vdd.SetValue(15.0);
+    Core::VoltageSource vee;
+    vee.SetName("Vee");
+    vee.SetValue(-15.0);
+    Core::CurrentSource ibias;
+    ibias.SetName("Ibias");
+    ibias.SetValue(200.0e-6);
+    Core::VoltageSource vin;
+    vin.SetName("Vin");
+    vin.SetSourceType(Core::Source::SourceType::AC);
+    vin.SetAC({.Amplitude = 0.0, .Frequency = 1000.0, .Offset = 1.0e-3, .Magnitude = 1.0});
+    Core::VoltageSource vinn;
+    vinn.SetName("Vinn");
+    vinn.SetValue(0.0);
+    Core::Resistor rload;
+    rload.SetName("Rload");
+    rload.SetValue(10.0e3);
+    Core::Ota ota;
+    ota.SetName("U1");
+    ota.SetModel(*Core::FindOtaModel(Core::ComponentType::OTA, "LM13700"));
+    Core::Ground gnd;
+
+    circuit.Add(vdd, {4, 0});
+    circuit.Add(vee, {5, 0});
+    circuit.Add(ibias, {0, 3});
+    circuit.Add(vin, {1, 0});
+    circuit.Add(vinn, {2, 0});
+    circuit.Add(rload, {6, 0});
+    circuit.Add(ota, {1, 2, 3, 4, 5, 6});
+    circuit.Add(gnd, {0});
+
+    const Core::OperatingPointRun op_run = Core::RunOperatingPoint(circuit);
+    if (!op_run.Result.has_value()) {
+        FAIL("OP failed: " << op_run.Result.error());
+    }
+    const double expected_gm = 19.2 * 200.0e-6;
+    CHECK_THAT(FindCurrent(*op_run.Result, "U1.IABC"), WithinRel(200.0e-6, 1e-4));
+    CHECK_THAT(op_run.Result->NodeVoltages[6], WithinRel(expected_gm * 1.0e-3 * 10.0e3, 0.01));
+
+    const Core::ACSweepRun ac_run =
+        Core::RunACSweep(circuit, {.StartFrequency = 1000.0, .StopFrequency = 10000.0, .PointsPerDecade = 1});
+    if (!ac_run.Result.has_value()) {
+        FAIL("AC failed: " << ac_run.Result.error());
+    }
+    const double out_mag = std::pow(10.0, ac_run.Result->NodeMagnitudesDecibels[6][0] / 20.0);
+    CHECK_THAT(out_mag / 10.0e3, WithinRel(expected_gm, 0.01));
+}
+
+TEST_CASE("PartEditor renders preset and custom OTA controls", "[ota][part_editor]") {
+    TestSupport::HeadlessImGui gui;
+    GUI::Schematic schematic;
+    GUI::Preferences preferences;
+    GUI::PartEditor editor(schematic, preferences);
+
+    schematic.AddElement(GUI::CreateElement(Core::ComponentType::OTA, {0, 0}, GUI::Rotation::R0));
+    schematic.SelectElement(0);
+
+    ImGui::NewFrame();
+    ImGui::SetNextWindowSize({600.0f, 800.0f}, ImGuiCond_Always);
+    if (ImGui::Begin("OtaEditorTest")) {
+        editor.Draw();
+    }
+    ImGui::End();
+    ImGui::Render();
+    gui.FinishFrame();
+
+    static_cast<Core::Ota &>(schematic.GetElement(0).GetComponent()).SetCustom();
+    ImGui::NewFrame();
+    ImGui::SetNextWindowSize({600.0f, 800.0f}, ImGuiCond_Always);
+    if (ImGui::Begin("OtaEditorTest")) {
+        editor.Draw();
+    }
+    ImGui::End();
+    ImGui::Render();
+    gui.FinishFrame();
+}

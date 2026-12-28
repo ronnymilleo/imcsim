@@ -16,6 +16,7 @@
 #include "circuit/components/linear_regulator.h"
 #include "circuit/components/mosfet.h"
 #include "circuit/components/op_amp.h"
+#include "circuit/components/ota.h"
 #include "circuit/components/pentode.h"
 #include "circuit/components/triode.h"
 #include "nlohmann/json.hpp"
@@ -206,6 +207,17 @@ constexpr auto COMPANDER_KEYS = std::to_array<ParameterKey<Core::CompanderParame
     {"supply_current", &Core::CompanderParameters::SupplyCurrent},
 });
 
+constexpr auto OTA_KEYS = std::to_array<ParameterKey<Core::OtaParameters>>({
+    {"gmk", &Core::OtaParameters::TransconductancePerAmp},
+    {"vbias", &Core::OtaParameters::BiasPinDrop},
+    {"rbias", &Core::OtaParameters::BiasPinResistance},
+    {"iabc_max", &Core::OtaParameters::MaxBiasCurrent},
+    {"rin", &Core::OtaParameters::InputResistance},
+    {"rout", &Core::OtaParameters::OutputResistance},
+    {"headroom", &Core::OtaParameters::Headroom},
+    {"supply_current", &Core::OtaParameters::SupplyCurrent},
+});
+
 constexpr auto LINEAR_REGULATOR_KEYS = std::to_array<ParameterKey<Core::LinearRegulatorParameters>>({
     {"vreg", &Core::LinearRegulatorParameters::RegulatedVoltage},
     {"vdo", &Core::LinearRegulatorParameters::DropoutVoltage},
@@ -281,6 +293,7 @@ constexpr auto BBD_CLOCK_MODELS = MakeModelCodec<Core::BbdClockDriver>(BBD_CLOCK
                                                                        &Core::FindBbdClockDriverModel);
 constexpr auto COMPANDER_MODELS =
     MakeModelCodec<Core::Compander>(COMPANDER_KEYS, Core::CUSTOM_COMPANDER_MODEL_NAME, &Core::FindCompanderModel);
+constexpr auto OTA_MODELS = MakeModelCodec<Core::Ota>(OTA_KEYS, Core::CUSTOM_OTA_MODEL_NAME, &Core::FindOtaModel);
 constexpr auto LINEAR_REGULATOR_MODELS = MakeModelCodec<Core::LinearRegulator>(LINEAR_REGULATOR_KEYS,
                                                                                Core::CUSTOM_LINEAR_REGULATOR_MODEL_NAME,
                                                                                &Core::FindLinearRegulatorModel);
@@ -552,6 +565,40 @@ std::expected<void, std::string> ReadCompanderModel(const nlohmann::json &object
     return {};
 }
 
+void WriteOtaModel(const Core::Component &component, nlohmann::json &object) {
+    WriteModel<OTA_MODELS>(component, object);
+    const auto &ota = static_cast<const Core::Ota &>(component);
+    if (ota.HasLinearizingDiodes()) {
+        object["linearizing_diodes"] = true;
+    }
+}
+
+std::expected<void, std::string> ReadOtaModel(const nlohmann::json &object, Core::Component &component) {
+    if (const auto read = ReadModel<OTA_MODELS>(object, component); !read) {
+        return read;
+    }
+    auto &ota = static_cast<Core::Ota &>(component);
+    bool has_diodes = false;
+    const auto diodes_read = ReadOptionalBool(object,
+                                              "linearizing_diodes",
+                                              has_diodes,
+                                              "has a linearizing_diodes flag that is not true or false");
+    if (!diodes_read) {
+        return std::unexpected(diodes_read.error());
+    }
+    ota.SetLinearizingDiodes(has_diodes);
+    if (!ota.IsCustom()) {
+        return {};
+    }
+    Core::OtaParameters parameters = ota.GetParameters();
+    parameters.LinearizingDiodes = has_diodes;
+    if (!Core::Ota::IsValidParameters(parameters)) {
+        return std::unexpected("has model parameters out of range");
+    }
+    ota.SetCustomParameters(parameters);
+    return {};
+}
+
 void WriteLinearRegulatorModel(const Core::Component &component, nlohmann::json &object) {
     WriteModel<LINEAR_REGULATOR_MODELS>(component, object);
     const auto &regulator = static_cast<const Core::LinearRegulator &>(component);
@@ -728,6 +775,7 @@ constexpr auto MODEL_CODECS = std::to_array<ModelFieldCodec>({
     {&Core::IsBbd, &WriteBbdModel, &ReadBbdModel},
     {&Core::IsBbdClockDriver, &WriteBbdClockDriverModel, &ReadBbdClockDriverModel},
     {&Core::IsCompander, &WriteCompanderModel, &ReadCompanderModel},
+    {&Core::IsOta, &WriteOtaModel, &ReadOtaModel},
     {&Core::IsLinearRegulator, &WriteLinearRegulatorModel, &ReadLinearRegulatorModel},
     {&Core::IsChargePump, &WriteChargePumpModel, &ReadChargePumpModel},
     {&IsOpAmp, &WriteOpAmpModel, &ReadOpAmpModel},

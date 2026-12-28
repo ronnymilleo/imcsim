@@ -1,6 +1,6 @@
 /**
  * @file    audio_specs.h
- * @brief   Element specification structs for native analog audio devices (BBDs, clock drivers, and companders).
+ * @brief   Element specification structs for native analog audio devices (BBDs, clock drivers, companders, and OTAs).
  */
 
 #ifndef NODALYS_COMPILER_AUDIO_SPECS_H
@@ -46,6 +46,18 @@ struct CompanderSpec {
     NodeId Out = 0;
     NodeId Vref = 0;
     CompanderParameters Params;
+};
+
+/// Specification for an operational transconductance amplifier (LM13700 / CA3080 / CA3094) device.
+struct OtaSpec {
+    std::string Name;
+    NodeId InPos = 0;
+    NodeId InNeg = 0;
+    NodeId Iabc = 0;
+    NodeId Vdd = 0;
+    NodeId Vee = 0;
+    NodeId Out = 0;
+    OtaParameters Params;
 };
 
 } // namespace Nodalys

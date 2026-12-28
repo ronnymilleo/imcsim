@@ -266,6 +266,16 @@ public:
                                  NodeId vref,
                                  const CompanderParameters &params = {});
 
+    // Operational Transconductance Amplifiers
+    CircuitBuilder &AddOta(std::string name,
+                           NodeId in_pos,
+                           NodeId in_neg,
+                           NodeId i_abc,
+                           NodeId vdd,
+                           NodeId vee,
+                           NodeId out,
+                           const OtaParameters &params = {});
+
     // Power Management
     CircuitBuilder &AddLinearRegulator(std::string name,
                                        NodeId in,
