@@ -10,6 +10,7 @@
 #include "circuit/components/bbd.h"
 #include "circuit/components/bbd_clock_driver.h"
 #include "circuit/components/bjt.h"
+#include "circuit/components/charge_pump.h"
 #include "circuit/components/compander.h"
 #include "circuit/components/diode.h"
 #include "circuit/components/igbt.h"
@@ -140,6 +141,15 @@ AddJfetPart(Nodalys::CircuitBuilder &builder, const Circuit &top_circuit, const 
     });
 }
 
+std::expected<void, std::string> AddIgbtPart(Nodalys::CircuitBuilder &builder, const EntryContext &entry) {
+    builder.AddIgbt(entry.Name,
+                    entry.Nodes[0],
+                    entry.Nodes[1],
+                    entry.Nodes[2],
+                    ToNodalys(static_cast<const IGBT &>(entry.Part).GetParameters()));
+    return {};
+}
+
 std::expected<void, std::string> AddCompanderPart(Nodalys::CircuitBuilder &builder, const EntryContext &entry) {
     const std::vector<int> &nodes = entry.Nodes;
     builder.AddCompander(
@@ -177,6 +187,19 @@ std::expected<void, std::string> AddLinearRegulatorPart(Nodalys::CircuitBuilder 
         ToNodalysLinearRegulatorParameters(static_cast<const LinearRegulator &>(entry.Part).GetParameters()));
     return {};
 }
+
+std::expected<void, std::string> AddChargePumpPart(Nodalys::CircuitBuilder &builder, const EntryContext &entry) {
+    const std::vector<int> &nodes = entry.Nodes;
+    builder.AddChargePump(
+        entry.Name,
+        nodes[0],
+        nodes[1],
+        nodes[2],
+        nodes[3],
+        nodes[4],
+        ToNodalysChargePumpParameters(static_cast<const ChargePump &>(entry.Part).GetEffectiveParameters()));
+    return {};
+}
 } // namespace
 
 /**
@@ -188,8 +211,6 @@ std::expected<void, std::string> AddLinearRegulatorPart(Nodalys::CircuitBuilder 
  */
 std::expected<void, std::string>
 AddSemiconductor(Nodalys::CircuitBuilder &builder, const Circuit &top_circuit, const EntryContext &entry) {
-    const Component &part = entry.Part;
-    const std::vector<int> &nodes = entry.Nodes;
     switch (entry.Type) {
     case ComponentType::DIODE:
     case ComponentType::ZENER_DIODE:
@@ -205,12 +226,7 @@ AddSemiconductor(Nodalys::CircuitBuilder &builder, const Circuit &top_circuit, c
     case ComponentType::PJF:
         return AddJfetPart(builder, top_circuit, entry);
     case ComponentType::IGBT:
-        builder.AddIgbt(entry.Name,
-                        nodes[0],
-                        nodes[1],
-                        nodes[2],
-                        ToNodalys(static_cast<const IGBT &>(part).GetParameters()));
-        return {};
+        return AddIgbtPart(builder, entry);
     case ComponentType::TRIODE:
     case ComponentType::PENTODE:
         return AddVacuumTubePart(builder, entry);
@@ -220,6 +236,8 @@ AddSemiconductor(Nodalys::CircuitBuilder &builder, const Circuit &top_circuit, c
         return AddAudioPart(builder, entry);
     case ComponentType::LINEAR_REGULATOR:
         return AddLinearRegulatorPart(builder, entry);
+    case ComponentType::CHARGE_PUMP:
+        return AddChargePumpPart(builder, entry);
     default:
         return std::unexpected(NoDeviceMessage(entry));
     }

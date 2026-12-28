@@ -13,6 +13,7 @@
 #include "circuit/components/behavioral_source.h"
 #include "circuit/components/bjt.h"
 #include "circuit/components/changeover_switch.h"
+#include "circuit/components/charge_pump.h"
 #include "circuit/components/clock.h"
 #include "circuit/components/compander.h"
 #include "circuit/components/component.h"
@@ -352,6 +353,30 @@ std::string FormatLinearRegulator(const LinearRegulator &regulator,
                        f.IsAdjustable ? 1 : 0);
 }
 
+std::string FormatChargePump(const ChargePump &pump,
+                             const std::vector<int> &nodes,
+                             std::vector<std::string> &model_names,
+                             std::string &models) {
+    const ChargePumpParameters f = pump.GetEffectiveParameters();
+    AddModelLine(GetChargePumpSubcircuitName(), FormatChargePumpSubcircuit(), model_names, models);
+    return std::format("X-{} {} {} {} {} {} {} TOPO={} MODE={} FSW={} ROUT={} RSW={} VD={} IQ={} IMAX={}\n",
+                       pump.GetName(),
+                       nodes[0],
+                       nodes[1],
+                       nodes[2],
+                       nodes[3],
+                       nodes[4],
+                       GetChargePumpSubcircuitName(),
+                       GetChargePumpTopologyName(f.Topology),
+                       GetChargePumpSimulationModeName(f.SimulationMode),
+                       FormatSpiceValue(f.SwitchingFrequencyHz),
+                       FormatSpiceValue(f.OutputResistance),
+                       FormatSpiceValue(f.SwitchResistance),
+                       FormatSpiceValue(f.DiodeDrop),
+                       FormatSpiceValue(f.QuiescentCurrent),
+                       FormatSpiceValue(f.MaxOutputCurrent));
+}
+
 std::string FormatFidelityComment(const Component &component) {
     if (component.GetFidelity() == ComponentFidelity::IDEAL) {
         return std::format("* {} fidelity=IDEAL\n", component.GetName());
@@ -521,6 +546,9 @@ std::string FormatModeledPart(const Circuit &circuit,
     }
     if (IsLinearRegulator(type)) {
         return FormatLinearRegulator(static_cast<const LinearRegulator &>(component), nodes, model_names, models);
+    }
+    if (IsChargePump(type)) {
+        return FormatChargePump(static_cast<const ChargePump &>(component), nodes, model_names, models);
     }
     if (IsJFET(type)) {
         return FormatJFETPart(circuit, static_cast<const JFET &>(component), nodes, model_names, models);

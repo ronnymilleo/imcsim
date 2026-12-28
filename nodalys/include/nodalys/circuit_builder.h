@@ -272,6 +272,13 @@ public:
                                        NodeId ref,
                                        NodeId out,
                                        const LinearRegulatorParameters &params = {});
+    CircuitBuilder &AddChargePump(std::string name,
+                                  NodeId vdd,
+                                  NodeId gnd,
+                                  NodeId cap_p,
+                                  NodeId cap_n,
+                                  NodeId vout,
+                                  const ChargePumpParameters &params = {});
 
     // Vacuum Tubes
     CircuitBuilder &AddPentode(std::string name,

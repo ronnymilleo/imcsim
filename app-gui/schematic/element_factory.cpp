@@ -12,6 +12,7 @@
 #include "ui_elements/ui_bus_tap.h"
 #include "ui_elements/ui_capacitor.h"
 #include "ui_elements/ui_changeover_switch.h"
+#include "ui_elements/ui_charge_pump.h"
 #include "ui_elements/ui_clock.h"
 #include "ui_elements/ui_compander.h"
 #include "ui_elements/ui_controlled_source.h"
@@ -117,6 +118,9 @@ constexpr auto PARTS = std::to_array<PartInfo>({
     {Core::ComponentType::LINEAR_REGULATOR,
      "Linear regulator",
      "linear voltage regulator ldo 7805 7812 7815 78l05 78l12 78l15 7912 7915 lm317 power supply"},
+    {Core::ComponentType::CHARGE_PUMP,
+     "Charge pump",
+     "charge pump dc-dc doubler inverter lt1054 tc1044 tc1044scpa max1044 voltage converter power 18v 15v"},
     {Core::ComponentType::VCVS, "VCVS (E)"},
     {Core::ComponentType::VCCS, "VCCS (G)"},
     {Core::ComponentType::CCCS, "CCCS (F)"},
@@ -205,6 +209,7 @@ constexpr auto ELEMENT_FACTORIES = std::to_array<ElementFactory>({
     {.Type = Core::ComponentType::BBD_CLOCK_DRIVER, .Create = &MakeElement<UIBbdClockDriver>},
     {.Type = Core::ComponentType::COMPANDER, .Create = &MakeElement<UICompander>},
     {.Type = Core::ComponentType::LINEAR_REGULATOR, .Create = &MakeElement<UILinearRegulator>},
+    {.Type = Core::ComponentType::CHARGE_PUMP, .Create = &MakeElement<UIChargePump>},
     {.Type = Core::ComponentType::VCVS, .Create = &MakeElement<UIControlledSource>},
     {.Type = Core::ComponentType::VCCS, .Create = &MakeElement<UIControlledSource>},
     {.Type = Core::ComponentType::CCCS, .Create = &MakeElement<UIControlledSource>},

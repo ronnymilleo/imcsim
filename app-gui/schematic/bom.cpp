@@ -10,6 +10,7 @@
 #include "circuit/components/bbd_clock_driver.h"
 #include "circuit/components/behavioral_source.h"
 #include "circuit/components/bjt.h"
+#include "circuit/components/charge_pump.h"
 #include "circuit/components/clock.h"
 #include "circuit/components/compander.h"
 #include "circuit/components/component.h"
@@ -136,6 +137,7 @@ bool IsBomComponent(const Core::ComponentType type) {
     case Core::ComponentType::BBD_CLOCK_DRIVER:
     case Core::ComponentType::COMPANDER:
     case Core::ComponentType::LINEAR_REGULATOR:
+    case Core::ComponentType::CHARGE_PUMP:
         return true;
     default:
         return false;
@@ -225,6 +227,8 @@ std::string FormatValueOrModel(const Core::Component &component) {
         return FormatModeledPart<Core::Compander>(component);
     case Core::ComponentType::LINEAR_REGULATOR:
         return FormatModeledPart<Core::LinearRegulator>(component);
+    case Core::ComponentType::CHARGE_PUMP:
+        return FormatModeledPart<Core::ChargePump>(component);
     case Core::ComponentType::OP_AMP: {
         const auto &op_amp = static_cast<const Core::OpAmp &>(component);
         std::string model = op_amp.GetModelName();

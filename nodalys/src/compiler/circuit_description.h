@@ -7,8 +7,10 @@
 #define NODALYS_COMPILER_CIRCUIT_DESCRIPTION_H
 
 #include "compiler/audio_specs.h"
+#include "compiler/charge_pump_spec.h"
 #include "compiler/digital_specs.h"
 #include "compiler/linear_regulator_spec.h"
+#include "compiler/rf_specs.h"
 #include "compiler/source_specs.h"
 #include "compiler/vacuum_tube_specs.h"
 #include "devices/sources/behavioral_device.h"
@@ -260,23 +262,6 @@ struct ResistorSpec {
     double Resistance = 0.0;
 };
 
-/// Specification for a behavioral unilateral two-port RF IC block.
-struct RfBlockSpec {
-    std::string Name;
-    NodeId InNode = 0;
-    NodeId OutNode = 0;
-    NodeId RefNode = 0;
-    RfBlockParameters Params;
-};
-
-/// Specification for a linear N-port given by a table of scattering matrices, every port referred to one node.
-struct SParameterBlockSpec {
-    std::string Name;
-    std::vector<NodeId> PortNodes; ///< Positive terminal of each port, in port order.
-    NodeId Reference = 0;          ///< Negative terminal shared by every port.
-    SParameterBlockParameters Params;
-};
-
 /// Specification for a voltage-controlled hysteretic switch (`S` element).
 struct SwitchSpec {
     std::string Name;
@@ -376,6 +361,7 @@ struct CircuitDescription {
                                      CapacitorSpec,
                                      CccsSpec,
                                      CcvsSpec,
+                                     ChargePumpSpec,
                                      CompanderSpec,
                                      DFlipFlopSpec,
                                      DigitalDFlipFlopSpec,

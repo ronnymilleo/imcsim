@@ -209,6 +209,15 @@ constexpr auto LINEAR_REGULATOR_FIELDS = std::to_array<ParameterField<Core::Line
     {"PSRR", &Core::LinearRegulatorParameters::PsrrDecibels, "dB"},
 });
 
+constexpr auto CHARGE_PUMP_FIELDS = std::to_array<ParameterField<Core::ChargePumpParameters>>({
+    {"Fsw", &Core::ChargePumpParameters::SwitchingFrequencyHz, "Hz"},
+    {"Rout", &Core::ChargePumpParameters::OutputResistance, "Ohm"},
+    {"Rsw", &Core::ChargePumpParameters::SwitchResistance, "Ohm"},
+    {"Vdiode", &Core::ChargePumpParameters::DiodeDrop, "V"},
+    {"Iq", &Core::ChargePumpParameters::QuiescentCurrent, "A"},
+    {"Imax", &Core::ChargePumpParameters::MaxOutputCurrent, "A"},
+});
+
 /// Datasheet specifications, from which the macromodel is built.
 constexpr auto OP_AMP_FIELDS = std::to_array<ParameterField<Core::OpAmpParameters>>({
     {"Avol", &Core::OpAmpParameters::OpenLoopGainDecibels, "dB"},
@@ -413,6 +422,38 @@ void DrawCompanderMode(Core::Compander &compander, Schematic &schematic) {
     ImGui::EndCombo();
 }
 
+void DrawChargePumpTopology(Core::ChargePump &pump, Schematic &schematic) {
+    const Core::ChargePumpTopology current = pump.GetTopology();
+    DrawFieldLabel("Topology");
+    if (!ImGui::BeginCombo("##charge_pump_topology", Core::GetChargePumpTopologyLabel(current))) {
+        return;
+    }
+    for (const Core::ChargePumpTopology topology : Core::GetChargePumpTopologies()) {
+        const bool is_selected = topology == current;
+        if (ImGui::Selectable(Core::GetChargePumpTopologyLabel(topology), is_selected) && !is_selected) {
+            pump.SetTopology(topology);
+            schematic.MarkModified();
+        }
+    }
+    ImGui::EndCombo();
+}
+
+void DrawChargePumpSimulationMode(Core::ChargePump &pump, Schematic &schematic) {
+    const Core::ChargePumpSimulationMode current = pump.GetSimulationMode();
+    DrawFieldLabel("Simulation mode");
+    if (!ImGui::BeginCombo("##charge_pump_mode", Core::GetChargePumpSimulationModeLabel(current))) {
+        return;
+    }
+    for (const Core::ChargePumpSimulationMode mode : Core::GetChargePumpSimulationModes()) {
+        const bool is_selected = mode == current;
+        if (ImGui::Selectable(Core::GetChargePumpSimulationModeLabel(mode), is_selected) && !is_selected) {
+            pump.SetSimulationMode(mode);
+            schematic.MarkModified();
+        }
+    }
+    ImGui::EndCombo();
+}
+
 void DrawBbdStageCount(Core::Bbd &bbd, ValueField &field, Schematic &schematic) {
     const auto is_valid_stage_count = [](const double value) {
         return std::isfinite(value) && value >= 1.0 && std::trunc(value) == value
@@ -488,6 +529,10 @@ void LoadModelFields(ModelFields &fields, const Core::Component &component, Valu
         LoadParameterFields(LINEAR_REGULATOR_FIELDS,
                             fields.LinearRegulator,
                             static_cast<const Core::LinearRegulator &>(component).GetParameters());
+    } else if (Core::IsChargePump(type)) {
+        LoadParameterFields(CHARGE_PUMP_FIELDS,
+                            fields.ChargePump,
+                            static_cast<const Core::ChargePump &>(component).GetParameters());
     } else if (type == Core::ComponentType::OP_AMP) {
         const auto &op_amp = static_cast<const Core::OpAmp &>(component);
         LoadParameterFields(OP_AMP_FIELDS, fields.OpAmp, op_amp.GetParameters());
@@ -765,6 +810,26 @@ void DrawLinearRegulator(Core::LinearRegulator &regulator, ModelFields &fields, 
         ImGui::TextDisabled("Negative Vreg models a negative regulator (79xx)");
     }
     ImGui::TextDisabled("Nodalys simulates the regulator; ngspice refuses it");
+}
+
+/**
+ * @brief   A charge pump runs on Nodalys only; lets the user pick a built-in IC, topology, simulation mode, or custom
+ *          parameters.
+ * @param[in,out] pump       Charge pump component being edited.
+ * @param[in,out] fields     Custom parameter fields for the charge pump.
+ * @param[in,out] schematic  Marked modified when model, topology, simulation mode or parameters change.
+ */
+void DrawChargePump(Core::ChargePump &pump, ModelFields &fields, Schematic &schematic) {
+    if (DrawModelChoice(pump,
+                        Core::GetChargePumpModels(),
+                        Core::CUSTOM_CHARGE_PUMP_MODEL_NAME,
+                        CHARGE_PUMP_FIELDS,
+                        fields.ChargePump)) {
+        schematic.MarkModified();
+    }
+    DrawChargePumpTopology(pump, schematic);
+    DrawChargePumpSimulationMode(pump, schematic);
+    ImGui::TextDisabled("Nodalys simulates the charge pump; ngspice refuses it");
 }
 
 /**
