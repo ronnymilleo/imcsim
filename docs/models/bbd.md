@@ -73,3 +73,59 @@ with notch spacing $\Delta f = 1 / T_d$.
 | `SAD1024` | NMOS | 512 | 10–200 kHz | 1.28–25.6 ms | 0.95 | 0.45 | 0.22 | 12 | `1.5e-4` | 7 | 160 |
 
 Select **`Custom`** in the part editor to override stage count, clock mode, frequency/control span, switching threshold/hysteresis, CTE loss, gain, bias/headroom ratios, impedances, supply current, clock feedthrough, or noise density.
+
+## Two-Phase BBD Clock Drivers (`BBD_CLOCK_DRIVER`)
+
+Seven-terminal clock generator/driver companions (`MN3101` for PMOS BBDs, `MN3102` for low-voltage NMOS BBDs) simulated natively in **Nodalys**. **ngspice** refuses `BBD_CLOCK_DRIVER` parts; exported SPICE netlists emit a descriptive `imcsim_bbd_clock` placeholder subcircuit.
+
+Terminals in component order: **`OSC`**, **`MOD`**, **`VDD`**, **`GND`**, **`CP1`**, **`CP2`**, and **`VGG`**.
+
+| Output Mode | Behavior |
+| :--- | :--- |
+| **Fast CV** (`FAST_CV`, default) | Maps `V(MOD) - V(GND)` linearly and clamped across `[ModMinVoltage, ModMaxVoltage]` to complementary DC control voltages `[CvOutMinVoltage, CvOutMaxVoltage]` on `CP1`/`CP2` for fast audio runs while `OSC` stays high-Z |
+| **Two-Phase Clock** (`TWO_PHASE_CLOCK`) | Hysteretic Schmitt RC oscillator on `OSC` driving an external RC timing network through `OscDriveResistance` (`500 Ohm`) between supply-scaled thresholds (`OscLowThresholdRatio = 0.30`, `OscHighThresholdRatio = 0.70`) narrowed by up to `50%` as `MOD` rises; outputs complementary `0` to `VDD` clocks on `CP1`/`CP2` with exact edge events |
+
+`VGG` always tracks `VggRatio * VDD` (`14/15` default) behind `OutputResistance` (`200 Ohm`) when `VDD > 0`.
+
+| Model | Target BBD Family | $f_{\text{clk}}$ Range | $V_{\text{MOD}}$ Range | $V_{\text{CV}}$ Range | $V_{GG}/V_{DD}$ | $R_{\text{osc}}$ ($\Omega$) | $R_{\text{out}}$ ($\Omega$) | $I_q$ (mA) |
+| :--- | :--- | :--- | :--- | :--- | ---: | ---: | ---: | ---: |
+| `MN3101` | PMOS (`MN3005`/`MN3007`/`MN3008`) | 10–100 kHz | 0–5 V | 0–5 V | `14/15` | 500 | 200 | 2.0 |
+| `MN3102` | NMOS (`MN3205`/`MN3207`/`MN3208`) | 10–100 kHz | 0–5 V | 0–5 V | `14/15` | 500 | 200 | 1.5 |
+
+## Dual Companders (`COMPANDER`)
+
+Six-terminal single-section gain-control companders (`NE570`, `SA571`, `V571`) simulated natively in **Nodalys**. **ngspice** refuses `COMPANDER` parts; exported SPICE netlists emit a descriptive `imcsim_compander` placeholder subcircuit.
+
+Terminals in component order: **`IN`**, **`CRECT`**, **`VDD`**, **`GND`**, **`OUT`**, and **`VREF`**. Internal `VREF` tracks `BiasRatio * VDD` (`0.5 * VDD`) behind `OutputResistance`, and `IN` terminates to `VREF` through `InputResistance` (`20 kOhm`) so AC-coupled signals self-bias around mid-rail.
+
+### Gain Law & Rectifier Equations
+
+A smooth $C^1$ full-wave rectifier drives the external `CRECT` timing capacitor across internal `RectifierResistance` ($R_{\text{rect}}$, giving time constant $\tau = R_{\text{rect}} C_{\text{rect}}$) with average-to-RMS factor $`\pi / (2\sqrt{2})`$ so a steady sine wave charges `CRECT` to its RMS voltage. Letting $V_0 = \text{ReferenceVoltage}$ and $V_{\text{floor}} = V_0 / \text{MaxGain}$, the smooth positive envelope $`E(v_{\text{rect}})`$ prevents singular gain at silence:
+
+| Operating Mode | Rectifier Sense | Gain Cell | Steady-State RMS Law |
+| :--- | :--- | :--- | :--- |
+| **Compressor (2:1)** (`COMPRESSOR`, default) | `OUT - VREF` (feedback) | $`G = V_0 / E(v_{\text{rect}})`$ | $`V_{\text{out}} = \sqrt{V_0\, V_{\text{in}}}`$ (+10 dB boost at -20 dB below $V_0$) |
+| **Expander (1:2)** (`EXPANDER`) | `IN - VREF` (forward) | $`G = E(v_{\text{rect}}) / V_0`$ | $V_{\text{out}} = V_{\text{in}}^2 / V_0$ (-20 dB extra attenuation at -20 dB below $V_0$) |
+
+Switching **Mode** preserves the selected built-in IC model without forcing `Custom`. The output passes through a $C^1$ rail limiter strictly linear inside $`\pm 0.85\, S`$, where available swing is $`S = \max(0, \min(\text{BiasRatio}, 1 - \text{BiasRatio}) V_{DD} - \text{Headroom})`$.
+
+| Model | $V_0$ (V rms) | `MaxGain` (V/V) | $R_{\text{rect}}$ ($\Omega$) | $R_{\text{in}}$ ($\Omega$) | $R_{\text{out}}$ ($\Omega$) | Bias Ratio | Headroom (V) | $I_q$ (mA) |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `NE570` | `0.775` | `100` | `10k` | `20k` | `100` | `0.50` | `0.70` | `1.6` |
+| `SA571` | `0.775` | `80` | `10k` | `20k` | `100` | `0.50` | `0.60` | `1.6` |
+| `V571` | `0.775` | `100` | `10k` | `20k` | `80` | `0.50` | `0.65` | `1.8` |
+
+## Compander-Equipped BBD Analog Delay Workflow
+
+Classic analog delay pedals (such as the Boss DM-2 and Memory Man) wrap the BBD between a 2:1 compressor and a matched 1:2 expander so quiet signals stay well above the BBD clock/thermal noise floor while strong transients avoid clipping the delay line:
+
+1. **Supply & Mid-Rail:** Power the `NE570`/`SA571` sections and `MN3205`/`MN3005` BBD from `9 V` (or `15 V` via a `CHARGE_PUMP` doubler + `LINEAR_REGULATOR` for extra headroom). Both compander sections generate `VREF = 0.5 * VDD` automatically.
+2. **Pre-Emphasis & Compression:** AC-couple the input into `U1` (`COMPANDER`, `COMPRESSOR` mode) with `CRECT = 1 uF` (`tau = 10 ms`). Quiet inputs are boosted toward `0.775 V rms`, raising SNR entering the BBD.
+3. **BBD Delay Stage:** Feed `U1.OUT` into an `MN3205` (or `MN3005`) BBD in `INTERNAL_VCO` mode (or clocked by an `MN3102`/`MN3101` `BBD_CLOCK_DRIVER`). Sum `OUT1` and `OUT2` with equal resistors or a clock-cancel trimpot (`RV`), keeping channel attenuation small because the 1:2 expander squares any gain error in dB.
+4. **Expansion & Output:** AC-couple the summed BBD output into `U3` (`COMPANDER`, `EXPANDER` mode) with a matching `CRECT = 1 uF`. Signals near reference restore cleanly while idle BBD channel noise between notes drops by more than `15 dB`.
+
+## Analog BBD Pedal Examples
+
+- **Guitar BBD chorus pedal** (`guitar_chorus_pedal.imcsim`): Boss CE-2-inspired 9 V `MN3207` chorus with `2N5088` buffer, `JRC4558` pre/reconstruction filters, `LM358` triangle LFO, Rate (`RV1`), Depth (`RV2`), and clock-cancel trimpot (`RV3`).
+- **Guitar BBD analog delay pedal** (`guitar_analog_delay_pedal.imcsim`): Boss DM-2-inspired 9 V `MN3205` delay with Time (`RV1`), Repeats (`RV2`), Mix (`RV3`), and clock-cancel trimpot (`RV4`).
+- **Guitar BBD flanger pedal** (`guitar_flanger_pedal.imcsim`): Boss BF-2-inspired 9 V `MN3007` flanger with `2SC1815` NPN emitter-follower buffer, `JRC4558` anti-aliasing/resonance summer and reconstruction/phase-inverter stages, `SPDT` Positive/Negative flanging selector (`SW2`), `SPDT` Filter Matrix freeze switch (`SW1`), `LM358` triangle LFO, Rate (`RV1`), Depth (`RV2`), Manual (`RV3`), Resonance (`RV4`), and clock-cancel trimpot (`RV5`).
