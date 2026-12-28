@@ -208,7 +208,7 @@
       "type": "Potentiometer",
       "name": "RV4",
       "value": 20000.0,
-      "wiper": 0.5,
+      "wiper": 0.6,
       "taper": "linear",
       "x": 42,
       "y": 24,
@@ -313,7 +313,15 @@
     {
       "type": "BBD",
       "name": "U2",
-      "model": "MN3007",
+      "model": "Custom",
+      "parameters": {
+        "stages": 1024,
+        "clock_mode": "internal_vco",
+        "min_clock_hz": 40000.0,
+        "max_clock_hz": 400000.0,
+        "ctrl_min_v": 0.0,
+        "ctrl_max_v": 5.0
+      },
       "x": 64,
       "y": 17,
       "rotation": 0
@@ -669,7 +677,7 @@
       "type": "Potentiometer",
       "name": "RV1",
       "value": 1000000.0,
-      "wiper": 0.3,
+      "wiper": 0.2,
       "taper": "linear",
       "x": 28,
       "y": 35,
@@ -680,6 +688,13 @@
       "name": "U7",
       "model": "LM358",
       "x": 36,
+      "y": 36,
+      "rotation": 0
+    },
+    {
+      "type": "InitialVoltage",
+      "value": 4.5,
+      "x": 40,
       "y": 36,
       "rotation": 0
     },
@@ -723,7 +738,7 @@
       "type": "Potentiometer",
       "name": "RV2",
       "value": 50000.0,
-      "wiper": 0.55,
+      "wiper": 0.8,
       "taper": "linear",
       "x": 44,
       "y": 38,
@@ -762,7 +777,7 @@
       "type": "Potentiometer",
       "name": "RV3",
       "value": 50000.0,
-      "wiper": 0.75,
+      "wiper": 0.35,
       "taper": "linear",
       "x": 52,
       "y": 33,
@@ -806,7 +821,7 @@
     {
       "type": "Resistor",
       "name": "R22",
-      "value": 100000.0,
+      "value": 47000.0,
       "x": 62,
       "y": 42,
       "rotation": 0
@@ -1787,32 +1802,52 @@
     },
     {
       "start": [
+        14,
+        41
+      ],
+      "end": [
+        12,
+        41
+      ]
+    },
+    {
+      "start": [
+        12,
+        41
+      ],
+      "end": [
+        12,
+        36
+      ]
+    },
+    {
+      "start": [
         7,
         36
       ],
       "end": [
-        6,
-        36
+        7,
+        44
       ]
     },
     {
       "start": [
-        6,
-        36
+        7,
+        44
       ],
       "end": [
-        6,
-        41
+        40,
+        44
       ]
     },
     {
       "start": [
-        6,
-        41
+        40,
+        44
       ],
       "end": [
-        14,
-        41
+        40,
+        40
       ]
     },
     {

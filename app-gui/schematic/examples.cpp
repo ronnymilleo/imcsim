@@ -846,8 +846,9 @@ constexpr auto EXAMPLES = std::to_array<Example>({
         .Group = "Audio",
         .Description =
             "A 9 V analog bucket-brigade flanger pedal inspired by the Boss BF-2: a 2SC1815 NPN emitter-follower "
-            "input buffer, a JRC4558 anti-aliasing low-pass and resonance feedback summer, a 1024-stage MN3007 BBD "
-            "in internal VCO mode with a clock-cancel trimpot (RV5), a JRC4558 reconstruction low-pass filter and "
+            "input buffer, a JRC4558 anti-aliasing low-pass and resonance feedback summer, a 1024-stage custom Boss "
+            "BF-2 style BBD (40-400 kHz, 1.28-12.8 ms) in internal VCO mode with a clock-cancel trimpot (RV5), a "
+            "JRC4558 reconstruction low-pass filter and "
             "phase inverter driving an SPDT Positive/Negative phase selector (SW2), a 1:1 dry/wet output summer "
             "(JRC4558), and an LM358 triangle LFO with Rate (RV1), Depth (RV2), Manual delay bias (RV3), Resonance "
             "(RV4), and Filter Matrix switch (SW1, Throw B freezes CV at MANUAL_CV). Runs natively on Nodalys: run "

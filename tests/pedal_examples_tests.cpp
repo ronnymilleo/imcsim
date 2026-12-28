@@ -16,6 +16,7 @@
 #include "schematic/examples.h"
 #include "schematic/schematic.h"
 #include "simulation/simulator.h"
+#include "simulation/structural_diagnostics.h"
 #include "simulation/wav_export.h"
 #include <algorithm>
 #include <array>
@@ -72,6 +73,9 @@ void OpenExampleOrFail(const std::string_view file_name, GUI::Schematic &schemat
                       std::move(loaded->Models));
     schematic.RestoreMeasurements(loaded->Measurements);
     CHECK(schematic.SaveMeasurements() == loaded->Measurements);
+    const std::vector<Core::StructuralDiagnostic> diagnostics = Core::DiagnoseCircuitStructure(schematic.GetCircuit());
+    INFO((diagnostics.empty() ? std::string{} : diagnostics.front().Message));
+    CHECK(diagnostics.empty());
 }
 
 std::size_t FindNetNode(GUI::Schematic &schematic, const std::string_view net_name) {

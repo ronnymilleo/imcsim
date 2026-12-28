@@ -500,6 +500,13 @@
       "rotation": 0
     },
     {
+      "type": "InitialVoltage",
+      "value": 4.5,
+      "x": 50,
+      "y": 31,
+      "rotation": 0
+    },
+    {
       "type": "NetLabel",
       "net": "VREF",
       "x": 40,

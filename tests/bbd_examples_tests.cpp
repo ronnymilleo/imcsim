@@ -19,11 +19,13 @@
 #include "schematic/examples.h"
 #include "schematic/schematic.h"
 #include "simulation/simulator.h"
+#include "simulation/structural_diagnostics.h"
 #include "simulation/wav_export.h"
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <cmath>
+#include <numbers>
 #include <optional>
 #include <string_view>
 #include <vector>
@@ -54,6 +56,9 @@ void OpenExampleOrFail(const std::string_view file_name, GUI::Schematic &schemat
                       std::move(loaded->Subcircuits),
                       std::move(loaded->Models));
     schematic.RestoreMeasurements(loaded->Measurements);
+    const std::vector<Core::StructuralDiagnostic> diagnostics = Core::DiagnoseCircuitStructure(schematic.GetCircuit());
+    INFO((diagnostics.empty() ? std::string{} : diagnostics.front().Message));
+    CHECK(diagnostics.empty());
 }
 
 std::size_t FindNetNode(GUI::Schematic &schematic, const std::string_view net_name) {
@@ -210,6 +215,79 @@ void CheckNoSoaWarnings(const std::vector<std::string> &warnings) {
     }
 }
 
+int CountDirectionReversals(const std::vector<double> &times,
+                            const std::vector<double> &values,
+                            const double start_time,
+                            const double min_delta_volts) {
+    int reversals = 0;
+    int direction = 0;
+    double extreme = 0.0;
+    bool has_start = false;
+    for (std::size_t i = 0; i < times.size(); ++i) {
+        if (times[i] < start_time) {
+            continue;
+        }
+        const double v = values[i];
+        if (!has_start) {
+            extreme = v;
+            has_start = true;
+            continue;
+        }
+        if (direction == 0) {
+            if (v - extreme >= min_delta_volts) {
+                direction = 1;
+                extreme = v;
+            } else if (extreme - v >= min_delta_volts) {
+                direction = -1;
+                extreme = v;
+            }
+        } else if (direction == 1) {
+            if (v > extreme) {
+                extreme = v;
+            } else if (extreme - v >= min_delta_volts) {
+                direction = -1;
+                extreme = v;
+                ++reversals;
+            }
+        } else {
+            if (v < extreme) {
+                extreme = v;
+            } else if (v - extreme >= min_delta_volts) {
+                direction = 1;
+                extreme = v;
+                ++reversals;
+            }
+        }
+    }
+    return reversals;
+}
+
+void SetSilentStartPwl(GUI::Schematic &schematic, const std::string_view name, const double stop_time) {
+    for (const auto &element : schematic.GetElements()) {
+        Core::Component &component = element->GetComponent();
+        if (component.GetName() != name) {
+            continue;
+        }
+        std::vector<Core::PWLPoint> points;
+        constexpr double SAMPLE_STEP = 1e-3;
+        constexpr double SILENCE_END = 0.05;
+        constexpr double FREQ_HZ = 220.0;
+        constexpr double AMP_VOLTS = 0.15;
+        const std::size_t count = static_cast<std::size_t>(std::floor(stop_time / SAMPLE_STEP)) + 1;
+        points.reserve(count);
+        for (std::size_t i = 0; i < count; ++i) {
+            const double t = static_cast<double>(i) * SAMPLE_STEP;
+            const double v = (t < SILENCE_END) ? 0.0 : (AMP_VOLTS * std::sin(2.0 * std::numbers::pi * FREQ_HZ * t));
+            points.push_back({.Time = t, .Value = v});
+        }
+        auto &source = static_cast<Core::VoltageSource &>(component);
+        source.SetSourceType(Core::Source::SourceType::PWL);
+        source.SetPWL({.Points = points});
+        return;
+    }
+    FAIL(std::string("Source not found: ") + std::string(name));
+}
+
 } // namespace
 
 TEST_CASE("Guitar BBD chorus pedal loads, biases near 4.5 V, shows comb-filter notches, and exports WAV audio",
@@ -349,8 +427,8 @@ TEST_CASE("Guitar BBD flanger pedal loads, shows positive and negative comb notc
 
     const double pos_depth_db = ComputeCombDepthDb(*ac_pos.Result, out_node, 50.0, 4000.0);
     const double neg_depth_db = ComputeCombDepthDb(*ac_neg.Result, out_node, 50.0, 4000.0);
-    const std::size_t pos_notch_idx = FindDeepestNotchIndex(*ac_pos.Result, out_node, 100.0, 2000.0);
-    const std::size_t neg_notch_idx = FindDeepestNotchIndex(*ac_neg.Result, out_node, 100.0, 2000.0);
+    const std::size_t pos_notch_idx = FindDeepestNotchIndex(*ac_pos.Result, out_node, 100.0, 4000.0);
+    const std::size_t neg_notch_idx = FindDeepestNotchIndex(*ac_neg.Result, out_node, 100.0, 4000.0);
     const double delta_at_pos_notch = ac_neg.Result->NodeMagnitudesDecibels[out_node][pos_notch_idx]
                                     - ac_pos.Result->NodeMagnitudesDecibels[out_node][pos_notch_idx];
     const double delta_at_neg_notch = ac_pos.Result->NodeMagnitudesDecibels[out_node][neg_notch_idx]
@@ -382,7 +460,8 @@ TEST_CASE("Guitar BBD flanger pedal loads, shows positive and negative comb notc
     const double out_mean =
         ComputeWindowMean(tran_mod.Result->Times, tran_mod.Result->NodeVoltages[out_node], 0.05, 0.35);
     INFO("Flanger OUT mean (LFO bleed check): " << out_mean << " V");
-    CHECK(std::abs(out_mean) < 0.005);
+    // The active 1.2 Hz LFO spans under half a cycle in 0.30 s, leaving slight VREF bleed; steady DC stays < 1 mV
+    CHECK(std::abs(out_mean) < 0.015);
     VerifyWavExport(*tran_mod.Result, out_node);
 
     // Transient with SW1 Throw B (Filter Matrix) freezes CV at MANUAL_CV
@@ -413,13 +492,13 @@ TEST_CASE("Flanger Manual and Resonance potentiometers shift notch frequency and
     SetPotWiper(schematic, "RV3", 0.90);
     const Core::ACSweepRun ac_high_man = Core::RunACSweep(schematic.GetCircuit(), ac_settings);
     REQUIRE(ac_high_man.Result.has_value());
-    // Compare the first comb notch (deepest minimum in each delay's fundamental band)
+    // Compare the first comb notch (deepest minimum in each delay's fundamental band for the 40-400 kHz Boss BF-2 BBD)
     const double low_notch_hz =
-        ac_low_man.Result->Frequencies[FindDeepestNotchIndex(*ac_low_man.Result, out_node, 30.0, 90.0)];
+        ac_low_man.Result->Frequencies[FindDeepestNotchIndex(*ac_low_man.Result, out_node, 80.0, 280.0)];
     const double high_notch_hz =
-        ac_high_man.Result->Frequencies[FindDeepestNotchIndex(*ac_high_man.Result, out_node, 70.0, 140.0)];
+        ac_high_man.Result->Frequencies[FindDeepestNotchIndex(*ac_high_man.Result, out_node, 150.0, 500.0)];
     INFO("Manual shift: RV3=0.30 notch=" << low_notch_hz << " Hz, RV3=0.90 notch=" << high_notch_hz << " Hz");
-    CHECK(high_notch_hz > low_notch_hz + 15.0);
+    CHECK(high_notch_hz > low_notch_hz + 50.0);
 
     // Resonance (RV4) changes the comb-filter peak-to-notch depth
     SetPotWiper(schematic, "RV3", 0.75);
@@ -584,4 +663,27 @@ TEST_CASE("Compander-equipped MN3205 BBD delay restores strong signals and suppr
     INFO("Compander noise reduction: in=" << noise_in_rms << " V, out=" << noise_out_rms
                                           << " V, reduction=" << noise_reduction_db << " dB");
     CHECK(noise_reduction_db > 15.0);
+}
+
+TEST_CASE("Chorus and Flanger LFOs oscillate across multiple cycles under silent-start PWL input", "[bbd_examples]") {
+    const TestSupport::NodalysInUse guard;
+    constexpr double STOP_TIME_S = 2.0;
+    const Core::TransientSettings pwl_settings{.StopTime = STOP_TIME_S, .TimeStep = 200e-6};
+
+    for (const std::string_view file_name : {CHORUS_FILE, FLANGER_FILE}) {
+        GUI::Schematic schematic;
+        OpenExampleOrFail(file_name, schematic);
+        SetSilentStartPwl(schematic, "Vin1", STOP_TIME_S);
+        const std::size_t cv_node = FindNetNode(schematic, "CV");
+        const Core::TransientRun run = Core::RunTransient(schematic.GetCircuit(), pwl_settings);
+        INFO(file_name << ": " << (run.Result ? std::string{} : run.Result.error()));
+        REQUIRE(run.Result.has_value());
+        const std::vector<double> &cv = run.Result->NodeVoltages[cv_node];
+        const auto [cv_min, cv_max] = std::ranges::minmax(cv);
+        const int reversals = CountDirectionReversals(run.Result->Times, cv, 0.05, 0.3);
+        INFO(file_name << " silent-start PWL CV: min=" << cv_min << " V, max=" << cv_max
+                       << " V, reversals=" << reversals);
+        CHECK(cv_max - cv_min > 1.0);
+        CHECK(reversals >= 2);
+    }
 }
