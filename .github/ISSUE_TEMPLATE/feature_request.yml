@@ -1,0 +1,41 @@
+name: Feature or component request
+description: Suggest a new feature, circuit model, analysis, or example
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Schematic editor & UI
+        - Easy Control
+        - Nodalys solver / device model
+        - Audio / WAV & IR
+        - Analyses & plots
+        - Documentation & examples
+        - Packaging / build
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What are you trying to design, simulate, or inspect?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: Describe how you would expect this feature or component to work.
+    validations:
+      required: true
+
+  - type: textarea
+    id: references
+    attributes:
+      label: References or datasheets
+      description: Optional links to datasheets, SPICE models, papers, or example circuits.
