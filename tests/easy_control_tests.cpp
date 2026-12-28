@@ -3,11 +3,23 @@
  * @brief   Tests for Easy Control auto-discovery, layout editing, Undo/Redo and JSON persistence.
  */
 
+#include "app_frame.h"
+#include "base/knob_widget.h"
+#include "circuit/components/changeover_switch.h"
+#include "circuit/components/logic_input.h"
+#include "circuit/components/potentiometer.h"
+#include "circuit/components/switch.h"
+#include "headless_imgui.h"
+#include "imgui_internal.h"
+#include "overlays/glow_renderer.h"
 #include "schematic/easy_control.h"
 #include "schematic/element_factory.h"
+#include "schematic/examples.h"
 #include "schematic/schematic.h"
 #include "schematic/schematic_file.h"
+#include <algorithm>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <memory>
 #include <string>
 #include <vector>
@@ -228,4 +240,114 @@ TEST_CASE("Malformed easy_control JSON warns and falls back safely without faili
     CHECK(entry.Group == "Tone");
     CHECK_FALSE(entry.IsHidden);
     CHECK(entry.IsBipolar);
+}
+
+TEST_CASE("Knob drag and wheel step math clamp safely and support fine Shift drag", "[easy_control]") {
+    using Catch::Matchers::WithinAbs;
+
+    CHECK_THAT(GUI::ApplyKnobDrag(0.5f, -70.0f, false), WithinAbs(1.0f, 1e-5f));
+    CHECK_THAT(GUI::ApplyKnobDrag(0.5f, 140.0f, false), WithinAbs(0.0f, 1e-5f));
+    CHECK_THAT(GUI::ApplyKnobDrag(0.5f, -45.0f, true), WithinAbs(0.6f, 1e-5f));
+
+    CHECK_THAT(GUI::ApplyWheelStep(0.50f, 1.0f, 0.05f), WithinAbs(0.55f, 1e-5f));
+    CHECK_THAT(GUI::ApplyWheelStep(0.52f, 1.0f, 0.05f), WithinAbs(0.55f, 1e-5f));
+    CHECK_THAT(GUI::ApplyWheelStep(0.50f, -1.0f, 0.05f), WithinAbs(0.45f, 1e-5f));
+    CHECK_THAT(GUI::ApplyWheelStep(0.98f, 1.0f, 0.05f), WithinAbs(1.0f, 1e-5f));
+    CHECK_THAT(GUI::ApplyWheelStep(0.02f, -1.0f, 0.05f), WithinAbs(0.0f, 1e-5f));
+    CHECK_THAT(GUI::ApplyWheelStep(0.40f, 0.0f, 0.05f), WithinAbs(0.40f, 1e-5f));
+    CHECK_THAT(GUI::ApplyWheelStep(0.40f, 1.0f, 0.0f), WithinAbs(0.40f, 1e-5f));
+}
+
+TEST_CASE("ResetVisibleControls restores visible interactive parts without touching hidden trimpots",
+          "[easy_control]") {
+    GUI::Schematic schematic;
+    GUI::ResultStore results;
+    GUI::AnalysisControls controls(schematic, results);
+    GUI::EasyControlWindow window(schematic, controls);
+
+    auto pot_visible = MakePart(Core::ComponentType::POTENTIOMETER, "RV1", 0);
+    static_cast<Core::Potentiometer &>(pot_visible->GetComponent()).SetWiper(0.85);
+    auto pot_hidden = MakePart(Core::ComponentType::POTENTIOMETER, "RV_BIAS", 2);
+    static_cast<Core::Potentiometer &>(pot_hidden->GetComponent()).SetWiper(0.22);
+    auto toggle = MakePart(Core::ComponentType::SWITCH, "SW1", 4);
+    static_cast<Core::Switch &>(toggle->GetComponent()).SetClosed(true);
+    auto changeover = MakePart(Core::ComponentType::SPDT, "SW2", 6);
+    static_cast<Core::ChangeoverSwitch &>(changeover->GetComponent()).SetCenterOff(true);
+    static_cast<Core::ChangeoverSwitch &>(changeover->GetComponent()).SetPosition(Core::ChangeoverPosition::THROW_B);
+    auto button = MakePart(Core::ComponentType::PUSH_BUTTON, "PB1", 8);
+    static_cast<Core::Switch &>(button->GetComponent()).SetClosed(true);
+    auto logic = MakePart(Core::ComponentType::LOGIC_INPUT, "IN1", 10);
+    static_cast<Core::LogicInput &>(logic->GetComponent()).SetHigh(true);
+
+    schematic.AddElement(std::move(pot_visible));
+    schematic.AddElement(std::move(pot_hidden));
+    REQUIRE(schematic.RenameElement(1, "RV_BIAS").has_value());
+    schematic.AddElement(std::move(toggle));
+    schematic.AddElement(std::move(changeover));
+    schematic.AddElement(std::move(button));
+    schematic.AddElement(std::move(logic));
+
+    GUI::EasyControlLayout layout;
+    layout.Entries = {{.ComponentName = "RV_BIAS", .IsHidden = true}};
+    schematic.SetEasyControl(layout);
+
+    window.ResetVisibleControls();
+    CHECK_THAT(static_cast<Core::Potentiometer &>(schematic.GetElement(0).GetComponent()).GetWiper(),
+               Catch::Matchers::WithinAbs(0.5, 1e-9));
+    // Hidden trimpot stays at its calibrated value
+    CHECK_THAT(static_cast<Core::Potentiometer &>(schematic.GetElement(1).GetComponent()).GetWiper(),
+               Catch::Matchers::WithinAbs(0.22, 1e-9));
+    CHECK_FALSE(static_cast<Core::Switch &>(schematic.GetElement(2).GetComponent()).IsClosed());
+    CHECK(static_cast<Core::ChangeoverSwitch &>(schematic.GetElement(3).GetComponent()).GetPosition()
+          == Core::ChangeoverPosition::THROW_A);
+    CHECK_FALSE(static_cast<Core::Switch &>(schematic.GetElement(4).GetComponent()).IsClosed());
+    CHECK_FALSE(static_cast<Core::LogicInput &>(schematic.GetElement(5).GetComponent()).IsHigh());
+}
+
+TEST_CASE("Schematic, Easy Control and Output dock as three central tabs and render every style cleanly",
+          "[easy_control][app_frame]") {
+    TestSupport::HeadlessImGui gui;
+    GUI::GlowRenderer glow;
+    GUI::AppFrame frame(glow);
+    frame.Update();
+    gui.FinishFrame();
+    frame.Update();
+    gui.FinishFrame();
+
+    ImGuiWindow *schematic_win = ImGui::FindWindowByName("Schematic");
+    ImGuiWindow *easy_win = ImGui::FindWindowByName("Easy Control");
+    ImGuiWindow *output_win = ImGui::FindWindowByName("Output");
+    REQUIRE(schematic_win != nullptr);
+    REQUIRE(easy_win != nullptr);
+    REQUIRE(output_win != nullptr);
+    CHECK(schematic_win->DockId != 0);
+    CHECK(easy_win->DockId == schematic_win->DockId);
+    CHECK(output_win->DockId == schematic_win->DockId);
+
+    const std::span<const GUI::Example> examples = GUI::GetExamples();
+    const auto example =
+        std::ranges::find(examples, std::string_view("guitar_distortion_pedal.imcsim"), &GUI::Example::FileName);
+    REQUIRE(example != examples.end());
+    frame.RequestExample(*example);
+    frame.Update();
+    gui.FinishFrame();
+
+    frame.SetToolWindowOpen("Easy Control", true);
+    for (const GUI::EasyControlStyle style : {GUI::EasyControlStyle::KNOB,
+                                              GUI::EasyControlStyle::VERTICAL_FADER,
+                                              GUI::EasyControlStyle::HORIZONTAL_SLIDER}) {
+        GUI::EasyControlLayout layout = frame.GetSchematic().GetEasyControl();
+        layout.Style = style;
+        frame.GetSchematic().SetEasyControl(layout);
+        frame.Update();
+        gui.FinishFrame();
+    }
+
+    frame.GetEasyControlWindow().SetCustomizing(true);
+    CHECK(frame.GetEasyControlWindow().IsCustomizing());
+    frame.Update();
+    gui.FinishFrame();
+
+    frame.SetToolWindowOpen("Easy Control", false);
+    CHECK_FALSE(frame.GetEasyControlWindow().IsOpen());
 }
