@@ -7,6 +7,7 @@
 
 #include "nlohmann/json.hpp"
 #include "schematic/file_annotations.h"
+#include "schematic/file_easy_control.h"
 #include "schematic/file_elements.h"
 #include "schematic/file_json.h"
 #include "schematic/file_library_models.h"
@@ -31,7 +32,8 @@ std::string WriteDocument(const std::span<const UIElement *const> elements,
                           const SavedMeasurements &measurements,
                           const std::span<const SavedSubcircuit> subcircuits,
                           const std::span<const Core::LibraryModel> models,
-                          const std::vector<TextAnnotation> &annotations) {
+                          const std::vector<TextAnnotation> &annotations,
+                          const EasyControlLayout &easy_control = {}) {
     nlohmann::json document = {
         {"format", FORMAT_NAME},
         {"version", FORMAT_VERSION},
@@ -52,6 +54,9 @@ std::string WriteDocument(const std::span<const UIElement *const> elements,
         || !measurements.Buses.empty() || !measurements.Readings.empty()) {
         document["measurements"] = WriteMeasurements(measurements);
     }
+    if (!easy_control.IsDefault()) {
+        document["easy_control"] = WriteEasyControl(easy_control);
+    }
     return document.dump(2) + "\n";
 }
 
@@ -66,6 +71,7 @@ std::string WriteDocument(const std::span<const UIElement *const> elements,
  * @param[in] subcircuits   Project-local definitions, including their internal elements and wires.
  * @param[in] models        Device models imported from libraries, as their text.
  * @param[in] annotations   Free-form text notes placed on the canvas; the key is left out when there are none.
+ * @param[in] easy_control  Easy Control layout preferences and overrides; omitted when equal to defaults.
  * @return  The file contents, indented for reading and diffing. Values are plain numbers, never suffixed text, except
  *          for subcircuit parameter references saved as strings such as "{RESISTANCE}".
  */
@@ -75,12 +81,13 @@ std::string SaveSchematic(const std::vector<std::unique_ptr<UIElement>> &element
                           const SavedMeasurements &measurements,
                           const std::span<const SavedSubcircuit> subcircuits,
                           const std::span<const Core::LibraryModel> models,
-                          const std::vector<TextAnnotation> &annotations) {
+                          const std::vector<TextAnnotation> &annotations,
+                          const EasyControlLayout &easy_control) {
     std::vector<const UIElement *> pointers;
     for (const auto &element : elements) {
         pointers.push_back(element.get());
     }
-    return WriteDocument(pointers, wires, settings, measurements, subcircuits, models, annotations);
+    return WriteDocument(pointers, wires, settings, measurements, subcircuits, models, annotations, easy_control);
 }
 
 /**
@@ -135,6 +142,7 @@ std::expected<LoadedSchematic, std::string> LoadSchematic(const std::string_view
     ReadAnnotations(document, schematic.Annotations, schematic.Warnings);
     schematic.Settings = ReadSettings(document, schematic.Warnings);
     schematic.Measurements = ReadMeasurements(document, schematic.Warnings);
+    schematic.EasyControl = ReadEasyControl(document, schematic.Warnings);
     return schematic;
 }
 

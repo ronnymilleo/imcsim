@@ -10,6 +10,7 @@
 #include "circuit/components/subcircuit.h"
 #include "circuit/library_model.h"
 #include "circuit/subcircuit.h"
+#include "schematic/easy_control.h"
 #include "schematic/logic_bus_definition.h"
 #include "schematic/math_channel_definition.h"
 #include "schematic/reading_definition.h"
@@ -112,6 +113,7 @@ struct LoadedSchematic {
     std::vector<Core::LibraryModel> Models;
     SimulationSettings Settings;
     SavedMeasurements Measurements;
+    EasyControlLayout EasyControl;
     std::vector<std::string> Warnings;
 };
 
@@ -123,7 +125,8 @@ std::string SaveSchematic(const std::vector<std::unique_ptr<UIElement>> &element
                           const SavedMeasurements &measurements,
                           std::span<const SavedSubcircuit> subcircuits = {},
                           std::span<const Core::LibraryModel> models = {},
-                          const std::vector<TextAnnotation> &annotations = {});
+                          const std::vector<TextAnnotation> &annotations = {},
+                          const EasyControlLayout &easy_control = {});
 std::string SaveParts(std::span<const UIElement *const> elements,
                       const std::vector<UIWire> &wires,
                       std::span<const SavedSubcircuit> subcircuits = {},

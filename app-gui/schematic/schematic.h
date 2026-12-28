@@ -11,6 +11,7 @@
 #include "schematic/block_library.h"
 #include "schematic/circuit_listener.h"
 #include "schematic/connectivity.h"
+#include "schematic/easy_control.h"
 #include "schematic/measurements.h"
 #include "schematic/schematic_file.h"
 #include "schematic/selection.h"
@@ -98,7 +99,8 @@ public:
                  SimulationSettings settings,
                  std::vector<SavedSubcircuit> subcircuits = {},
                  std::vector<Core::LibraryModel> models = {},
-                 std::vector<TextAnnotation> annotations = {});
+                 std::vector<TextAnnotation> annotations = {},
+                 EasyControlLayout easy_control = {});
 
     // Blocks
     std::expected<std::vector<SubcircuitPinCandidate>, std::string> GetSubcircuitPinCandidates() const;
@@ -154,6 +156,10 @@ public:
     void SetSimulationSettings(const SimulationSettings &settings);
     std::size_t GetSimulationSettingsVersion() const;
 
+    // Easy Control
+    const EasyControlLayout &GetEasyControl() const;
+    void SetEasyControl(EasyControlLayout layout);
+
     // Document state
     bool IsModified() const;
     void MarkModified();
@@ -201,6 +207,8 @@ private:
 
     // Simulation settings
     SimulationSettings m_SimulationSettings;
+    // Easy Control
+    EasyControlLayout m_EasyControl;
     /// Changes only when the settings are replaced from outside the analysis settings, such as by opening a file or
     /// undoing, so the window knows to reload its fields.
     std::size_t m_SimulationSettingsVersion = 0;
