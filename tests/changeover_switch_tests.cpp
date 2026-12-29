@@ -1,7 +1,7 @@
 /**
  * @file    changeover_switch_tests.cpp
- * @brief   Tests for SPDT and DPDT changeover switches: model, netlist, persistence, symbol drawing, OP/AC/transient
- *          routing on Nodalys and ngspice, session cache reuse, and live toggling.
+ * @brief   Tests for SPDT, DPDT and 3PDT changeover switches: model, netlist, persistence, symbol drawing,
+ *          OP/AC/transient routing on Nodalys and ngspice, session cache reuse, and live toggling.
  */
 
 #include "backends/ngspice/ngspice_backend.h"
@@ -15,18 +15,25 @@
 #include "circuit/components/changeover_switch.h"
 #include "circuit/components/ground.h"
 #include "circuit/components/resistor.h"
+#include "circuit/components/rf_block.h"
 #include "circuit/components/source.h"
 #include "circuit/components/switch.h"
 #include "circuit/components/voltage_source.h"
+#include "circuit/rf_cascade.h"
 #include "headless_imgui.h"
+#include "imgui_internal.h"
+#include "schematic/bom.h"
 #include "schematic/element_factory.h"
 #include "schematic/live_input.h"
 #include "schematic/part_properties.h"
+#include "schematic/schematic.h"
 #include "schematic/schematic_file.h"
 #include "simulation/live_change.h"
 #include "simulation/run_control.h"
+#include "simulation/structural_diagnostics.h"
 #include "spice/spice_value.h"
 #include "ui_elements/ui_changeover_switch.h"
+#include "windows/part_editor_electromechanical.h"
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -268,6 +275,60 @@ struct DpdtBypassFixture {
     }
 };
 
+/**
+ * @struct  TpdtBypassFixture
+ * @brief   True-bypass 3PDT circuit: poles 1 & 2 match DPDT bypass; pole 3 drives a status load on node 6 when
+ *          Throw B (effect engaged) is active.
+ */
+struct TpdtBypassFixture {
+    Core::VoltageSource Source;
+    Core::VoltageSource AcSource;
+    Core::ChangeoverSwitch Switch{Core::ComponentType::TPDT};
+    Core::Resistor Series;
+    Core::Resistor Shunt;
+    Core::Resistor Load;
+    Core::Resistor LedLoad;
+    Core::Resistor OffLoad;
+    Core::Ground Ground;
+
+    TpdtBypassFixture() {
+        Source.SetName("V1");
+        Source.SetValue(10.0);
+        AcSource.SetName("V1");
+        AcSource.SetSourceType(Core::Source::SourceType::AC);
+        Core::ACParameters ac = AcSource.GetAC();
+        ac.Magnitude = 1.0;
+        AcSource.SetAC(ac);
+        Switch.SetName("SW1");
+        Series.SetName("R1");
+        Series.SetValue(1e3);
+        Shunt.SetName("R2");
+        Shunt.SetValue(1e3);
+        Load.SetName("RL");
+        Load.SetValue(1e6);
+        LedLoad.SetName("RLED");
+        LedLoad.SetValue(1e3);
+        OffLoad.SetName("ROFF");
+        OffLoad.SetValue(1e3);
+    }
+
+    Core::Circuit BuildCircuit(const bool is_ac = false) const {
+        Core::Circuit circuit;
+        circuit.Add(is_ac ? AcSource : Source, {1, 0});
+        // Pole 1: COM1 = in (1), A1 = bypass (4), B1 = effect in (2)
+        // Pole 2: COM2 = out (4), A2 = bypass (1), B2 = effect out (3)
+        // Pole 3: COM3 = supply (1), A3 = off load (5), B3 = LED load (6)
+        circuit.Add(Switch, {1, 4, 2, 4, 1, 3, 1, 5, 6});
+        circuit.Add(Series, {2, 3});
+        circuit.Add(Shunt, {3, 0});
+        circuit.Add(Load, {4, 0});
+        circuit.Add(OffLoad, {5, 0});
+        circuit.Add(LedLoad, {6, 0});
+        circuit.Add(Ground, {0});
+        return circuit;
+    }
+};
+
 } // namespace
 
 TEST_CASE("SPDT and DPDT changeover switches keep throw invariants, clone cleanly and format exact netlist lines",
@@ -317,6 +378,26 @@ TEST_CASE("SPDT and DPDT changeover switches keep throw invariants, clone cleanl
     CHECK(NetlistContainsLine(dpdt_netlist, "R-SW21b 1 3 " + open_value + "\n"));
     CHECK(NetlistContainsLine(dpdt_netlist, "R-SW22a 4 5 " + closed_value + "\n"));
     CHECK(NetlistContainsLine(dpdt_netlist, "R-SW22b 4 6 " + open_value + "\n"));
+
+    Core::ChangeoverSwitch tpdt(Core::ComponentType::TPDT);
+    tpdt.SetName("SW3");
+    CHECK(Core::IsChangeoverSwitch(Core::ComponentType::TPDT));
+    CHECK_FALSE(Core::IsSwitch(Core::ComponentType::TPDT));
+    CHECK(std::string(tpdt.GetTypeName()) == "3PDT");
+    CHECK(std::string(tpdt.GetNamePrefix()) == "SW");
+    CHECK(Core::GetElementNames(tpdt)
+          == std::vector<std::string>{"R-SW31a", "R-SW31b", "R-SW32a", "R-SW32b", "R-SW33a", "R-SW33b"});
+    CHECK(Core::GetCurrentNames(tpdt) == std::vector<std::string>{"SW3.COM1", "SW3.COM2", "SW3.COM3"});
+
+    Core::Circuit tpdt_circuit;
+    tpdt_circuit.Add(tpdt, {1, 2, 3, 4, 5, 6, 7, 8, 9});
+    const std::string tpdt_netlist = tpdt_circuit.ToSpiceNetlist();
+    CHECK(NetlistContainsLine(tpdt_netlist, "R-SW31a 1 2 " + closed_value + "\n"));
+    CHECK(NetlistContainsLine(tpdt_netlist, "R-SW31b 1 3 " + open_value + "\n"));
+    CHECK(NetlistContainsLine(tpdt_netlist, "R-SW32a 4 5 " + closed_value + "\n"));
+    CHECK(NetlistContainsLine(tpdt_netlist, "R-SW32b 4 6 " + open_value + "\n"));
+    CHECK(NetlistContainsLine(tpdt_netlist, "R-SW33a 7 8 " + closed_value + "\n"));
+    CHECK(NetlistContainsLine(tpdt_netlist, "R-SW33b 7 9 " + open_value + "\n"));
 }
 
 TEST_CASE("SPDT and DPDT persist throw state in JSON and integrate with live input and part properties",
@@ -331,12 +412,20 @@ TEST_CASE("SPDT and DPDT persist throw state in JSON and integrate with live inp
     auto &dpdt = static_cast<Core::ChangeoverSwitch &>(elements.back()->GetComponent());
     dpdt.SetName("SW2");
 
+    elements.push_back(GUI::CreateElement(Core::ComponentType::TPDT, {20, 0}, GUI::Rotation::R0));
+    auto &tpdt = static_cast<Core::ChangeoverSwitch &>(elements.back()->GetComponent());
+    tpdt.SetName("SW3");
+    tpdt.SetThrowB(true);
+
     CHECK(GUI::GetLiveAction(Core::ComponentType::SPDT) == GUI::LiveAction::FLIP);
     CHECK(GUI::GetLiveAction(Core::ComponentType::DPDT) == GUI::LiveAction::FLIP);
+    CHECK(GUI::GetLiveAction(Core::ComponentType::TPDT) == GUI::LiveAction::FLIP);
     CHECK(GUI::GetLiveEditNote(Core::ComponentType::SPDT) == nullptr);
     CHECK(GUI::GetLiveEditNote(Core::ComponentType::DPDT) == nullptr);
+    CHECK(GUI::GetLiveEditNote(Core::ComponentType::TPDT) == nullptr);
     CHECK(GUI::HasPropertyFields(spdt));
     CHECK(GUI::HasPropertyFields(dpdt));
+    CHECK(GUI::HasPropertyFields(tpdt));
 
     GUI::Flip(dpdt);
     CHECK(dpdt.IsThrowB());
@@ -347,9 +436,10 @@ TEST_CASE("SPDT and DPDT persist throw state in JSON and integrate with live inp
     const auto loaded = GUI::LoadSchematic(saved);
     REQUIRE(loaded.has_value());
     CHECK(loaded->Warnings.empty());
-    REQUIRE(loaded->Elements.size() == 2);
+    REQUIRE(loaded->Elements.size() == 3);
     CHECK(static_cast<const Core::ChangeoverSwitch &>(loaded->Elements[0]->GetComponent()).IsThrowB());
     CHECK_FALSE(static_cast<const Core::ChangeoverSwitch &>(loaded->Elements[1]->GetComponent()).IsThrowB());
+    CHECK(static_cast<const Core::ChangeoverSwitch &>(loaded->Elements[2]->GetComponent()).IsThrowB());
 
     // Omitting throw_b defaults cleanly to Throw A
     std::string without_throw = saved;
@@ -573,13 +663,16 @@ TEST_CASE("UIChangeoverSwitch renders distinct Throw A and Throw B arms in both 
     const GUI::ViewTransform view({0.0f, 0.0f}, {100.0f, 100.0f}, 20.0f);
     ImGui::NewFrame();
 
-    for (const Core::ComponentType type : {Core::ComponentType::SPDT, Core::ComponentType::DPDT}) {
+    for (const Core::ComponentType type :
+         {Core::ComponentType::SPDT, Core::ComponentType::DPDT, Core::ComponentType::TPDT}) {
         GUI::UIChangeoverSwitch ui_switch(type, {0, 0}, GUI::Rotation::R0);
         auto &model = static_cast<Core::ChangeoverSwitch &>(ui_switch.GetComponent());
         model.SetName("SW1");
 
         const std::vector<GUI::GridPoint> terminals = ui_switch.GetTerminals();
-        const std::size_t expected_terminals = type == Core::ComponentType::DPDT ? 6 : 3;
+        const std::size_t expected_terminals = type == Core::ComponentType::TPDT ? 9
+                                             : type == Core::ComponentType::DPDT ? 6
+                                                                                 : 3;
         REQUIRE(terminals.size() == expected_terminals);
         std::set<std::pair<int, int>> unique_points;
         for (const GUI::GridPoint &point : terminals) {
@@ -610,7 +703,10 @@ TEST_CASE("UIChangeoverSwitch renders distinct Throw A and Throw B arms in both 
                 CHECK(throw_a.Circles == static_cast<int>(expected_terminals));
             } else {
                 // IEC uses one pivot dot per pole and perpendicular fixed contact blades
-                CHECK(throw_a.Circles == (type == Core::ComponentType::DPDT ? 2 : 1));
+                const int expected_poles = type == Core::ComponentType::TPDT ? 3
+                                         : type == Core::ComponentType::DPDT ? 2
+                                                                             : 1;
+                CHECK(throw_a.Circles == expected_poles);
             }
         }
     }
@@ -682,4 +778,544 @@ TEST_CASE("Nodalys synthesizes SPDT COM and DPDT COM1/COM2 currents matching ngs
         bridged.PostAcChunk(ac_partial);
         CHECK(saw_ac_com);
     }
+}
+
+TEST_CASE("3PDT true-bypass and LED pole simulate, cache, toggle live and match ngspice currents",
+          "[changeover_switch][live_change][session_cache][bom]") {
+    Core::NodalysBackend nodalys;
+    Core::NgspiceBackend ngspice;
+    TpdtBypassFixture fixture;
+
+    CHECK(Core::IsLiveChangeable(Core::ComponentType::TPDT));
+
+    // BOM includes 3PDT switch
+    GUI::Schematic schematic;
+    schematic.AddElement(GUI::CreateElement(Core::ComponentType::TPDT, {0, 0}, GUI::Rotation::R0));
+    const std::vector<GUI::BomRow> rows = GUI::BuildBillOfMaterials(schematic);
+    REQUIRE(rows.size() == 1);
+    CHECK(rows[0].Type == "3PDT switch");
+
+    for (const bool effect_engaged : {false, true}) {
+        CAPTURE(effect_engaged);
+        fixture.Switch.SetThrowB(effect_engaged);
+        const Core::Circuit circuit = fixture.BuildCircuit(false);
+        const Core::Circuit ac_circuit = fixture.BuildCircuit(true);
+        const double expected_out = effect_engaged ? 5.0 : 10.0;
+        const double expected_led = effect_engaged ? 10.0 : 0.0;
+        const double expected_off = effect_engaged ? 0.0 : 10.0;
+        const double expected_ac_db = effect_engaged ? 20.0 * std::log10(0.5) : 0.0;
+
+        CHECK(Core::DiagnoseCircuitStructure(circuit).empty());
+
+        const std::vector<Core::LiveChange> changes = Core::DescribeLiveChange(fixture.Switch);
+        REQUIRE(changes.size() == 6);
+        for (const Core::LiveChange &change : changes) {
+            CHECK(NetlistAgreesWithChange(circuit, change));
+        }
+
+        for (Core::SimulationBackend *backend :
+             {static_cast<Core::SimulationBackend *>(&nodalys), static_cast<Core::SimulationBackend *>(&ngspice)}) {
+            const Core::OperatingPointRun op = backend->RunOperatingPoint(circuit, std::nullopt, false);
+            REQUIRE(op.Result.has_value());
+            CHECK_THAT(op.Result->NodeVoltages[4], WithinAbs(expected_out, 1e-2));
+            CHECK_THAT(op.Result->NodeVoltages[5], WithinAbs(expected_off, 1e-2));
+            CHECK_THAT(op.Result->NodeVoltages[6], WithinAbs(expected_led, 1e-2));
+
+            const Core::ACSweepRun ac =
+                backend->RunACSweep(ac_circuit,
+                                    {.StartFrequency = 100.0, .StopFrequency = 1000.0, .PointsPerDecade = 2},
+                                    std::nullopt,
+                                    Core::RunMonitor{},
+                                    false);
+            REQUIRE(ac.Result.has_value());
+            CHECK_THAT(ac.Result->NodeMagnitudesDecibels[4].front(), WithinAbs(expected_ac_db, 0.05));
+
+            const Core::TransientRun tr = backend->RunTransient(circuit,
+                                                                {.StopTime = 1e-3, .TimeStep = 1e-4},
+                                                                std::nullopt,
+                                                                Core::RunMonitor{},
+                                                                false);
+            REQUIRE(tr.Result.has_value());
+            CHECK_THAT(tr.Result->NodeVoltages[4].back(), WithinAbs(expected_out, 1e-2));
+            CHECK_THAT(tr.Result->NodeVoltages[6].back(), WithinAbs(expected_led, 1e-2));
+        }
+
+        CheckComCurrentsParity(circuit, ac_circuit, {"SW1.COM1", "SW1.COM2", "SW1.COM3"});
+    }
+
+    // Session cache reuse
+    fixture.Switch.SetThrowB(false);
+    Core::NodalysSessionCache cache;
+    const auto first = cache.Acquire(fixture.BuildCircuit(), std::nullopt);
+    REQUIRE(first.has_value());
+    fixture.Switch.SetThrowB(true);
+    const auto second = cache.Acquire(fixture.BuildCircuit(), std::nullopt);
+    REQUIRE(second.has_value());
+    CHECK(*second == *first);
+    CHECK(cache.GetRebuildCount() == 1);
+    CHECK(cache.GetReuseCount() == 1);
+    const auto reused_op = (*second)->ComputeOperatingPoint();
+    REQUIRE(reused_op.has_value());
+    CHECK_THAT(reused_op->NodeVoltages[4], WithinAbs(5.0, 1e-2));
+    CHECK_THAT(reused_op->NodeVoltages[6], WithinAbs(10.0, 1e-2));
+
+    // Live transient toggle
+    fixture.Switch.SetThrowB(false);
+    Core::ChangeoverSwitch flipped = fixture.Switch;
+    flipped.SetThrowB(true);
+    Core::RunControl control;
+    control.SendChanges(Core::DescribeLiveChange(flipped));
+    const Core::RunMonitor monitor{.Control = &control, .OnChunk = {}, .LivePace = 1e-2};
+    const Core::TransientRun live =
+        nodalys.RunTransient(fixture.BuildCircuit(), {.StopTime = 1e-3, .TimeStep = 1e-5}, std::nullopt, monitor);
+    REQUIRE(live.Result.has_value());
+    CHECK_THAT(live.Result->NodeVoltages[4].front(), WithinRel(10.0, 1e-2));
+    CHECK_THAT(live.Result->NodeVoltages[4].back(), WithinRel(5.0, 1e-2));
+    CHECK_THAT(live.Result->NodeVoltages[6].front(), WithinAbs(0.0, 1e-2));
+    CHECK_THAT(live.Result->NodeVoltages[6].back(), WithinRel(10.0, 1e-2));
+}
+
+TEST_CASE("Center-off mode invariants, 3-state toggling, snap-to-A and 3PDT exclusion", "[changeover_switch]") {
+    CHECK(Core::SupportsCenterOff(Core::ComponentType::SPDT));
+    CHECK(Core::SupportsCenterOff(Core::ComponentType::DPDT));
+    CHECK_FALSE(Core::SupportsCenterOff(Core::ComponentType::TPDT));
+    CHECK_FALSE(Core::SupportsCenterOff(Core::ComponentType::SWITCH));
+
+    CHECK(Core::GetChangeoverPositionName(Core::ChangeoverPosition::THROW_A) == "a");
+    CHECK(Core::GetChangeoverPositionName(Core::ChangeoverPosition::OFF) == "off");
+    CHECK(Core::GetChangeoverPositionName(Core::ChangeoverPosition::THROW_B) == "b");
+    CHECK(Core::ParseChangeoverPosition("a") == Core::ChangeoverPosition::THROW_A);
+    CHECK(Core::ParseChangeoverPosition("off") == Core::ChangeoverPosition::OFF);
+    CHECK(Core::ParseChangeoverPosition("b") == Core::ChangeoverPosition::THROW_B);
+    CHECK_FALSE(Core::ParseChangeoverPosition("middle").has_value());
+
+    for (const Core::ComponentType type : {Core::ComponentType::SPDT, Core::ComponentType::DPDT}) {
+        CAPTURE(type);
+        Core::ChangeoverSwitch sw(type);
+        CHECK_FALSE(sw.IsCenterOff());
+        CHECK(sw.GetPosition() == Core::ChangeoverPosition::THROW_A);
+        CHECK_FALSE(sw.IsOff());
+
+        // Setting OFF while center-off is disabled is ignored from both Throw A and Throw B
+        sw.SetPosition(Core::ChangeoverPosition::OFF);
+        CHECK(sw.GetPosition() == Core::ChangeoverPosition::THROW_A);
+        sw.SetThrowB(true);
+        sw.SetPosition(Core::ChangeoverPosition::OFF);
+        CHECK(sw.GetPosition() == Core::ChangeoverPosition::THROW_B);
+
+        sw.SetThrowB(false);
+        sw.SetCenterOff(true);
+        CHECK(sw.IsCenterOff());
+
+        // 3-state toggle cycles A -> OFF -> B -> A
+        sw.Toggle();
+        CHECK(sw.GetPosition() == Core::ChangeoverPosition::OFF);
+        CHECK(sw.IsOff());
+        CHECK_FALSE(sw.IsThrowB());
+        CHECK(sw.GetThrowAResistance() == Core::SWITCH_OPEN_RESISTANCE);
+        CHECK(sw.GetThrowBResistance() == Core::SWITCH_OPEN_RESISTANCE);
+
+        const std::unique_ptr<Core::Component> cloned = sw.Clone();
+        REQUIRE(cloned != nullptr);
+        const auto &cloned_sw = static_cast<const Core::ChangeoverSwitch &>(*cloned);
+        CHECK(cloned_sw.IsCenterOff());
+        CHECK(cloned_sw.GetPosition() == Core::ChangeoverPosition::OFF);
+
+        sw.Toggle();
+        CHECK(sw.GetPosition() == Core::ChangeoverPosition::THROW_B);
+        CHECK_FALSE(sw.IsOff());
+        CHECK(sw.IsThrowB());
+        CHECK(sw.GetThrowAResistance() == Core::SWITCH_OPEN_RESISTANCE);
+        CHECK(sw.GetThrowBResistance() == Core::SWITCH_CLOSED_RESISTANCE);
+
+        sw.Toggle();
+        CHECK(sw.GetPosition() == Core::ChangeoverPosition::THROW_A);
+        CHECK(sw.GetThrowAResistance() == Core::SWITCH_CLOSED_RESISTANCE);
+        CHECK(sw.GetThrowBResistance() == Core::SWITCH_OPEN_RESISTANCE);
+
+        // Disabling center-off while in OFF snaps back to Throw A and restores 2-state toggling
+        sw.SetPosition(Core::ChangeoverPosition::OFF);
+        REQUIRE(sw.IsOff());
+        sw.SetCenterOff(false);
+        CHECK_FALSE(sw.IsCenterOff());
+        CHECK(sw.GetPosition() == Core::ChangeoverPosition::THROW_A);
+        sw.Toggle();
+        CHECK(sw.GetPosition() == Core::ChangeoverPosition::THROW_B);
+        sw.Toggle();
+        CHECK(sw.GetPosition() == Core::ChangeoverPosition::THROW_A);
+    }
+
+    // 3PDT refuses center-off mode and stays 2-position
+    Core::ChangeoverSwitch tpdt(Core::ComponentType::TPDT);
+    tpdt.SetCenterOff(true);
+    CHECK_FALSE(tpdt.IsCenterOff());
+    tpdt.SetPosition(Core::ChangeoverPosition::OFF);
+    CHECK(tpdt.GetPosition() == Core::ChangeoverPosition::THROW_A);
+    tpdt.Toggle();
+    CHECK(tpdt.GetPosition() == Core::ChangeoverPosition::THROW_B);
+    tpdt.Toggle();
+    CHECK(tpdt.GetPosition() == Core::ChangeoverPosition::THROW_A);
+}
+
+TEST_CASE("Center-off changeover switches persist backward-compatibly in JSON and cycle via live Flip",
+          "[changeover_switch][schematic_file][live_input]") {
+    std::vector<std::unique_ptr<GUI::UIElement>> elements;
+
+    elements.push_back(GUI::CreateElement(Core::ComponentType::SPDT, {0, 0}, GUI::Rotation::R0));
+    auto &spdt_off = static_cast<Core::ChangeoverSwitch &>(elements.back()->GetComponent());
+    spdt_off.SetName("SW1");
+    spdt_off.SetCenterOff(true);
+    spdt_off.SetPosition(Core::ChangeoverPosition::OFF);
+
+    elements.push_back(GUI::CreateElement(Core::ComponentType::DPDT, {10, 0}, GUI::Rotation::R0));
+    auto &dpdt_b = static_cast<Core::ChangeoverSwitch &>(elements.back()->GetComponent());
+    dpdt_b.SetName("SW2");
+    dpdt_b.SetCenterOff(true);
+    dpdt_b.SetPosition(Core::ChangeoverPosition::THROW_B);
+
+    elements.push_back(GUI::CreateElement(Core::ComponentType::SPDT, {20, 0}, GUI::Rotation::R0));
+    auto &spdt_legacy = static_cast<Core::ChangeoverSwitch &>(elements.back()->GetComponent());
+    spdt_legacy.SetName("SW3");
+    spdt_legacy.SetThrowB(true);
+
+    elements.push_back(GUI::CreateElement(Core::ComponentType::TPDT, {30, 0}, GUI::Rotation::R0));
+    auto &tpdt = static_cast<Core::ChangeoverSwitch &>(elements.back()->GetComponent());
+    tpdt.SetName("SW4");
+
+    // Live Flip cycles through all 3 positions on a center-off switch
+    GUI::Flip(spdt_off);
+    CHECK(spdt_off.GetPosition() == Core::ChangeoverPosition::THROW_B);
+    GUI::Flip(spdt_off);
+    CHECK(spdt_off.GetPosition() == Core::ChangeoverPosition::THROW_A);
+    GUI::Flip(spdt_off);
+    CHECK(spdt_off.GetPosition() == Core::ChangeoverPosition::OFF);
+
+    const std::string saved = GUI::SaveSchematic(elements, {}, {}, {});
+    CHECK(saved.find("\"center_off\": true") != std::string::npos);
+    CHECK(saved.find("\"position\": \"off\"") != std::string::npos);
+    CHECK(saved.find("\"position\": \"b\"") != std::string::npos);
+
+    const auto loaded = GUI::LoadSchematic(saved);
+    REQUIRE(loaded.has_value());
+    CHECK(loaded->Warnings.empty());
+    REQUIRE(loaded->Elements.size() == 4);
+
+    const auto &l1 = static_cast<const Core::ChangeoverSwitch &>(loaded->Elements[0]->GetComponent());
+    CHECK(l1.IsCenterOff());
+    CHECK(l1.GetPosition() == Core::ChangeoverPosition::OFF);
+
+    const auto &l2 = static_cast<const Core::ChangeoverSwitch &>(loaded->Elements[1]->GetComponent());
+    CHECK(l2.IsCenterOff());
+    CHECK(l2.GetPosition() == Core::ChangeoverPosition::THROW_B);
+
+    const auto &l3 = static_cast<const Core::ChangeoverSwitch &>(loaded->Elements[2]->GetComponent());
+    CHECK_FALSE(l3.IsCenterOff());
+    CHECK(l3.GetPosition() == Core::ChangeoverPosition::THROW_B);
+
+    const auto &l4 = static_cast<const Core::ChangeoverSwitch &>(loaded->Elements[3]->GetComponent());
+    CHECK_FALSE(l4.IsCenterOff());
+    CHECK(l4.GetPosition() == Core::ChangeoverPosition::THROW_A);
+
+    // Unknown position tokens are reported as warnings rather than silently accepted
+    std::string bad_pos = saved;
+    const std::size_t off_pos = bad_pos.find("\"position\": \"off\"");
+    REQUIRE(off_pos != std::string::npos);
+    bad_pos.replace(off_pos, std::string("\"position\": \"off\"").size(), "\"position\": \"middle\"");
+    const auto loaded_bad = GUI::LoadSchematic(bad_pos);
+    REQUIRE(loaded_bad.has_value());
+    CHECK_FALSE(loaded_bad->Warnings.empty());
+
+    // 3PDT ignores center_off/position=off even if present in JSON
+    std::string tpdt_forced = saved;
+    const std::size_t tpdt_key = tpdt_forced.find("\"type\": \"3PDT\"");
+    REQUIRE(tpdt_key != std::string::npos);
+    tpdt_forced.insert(tpdt_key, "\"center_off\": true, \"position\": \"off\", ");
+    const auto loaded_tpdt = GUI::LoadSchematic(tpdt_forced);
+    REQUIRE(loaded_tpdt.has_value());
+    const auto &forced = static_cast<const Core::ChangeoverSwitch &>(loaded_tpdt->Elements[3]->GetComponent());
+    CHECK_FALSE(forced.IsCenterOff());
+    CHECK(forced.GetPosition() == Core::ChangeoverPosition::THROW_A);
+}
+
+TEST_CASE("Center-off SPDT and DPDT isolate both throws on Nodalys and ngspice and diagnose cleanly",
+          "[changeover_switch][live_change][structural_diagnostics]") {
+    Core::NodalysBackend nodalys;
+    Core::NgspiceBackend ngspice;
+
+    SECTION("SPDT OFF isolates both Throw A and Throw B loads") {
+        SpdtFixture fixture;
+        fixture.Switch.SetCenterOff(true);
+        fixture.Switch.SetPosition(Core::ChangeoverPosition::OFF);
+        const Core::Circuit circuit = fixture.BuildCircuit(false);
+        const Core::Circuit ac_circuit = fixture.BuildCircuit(true);
+
+        CHECK(Core::DiagnoseCircuitStructure(circuit).empty());
+
+        const std::vector<Core::LiveChange> changes = Core::DescribeLiveChange(fixture.Switch);
+        REQUIRE(changes.size() == 2);
+        for (const Core::LiveChange &change : changes) {
+            CHECK(change.Value == Core::SWITCH_OPEN_RESISTANCE);
+            CHECK(NetlistAgreesWithChange(circuit, change));
+        }
+
+        for (Core::SimulationBackend *backend :
+             {static_cast<Core::SimulationBackend *>(&nodalys), static_cast<Core::SimulationBackend *>(&ngspice)}) {
+            const Core::OperatingPointRun op = backend->RunOperatingPoint(circuit, std::nullopt, false);
+            REQUIRE(op.Result.has_value());
+            CHECK_THAT(op.Result->NodeVoltages[2], WithinAbs(0.0, 1e-3));
+            CHECK_THAT(op.Result->NodeVoltages[3], WithinAbs(0.0, 1e-3));
+
+            const Core::ACSweepRun ac =
+                backend->RunACSweep(ac_circuit,
+                                    {.StartFrequency = 100.0, .StopFrequency = 1000.0, .PointsPerDecade = 2},
+                                    std::nullopt,
+                                    Core::RunMonitor{},
+                                    false);
+            REQUIRE(ac.Result.has_value());
+            CHECK(ac.Result->NodeMagnitudesDecibels[2].front() < -100.0);
+            CHECK(ac.Result->NodeMagnitudesDecibels[3].front() < -100.0);
+
+            const Core::TransientRun tr = backend->RunTransient(circuit,
+                                                                {.StopTime = 1e-3, .TimeStep = 1e-4},
+                                                                std::nullopt,
+                                                                Core::RunMonitor{},
+                                                                false);
+            REQUIRE(tr.Result.has_value());
+            CHECK_THAT(tr.Result->NodeVoltages[2].back(), WithinAbs(0.0, 1e-3));
+            CHECK_THAT(tr.Result->NodeVoltages[3].back(), WithinAbs(0.0, 1e-3));
+        }
+    }
+
+    SECTION("DPDT OFF isolates both bypass and effect paths") {
+        DpdtBypassFixture fixture;
+        fixture.Switch.SetCenterOff(true);
+        fixture.Switch.SetPosition(Core::ChangeoverPosition::OFF);
+        const Core::Circuit circuit = fixture.BuildCircuit(false);
+        const Core::Circuit ac_circuit = fixture.BuildCircuit(true);
+
+        CHECK(Core::DiagnoseCircuitStructure(circuit).empty());
+
+        const std::vector<Core::LiveChange> changes = Core::DescribeLiveChange(fixture.Switch);
+        REQUIRE(changes.size() == 4);
+        for (const Core::LiveChange &change : changes) {
+            CHECK(change.Value == Core::SWITCH_OPEN_RESISTANCE);
+            CHECK(NetlistAgreesWithChange(circuit, change));
+        }
+
+        for (Core::SimulationBackend *backend :
+             {static_cast<Core::SimulationBackend *>(&nodalys), static_cast<Core::SimulationBackend *>(&ngspice)}) {
+            const Core::OperatingPointRun op = backend->RunOperatingPoint(circuit, std::nullopt, false);
+            REQUIRE(op.Result.has_value());
+            CHECK_THAT(op.Result->NodeVoltages[4], WithinAbs(0.0, 1e-2));
+
+            const Core::ACSweepRun ac =
+                backend->RunACSweep(ac_circuit,
+                                    {.StartFrequency = 100.0, .StopFrequency = 1000.0, .PointsPerDecade = 2},
+                                    std::nullopt,
+                                    Core::RunMonitor{},
+                                    false);
+            REQUIRE(ac.Result.has_value());
+            CHECK(ac.Result->NodeMagnitudesDecibels[4].front() < -100.0);
+
+            const Core::TransientRun tr = backend->RunTransient(circuit,
+                                                                {.StopTime = 1e-3, .TimeStep = 1e-4},
+                                                                std::nullopt,
+                                                                Core::RunMonitor{},
+                                                                false);
+            REQUIRE(tr.Result.has_value());
+            CHECK_THAT(tr.Result->NodeVoltages[4].back(), WithinAbs(0.0, 1e-2));
+        }
+    }
+}
+
+TEST_CASE("Nodalys session cache and live transient handle 3-state center-off cycling",
+          "[changeover_switch][session_cache][live]") {
+    SpdtFixture fixture;
+    fixture.Switch.SetCenterOff(true);
+
+    Core::NodalysSessionCache cache;
+    const auto first = cache.Acquire(fixture.BuildCircuit(), std::nullopt);
+    REQUIRE(first.has_value());
+
+    // A -> OFF
+    fixture.Switch.Toggle();
+    REQUIRE(fixture.Switch.IsOff());
+    const auto second = cache.Acquire(fixture.BuildCircuit(), std::nullopt);
+    REQUIRE(second.has_value());
+    CHECK(*second == *first);
+    const auto op_off = (*second)->ComputeOperatingPoint();
+    REQUIRE(op_off.has_value());
+    CHECK_THAT(op_off->NodeVoltages[2], WithinAbs(0.0, 1e-3));
+    CHECK_THAT(op_off->NodeVoltages[3], WithinAbs(0.0, 1e-3));
+
+    // OFF -> B
+    fixture.Switch.Toggle();
+    REQUIRE(fixture.Switch.IsThrowB());
+    const auto third = cache.Acquire(fixture.BuildCircuit(), std::nullopt);
+    REQUIRE(third.has_value());
+    CHECK(*third == *first);
+    const auto op_b = (*third)->ComputeOperatingPoint();
+    REQUIRE(op_b.has_value());
+    CHECK_THAT(op_b->NodeVoltages[2], WithinAbs(0.0, 1e-3));
+    CHECK_THAT(op_b->NodeVoltages[3], WithinAbs(10.0, 1e-3));
+
+    // B -> A
+    fixture.Switch.Toggle();
+    REQUIRE(fixture.Switch.GetPosition() == Core::ChangeoverPosition::THROW_A);
+    const auto fourth = cache.Acquire(fixture.BuildCircuit(), std::nullopt);
+    REQUIRE(fourth.has_value());
+    CHECK(*fourth == *first);
+    CHECK(cache.GetRebuildCount() == 1);
+    CHECK(cache.GetReuseCount() == 3);
+
+    // Live transient: A -> OFF and OFF -> B update resistances in place
+    Core::NodalysBackend backend;
+    fixture.Switch.SetPosition(Core::ChangeoverPosition::THROW_A);
+    Core::ChangeoverSwitch to_off = fixture.Switch;
+    to_off.SetPosition(Core::ChangeoverPosition::OFF);
+    Core::RunControl off_control;
+    off_control.SendChanges(Core::DescribeLiveChange(to_off));
+    const Core::TransientRun run_to_off =
+        backend.RunTransient(fixture.BuildCircuit(),
+                             {.StopTime = 1e-3, .TimeStep = 1e-5},
+                             std::nullopt,
+                             {.Control = &off_control, .OnChunk = {}, .LivePace = 1e-2});
+    REQUIRE(run_to_off.Result.has_value());
+    CHECK_THAT(run_to_off.Result->NodeVoltages[2].front(), WithinRel(10.0, 1e-3));
+    CHECK_THAT(run_to_off.Result->NodeVoltages[2].back(), WithinAbs(0.0, 1e-3));
+    CHECK_THAT(run_to_off.Result->NodeVoltages[3].back(), WithinAbs(0.0, 1e-3));
+
+    Core::ChangeoverSwitch to_b = to_off;
+    to_b.SetPosition(Core::ChangeoverPosition::THROW_B);
+    Core::RunControl b_control;
+    b_control.SendChanges(Core::DescribeLiveChange(to_b));
+    const Core::TransientRun run_to_b = backend.RunTransient(fixture.BuildCircuit(),
+                                                             {.StopTime = 1e-3, .TimeStep = 1e-5},
+                                                             std::nullopt,
+                                                             {.Control = &b_control, .OnChunk = {}, .LivePace = 1e-2});
+    REQUIRE(run_to_b.Result.has_value());
+    CHECK_THAT(run_to_b.Result->NodeVoltages[2].back(), WithinAbs(0.0, 1e-3));
+    CHECK_THAT(run_to_b.Result->NodeVoltages[3].back(), WithinRel(10.0, 1e-3));
+}
+
+TEST_CASE("UIChangeoverSwitch renders horizontal center lever and A/OFF/B labels in center-off mode",
+          "[changeover_switch]") {
+    TestSupport::HeadlessImGui gui;
+    const GUI::ViewTransform view({0.0f, 0.0f}, {100.0f, 100.0f}, 20.0f);
+    ImGui::NewFrame();
+
+    for (const Core::ComponentType type : {Core::ComponentType::SPDT, Core::ComponentType::DPDT}) {
+        GUI::UIChangeoverSwitch ui_switch(type, {0, 0}, GUI::Rotation::R0);
+        auto &model = static_cast<Core::ChangeoverSwitch &>(ui_switch.GetComponent());
+        model.SetName("SW1");
+        model.SetCenterOff(true);
+
+        const float pole_y = type == Core::ComponentType::DPDT ? 140.0f : 100.0f;
+        for (const GUI::SymbolStyle style : {GUI::SymbolStyle::ANSI, GUI::SymbolStyle::IEC}) {
+            RecordingCanvas canvas_a;
+            RecordingCanvas canvas_off;
+            RecordingCanvas canvas_b;
+
+            model.SetPosition(Core::ChangeoverPosition::THROW_A);
+            ui_switch.Draw(canvas_a, view, 0xFFFFFFFF, style);
+            model.SetPosition(Core::ChangeoverPosition::OFF);
+            ui_switch.Draw(canvas_off, view, 0xFFFFFFFF, style);
+            model.SetPosition(Core::ChangeoverPosition::THROW_B);
+            ui_switch.Draw(canvas_b, view, 0xFFFFFFFF, style);
+
+            CHECK(std::ranges::contains(canvas_a.Texts, "A"));
+            CHECK(std::ranges::contains(canvas_off.Texts, "OFF"));
+            CHECK(std::ranges::contains(canvas_b.Texts, "B"));
+
+            // In OFF, the moving lever starts at COM contact (x = 80 + r or 80) and stays horizontal on pole_y
+            const bool has_center_lever = std::ranges::any_of(canvas_off.Lines, [pole_y](const RecordedLine &line) {
+                return std::abs(line.Start.y - pole_y) < 1e-3f && std::abs(line.End.y - pole_y) < 1e-3f
+                    && line.Start.x > 75.0f && line.End.x > 110.0f;
+            });
+            CHECK(has_center_lever);
+        }
+    }
+    gui.FinishFrame();
+}
+
+TEST_CASE("RF cascade skips open changeover branches and disconnects when a switch is OFF",
+          "[changeover_switch][rf_cascade]") {
+    Core::RfBlock second;
+    second.SetName("RF2");
+    second.SetParameters(Core::FindRfBlockPreset("Mixer")->Parameters);
+    Core::RfBlock first;
+    first.SetName("RF1");
+    first.SetParameters(Core::FindRfBlockPreset("LNA")->Parameters);
+    Core::ChangeoverSwitch sw(Core::ComponentType::SPDT);
+    sw.SetName("SW1");
+    sw.SetCenterOff(true);
+
+    const auto build = [&]() {
+        Core::Circuit circuit;
+        circuit.Add(second, {3, 4, 0});
+        circuit.Add(first, {1, 2, 0});
+        circuit.Add(sw, {2, 3, 5});
+        return circuit;
+    };
+
+    // Throw A connects RF1 out (2) -> RF2 in (3), ordering RF1 before RF2
+    sw.SetPosition(Core::ChangeoverPosition::THROW_A);
+    const Core::SchematicRfChain connected = Core::CollectRfChain(build());
+    REQUIRE(connected.Stages.size() == 2);
+    CHECK(connected.Stages[0].Name == "RF1");
+    CHECK(connected.Stages[1].Name == "RF2");
+
+    // OFF disconnects both throws, leaving RF2 and RF1 in insertion order with no dependency edge
+    sw.SetPosition(Core::ChangeoverPosition::OFF);
+    const Core::SchematicRfChain disconnected = Core::CollectRfChain(build());
+    REQUIRE(disconnected.Stages.size() == 2);
+    CHECK(disconnected.Stages[0].Name == "RF2");
+    CHECK(disconnected.Stages[1].Name == "RF1");
+
+    // Throw B routes RF1 out (2) to unused node 5, also leaving no edge to RF2
+    sw.SetPosition(Core::ChangeoverPosition::THROW_B);
+    const Core::SchematicRfChain throw_b = Core::CollectRfChain(build());
+    REQUIRE(throw_b.Stages.size() == 2);
+    CHECK(throw_b.Stages[0].Name == "RF2");
+    CHECK(throw_b.Stages[1].Name == "RF1");
+}
+
+TEST_CASE("Part editor exposes Center-Off toggle for SPDT and DPDT only", "[changeover_switch][part_properties]") {
+    TestSupport::HeadlessImGui gui;
+    GUI::Schematic schematic;
+
+    const auto measure = [&](Core::ChangeoverSwitch &sw) {
+        ImVec2 size{};
+        for (int frame = 0; frame < 2; ++frame) {
+            ImGui::NewFrame();
+            ImGui::SetNextWindowSize({500.0f, 300.0f}, ImGuiCond_Always);
+            if (ImGui::Begin("ChangeoverEditorTest")) {
+                GUI::DrawChangeoverSwitch(sw, schematic);
+                size = ImGui::GetCurrentWindow()->ContentSize;
+            }
+            ImGui::End();
+            ImGui::Render();
+            gui.FinishFrame();
+        }
+        return size;
+    };
+
+    Core::ChangeoverSwitch spdt(Core::ComponentType::SPDT);
+    Core::ChangeoverSwitch dpdt(Core::ComponentType::DPDT);
+    Core::ChangeoverSwitch tpdt(Core::ComponentType::TPDT);
+
+    const ImVec2 spdt_off_size = measure(spdt);
+    const ImVec2 dpdt_off_size = measure(dpdt);
+    const ImVec2 tpdt_size = measure(tpdt);
+    // SPDT and DPDT include the extra Center-Off checkbox row absent on 3PDT
+    CHECK(spdt_off_size.y > tpdt_size.y);
+    CHECK(dpdt_off_size.y > tpdt_size.y);
+
+    spdt.SetCenterOff(true);
+    dpdt.SetCenterOff(true);
+    const ImVec2 spdt_on_size = measure(spdt);
+    const ImVec2 dpdt_on_size = measure(dpdt);
+    // Enabling center-off adds the third "Off" radio button horizontally
+    CHECK(spdt_on_size.x > spdt_off_size.x);
+    CHECK(dpdt_on_size.x > dpdt_off_size.x);
 }

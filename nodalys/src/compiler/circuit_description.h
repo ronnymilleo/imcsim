@@ -6,8 +6,14 @@
 #ifndef NODALYS_COMPILER_CIRCUIT_DESCRIPTION_H
 #define NODALYS_COMPILER_CIRCUIT_DESCRIPTION_H
 
+#include "compiler/audio_specs.h"
+#include "compiler/charge_pump_spec.h"
+#include "compiler/comparator_spec.h"
 #include "compiler/digital_specs.h"
+#include "compiler/linear_regulator_spec.h"
+#include "compiler/rf_specs.h"
 #include "compiler/source_specs.h"
+#include "compiler/vacuum_tube_specs.h"
 #include "devices/sources/behavioral_device.h"
 #include "devices/thermal.h"
 #include "nodalys/expression.h"
@@ -27,31 +33,6 @@ struct BehavioralCurrentInput {
     std::string Owner;
     std::size_t Input = 0;
     std::string Source;
-};
-
-/// Specification for a two-phase BBD clock driver (MN3101 / MN3102) device.
-struct BbdClockDriverSpec {
-    std::string Name;
-    NodeId Osc = 0;
-    NodeId Mod = 0;
-    NodeId Vdd = 0;
-    NodeId Gnd = 0;
-    NodeId Cp1 = 0;
-    NodeId Cp2 = 0;
-    NodeId Vgg = 0;
-    BbdClockDriverParameters Params;
-};
-
-/// Specification for a dual-output bucket-brigade delay line (BBD) device.
-struct BbdSpec {
-    std::string Name;
-    NodeId In = 0;
-    NodeId Ctrl = 0;
-    NodeId Vdd = 0;
-    NodeId Gnd = 0;
-    NodeId Out1 = 0;
-    NodeId Out2 = 0;
-    BbdParameters Params;
 };
 
 /// Specification for a behavioral voltage or current source (`B` element).
@@ -243,16 +224,6 @@ struct NodesetSpec {
     double Voltage = 0.0;
 };
 
-/// Specification for a four-terminal Norman Koren vacuum tube pentode / beam tetrode.
-struct PentodeSpec {
-    std::string Name;
-    NodeId Plate = 0;
-    NodeId ControlGrid = 0;
-    NodeId ScreenGrid = 0;
-    NodeId Cathode = 0;
-    PentodeParameters Params;
-};
-
 /// Specification for a three-terminal potentiometer macromodel.
 struct PotentiometerSpec {
     std::string Name;
@@ -290,23 +261,6 @@ struct ResistorSpec {
     NodeId N1 = 0;
     NodeId N2 = 0;
     double Resistance = 0.0;
-};
-
-/// Specification for a behavioral unilateral two-port RF IC block.
-struct RfBlockSpec {
-    std::string Name;
-    NodeId InNode = 0;
-    NodeId OutNode = 0;
-    NodeId RefNode = 0;
-    RfBlockParameters Params;
-};
-
-/// Specification for a linear N-port given by a table of scattering matrices, every port referred to one node.
-struct SParameterBlockSpec {
-    std::string Name;
-    std::vector<NodeId> PortNodes; ///< Positive terminal of each port, in port order.
-    NodeId Reference = 0;          ///< Negative terminal shared by every port.
-    SParameterBlockParameters Params;
 };
 
 /// Specification for a voltage-controlled hysteretic switch (`S` element).
@@ -351,15 +305,6 @@ struct TransmissionLineSpec {
     NodeId Port2Pos = 0;
     NodeId Port2Neg = 0;
     TransmissionLineParameters Params;
-};
-
-/// Specification for a three-terminal Norman Koren vacuum tube triode.
-struct TriodeSpec {
-    std::string Name;
-    NodeId Plate = 0;
-    NodeId Grid = 0;
-    NodeId Cathode = 0;
-    TriodeParameters Params;
 };
 
 /// Specification for a linear voltage-controlled current source (`G` element).
@@ -417,6 +362,8 @@ struct CircuitDescription {
                                      CapacitorSpec,
                                      CccsSpec,
                                      CcvsSpec,
+                                     ChargePumpSpec,
+                                     CompanderSpec,
                                      DFlipFlopSpec,
                                      DigitalDFlipFlopSpec,
                                      DigitalGateSpec,
@@ -432,11 +379,14 @@ struct CircuitDescription {
                                      InitialVoltageSpec,
                                      JfetSpec,
                                      LaplaceSourceSpec,
+                                     LinearRegulatorSpec,
                                      LogicGateSpec,
                                      MesfetSpec,
                                      MosfetSpec,
                                      MutualInductanceSpec,
                                      NodesetSpec,
+                                     OtaSpec,
+                                     ComparatorSpec,
                                      PentodeSpec,
                                      PotentiometerSpec,
                                      RelaySpec,

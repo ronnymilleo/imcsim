@@ -8,6 +8,7 @@
  *          encodes (Shockley for the diode, the level-1 MOSFET equations).
  */
 
+#include "backends/ngspice/ngspice_backend.h"
 #include "backends/nodalys/nodalys_backend.h"
 #include "circuit/circuit.h"
 #include "circuit/components/bjt.h"
@@ -20,13 +21,20 @@
 #include "circuit/components/vcc.h"
 #include "circuit/components/voltage_source.h"
 #include "circuit/library_model.h"
+#include "schematic/element_factory.h"
+#include "schematic/schematic_file.h"
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <cmath>
+#include <iterator>
+#include <memory>
 #include <numbers>
+#include <span>
 #include <string>
+#include <string_view>
+#include <vector>
 
 namespace {
 
@@ -344,7 +352,7 @@ TEST_CASE("A Boyle macromodel carries its supply current in the netlist even whe
 }
 
 TEST_CASE("Single-supply Boyle op-amp triangle LFOs converge in DC and oscillate in transient", "[op_amp]") {
-    const std::string_view model_name = GENERATE("TL062", "TL072", "OPA2134", "LM358");
+    const std::string_view model_name = GENERATE("TL062", "TL072", "OPA2134", "LM358", "LM324");
     CAPTURE(model_name);
     const Core::OpAmpModel *model = Core::FindOpAmpModel(Core::ComponentType::OP_AMP, model_name);
     REQUIRE(model != nullptr);
@@ -367,4 +375,80 @@ TEST_CASE("Single-supply Boyle op-amp triangle LFOs converge in DC and oscillate
     // Both square and triangle outputs must break away from the equilibrium and swing rail-to-threshold
     CHECK(sq_max - sq_min > 5.0);
     CHECK(tri_max - tri_min > 3.0);
+}
+
+TEST_CASE("LM324 catalog preset matches datasheet ratings, round-trips in JSON, and buffers near ground",
+          "[op_amp][schematic_file]") {
+    const std::span<const Core::OpAmpModel> models = Core::GetOpAmpModels(Core::ComponentType::OP_AMP);
+    REQUIRE(models.size() >= 4);
+    CHECK(std::string_view(models[0].Name) == "Ideal");
+    const auto lm358_it = std::ranges::find(models, std::string_view("LM358"), &Core::OpAmpModel::Name);
+    REQUIRE(lm358_it != models.end());
+    REQUIRE(std::next(lm358_it) != models.end());
+    CHECK(std::string_view(std::next(lm358_it)->Name) == "LM324");
+
+    const Core::OpAmpModel *lm324 = Core::FindOpAmpModel(Core::ComponentType::OP_AMP, "LM324");
+    REQUIRE(lm324 != nullptr);
+    CHECK(std::string_view(lm324->SpiceName) == "imcsim_LM324");
+    const Core::OpAmpParameters &p = lm324->Parameters;
+    CHECK(p.InputStage == Core::OpAmpInputStage::PNP);
+    CHECK_THAT(p.OpenLoopGainDecibels, WithinAbs(100.0, 1e-12));
+    CHECK_THAT(p.GainBandwidth, WithinAbs(1.0e6, 1e-12));
+    CHECK_THAT(p.SlewRate, WithinAbs(0.5, 1e-12));
+    CHECK_THAT(p.InputBiasCurrent, WithinAbs(20e-9, 1e-15));
+    CHECK_THAT(p.CommonModeRejectionDecibels, WithinAbs(80.0, 1e-12));
+    CHECK_THAT(p.ShortCircuitCurrent, WithinAbs(40e-3, 1e-12));
+    CHECK_THAT(p.PositiveHeadroom, WithinAbs(1.5, 1e-12));
+    CHECK_THAT(p.NegativeHeadroom, WithinAbs(5e-3, 1e-12));
+    CHECK_THAT(p.SupplyCurrent, WithinAbs(350e-6, 1e-12));
+    CHECK_THAT(p.InputOffsetVoltage, WithinAbs(3e-3, 1e-12));
+
+    // JSON round-trip
+    std::vector<std::unique_ptr<GUI::UIElement>> elements;
+    elements.push_back(GUI::CreateElement(Core::ComponentType::OP_AMP, {4, 4}, GUI::Rotation::R0));
+    auto &saved_op = static_cast<Core::OpAmp &>(elements.back()->GetComponent());
+    saved_op.SetName("U1");
+    saved_op.SetModel(*lm324);
+    const auto loaded = GUI::LoadSchematic(GUI::SaveSchematic(elements, {}, {}, {}));
+    REQUIRE(loaded.has_value());
+    REQUIRE(loaded->Elements.size() == 1);
+    const auto &loaded_op = static_cast<const Core::OpAmp &>(loaded->Elements[0]->GetComponent());
+    CHECK(std::string_view(loaded_op.GetModelName()) == "LM324");
+    CHECK(loaded_op.GetModel() == lm324);
+
+    // Single-supply 5 V / 0 V ground-sensing follower at 0.2 V input on Nodalys and ngspice
+    Core::VoltageSource input;
+    input.SetName("Vin1");
+    input.SetValue(0.2);
+    Core::OpAmp follower;
+    follower.SetName("U1");
+    follower.SetModel(*lm324);
+    Core::VCC positive;
+    positive.SetName("V1");
+    positive.SetValue(5.0);
+    Core::VCC negative;
+    negative.SetName("V2");
+    negative.SetValue(0.0);
+    Core::Resistor load;
+    load.SetName("R1");
+    load.SetValue(1e3);
+    Core::Ground reference;
+    Core::Circuit circuit;
+    circuit.Add(input, {1, 0});
+    circuit.Add(follower, {2, 1, 2, 3, 4});
+    circuit.Add(positive, {3});
+    circuit.Add(negative, {4});
+    circuit.Add(load, {2, 0});
+    circuit.Add(reference, {0});
+
+    Core::NodalysBackend nodalys;
+    Core::NgspiceBackend ngspice;
+    const Core::OperatingPointRun nodalys_run = nodalys.RunOperatingPoint(circuit, std::nullopt, false);
+    const Core::OperatingPointRun ngspice_run = ngspice.RunOperatingPoint(circuit, std::nullopt, false);
+    REQUIRE(nodalys_run.Result.has_value());
+    REQUIRE(ngspice_run.Result.has_value());
+    const double expected = 0.2 + p.InputOffsetVoltage;
+    CHECK_THAT(nodalys_run.Result->NodeVoltages[2], WithinAbs(expected, 1e-3));
+    CHECK_THAT(ngspice_run.Result->NodeVoltages[2], WithinAbs(expected, 1e-3));
+    CHECK_THAT(nodalys_run.Result->NodeVoltages[2], WithinAbs(ngspice_run.Result->NodeVoltages[2], 1e-4));
 }

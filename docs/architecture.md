@@ -25,7 +25,7 @@ flowchart TD
     app_core[app-core]
     nodalys[nodalys]
     app_core -->|14| nodalys
-    app_gui -->|496| app_core
+    app_gui -->|532| app_core
     app_gui -->|1| nodalys
 ```
 
@@ -37,11 +37,11 @@ flowchart TD
     app_core_circuit[circuit]
     app_core_simulation[simulation]
     app_core_backends[backends]
-    app_core_backends -->|115| app_core_circuit
-    app_core_backends -->|60| app_core_simulation
+    app_core_backends -->|128| app_core_circuit
+    app_core_backends -->|61| app_core_simulation
     app_core_backends -->|4| app_core_spice
     app_core_circuit -->|16| app_core_spice
-    app_core_simulation -->|101| app_core_circuit
+    app_core_simulation -->|103| app_core_circuit
     app_core_simulation -->|9| app_core_spice
 ```
 
@@ -88,19 +88,19 @@ flowchart TD
     app_gui_root -->|3| app_gui_results
     app_gui_root -->|6| app_gui_schematic
     app_gui_root -->|1| app_gui_ui_elements
-    app_gui_root -->|12| app_gui_windows
+    app_gui_root -->|13| app_gui_windows
     app_gui_schematic -->|27| app_gui_base
     app_gui_schematic -->|1| app_gui_canvas
-    app_gui_schematic -->|86| app_gui_ui_elements
+    app_gui_schematic -->|93| app_gui_ui_elements
     app_gui_ui_elements -->|7| app_gui_base
     app_gui_ui_elements -->|2| app_gui_canvas
-    app_gui_windows -->|16| app_gui_analysis
-    app_gui_windows -->|96| app_gui_base
+    app_gui_windows -->|17| app_gui_analysis
+    app_gui_windows -->|98| app_gui_base
     app_gui_windows -->|4| app_gui_canvas
     app_gui_windows -->|4| app_gui_overlays
     app_gui_windows -->|109| app_gui_plots
     app_gui_windows -->|82| app_gui_results
-    app_gui_windows -->|161| app_gui_schematic
+    app_gui_windows -->|163| app_gui_schematic
     app_gui_windows -->|3| app_gui_ui_elements
 ```
 

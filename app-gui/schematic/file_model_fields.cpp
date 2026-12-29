@@ -8,11 +8,16 @@
 #include "circuit/components/bbd.h"
 #include "circuit/components/bbd_clock_driver.h"
 #include "circuit/components/bjt.h"
+#include "circuit/components/charge_pump.h"
+#include "circuit/components/compander.h"
+#include "circuit/components/comparator.h"
 #include "circuit/components/diode.h"
 #include "circuit/components/igbt.h"
 #include "circuit/components/jfet.h"
+#include "circuit/components/linear_regulator.h"
 #include "circuit/components/mosfet.h"
 #include "circuit/components/op_amp.h"
+#include "circuit/components/ota.h"
 #include "circuit/components/pentode.h"
 #include "circuit/components/triode.h"
 #include "nlohmann/json.hpp"
@@ -192,6 +197,59 @@ constexpr auto BBD_CLOCK_KEYS = std::to_array<ParameterKey<Core::BbdClockDriverP
     {"supply_current", &Core::BbdClockDriverParameters::SupplyCurrent},
 });
 
+constexpr auto COMPANDER_KEYS = std::to_array<ParameterKey<Core::CompanderParameters>>({
+    {"vref0", &Core::CompanderParameters::ReferenceVoltage},
+    {"max_gain", &Core::CompanderParameters::MaxGain},
+    {"rrect", &Core::CompanderParameters::RectifierResistance},
+    {"rin", &Core::CompanderParameters::InputResistance},
+    {"rout", &Core::CompanderParameters::OutputResistance},
+    {"bias_ratio", &Core::CompanderParameters::BiasRatio},
+    {"headroom", &Core::CompanderParameters::Headroom},
+    {"supply_current", &Core::CompanderParameters::SupplyCurrent},
+});
+
+constexpr auto OTA_KEYS = std::to_array<ParameterKey<Core::OtaParameters>>({
+    {"gmk", &Core::OtaParameters::TransconductancePerAmp},
+    {"vbias", &Core::OtaParameters::BiasPinDrop},
+    {"rbias", &Core::OtaParameters::BiasPinResistance},
+    {"iabc_max", &Core::OtaParameters::MaxBiasCurrent},
+    {"rin", &Core::OtaParameters::InputResistance},
+    {"rout", &Core::OtaParameters::OutputResistance},
+    {"headroom", &Core::OtaParameters::Headroom},
+    {"supply_current", &Core::OtaParameters::SupplyCurrent},
+});
+
+constexpr auto COMPARATOR_KEYS = std::to_array<ParameterKey<Core::ComparatorParameters>>({
+    {"open_loop_gain", &Core::ComparatorParameters::OpenLoopGain},
+    {"input_resistance", &Core::ComparatorParameters::InputResistance},
+    {"sink_resistance", &Core::ComparatorParameters::SinkResistance},
+    {"max_sink_current", &Core::ComparatorParameters::MaxSinkCurrent},
+    {"pull_up_leakage_resistance", &Core::ComparatorParameters::PullUpLeakageResistance},
+    {"negative_headroom", &Core::ComparatorParameters::NegativeHeadroom},
+    {"positive_headroom", &Core::ComparatorParameters::PositiveHeadroom},
+    {"hysteresis_voltage", &Core::ComparatorParameters::HysteresisVoltage},
+    {"propagation_delay", &Core::ComparatorParameters::PropagationDelaySeconds},
+    {"supply_current", &Core::ComparatorParameters::SupplyCurrent},
+});
+
+constexpr auto LINEAR_REGULATOR_KEYS = std::to_array<ParameterKey<Core::LinearRegulatorParameters>>({
+    {"vreg", &Core::LinearRegulatorParameters::RegulatedVoltage},
+    {"vdo", &Core::LinearRegulatorParameters::DropoutVoltage},
+    {"rout", &Core::LinearRegulatorParameters::OutputResistance},
+    {"ilim", &Core::LinearRegulatorParameters::CurrentLimit},
+    {"iq", &Core::LinearRegulatorParameters::QuiescentCurrent},
+    {"psrr_db", &Core::LinearRegulatorParameters::PsrrDecibels},
+});
+
+constexpr auto CHARGE_PUMP_KEYS = std::to_array<ParameterKey<Core::ChargePumpParameters>>({
+    {"fsw", &Core::ChargePumpParameters::SwitchingFrequencyHz},
+    {"rout", &Core::ChargePumpParameters::OutputResistance},
+    {"rsw", &Core::ChargePumpParameters::SwitchResistance},
+    {"vd", &Core::ChargePumpParameters::DiodeDrop},
+    {"iq", &Core::ChargePumpParameters::QuiescentCurrent},
+    {"imax", &Core::ChargePumpParameters::MaxOutputCurrent},
+});
+
 constexpr auto OP_AMP_KEYS = std::to_array<ParameterKey<Core::OpAmpParameters>>({
     {"avol_db", &Core::OpAmpParameters::OpenLoopGainDecibels},
     {"gbw", &Core::OpAmpParameters::GainBandwidth},
@@ -247,6 +305,16 @@ constexpr auto BBD_MODELS = MakeModelCodec<Core::Bbd>(BBD_KEYS, Core::CUSTOM_BBD
 constexpr auto BBD_CLOCK_MODELS = MakeModelCodec<Core::BbdClockDriver>(BBD_CLOCK_KEYS,
                                                                        Core::CUSTOM_BBD_CLOCK_DRIVER_MODEL_NAME,
                                                                        &Core::FindBbdClockDriverModel);
+constexpr auto COMPANDER_MODELS =
+    MakeModelCodec<Core::Compander>(COMPANDER_KEYS, Core::CUSTOM_COMPANDER_MODEL_NAME, &Core::FindCompanderModel);
+constexpr auto OTA_MODELS = MakeModelCodec<Core::Ota>(OTA_KEYS, Core::CUSTOM_OTA_MODEL_NAME, &Core::FindOtaModel);
+constexpr auto COMPARATOR_MODELS =
+    MakeModelCodec<Core::Comparator>(COMPARATOR_KEYS, Core::CUSTOM_COMPARATOR_MODEL_NAME, &Core::FindComparatorModel);
+constexpr auto LINEAR_REGULATOR_MODELS = MakeModelCodec<Core::LinearRegulator>(LINEAR_REGULATOR_KEYS,
+                                                                               Core::CUSTOM_LINEAR_REGULATOR_MODEL_NAME,
+                                                                               &Core::FindLinearRegulatorModel);
+constexpr auto CHARGE_PUMP_MODELS =
+    MakeModelCodec<Core::ChargePump>(CHARGE_PUMP_KEYS, Core::CUSTOM_CHARGE_PUMP_MODEL_NAME, &Core::FindChargePumpModel);
 constexpr auto OP_AMP_MODELS =
     MakeModelCodec<Core::OpAmp>(OP_AMP_KEYS, Core::CUSTOM_OP_AMP_MODEL_NAME, &Core::FindOpAmpModel);
 
@@ -471,6 +539,210 @@ std::expected<void, std::string> ReadBbdClockDriverModel(const nlohmann::json &o
     return {};
 }
 
+void WriteCompanderModel(const Core::Component &component, nlohmann::json &object) {
+    WriteModel<COMPANDER_MODELS>(component, object);
+    const auto &compander = static_cast<const Core::Compander &>(component);
+    object["mode"] = Core::GetCompanderModeName(compander.GetMode());
+}
+
+std::expected<void, std::string> ReadCompanderModeField(const nlohmann::json &object, Core::CompanderMode &mode) {
+    if (!object.contains("mode")) {
+        return {};
+    }
+    const std::optional<std::string> name = ReadString(object, "mode");
+    const std::optional<Core::CompanderMode> parsed =
+        name ? Core::ParseCompanderMode(*name) : std::optional<Core::CompanderMode>{};
+    if (!parsed) {
+        return std::unexpected("has no valid compander mode");
+    }
+    mode = *parsed;
+    return {};
+}
+
+std::expected<void, std::string> ReadCompanderModel(const nlohmann::json &object, Core::Component &component) {
+    if (const auto read = ReadModel<COMPANDER_MODELS>(object, component); !read) {
+        return read;
+    }
+    auto &compander = static_cast<Core::Compander &>(component);
+    Core::CompanderMode mode = Core::CompanderMode::COMPRESSOR;
+    if (const auto read = ReadCompanderModeField(object, mode); !read) {
+        return read;
+    }
+    compander.SetMode(mode);
+    if (!compander.IsCustom()) {
+        return {};
+    }
+    Core::CompanderParameters parameters = compander.GetParameters();
+    parameters.Mode = mode;
+    if (!Core::Compander::IsValidParameters(parameters)) {
+        return std::unexpected("has model parameters out of range");
+    }
+    compander.SetCustomParameters(parameters);
+    return {};
+}
+
+void WriteOtaModel(const Core::Component &component, nlohmann::json &object) {
+    WriteModel<OTA_MODELS>(component, object);
+    const auto &ota = static_cast<const Core::Ota &>(component);
+    if (ota.HasLinearizingDiodes()) {
+        object["linearizing_diodes"] = true;
+    }
+}
+
+std::expected<void, std::string> ReadOtaModel(const nlohmann::json &object, Core::Component &component) {
+    if (const auto read = ReadModel<OTA_MODELS>(object, component); !read) {
+        return read;
+    }
+    auto &ota = static_cast<Core::Ota &>(component);
+    bool has_diodes = false;
+    const auto diodes_read = ReadOptionalBool(object,
+                                              "linearizing_diodes",
+                                              has_diodes,
+                                              "has a linearizing_diodes flag that is not true or false");
+    if (!diodes_read) {
+        return std::unexpected(diodes_read.error());
+    }
+    ota.SetLinearizingDiodes(has_diodes);
+    if (!ota.IsCustom()) {
+        return {};
+    }
+    Core::OtaParameters parameters = ota.GetParameters();
+    parameters.LinearizingDiodes = has_diodes;
+    if (!Core::Ota::IsValidParameters(parameters)) {
+        return std::unexpected("has model parameters out of range");
+    }
+    ota.SetCustomParameters(parameters);
+    return {};
+}
+
+void WriteComparatorModel(const Core::Component &component, nlohmann::json &object) {
+    WriteModel<COMPARATOR_MODELS>(component, object);
+    const auto &comparator = static_cast<const Core::Comparator &>(component);
+    object["output_stage"] = Core::GetComparatorOutputStageName(comparator.GetOutputStage());
+}
+
+std::expected<void, std::string> ReadComparatorOutputStageField(const nlohmann::json &object,
+                                                                Core::ComparatorOutputStage &stage) {
+    if (!object.contains("output_stage")) {
+        return {};
+    }
+    const std::optional<std::string> name = ReadString(object, "output_stage");
+    const std::optional<Core::ComparatorOutputStage> parsed =
+        name ? Core::ParseComparatorOutputStage(*name) : std::optional<Core::ComparatorOutputStage>{};
+    if (!parsed) {
+        return std::unexpected("has no valid comparator output_stage");
+    }
+    stage = *parsed;
+    return {};
+}
+
+std::expected<void, std::string> ReadComparatorModel(const nlohmann::json &object, Core::Component &component) {
+    if (const auto read = ReadModel<COMPARATOR_MODELS>(object, component); !read) {
+        return read;
+    }
+    auto &comparator = static_cast<Core::Comparator &>(component);
+    Core::ComparatorOutputStage stage = comparator.GetOutputStage();
+    if (const auto read = ReadComparatorOutputStageField(object, stage); !read) {
+        return read;
+    }
+    comparator.SetOutputStage(stage);
+    if (!comparator.IsCustom()) {
+        return {};
+    }
+    Core::ComparatorParameters parameters = comparator.GetParameters();
+    parameters.OutputStage = stage;
+    if (!Core::Comparator::IsValidParameters(parameters)) {
+        return std::unexpected("has model parameters out of range");
+    }
+    comparator.SetCustomParameters(parameters);
+    return {};
+}
+
+void WriteLinearRegulatorModel(const Core::Component &component, nlohmann::json &object) {
+    WriteModel<LINEAR_REGULATOR_MODELS>(component, object);
+    const auto &regulator = static_cast<const Core::LinearRegulator &>(component);
+    if (regulator.IsCustom()) {
+        object["parameters"]["adjustable"] = regulator.GetParameters().IsAdjustable;
+    }
+}
+
+std::expected<void, std::string> ReadLinearRegulatorModel(const nlohmann::json &object, Core::Component &component) {
+    if (const auto read = ReadModel<LINEAR_REGULATOR_MODELS>(object, component); !read) {
+        return read;
+    }
+    auto &regulator = static_cast<Core::LinearRegulator &>(component);
+    const auto parameters_object = object.find("parameters");
+    if (!regulator.IsCustom() || parameters_object == object.end()) {
+        return {};
+    }
+    bool is_adjustable = false;
+    const auto adj_read = ReadOptionalBool(*parameters_object,
+                                           "adjustable",
+                                           is_adjustable,
+                                           "has an adjustable flag that is not true or false");
+    if (!adj_read) {
+        return std::unexpected(adj_read.error());
+    }
+    if (*adj_read) {
+        Core::LinearRegulatorParameters parameters = regulator.GetParameters();
+        parameters.IsAdjustable = is_adjustable;
+        regulator.SetCustomParameters(parameters);
+    }
+    return {};
+}
+
+void WriteChargePumpModel(const Core::Component &component, nlohmann::json &object) {
+    WriteModel<CHARGE_PUMP_MODELS>(component, object);
+    const auto &pump = static_cast<const Core::ChargePump &>(component);
+    object["topology"] = Core::GetChargePumpTopologyName(pump.GetTopology());
+    object["simulation_mode"] = Core::GetChargePumpSimulationModeName(pump.GetSimulationMode());
+}
+
+std::expected<void, std::string> ReadChargePumpTopologyField(const nlohmann::json &object, Core::ChargePump &pump) {
+    if (!object.contains("topology")) {
+        return {};
+    }
+    const std::optional<std::string> name = ReadString(object, "topology");
+    const std::optional<Core::ChargePumpTopology> topology =
+        name ? Core::ParseChargePumpTopology(*name) : std::optional<Core::ChargePumpTopology>{};
+    if (!topology) {
+        return std::unexpected("has no valid charge pump topology");
+    }
+    pump.SetTopology(*topology);
+    return {};
+}
+
+std::expected<void, std::string> ReadChargePumpModeField(const nlohmann::json &object, Core::ChargePump &pump) {
+    if (!object.contains("simulation_mode")) {
+        return {};
+    }
+    const std::optional<std::string> name = ReadString(object, "simulation_mode");
+    const std::optional<Core::ChargePumpSimulationMode> mode =
+        name ? Core::ParseChargePumpSimulationMode(*name) : std::optional<Core::ChargePumpSimulationMode>{};
+    if (!mode) {
+        return std::unexpected("has no valid charge pump simulation mode");
+    }
+    pump.SetSimulationMode(*mode);
+    return {};
+}
+
+std::expected<void, std::string> ReadChargePumpModel(const nlohmann::json &object, Core::Component &component) {
+    if (const auto read = ReadModel<CHARGE_PUMP_MODELS>(object, component); !read) {
+        return read;
+    }
+    auto &pump = static_cast<Core::ChargePump &>(component);
+    if (const auto read = ReadChargePumpTopologyField(object, pump); !read) {
+        return read;
+    }
+    if (const auto read = ReadChargePumpModeField(object, pump); !read) {
+        return read;
+    }
+    if (!Core::ChargePump::IsValidParameters(pump.GetEffectiveParameters())) {
+        return std::unexpected("has model parameters out of range");
+    }
+    return {};
+}
+
 // Op-amp, which also has an input stage and an ideal bandwidth
 
 /**
@@ -561,6 +833,11 @@ constexpr auto MODEL_CODECS = std::to_array<ModelFieldCodec>({
     {&Core::IsPentode, &WriteModel<PENTODE_MODELS>, &ReadModel<PENTODE_MODELS>},
     {&Core::IsBbd, &WriteBbdModel, &ReadBbdModel},
     {&Core::IsBbdClockDriver, &WriteBbdClockDriverModel, &ReadBbdClockDriverModel},
+    {&Core::IsCompander, &WriteCompanderModel, &ReadCompanderModel},
+    {&Core::IsOta, &WriteOtaModel, &ReadOtaModel},
+    {&Core::IsComparator, &WriteComparatorModel, &ReadComparatorModel},
+    {&Core::IsLinearRegulator, &WriteLinearRegulatorModel, &ReadLinearRegulatorModel},
+    {&Core::IsChargePump, &WriteChargePumpModel, &ReadChargePumpModel},
     {&IsOpAmp, &WriteOpAmpModel, &ReadOpAmpModel},
 });
 

@@ -104,6 +104,8 @@ private:
     void Lower(const CapacitorSpec &spec);
     void Lower(const CccsSpec &spec);
     void Lower(const CcvsSpec &spec);
+    void Lower(const ChargePumpSpec &spec);
+    void Lower(const CompanderSpec &spec);
     void Lower(const DFlipFlopSpec &spec);
     void Lower(const DigitalDFlipFlopSpec &spec);
     void Lower(const DigitalGateSpec &spec);
@@ -119,11 +121,14 @@ private:
     void Lower(const InitialVoltageSpec &spec);
     void Lower(const JfetSpec &spec);
     void Lower(const LaplaceSourceSpec &spec);
+    void Lower(const LinearRegulatorSpec &spec);
     void Lower(const LogicGateSpec &spec);
     void Lower(const MesfetSpec &spec);
     void Lower(const MosfetSpec &spec);
     void Lower(const MutualInductanceSpec &spec);
     void Lower(const NodesetSpec &spec);
+    void Lower(const OtaSpec &spec);
+    void Lower(const ComparatorSpec &spec);
     void Lower(const PentodeSpec &spec);
     void Lower(const PotentiometerSpec &spec);
     void Lower(const RelaySpec &spec);

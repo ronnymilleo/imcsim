@@ -21,6 +21,11 @@ constexpr auto TRANSMISSION_LINE = std::to_array({ComponentType::TRANSMISSION_LI
 constexpr auto GROUND = std::to_array({ComponentType::GROUND});
 constexpr auto OP_AMP = std::to_array({ComponentType::OP_AMP});
 constexpr auto BBD = std::to_array({ComponentType::BBD, ComponentType::BBD_CLOCK_DRIVER});
+constexpr auto COMPANDER = std::to_array({ComponentType::COMPANDER});
+constexpr auto OTA = std::to_array({ComponentType::OTA});
+constexpr auto COMPARATOR = std::to_array({ComponentType::COMPARATOR});
+constexpr auto LINEAR_REGULATOR = std::to_array({ComponentType::LINEAR_REGULATOR});
+constexpr auto CHARGE_PUMP = std::to_array({ComponentType::CHARGE_PUMP});
 
 // Groups, the first part being the one a group places until another is picked
 constexpr auto SOURCES =
@@ -51,11 +56,13 @@ constexpr auto TOUCHSTONE_BLOCKS =
     std::to_array({ComponentType::TOUCHSTONE_TWO_PORT, ComponentType::TOUCHSTONE_ONE_PORT});
 constexpr auto TRANSFER_FUNCTIONS = std::to_array({ComponentType::LAPLACE_BLOCK, ComponentType::Z_DOMAIN_BLOCK});
 constexpr auto RF_BLOCK = std::to_array({ComponentType::RF_BLOCK});
-constexpr auto ADJUSTABLE = std::to_array({ComponentType::POTENTIOMETER, ComponentType::TRANSFORMER});
+constexpr auto ADJUSTABLE =
+    std::to_array({ComponentType::POTENTIOMETER, ComponentType::DUAL_POTENTIOMETER, ComponentType::TRANSFORMER});
 constexpr auto SWITCHES = std::to_array({ComponentType::SWITCH,
                                          ComponentType::PUSH_BUTTON,
                                          ComponentType::SPDT,
                                          ComponentType::DPDT,
+                                         ComponentType::TPDT,
                                          ComponentType::V_SWITCH,
                                          ComponentType::RELAY,
                                          ComponentType::FUSE,
@@ -95,6 +102,11 @@ const auto ACTIVE_SECTION = std::to_array<RailEntry>({
     {.Name = "Vacuum tubes", .Parts = VACUUM_TUBES},
     {.Name = "Op-amp", .Parts = OP_AMP},
     {.Name = "Bucket-brigade delay", .Parts = BBD},
+    {.Name = "Compander", .Parts = COMPANDER},
+    {.Name = "OTA", .Parts = OTA},
+    {.Name = "Comparator", .Parts = COMPARATOR},
+    {.Name = "Linear regulator", .Parts = LINEAR_REGULATOR},
+    {.Name = "Charge pump", .Parts = CHARGE_PUMP},
     {.Name = "Controlled sources", .Parts = CONTROLLED},
 });
 const auto CONTROL_SECTION = std::to_array<RailEntry>({

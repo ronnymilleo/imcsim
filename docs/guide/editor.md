@@ -36,8 +36,11 @@ Measurements](rf_and_plots.md).
   [Themes](../themes.md)), preserving node/trace hues. Output holds tabs for active results (others sit under
   **More analyses**); disable **Bring Output to front** in Preferences to keep the schematic focused (a dot marks
   new results).
-- **Window layout**: All panes (Schematic, Output, Properties, Analysis Settings, Netlist) float or dock onto
-  side/tab targets and persist across sessions. **View > Reset Layout** restores defaults.
+- **Window layout**: By default, **Schematic**, **Easy Control**, and **Output** share the central area as three
+  tabs (**Schematic** opens in front), with **Properties** docked above **Analysis Settings**, **Netlist**, and
+  **Explain the solve** on the right. Every pane floats or docks onto side or tab targets (for example, drag
+  **Output** beside **Schematic** for a split view on wide screens) and persists across sessions. **View > Reset
+  Layout** restores defaults.
 
 ## Keyboard & Mouse Shortcuts
 
@@ -58,6 +61,43 @@ Measurements](rf_and_plots.md).
 | Turn keeping wires in place | `Alt+R` / `Alt+M` / `Alt+Shift+M` | Turns parts without stretching attached wires |
 | Cancel mode / Clear selection | `Esc` | Exits active tool or clears selection |
 | Select node / Add to selection | Double-click wire / `Shift+Click` | Box-drag on empty canvas selects touched items |
+
+## Easy Control
+
+The **Easy Control** tab (also toggleable via **View > Easy Control**) collects every top-level interactive part in
+the active schematic—potentiometers (single and dual-gang), switches, `SPDT`/`DPDT`/`3PDT` changeover switches (including
+`On-Off-On` center-off), momentary push buttons, and logic inputs—into one front-panel view so you can dial in values
+without hunting for parts on the schematic.
+
+![Easy Control panel in Knobs style on the guitar distortion pedal, showing style switcher, Customize, Reset all, Run, and Locate](../images/easy_control_knobs.png)
+
+- **Automatic discovery**: Interactive parts appear automatically as soon as you place them, grouped under
+  **Controls** until you organize them. Rename a part on the schematic and its Easy Control layout entry follows
+  automatically (undo and redo stay in sync).
+- **Control styles**: Switch between **Knobs** (default), **Vertical**, and **Horizontal** faders from the top
+  toolbar. Each potentiometer card displays its percentage readout, designator, resistance, short taper code (`B`
+  linear, `A` logarithmic, `C` reverse-log, `W` S-curve, plus `Dual` for dual-gang pots), and **Locate**.
+  - Drag a knob vertically (or drag a fader along its track) to adjust the wiper; hold **`Shift`** for fine control.
+  - Scroll the mouse wheel over a knob or fader for **5%** steps.
+  - Double-click a knob or fader to reset the wiper to **50%** (`+0%` in bipolar mode).
+- **Switches, push buttons & logic inputs**: Toggle **Open / Closed** switches, **Throw A / Throw B** (or **A / Off /
+  B** on `On-Off-On` switches), and **High (1) / Low (0)** logic inputs. Un-timed push buttons act as **Hold** momentary
+  switches during **Live** runs and **Pressed / Released** toggles when stopped; timed push buttons appear as disabled
+  **Timed** indicators.
+- **Customize mode**: Click **Customize** to reveal **Show groups**, **Show hidden**, and per-card editing fields for
+  friendly **Label**, **Group**, **`<` / `>`** order, **Hide / Show** (useful for hiding internal bias or clock
+  trimpots), and **Bipolar** (`-100%` to `+100%` display centered at `50%`).
+- **Actions & persistence**:
+  - **Reset all** resets every *visible* control to its default (`50%` wiper, open switch, `Throw A`, released button,
+    low logic input) without touching hidden trimpots.
+  - **Locate** focuses the **Schematic** tab and frames that part.
+  - **Run** (`F5`, becoming **Stop** or **Continue** during runs) sits on the right side of the toolbar so you can
+    tweak settings while stopped and re-simulate directly from the panel.
+  - All layout settings (style, grouping, labels, order, hidden flags, and bipolar mode) are saved in the `.imcsim`
+    file's optional `"easy_control"` block. Built-in audio pedal examples ship with curated layouts—for instance, the
+    **Boss GE-7** graphic EQ uses bipolar vertical faders for its seven EQ bands and output level.
+
+![Easy Control panel in Vertical fader style on the 7-band graphic EQ pedal, highlighting bipolar EQ faders and the 18 V / 9 V headroom switch](../images/easy_control_faders.png)
 
 ## Selection, Editing & Net Labels
 

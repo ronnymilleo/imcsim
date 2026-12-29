@@ -16,7 +16,9 @@
 #include "circuit/components/voltage_source.h"
 #include "results/ac_heatmap.h"
 #include "results/parameter_step.h"
+#include "schematic/bom.h"
 #include "schematic/element_factory.h"
+#include "schematic/schematic.h"
 #include "schematic/schematic_file.h"
 #include "simulation/live_change.h"
 #include "simulation/simulation_backend.h"
@@ -24,6 +26,7 @@
 #include "simulation/stepped_circuit.h"
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
+#include <cmath>
 #include <memory>
 #include <string>
 #include <vector>
@@ -113,7 +116,8 @@ TEST_CASE("Potentiometer taper curves hit exact endpoints, midpoints, and stay s
           "[potentiometer_taper]") {
     for (const Core::PotentiometerTaper taper : {Core::PotentiometerTaper::LINEAR,
                                                  Core::PotentiometerTaper::LOGARITHMIC,
-                                                 Core::PotentiometerTaper::REVERSE_LOG}) {
+                                                 Core::PotentiometerTaper::REVERSE_LOG,
+                                                 Core::PotentiometerTaper::W_TAPER}) {
         CHECK(Core::ComputeTaperFraction(0.0, taper) == 0.0);
         CHECK(Core::ComputeTaperFraction(1.0, taper) == 1.0);
         CHECK(Core::ComputeTaperFraction(-0.5, taper) == 0.0);
@@ -131,16 +135,43 @@ TEST_CASE("Potentiometer taper curves hit exact endpoints, midpoints, and stay s
     CHECK_THAT(Core::ComputeTaperFraction(0.5, Core::PotentiometerTaper::LINEAR), WithinAbs(0.5, 1e-12));
     CHECK_THAT(Core::ComputeTaperFraction(0.5, Core::PotentiometerTaper::LOGARITHMIC), WithinAbs(0.10, 1e-12));
     CHECK_THAT(Core::ComputeTaperFraction(0.5, Core::PotentiometerTaper::REVERSE_LOG), WithinAbs(0.90, 1e-12));
+
+    // W-taper exact calibration points, rotational symmetry, and C1 slope continuity at 0.5
+    CHECK_THAT(Core::ComputeTaperFraction(0.0, Core::PotentiometerTaper::W_TAPER), WithinAbs(0.0, 1e-12));
+    CHECK_THAT(Core::ComputeTaperFraction(0.25, Core::PotentiometerTaper::W_TAPER), WithinAbs(0.10, 1e-12));
+    CHECK_THAT(Core::ComputeTaperFraction(0.50, Core::PotentiometerTaper::W_TAPER), WithinAbs(0.50, 1e-12));
+    CHECK_THAT(Core::ComputeTaperFraction(0.75, Core::PotentiometerTaper::W_TAPER), WithinAbs(0.90, 1e-12));
+    CHECK_THAT(Core::ComputeTaperFraction(1.0, Core::PotentiometerTaper::W_TAPER), WithinAbs(1.0, 1e-12));
+    for (int step = 0; step <= 20; ++step) {
+        const double position = static_cast<double>(step) / 20.0;
+        const double low = Core::ComputeTaperFraction(position, Core::PotentiometerTaper::W_TAPER);
+        const double high = Core::ComputeTaperFraction(1.0 - position, Core::PotentiometerTaper::W_TAPER);
+        CHECK_THAT(low + high, WithinAbs(1.0, 1e-12));
+    }
+    constexpr double DELTA = 1e-6;
+    const double mid = Core::ComputeTaperFraction(0.5, Core::PotentiometerTaper::W_TAPER);
+    const double left_slope =
+        (mid - Core::ComputeTaperFraction(0.5 - DELTA, Core::PotentiometerTaper::W_TAPER)) / DELTA;
+    const double right_slope =
+        (Core::ComputeTaperFraction(0.5 + DELTA, Core::PotentiometerTaper::W_TAPER) - mid) / DELTA;
+    const double exact_slope = 16.0 * std::log(16.0) / 15.0;
+    CHECK_THAT(left_slope, WithinAbs(exact_slope, 1e-5));
+    CHECK_THAT(right_slope, WithinAbs(exact_slope, 1e-5));
+    CHECK_THAT(left_slope, WithinAbs(right_slope, 1e-5));
 }
 
 TEST_CASE("Potentiometer taper metadata round-trips and rejects unknown names", "[potentiometer_taper]") {
     for (const Core::PotentiometerTaper taper : {Core::PotentiometerTaper::LINEAR,
                                                  Core::PotentiometerTaper::LOGARITHMIC,
-                                                 Core::PotentiometerTaper::REVERSE_LOG}) {
+                                                 Core::PotentiometerTaper::REVERSE_LOG,
+                                                 Core::PotentiometerTaper::W_TAPER}) {
         const std::string name = Core::GetPotentiometerTaperName(taper);
         CHECK(Core::ParsePotentiometerTaper(name) == taper);
         CHECK(std::string(Core::GetPotentiometerTaperLabel(taper)).size() > 3);
     }
+    CHECK(std::string_view(Core::GetPotentiometerTaperName(Core::PotentiometerTaper::W_TAPER)) == "w_taper");
+    CHECK(std::string_view(Core::GetPotentiometerTaperLabel(Core::PotentiometerTaper::W_TAPER)) == "S-curve (W)");
+    CHECK(Core::ParsePotentiometerTaper("w_taper") == Core::PotentiometerTaper::W_TAPER);
     CHECK_FALSE(Core::ParsePotentiometerTaper("s_curve").has_value());
     CHECK_FALSE(Core::ParsePotentiometerTaper("").has_value());
 }
@@ -151,7 +182,8 @@ TEST_CASE("Potentiometer track halves follow the taper, stay positive, and sum t
     pot.SetValue(10e3);
     for (const Core::PotentiometerTaper taper : {Core::PotentiometerTaper::LINEAR,
                                                  Core::PotentiometerTaper::LOGARITHMIC,
-                                                 Core::PotentiometerTaper::REVERSE_LOG}) {
+                                                 Core::PotentiometerTaper::REVERSE_LOG,
+                                                 Core::PotentiometerTaper::W_TAPER}) {
         pot.SetTaper(taper);
         for (const double wiper : {0.0, 0.25, 0.5, 0.75, 1.0}) {
             pot.SetWiper(wiper);
@@ -176,10 +208,11 @@ TEST_CASE("Potentiometer track halves follow the taper, stay positive, and sum t
 }
 
 TEST_CASE("Schematic JSON preserves all potentiometer tapers and defaults missing taper to linear",
-          "[potentiometer_taper][schematic_file]") {
+          "[potentiometer_taper][schematic_file][bom]") {
     for (const Core::PotentiometerTaper taper : {Core::PotentiometerTaper::LINEAR,
                                                  Core::PotentiometerTaper::LOGARITHMIC,
-                                                 Core::PotentiometerTaper::REVERSE_LOG}) {
+                                                 Core::PotentiometerTaper::REVERSE_LOG,
+                                                 Core::PotentiometerTaper::W_TAPER}) {
         std::vector<std::unique_ptr<GUI::UIElement>> elements;
         elements.push_back(GUI::CreateElement(Core::ComponentType::POTENTIOMETER, {2, 3}, GUI::Rotation::R0));
         auto &pot = static_cast<Core::Potentiometer &>(elements.back()->GetComponent());
@@ -187,6 +220,18 @@ TEST_CASE("Schematic JSON preserves all potentiometer tapers and defaults missin
         pot.SetValue(50e3);
         pot.SetWiper(0.4);
         pot.SetTaper(taper);
+
+        if (taper == Core::PotentiometerTaper::W_TAPER) {
+            GUI::Schematic schematic;
+            schematic.AddElement(GUI::CreateElement(Core::ComponentType::POTENTIOMETER, {2, 3}, GUI::Rotation::R0));
+            auto &bom_pot = static_cast<Core::Potentiometer &>(schematic.GetElements().back()->GetComponent());
+            bom_pot.SetName("RV1");
+            bom_pot.SetValue(50e3);
+            bom_pot.SetTaper(taper);
+            const std::vector<GUI::BomRow> bom = GUI::BuildBillOfMaterials(schematic);
+            REQUIRE(bom.size() == 1);
+            CHECK(bom[0].ValueOrModel == "50k S-curve (W)");
+        }
 
         const GUI::LoadedSchematic loaded = LoadOrFail(GUI::SaveSchematic(elements, {}, {}, {}));
         CHECK(loaded.Warnings.empty());
@@ -341,5 +386,26 @@ TEST_CASE("Stepped potentiometer DC, AC, and transient analyses agree across Nod
         REQUIRE(ac_run.Result.has_value());
         CHECK(ac_run.Result->Frequencies.size() == 2);
         CHECK(ac_run.Result->NodeMagnitudesDecibels[3].size() == 2);
+    }
+}
+
+TEST_CASE("Single W-taper potentiometer DC operating points agree across Nodalys and ngspice",
+          "[potentiometer_taper][simulator]") {
+    Core::NodalysBackend nodalys;
+    Core::NgspiceBackend ngspice;
+    for (const double wiper : {0.0, 0.25, 0.5, 0.75, 1.0}) {
+        CAPTURE(wiper);
+        PotDivider divider(Core::PotentiometerTaper::W_TAPER, wiper);
+        CHECK(divider.Circuit.ToSpiceNetlist().contains("TAPER=w_taper"));
+        const Core::OperatingPointRun nodalys_run = nodalys.RunOperatingPoint(divider.Circuit, std::nullopt, false);
+        const Core::OperatingPointRun ngspice_run = ngspice.RunOperatingPoint(divider.Circuit, std::nullopt, false);
+        REQUIRE(nodalys_run.Result.has_value());
+        REQUIRE(ngspice_run.Result.has_value());
+        const double expected = 10.0 * (1.0 - Core::ComputeTaperFraction(wiper, Core::PotentiometerTaper::W_TAPER));
+        CHECK_THAT(nodalys_run.Result->NodeVoltages[2], WithinAbs(expected, 1e-4));
+        CHECK_THAT(ngspice_run.Result->NodeVoltages[2], WithinAbs(expected, 1e-4));
+        // Nodalys clamps the wiper fraction to 1e-6 (1e-5 V on a 10 V divider) while ngspice clamps track halves
+        // to 1 mOhm (1e-6 V on a 10 kOhm divider), so endpoints agree within 1e-4 V
+        CHECK_THAT(nodalys_run.Result->NodeVoltages[2], WithinAbs(ngspice_run.Result->NodeVoltages[2], 1e-4));
     }
 }

@@ -102,19 +102,36 @@ Five-terminal amplifiers (`OUT`, `+`, `-`, `V+`, `V-`):
 | `Avol`, `CMRR` | Second-stage gain $`G_B = A_{\text{vol}} / (G_A R_2 R_{O2})`$; $G_{\text{CM}} = G_A / \text{CMRR}$ |
 | `Rout`, `Isc`, Headrooms, `Iq`, `Vos` | `RO2`, current-limiter threshold, `V+`/`V-` swing limits, quiescent supply current, positive `Vos` source |
 
-- **Boyle Limitations:** Actual `GBW` measures ~10% low due to the second phase-margin pole; `LM358` omits crossover distortion and sinks to ~50 mV above `V-` into `10 kOhm`; omits `Ios`, temperature drift, input common-mode range limits, PSRR, >2 poles, supply-pin load return, and datasheet noise densities (noise comes from internal resistors/input transistors).
+- **Boyle Limitations:** Actual `GBW` measures ~10% low due to the second phase-margin pole; `LM358` and `LM324` omit crossover distortion and sink to ~50 mV above `V-` into `10 kOhm`; omits `Ios`, temperature drift, input common-mode range limits, PSRR, >2 poles, supply-pin load return, and datasheet noise densities (noise comes from internal resistors/input transistors).
+
+## Analog Voltage Comparators (`COMPARATOR`)
+
+**Nodalys-only** five-terminal analog voltage comparator (`IN+`, `IN-`, `VDD`, `VEE`, `OUT`); `ngspice` refuses the part and netlist export writes a descriptive `imcsim_comparator` subcircuit.
+
+| Parameter | Meaning | Notes |
+| :--- | :--- | :--- |
+| `OutputStage` | `OPEN_COLLECTOR` or `PUSH_PULL` | Toggled independently of the selected preset |
+| `OpenLoopGain` | Small-signal differential gain at threshold (`V/V`) | Sets the smooth `tanh` transition width |
+| `InputResistance` | Differential resistance between `IN+` and `IN-` | Unconditional DC path |
+| `SinkResistance`, `MaxSinkCurrent` | On-state drive resistance and smooth current limit | Applied to sink (and source in push-pull) |
+| `PullUpLeakageResistance` | Off-state leakage from `OUT` to `VEE` | Keeps open-collector `OUT` non-singular |
+| `NegativeHeadroom`, `PositiveHeadroom` | Saturation drop above `VEE` / below `VDD` | Softplus-gated to prevent reverse conduction |
+| `HysteresisVoltage` | Built-in input hysteresis band width (`V`) | Regenerative internal state node; disables `.hb` when nonzero |
+| `PropagationDelaySeconds` | First-order RC switching delay (`s`) | Breaks algebraic loops in relaxation oscillators |
+| `SupplyCurrent` | Quiescent supply current from `VDD` to `VEE` | Smoothly gated off when `VDD <= VEE` |
 
 ## Ready Models & Datasheets
 
 | Category | Built-In Models | Datasheet / Reference Basis |
 | :--- | :--- | :--- |
-| **Diodes / Zeners / LEDs** | `1N4148`, `1N4007`, `1N5819`; `3V3`, `5V1`, `12V`; `Red`, `Green`, `Blue` LED | onsemi `1N914/D`, `1N5817/D`; Diodes Inc `DS28002`; Vishay `BZX55`; Kingbright `WP7113*` |
-| **BJTs** | `2N3904`, `2N2222A`, `BC547B` (NPN); `2N3906`, `2N2907A`, `BC557B` (PNP) | onsemi `2N3904/D`, `P2N2222A/D`, `BC546/D`, `2N3906/D`, `P2N2907A/D`, `BC556B/D` |
+| **Diodes / Zeners / LEDs** | `1N4148`, `1N4007`, `1N5819`, `1N5817`, `1N34A`, `BAT41`; `3V3`, `5V1`, `12V`, `18V` (`1N4746A`); `Red`, `Green`, `Blue` LED | onsemi `1N914/D`, `1N5817/D`, `1N4746A/D`; Diodes Inc `DS28002`; Central/NTE `1N34A`; ST `BAT41` `DS0845`; Vishay `BZX55`; Kingbright `WP7113*` |
+| **BJTs** | `2N3904`, `2N2222A`, `BC547B`, `2N5088`, `2N5089`, `BC549C`, `2SC732`, `2SC945`, `2SC2240`, `2SC1815` (NPN); `2N3906`, `2N2907A`, `BC557B`, `2N5087`, `2SA733`, `2SA1015` (PNP) | onsemi `2N3904/D`, `P2N2222A/D`, `BC546/D`, `2N5088/2N5089/D`, `2N3906/D`, `P2N2907A/D`, `BC556B/D`, `2N5086/2N5087/D`; classic audio & vintage Japanese pedal BJTs |
 | **MOSFETs (Level 1)** | `2N7000`, `BS170`, `IRF540N` (NMOS); `BS250`, `IRF9540N` (PMOS) | onsemi `2N7000TA/D`, `BS170/D`; Fairchild `IRF540N`; Philips `BS250`; IR `PD-91437B` |
 | **Power VDMOS (Nodalys)** | `2N7002`, `BSS138`, `AO3400`, `IRLZ44N` (NMOS); `BSS84`, `AO3401`, `IRF9Z34N` (PMOS) | Representative logic-level & power VDMOS parameters (`RG`, `CGS`, `CGDMIN`/`CGDMAX`, `A`) |
-| **JFETs (NJF / PJF)** | `J201`, `2N5457`, `2N5458`, `BF245B` (NJF); `J175`, `2N5460` (PJF) | Representative SPICE Shichman-Hodges models with $`I_{DSS} = \beta V_{TO}^2`$ |
+| **JFETs (NJF / PJF)** | `J201`, `2N5457`, `2N5458`, `BF245B`, `2SK30A`, `2N5952` (NJF); `J175`, `2N5460` (PJF) | Representative SPICE Shichman-Hodges models with $`I_{DSS} = \beta V_{TO}^2`$; onsemi `2N5951/2N5952/D` |
 | **IGBTs (Nodalys)** | `600V 30A`, `1200V 40A` | Typical trench IGBT classes with co-packaged freewheeling diode |
-| **Op-Amps (Boyle)** | `uA741`, `LM358`, `TL072`, `NE5532`, `OP07`, `Custom` | Classic 741 + TI `SLOS094H` (`Vos`), `SLOS068AB`, `SLOS080W`, `SLOS075K`, `SLOS099H` |
+| **Op-Amps (Boyle)** | `uA741`, `LM358`, `LM324`, `TL072`, `TL062`, `NE5532`, `OP07`, `JRC4558`, `Custom` | Classic 741 + TI `SLOS094H` (`Vos`), `SLOS068AB`, `LM324`, `SLOS080W`, `SLOS075K`, `SLOS099H` |
+| **Comparators (Nodalys)** | `LM311`, `LM393`, `TLV3501`, `Custom` | TI `LM311`, `LM393`, and `TLV3501` datasheets (`OpenLoopGain`, `Rsink`, `MaxSinkCurrent`, `HysteresisVoltage`, `PropagationDelaySeconds`) |
 | **Fuses** | `100 mA`, `500 mA`, `1 A`, `5 A` Fast; `1 A` Slow-Blow | Littelfuse `217` Series (fast) and `218` Series (slow-blow) |
 
 ## References

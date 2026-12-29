@@ -1951,6 +1951,7 @@ TEST_CASE("Every ready macromodel op-amp slews at its datasheet rate", "[simulat
     const auto [model, datasheet_rate] = GENERATE(table<std::string, double>({
         {"uA741", 0.5e6},
         {"LM358", 0.3e6},
+        {"LM324", 0.5e6},
         {"TL072", 20e6},
         {"NE5532", 5e6},
         {"OP07", 0.3e6},
@@ -2003,7 +2004,7 @@ TEST_CASE("Every ready macromodel op-amp slews at its datasheet rate", "[simulat
 }
 
 TEST_CASE("Every ready macromodel op-amp amplifies with the gain its resistors set", "[simulator]") {
-    const std::string model = GENERATE("uA741", "LM358", "TL072", "NE5532", "OP07");
+    const std::string model = GENERATE("uA741", "LM358", "LM324", "TL072", "NE5532", "OP07");
     CAPTURE(model);
     InvertingAmplifier amplifier(0.5);
     const Core::OpAmpModel &ready = *Core::FindOpAmpModel(Core::ComponentType::OP_AMP, model);

@@ -519,7 +519,8 @@ TEST_CASE("Every diode model is found by name for its own part only", "[componen
     for (const Core::ComponentType type :
          {Core::ComponentType::DIODE, Core::ComponentType::ZENER_DIODE, Core::ComponentType::LED}) {
         const std::span<const Core::DiodeModel> models = Core::GetDiodeModels(type);
-        const std::size_t expected_count = type == Core::ComponentType::DIODE ? 4 : 3;
+        const std::size_t expected_count =
+            type == Core::ComponentType::DIODE ? 6 : (type == Core::ComponentType::ZENER_DIODE ? 4 : 3);
         CHECK(models.size() == expected_count);
         for (const Core::DiodeModel &model : models) {
             CAPTURE(model.Name);
@@ -652,7 +653,7 @@ TEST_CASE("Transistors have the Q or M prefix, a model and no value", "[componen
         CHECK(std::string_view(bjt.GetNamePrefix()) == "Q");
         CHECK_FALSE(bjt.HasValue());
         CHECK(bjt.GetModel() == Core::GetBJTModels(type).data());
-        const std::size_t expected_count = type == Core::ComponentType::NPN ? 7 : 3;
+        const std::size_t expected_count = type == Core::ComponentType::NPN ? 10 : 6;
         CHECK(Core::GetBJTModels(type).size() == expected_count);
     }
     for (const Core::ComponentType type : {Core::ComponentType::NMOS, Core::ComponentType::PMOS}) {

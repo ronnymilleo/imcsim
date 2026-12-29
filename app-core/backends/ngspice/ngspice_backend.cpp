@@ -551,6 +551,21 @@ const BackendCapabilities &NgspiceBackend::GetCapabilities() const {
                                  {ComponentType::BBD_CLOCK_DRIVER,
                                   "BBD clock drivers are simulated natively by Nodalys; switch the simulator backend "
                                   "to Nodalys"},
+                                 {ComponentType::COMPANDER,
+                                  "Companders are simulated natively by Nodalys; switch the simulator backend to "
+                                  "Nodalys"},
+                                 {ComponentType::OTA,
+                                  "Operational transconductance amplifiers are simulated natively by Nodalys; switch "
+                                  "the simulator backend to Nodalys"},
+                                 {ComponentType::COMPARATOR,
+                                  "Analog voltage comparators are simulated natively by Nodalys; switch the simulator "
+                                  "backend to Nodalys"},
+                                 {ComponentType::LINEAR_REGULATOR,
+                                  "Linear voltage regulators are simulated natively by Nodalys; switch the simulator "
+                                  "backend to Nodalys"},
+                                 {ComponentType::CHARGE_PUMP,
+                                  "Charge pumps are simulated natively by Nodalys; switch the simulator backend to "
+                                  "Nodalys"},
                                  {ComponentType::TRI_STATE_BUFFER,
                                   "Tri-state buffers are simulated natively by Nodalys; switch the simulator backend "
                                   "to Nodalys"},

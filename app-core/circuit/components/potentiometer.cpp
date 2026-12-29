@@ -1,11 +1,12 @@
 /**
  * @file    potentiometer.cpp
- * @brief   A potentiometer in the simulation model.
+ * @brief   Single- and dual-gang potentiometers in the simulation model.
  */
 
 #include "circuit/components/potentiometer.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <memory>
 
@@ -20,6 +21,21 @@ constexpr double MIN_TRACK_RESISTANCE = 1e-3;
 /// Base of the smooth audio curve (81^0.5 - 1) / 80 = 0.10 (-20 dB at the midpoint).
 constexpr double AUDIO_TAPER_BASE = 81.0;
 constexpr double AUDIO_TAPER_DENOMINATOR = AUDIO_TAPER_BASE - 1.0;
+/// Base of the symmetric S-curve: 0.5 * (16^(2 * 0.25) - 1) / 15 = 0.10 at 25% and 0.90 at 75%.
+constexpr double W_TAPER_BASE = 16.0;
+constexpr double W_TAPER_DENOMINATOR = W_TAPER_BASE - 1.0;
+
+constexpr auto SINGLE_POTENTIOMETER_BRANCHES = std::to_array<PotentiometerBranch>({
+    {.Suffix = "a", .FirstNode = 0, .SecondNode = 2, .IsSecondTrack = false},
+    {.Suffix = "b", .FirstNode = 2, .SecondNode = 1, .IsSecondTrack = true},
+});
+
+constexpr auto DUAL_POTENTIOMETER_BRANCHES = std::to_array<PotentiometerBranch>({
+    {.Suffix = "1a", .FirstNode = 0, .SecondNode = 2, .IsSecondTrack = false},
+    {.Suffix = "1b", .FirstNode = 2, .SecondNode = 1, .IsSecondTrack = true},
+    {.Suffix = "2a", .FirstNode = 3, .SecondNode = 5, .IsSecondTrack = false},
+    {.Suffix = "2b", .FirstNode = 5, .SecondNode = 4, .IsSecondTrack = true},
+});
 
 /**
  * @brief   Evaluates the normalized exponential audio taper for a clamped position in [0, 1].
@@ -34,12 +50,29 @@ double EvaluateAudioCurve(const double position) {
     return (std::pow(AUDIO_TAPER_BASE, position) - 1.0) / AUDIO_TAPER_DENOMINATOR;
 }
 
+/**
+ * @brief   Evaluates the normalized C1-smooth symmetric S-curve (W-taper) for a clamped position in [0, 1].
+ */
+double EvaluateWTaperCurve(const double position) {
+    if (position <= 0.0) {
+        return 0.0;
+    }
+    if (position >= 1.0) {
+        return 1.0;
+    }
+    if (position <= 0.5) {
+        return 0.5 * (std::pow(W_TAPER_BASE, 2.0 * position) - 1.0) / W_TAPER_DENOMINATOR;
+    }
+    return 1.0 - 0.5 * (std::pow(W_TAPER_BASE, 2.0 * (1.0 - position)) - 1.0) / W_TAPER_DENOMINATOR;
+}
+
 } // namespace
 
 /**
- * @brief   Creates a linear 10 kOhm potentiometer with its wiper in the middle.
+ * @brief   Creates a linear 10 kOhm single- or dual-gang potentiometer with its wiper in the middle.
+ * @param[in] type  ComponentType::POTENTIOMETER or ComponentType::DUAL_POTENTIOMETER.
  */
-Potentiometer::Potentiometer() : Component(ComponentType::POTENTIOMETER, DEFAULT_RESISTANCE), m_Wiper(DEFAULT_WIPER) {
+Potentiometer::Potentiometer(const ComponentType type) : Component(type, DEFAULT_RESISTANCE), m_Wiper(DEFAULT_WIPER) {
 }
 
 /**
@@ -68,7 +101,7 @@ void Potentiometer::SetTaper(const PotentiometerTaper taper) {
 
 /**
  * @brief   Returns where the wiper is.
- * @return  0 with the wiper on terminal 1, 1 with it on terminal 2.
+ * @return  0 with the wiper on end 1, 1 with it on end 2.
  */
 double Potentiometer::GetWiper() const {
     return m_Wiper;
@@ -92,7 +125,7 @@ bool Potentiometer::IsValidWiper(const double position) {
 }
 
 /**
- * @brief   Returns the electrical fraction of the track after applying the taper law.
+ * @brief   Returns the electrical fraction of each track after applying the taper law.
  * @return  Effective fraction between 0 and 1.
  */
 double Potentiometer::GetEffectiveWiperFraction() const {
@@ -100,18 +133,16 @@ double Potentiometer::GetEffectiveWiperFraction() const {
 }
 
 /**
- * @brief   Returns the resistance of the track between terminal 1 and the wiper.
+ * @brief   Returns the resistance of the first half of each track, between end 1 and the wiper.
  * @return  The tapered share of the value up to the wiper, clamped so neither half reaches 0 Ohm and both sum to the
  *          total resistance.
  */
 double Potentiometer::GetFirstTrackResistance() const {
-    const double total = GetValue();
-    const double min_track = std::min(MIN_TRACK_RESISTANCE, total * 0.5);
-    return std::clamp(total * GetEffectiveWiperFraction(), min_track, total - min_track);
+    return ComputeFirstTrackResistance(GetValue(), GetEffectiveWiperFraction());
 }
 
 /**
- * @brief   Returns the resistance of the track between the wiper and terminal 2.
+ * @brief   Returns the resistance of the second half of each track, between the wiper and end 2.
  * @return  The remainder of the total resistance past the wiper, never less than the end clamp.
  */
 double Potentiometer::GetSecondTrackResistance() const {
@@ -119,9 +150,43 @@ double Potentiometer::GetSecondTrackResistance() const {
 }
 
 /**
+ * @brief   Tells whether a kind of component is a Potentiometer, so it can be cast to one.
+ * @param[in] type  Kind of component.
+ * @return  True for single- and dual-gang potentiometers.
+ */
+bool IsPotentiometer(const ComponentType type) {
+    return type == ComponentType::POTENTIOMETER || type == ComponentType::DUAL_POTENTIOMETER;
+}
+
+/**
+ * @brief   Tells whether a kind of component is a dual-gang potentiometer.
+ * @param[in] type  Kind of component.
+ * @return  True only for ComponentType::DUAL_POTENTIOMETER.
+ */
+bool IsDualPotentiometer(const ComponentType type) {
+    return type == ComponentType::DUAL_POTENTIOMETER;
+}
+
+/**
+ * @brief   Lists the track resistor branches of a single- or dual-gang potentiometer in terminal order.
+ * @param[in] type  Kind of component.
+ * @return  Two branches (`a`, `b`) for a single potentiometer, four (`1a`, `1b`, `2a`, `2b`) for a dual-gang
+ *          potentiometer, or an empty span otherwise.
+ */
+std::span<const PotentiometerBranch> GetPotentiometerBranches(const ComponentType type) {
+    if (type == ComponentType::POTENTIOMETER) {
+        return SINGLE_POTENTIOMETER_BRANCHES;
+    }
+    if (type == ComponentType::DUAL_POTENTIOMETER) {
+        return DUAL_POTENTIOMETER_BRANCHES;
+    }
+    return {};
+}
+
+/**
  * @brief   Returns the stable identifier used in netlists and JSON files for a taper.
  * @param[in] taper  Taper curve to name.
- * @return  "linear", "log", or "reverse_log".
+ * @return  "linear", "log", "reverse_log", or "w_taper".
  */
 const char *GetPotentiometerTaperName(const PotentiometerTaper taper) {
     switch (taper) {
@@ -131,6 +196,8 @@ const char *GetPotentiometerTaperName(const PotentiometerTaper taper) {
         return "log";
     case PotentiometerTaper::REVERSE_LOG:
         return "reverse_log";
+    case PotentiometerTaper::W_TAPER:
+        return "w_taper";
     default:
         return "linear";
     }
@@ -139,7 +206,7 @@ const char *GetPotentiometerTaperName(const PotentiometerTaper taper) {
 /**
  * @brief   Returns the human-readable label for a taper curve shown in the UI.
  * @param[in] taper  Taper curve to label.
- * @return  "Linear (B)", "Logarithmic (A)", or "Reverse-log (C)".
+ * @return  "Linear (B)", "Logarithmic (A)", "Reverse-log (C)", or "S-curve (W)".
  */
 const char *GetPotentiometerTaperLabel(const PotentiometerTaper taper) {
     switch (taper) {
@@ -149,6 +216,8 @@ const char *GetPotentiometerTaperLabel(const PotentiometerTaper taper) {
         return "Logarithmic (A)";
     case PotentiometerTaper::REVERSE_LOG:
         return "Reverse-log (C)";
+    case PotentiometerTaper::W_TAPER:
+        return "S-curve (W)";
     default:
         return "Linear (B)";
     }
@@ -156,7 +225,7 @@ const char *GetPotentiometerTaperLabel(const PotentiometerTaper taper) {
 
 /**
  * @brief   Parses a serialized taper identifier into a PotentiometerTaper value.
- * @param[in] text  Serialized taper name ("linear", "log", or "reverse_log").
+ * @param[in] text  Serialized taper name ("linear", "log", "reverse_log", or "w_taper").
  * @return  The matching taper, or std::nullopt when the text is unrecognized.
  */
 std::optional<PotentiometerTaper> ParsePotentiometerTaper(const std::string_view text) {
@@ -168,6 +237,9 @@ std::optional<PotentiometerTaper> ParsePotentiometerTaper(const std::string_view
     }
     if (text == "reverse_log") {
         return PotentiometerTaper::REVERSE_LOG;
+    }
+    if (text == "w_taper") {
+        return PotentiometerTaper::W_TAPER;
     }
     return std::nullopt;
 }
@@ -187,9 +259,22 @@ double ComputeTaperFraction(const double position, const PotentiometerTaper tape
         return EvaluateAudioCurve(clamped);
     case PotentiometerTaper::REVERSE_LOG:
         return 1.0 - EvaluateAudioCurve(1.0 - clamped);
+    case PotentiometerTaper::W_TAPER:
+        return EvaluateWTaperCurve(clamped);
     default:
         return clamped;
     }
+}
+
+/**
+ * @brief   Computes the clamped first track half resistance for a given total resistance and taper fraction.
+ * @param[in] total_resistance    Total end-to-end resistance in ohms.
+ * @param[in] effective_fraction  Tapered wiper fraction in [0, 1].
+ * @return  First half resistance clamped so neither half reaches 0 Ohm and both sum to total_resistance.
+ */
+double ComputeFirstTrackResistance(const double total_resistance, const double effective_fraction) {
+    const double min_track = std::min(MIN_TRACK_RESISTANCE, total_resistance * 0.5);
+    return std::clamp(total_resistance * effective_fraction, min_track, total_resistance - min_track);
 }
 
 } // namespace Core

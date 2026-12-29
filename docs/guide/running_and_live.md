@@ -49,6 +49,10 @@ potentiometer wiper/taper edits in place without recompiling.
 - **Controls**: While live, Output marks its tab with a dot instead of taking focus. **Stop** pauses and keeps all
   points for scrolling, playback, or export; **Continue (`F5`)** resumes from the pause; **Discard** ends and
   clears the run. Live runs cap automatically at 1 hour wall time or 1,000,000 time steps.
+- **Easy Control tab**: Switch to **Easy Control** (see [Editor & Schematics](editor.md#easy-control)) to tweak
+  potentiometers, switches, push buttons, and logic inputs from one front-panel view. Changes apply in place during
+  **Live** runs on Nodalys; when stopped (including WAV audio simulations), adjust any control and click **Run**
+  (`F5`) right inside the panel to re-simulate.
 - **Time bar playback**: After any transient, **Play**, **Loop**, and the time slider below the plot (or dragging
   the red playhead) scrub the schematic across the visible window.
 - **View > Wire Colors**:

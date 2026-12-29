@@ -10,10 +10,15 @@
 #include "circuit/components/bbd.h"
 #include "circuit/components/bbd_clock_driver.h"
 #include "circuit/components/bjt.h"
+#include "circuit/components/charge_pump.h"
+#include "circuit/components/compander.h"
+#include "circuit/components/comparator.h"
 #include "circuit/components/diode.h"
 #include "circuit/components/igbt.h"
 #include "circuit/components/jfet.h"
+#include "circuit/components/linear_regulator.h"
 #include "circuit/components/mosfet.h"
+#include "circuit/components/ota.h"
 #include "circuit/components/pentode.h"
 #include "circuit/components/triode.h"
 #include <expected>
@@ -114,6 +119,117 @@ std::expected<void, std::string> AddBbdClockDriverPart(Nodalys::CircuitBuilder &
     return {};
 }
 
+std::expected<void, std::string>
+AddBjtPart(Nodalys::CircuitBuilder &builder, const Circuit &top_circuit, const EntryContext &entry) {
+    return AddModeledPart<BJT>(top_circuit, entry, &MakeIdealBJTParameters, [&](const BJTParameters &p) {
+        builder.AddBjt(entry.Name,
+                       entry.Nodes[0],
+                       entry.Nodes[1],
+                       entry.Nodes[2],
+                       entry.Type != ComponentType::PNP,
+                       ToNodalys(p));
+    });
+}
+
+std::expected<void, std::string>
+AddJfetPart(Nodalys::CircuitBuilder &builder, const Circuit &top_circuit, const EntryContext &entry) {
+    return AddModeledPart<JFET>(top_circuit, entry, &MakeIdealJFETParameters, [&](const JFETParameters &p) {
+        builder.AddJfet(entry.Name,
+                        entry.Nodes[0],
+                        entry.Nodes[1],
+                        entry.Nodes[2],
+                        entry.Type == ComponentType::PJF,
+                        ToNodalys(p));
+    });
+}
+
+std::expected<void, std::string> AddIgbtPart(Nodalys::CircuitBuilder &builder, const EntryContext &entry) {
+    builder.AddIgbt(entry.Name,
+                    entry.Nodes[0],
+                    entry.Nodes[1],
+                    entry.Nodes[2],
+                    ToNodalys(static_cast<const IGBT &>(entry.Part).GetParameters()));
+    return {};
+}
+
+std::expected<void, std::string> AddCompanderPart(Nodalys::CircuitBuilder &builder, const EntryContext &entry) {
+    const std::vector<int> &nodes = entry.Nodes;
+    builder.AddCompander(
+        entry.Name,
+        nodes[0],
+        nodes[1],
+        nodes[2],
+        nodes[3],
+        nodes[4],
+        nodes[5],
+        ToNodalysCompanderParameters(static_cast<const Compander &>(entry.Part).GetEffectiveParameters()));
+    return {};
+}
+
+std::expected<void, std::string> AddOtaPart(Nodalys::CircuitBuilder &builder, const EntryContext &entry) {
+    const std::vector<int> &nodes = entry.Nodes;
+    builder.AddOta(entry.Name,
+                   nodes[0],
+                   nodes[1],
+                   nodes[2],
+                   nodes[3],
+                   nodes[4],
+                   nodes[5],
+                   ToNodalysOtaParameters(static_cast<const Ota &>(entry.Part).GetEffectiveParameters()));
+    return {};
+}
+
+std::expected<void, std::string> AddComparatorPart(Nodalys::CircuitBuilder &builder, const EntryContext &entry) {
+    const std::vector<int> &nodes = entry.Nodes;
+    builder.AddComparator(
+        entry.Name,
+        nodes[0],
+        nodes[1],
+        nodes[2],
+        nodes[3],
+        nodes[4],
+        ToNodalysComparatorParameters(static_cast<const Comparator &>(entry.Part).GetEffectiveParameters()));
+    return {};
+}
+
+std::expected<void, std::string> AddAudioPart(Nodalys::CircuitBuilder &builder, const EntryContext &entry) {
+    switch (entry.Type) {
+    case ComponentType::BBD:
+        return AddBbdPart(builder, entry);
+    case ComponentType::BBD_CLOCK_DRIVER:
+        return AddBbdClockDriverPart(builder, entry);
+    case ComponentType::COMPANDER:
+        return AddCompanderPart(builder, entry);
+    case ComponentType::OTA:
+        return AddOtaPart(builder, entry);
+    default:
+        return std::unexpected(NoDeviceMessage(entry));
+    }
+}
+
+std::expected<void, std::string> AddLinearRegulatorPart(Nodalys::CircuitBuilder &builder, const EntryContext &entry) {
+    const std::vector<int> &nodes = entry.Nodes;
+    builder.AddLinearRegulator(
+        entry.Name,
+        nodes[0],
+        nodes[1],
+        nodes[2],
+        ToNodalysLinearRegulatorParameters(static_cast<const LinearRegulator &>(entry.Part).GetParameters()));
+    return {};
+}
+
+std::expected<void, std::string> AddChargePumpPart(Nodalys::CircuitBuilder &builder, const EntryContext &entry) {
+    const std::vector<int> &nodes = entry.Nodes;
+    builder.AddChargePump(
+        entry.Name,
+        nodes[0],
+        nodes[1],
+        nodes[2],
+        nodes[3],
+        nodes[4],
+        ToNodalysChargePumpParameters(static_cast<const ChargePump &>(entry.Part).GetEffectiveParameters()));
+    return {};
+}
 } // namespace
 
 /**
@@ -125,8 +241,6 @@ std::expected<void, std::string> AddBbdClockDriverPart(Nodalys::CircuitBuilder &
  */
 std::expected<void, std::string>
 AddSemiconductor(Nodalys::CircuitBuilder &builder, const Circuit &top_circuit, const EntryContext &entry) {
-    const Component &part = entry.Part;
-    const std::vector<int> &nodes = entry.Nodes;
     switch (entry.Type) {
     case ComponentType::DIODE:
     case ComponentType::ZENER_DIODE:
@@ -134,31 +248,29 @@ AddSemiconductor(Nodalys::CircuitBuilder &builder, const Circuit &top_circuit, c
         return AddDiodePart(builder, top_circuit, entry);
     case ComponentType::NPN:
     case ComponentType::PNP:
-        return AddModeledPart<BJT>(top_circuit, entry, &MakeIdealBJTParameters, [&](const BJTParameters &p) {
-            builder.AddBjt(entry.Name, nodes[0], nodes[1], nodes[2], entry.Type != ComponentType::PNP, ToNodalys(p));
-        });
+        return AddBjtPart(builder, top_circuit, entry);
     case ComponentType::NMOS:
     case ComponentType::PMOS:
         return AddMOSFETPart(builder, top_circuit, entry);
     case ComponentType::NJF:
     case ComponentType::PJF:
-        return AddModeledPart<JFET>(top_circuit, entry, &MakeIdealJFETParameters, [&](const JFETParameters &p) {
-            builder.AddJfet(entry.Name, nodes[0], nodes[1], nodes[2], entry.Type == ComponentType::PJF, ToNodalys(p));
-        });
+        return AddJfetPart(builder, top_circuit, entry);
     case ComponentType::IGBT:
-        builder.AddIgbt(entry.Name,
-                        nodes[0],
-                        nodes[1],
-                        nodes[2],
-                        ToNodalys(static_cast<const IGBT &>(part).GetParameters()));
-        return {};
+        return AddIgbtPart(builder, entry);
     case ComponentType::TRIODE:
     case ComponentType::PENTODE:
         return AddVacuumTubePart(builder, entry);
     case ComponentType::BBD:
-        return AddBbdPart(builder, entry);
     case ComponentType::BBD_CLOCK_DRIVER:
-        return AddBbdClockDriverPart(builder, entry);
+    case ComponentType::COMPANDER:
+    case ComponentType::OTA:
+        return AddAudioPart(builder, entry);
+    case ComponentType::COMPARATOR:
+        return AddComparatorPart(builder, entry);
+    case ComponentType::LINEAR_REGULATOR:
+        return AddLinearRegulatorPart(builder, entry);
+    case ComponentType::CHARGE_PUMP:
+        return AddChargePumpPart(builder, entry);
     default:
         return std::unexpected(NoDeviceMessage(entry));
     }

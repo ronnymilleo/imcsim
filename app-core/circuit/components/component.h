@@ -90,11 +90,18 @@ enum class ComponentType {
     PENTODE,
     BBD,
     BBD_CLOCK_DRIVER,
+    COMPANDER,
+    LINEAR_REGULATOR,
+    CHARGE_PUMP,
+    TPDT,
+    DUAL_POTENTIOMETER,
+    OTA,
+    COMPARATOR,
 };
 
 /// Last enumerator of ComponentType, which the table of traits in component.cpp is checked against: a new type goes
 /// before it, or this moves to the new type.
-constexpr ComponentType LAST_COMPONENT_TYPE = ComponentType::BBD_CLOCK_DRIVER;
+constexpr ComponentType LAST_COMPONENT_TYPE = ComponentType::COMPARATOR;
 
 /**
  * @enum    ComponentFamily

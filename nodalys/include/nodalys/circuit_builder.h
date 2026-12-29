@@ -256,6 +256,49 @@ public:
                                       NodeId vgg,
                                       const BbdClockDriverParameters &params = {});
 
+    // Audio Companders
+    CircuitBuilder &AddCompander(std::string name,
+                                 NodeId in,
+                                 NodeId crect,
+                                 NodeId vdd,
+                                 NodeId gnd,
+                                 NodeId out,
+                                 NodeId vref,
+                                 const CompanderParameters &params = {});
+
+    // Operational Transconductance Amplifiers
+    CircuitBuilder &AddOta(std::string name,
+                           NodeId in_pos,
+                           NodeId in_neg,
+                           NodeId i_abc,
+                           NodeId vdd,
+                           NodeId vee,
+                           NodeId out,
+                           const OtaParameters &params = {});
+
+    // Analog Voltage Comparators
+    CircuitBuilder &AddComparator(std::string name,
+                                  NodeId in_pos,
+                                  NodeId in_neg,
+                                  NodeId vdd,
+                                  NodeId vee,
+                                  NodeId out,
+                                  const ComparatorParameters &params = {});
+
+    // Power Management
+    CircuitBuilder &AddLinearRegulator(std::string name,
+                                       NodeId in,
+                                       NodeId ref,
+                                       NodeId out,
+                                       const LinearRegulatorParameters &params = {});
+    CircuitBuilder &AddChargePump(std::string name,
+                                  NodeId vdd,
+                                  NodeId gnd,
+                                  NodeId cap_p,
+                                  NodeId cap_n,
+                                  NodeId vout,
+                                  const ChargePumpParameters &params = {});
+
     // Vacuum Tubes
     CircuitBuilder &AddPentode(std::string name,
                                NodeId plate,

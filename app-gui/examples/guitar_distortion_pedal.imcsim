@@ -643,5 +643,36 @@
       [46, 24],
       [8, 23]
     ]
+  },
+  "easy_control": {
+    "style": "knob",
+    "show_groups": true,
+    "entries": [
+      {
+        "component": "RV1",
+        "label": "Drive",
+        "group": "Controls"
+      },
+      {
+        "component": "RV2",
+        "label": "Tone",
+        "group": "Controls"
+      },
+      {
+        "component": "RV3",
+        "label": "Level",
+        "group": "Controls"
+      },
+      {
+        "component": "SW2",
+        "label": "Clipping",
+        "group": "Switches"
+      },
+      {
+        "component": "SW1",
+        "label": "Bypass",
+        "group": "Switches"
+      }
+    ]
   }
 }

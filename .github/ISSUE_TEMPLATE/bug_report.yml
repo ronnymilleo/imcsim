@@ -1,0 +1,68 @@
+name: Bug report
+description: Report a crash, UI issue, or simulation bug
+labels: ["bug"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: imcsim version
+      description: Shown in the top-right corner of the menu bar (or commit hash if built from source).
+      placeholder: "1.2.0"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system and graphics backend
+      options:
+        - Linux (Vulkan)
+        - macOS (Metal)
+        - Windows (Direct3D 12)
+        - Other
+    validations:
+      required: true
+
+  - type: dropdown
+    id: engine
+    attributes:
+      label: Simulation engine
+      options:
+        - Nodalys
+        - ngspice
+        - Both
+        - Not applicable (UI only)
+    validations:
+      required: true
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Describe the bug clearly, including any error or warning text from the status bar.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open example or schematic...
+        2. Run analysis...
+        3. Observe...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+
+  - type: textarea
+    id: schematic
+    attributes:
+      label: Minimal schematic, netlist, or screenshots
+      description: Attach a minimal `.imcsim` file, paste a SPICE netlist, or drag screenshots here if applicable.

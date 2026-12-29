@@ -841,6 +841,62 @@ constexpr auto EXAMPLES = std::to_array<Example>({
             "response.",
         .FileName = "guitar_analog_delay_pedal.imcsim",
     },
+    {
+        .Title = "Guitar BBD flanger pedal",
+        .Group = "Audio",
+        .Description =
+            "A 9 V analog bucket-brigade flanger pedal inspired by the Boss BF-2: a 2SC1815 NPN emitter-follower "
+            "input buffer, a JRC4558 anti-aliasing low-pass and resonance feedback summer, a 1024-stage custom Boss "
+            "BF-2 style BBD (40-400 kHz, 1.28-12.8 ms) in internal VCO mode with a clock-cancel trimpot (RV5), a "
+            "JRC4558 reconstruction low-pass filter and "
+            "phase inverter driving an SPDT Positive/Negative phase selector (SW2), a 1:1 dry/wet output summer "
+            "(JRC4558), and an LM358 triangle LFO with Rate (RV1), Depth (RV2), Manual delay bias (RV3), Resonance "
+            "(RV4), and Filter Matrix switch (SW1, Throw B freezes CV at MANUAL_CV). Runs natively on Nodalys: run "
+            "the transient to hear the modulated flanger sweep (or export WAV / Listen), or run the AC sweep to "
+            "compare positive and negative comb-filter notches on OUT.",
+        .FileName = "guitar_flanger_pedal.imcsim",
+    },
+    {
+        .Title = "Guitar phaser pedal (MXR Phase 90)",
+        .Group = "Audio",
+        .Description =
+            "A 9 V single-supply 4-stage JFET all-pass phaser inspired by the MXR Phase 90: a TL072 input buffer, "
+            "a switchable feedback summer (SW2, closed = Block Logo, open = Script Logo), four TL072 all-pass stages "
+            "modulated by matched 2N5952 JFETs, an SPDT Phase 90 / Phase 45 selector (SW1, 4 stages / 2 notches vs "
+            "2 stages / 1 notch), a 1:1 dry/wet summing mixer (TL072), and a TL062 triangle LFO with a reverse-log "
+            "Speed potentiometer (RV1), 2N5088 emitter follower, and 5.1 V Zener-regulated Bias trimpot (RV2). "
+            "Runs natively on Nodalys: run the transient to hear the swept phaser notches (or export WAV / Listen), "
+            "or run the AC sweep to inspect Phase 90 and Phase 45 notches on OUT.",
+        .FileName = "guitar_phaser_pedal.imcsim",
+    },
+    {
+        .Title = "Guitar 7-band graphic EQ pedal (Boss GE-7)",
+        .Group = "Audio",
+        .Description =
+            "A 7-band active gyrator graphic EQ inspired by the Boss GE-7 with selectable 9 V / 18 V internal "
+            "charge-pump headroom: a 1N5817 reverse-polarity Schottky diode, a TC1044SCPA voltage doubler with "
+            "18 V Zener rail protection and an SPDT 18 V / 9 V selector (SW1), a 2N5088 + TL072 input buffer, a "
+            "TL072 differential EQ bridge summer, six active gyrator bands (100 Hz, 200 Hz, 400 Hz, 800 Hz, 1.6 kHz, "
+            "3.2 kHz), a 6.4 kHz passive RC shelf, and an active Master Level stage (RV8, TL072, 2N5088). Default "
+            "faders form a classic V curve; centering all faders at 0.5 yields a flat 0 dB response. Runs natively "
+            "on Nodalys: run the AC sweep to inspect the EQ curve, or run the transient to compare 18 V vs 9 V "
+            "headroom on OUT.",
+        .FileName = "guitar_graphic_eq_pedal.imcsim",
+    },
+    {
+        .Title = "Guitar OTA compressor pedal (Ross/Dyna Comp)",
+        .Group = "Audio",
+        .Description =
+            "A 9 V single-supply closed-loop OTA compressor inspired by the Ross and MXR Dyna Comp: a 1N5817 "
+            "reverse-polarity Schottky diode and RC-filtered 4.5 V reference (VREF), a 2N5089 emitter-follower input "
+            "buffer, an input attenuator keeping the differential swing inside the linear range of a native LM13700 "
+            "OTA core (U1), a 2N5089 recovery buffer, a closed-loop feedback sidechain envelope detector with Sustain "
+            "(RV1), Attack (RV3), 1N4148 clamp/rectifier diodes and a 2N5089 shunt controlling I_ABC with a minimum "
+            "bias trickle floor, a logarithmic Level pot (RV2), a linear dry/wet Blend control (RV4), and a TL072 "
+            "output buffer. Runs natively on Nodalys: run the transient to inspect envelope compression on OUT and "
+            "I_ABC (or export WAV / Listen), or sweep input amplitude and adjust RV1-RV4 live.",
+        .FileName = "guitar_ota_compressor_pedal.imcsim",
+    },
 });
 
 } // namespace

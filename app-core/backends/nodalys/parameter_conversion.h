@@ -11,14 +11,19 @@
 #include "circuit/components/bbd.h"
 #include "circuit/components/bbd_clock_driver.h"
 #include "circuit/components/bjt.h"
+#include "circuit/components/charge_pump.h"
 #include "circuit/components/clock.h"
+#include "circuit/components/compander.h"
+#include "circuit/components/comparator.h"
 #include "circuit/components/diac.h"
 #include "circuit/components/diode.h"
 #include "circuit/components/fuse.h"
 #include "circuit/components/igbt.h"
 #include "circuit/components/jfet.h"
+#include "circuit/components/linear_regulator.h"
 #include "circuit/components/mosfet.h"
 #include "circuit/components/op_amp.h"
+#include "circuit/components/ota.h"
 #include "circuit/components/pentode.h"
 #include "circuit/components/rf_block.h"
 #include "circuit/components/source.h"
@@ -75,6 +80,19 @@ Nodalys::BoyleOpAmpParameters ToNodalys(const OpAmpParameters &parameters);
 // Bucket-brigade delay lines
 Nodalys::BbdParameters ToNodalysBbdParameters(const BbdParameters &parameters);
 Nodalys::BbdClockDriverParameters ToNodalysBbdClockDriverParameters(const BbdClockDriverParameters &parameters);
+
+// Audio companders
+Nodalys::CompanderParameters ToNodalysCompanderParameters(const CompanderParameters &parameters);
+
+// Operational transconductance amplifiers
+Nodalys::OtaParameters ToNodalysOtaParameters(const OtaParameters &parameters);
+
+// Analog voltage comparators
+Nodalys::ComparatorParameters ToNodalysComparatorParameters(const ComparatorParameters &parameters);
+
+// Power management
+Nodalys::LinearRegulatorParameters ToNodalysLinearRegulatorParameters(const LinearRegulatorParameters &parameters);
+Nodalys::ChargePumpParameters ToNodalysChargePumpParameters(const ChargePumpParameters &parameters);
 
 // Vacuum tubes
 Nodalys::PentodeParameters ToNodalys(const PentodeParameters &parameters);

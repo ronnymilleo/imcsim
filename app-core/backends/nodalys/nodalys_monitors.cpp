@@ -26,7 +26,7 @@ constexpr std::string_view SWITCH_RESISTOR_PREFIX = "R-";
 std::set<std::string> FindSwitchElements(const Circuit &circuit) {
     std::set<std::string> elements;
     for (const Component *part : CollectParts(circuit)) {
-        if (IsSwitch(part->GetType())) {
+        if (IsSwitch(part->GetType()) && !static_cast<const Switch *>(part)->HasTimedWindow()) {
             elements.insert(std::format("{}{}", SWITCH_RESISTOR_PREFIX, part->GetName()));
         }
     }

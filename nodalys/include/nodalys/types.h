@@ -8,6 +8,11 @@
 
 #include "nodalys/bbd_clock_types.h"
 #include "nodalys/bbd_types.h"
+#include "nodalys/charge_pump_types.h"
+#include "nodalys/compander_types.h"
+#include "nodalys/comparator_types.h"
+#include "nodalys/linear_regulator_types.h"
+#include "nodalys/ota_types.h"
 #include "nodalys/semiconductor_types.h"
 #include "nodalys/vacuum_tube_types.h"
 #include "nodalys/waveform_types.h"

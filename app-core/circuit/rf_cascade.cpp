@@ -6,6 +6,7 @@
 #include "circuit/rf_cascade.h"
 
 #include "circuit/circuit.h"
+#include "circuit/components/changeover_switch.h"
 #include "circuit/components/component.h"
 #include "circuit/components/rf_block.h"
 #include "circuit/decibels.h"
@@ -205,14 +206,16 @@ std::unordered_map<int, std::vector<int>> BuildSignalAdjacency(const Circuit &ci
         const ComponentType type = entry.Part->GetType();
         if (IsTwoTerminalSignalPart(type) && entry.Nodes.size() >= 2) {
             AddUndirectedSignalEdge(adjacency, entry.Nodes[0], entry.Nodes[1]);
-        } else if (type == ComponentType::SPDT && entry.Nodes.size() >= 3) {
-            AddUndirectedSignalEdge(adjacency, entry.Nodes[0], entry.Nodes[1]);
-            AddUndirectedSignalEdge(adjacency, entry.Nodes[0], entry.Nodes[2]);
-        } else if (type == ComponentType::DPDT && entry.Nodes.size() >= 6) {
-            AddUndirectedSignalEdge(adjacency, entry.Nodes[0], entry.Nodes[1]);
-            AddUndirectedSignalEdge(adjacency, entry.Nodes[0], entry.Nodes[2]);
-            AddUndirectedSignalEdge(adjacency, entry.Nodes[3], entry.Nodes[4]);
-            AddUndirectedSignalEdge(adjacency, entry.Nodes[3], entry.Nodes[5]);
+        } else if (IsChangeoverSwitch(type)) {
+            const auto &changeover = static_cast<const ChangeoverSwitch &>(*entry.Part);
+            const ChangeoverPosition position = changeover.GetPosition();
+            for (const ChangeoverBranch &branch : GetChangeoverBranches(type)) {
+                const bool is_closed = branch.IsThrowB ? (position == ChangeoverPosition::THROW_B)
+                                                       : (position == ChangeoverPosition::THROW_A);
+                if (is_closed && entry.Nodes.size() > branch.FirstNode && entry.Nodes.size() > branch.SecondNode) {
+                    AddUndirectedSignalEdge(adjacency, entry.Nodes[branch.FirstNode], entry.Nodes[branch.SecondNode]);
+                }
+            }
         } else if (type == ComponentType::TRANSMISSION_LINE && entry.Nodes.size() >= 3) {
             AddUndirectedSignalEdge(adjacency, entry.Nodes[0], entry.Nodes[2]);
         }

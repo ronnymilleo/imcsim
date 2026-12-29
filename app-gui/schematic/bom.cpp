@@ -10,17 +10,22 @@
 #include "circuit/components/bbd_clock_driver.h"
 #include "circuit/components/behavioral_source.h"
 #include "circuit/components/bjt.h"
+#include "circuit/components/charge_pump.h"
 #include "circuit/components/clock.h"
+#include "circuit/components/compander.h"
+#include "circuit/components/comparator.h"
 #include "circuit/components/component.h"
 #include "circuit/components/diac.h"
 #include "circuit/components/diode.h"
 #include "circuit/components/fuse.h"
 #include "circuit/components/igbt.h"
 #include "circuit/components/jfet.h"
+#include "circuit/components/linear_regulator.h"
 #include "circuit/components/logic_input.h"
 #include "circuit/components/logic_part.h"
 #include "circuit/components/mosfet.h"
 #include "circuit/components/op_amp.h"
+#include "circuit/components/ota.h"
 #include "circuit/components/pentode.h"
 #include "circuit/components/potentiometer.h"
 #include "circuit/components/relay.h"
@@ -92,6 +97,7 @@ bool IsBomComponent(const Core::ComponentType type) {
     case Core::ComponentType::OP_AMP:
     case Core::ComponentType::SUBCIRCUIT:
     case Core::ComponentType::POTENTIOMETER:
+    case Core::ComponentType::DUAL_POTENTIOMETER:
     case Core::ComponentType::SWITCH:
     case Core::ComponentType::PUSH_BUTTON:
     case Core::ComponentType::V_SWITCH:
@@ -128,10 +134,16 @@ bool IsBomComponent(const Core::ComponentType type) {
     case Core::ComponentType::PJF:
     case Core::ComponentType::SPDT:
     case Core::ComponentType::DPDT:
+    case Core::ComponentType::TPDT:
     case Core::ComponentType::TRIODE:
     case Core::ComponentType::PENTODE:
     case Core::ComponentType::BBD:
     case Core::ComponentType::BBD_CLOCK_DRIVER:
+    case Core::ComponentType::COMPANDER:
+    case Core::ComponentType::OTA:
+    case Core::ComponentType::COMPARATOR:
+    case Core::ComponentType::LINEAR_REGULATOR:
+    case Core::ComponentType::CHARGE_PUMP:
         return true;
     default:
         return false;
@@ -172,7 +184,8 @@ std::string FormatValueOrModel(const Core::Component &component) {
     case Core::ComponentType::CAPACITOR:
     case Core::ComponentType::INDUCTOR:
         return GetValueLabel(component);
-    case Core::ComponentType::POTENTIOMETER: {
+    case Core::ComponentType::POTENTIOMETER:
+    case Core::ComponentType::DUAL_POTENTIOMETER: {
         const auto &pot = static_cast<const Core::Potentiometer &>(component);
         return std::format("{} {}", GetValueLabel(component), Core::GetPotentiometerTaperLabel(pot.GetTaper()));
     }
@@ -217,6 +230,16 @@ std::string FormatValueOrModel(const Core::Component &component) {
         return FormatModeledPart<Core::Bbd>(component);
     case Core::ComponentType::BBD_CLOCK_DRIVER:
         return FormatModeledPart<Core::BbdClockDriver>(component);
+    case Core::ComponentType::COMPANDER:
+        return FormatModeledPart<Core::Compander>(component);
+    case Core::ComponentType::OTA:
+        return FormatModeledPart<Core::Ota>(component);
+    case Core::ComponentType::COMPARATOR:
+        return FormatModeledPart<Core::Comparator>(component);
+    case Core::ComponentType::LINEAR_REGULATOR:
+        return FormatModeledPart<Core::LinearRegulator>(component);
+    case Core::ComponentType::CHARGE_PUMP:
+        return FormatModeledPart<Core::ChargePump>(component);
     case Core::ComponentType::OP_AMP: {
         const auto &op_amp = static_cast<const Core::OpAmp &>(component);
         std::string model = op_amp.GetModelName();
@@ -297,6 +320,7 @@ std::string FormatValueOrModel(const Core::Component &component) {
     case Core::ComponentType::PUSH_BUTTON:
     case Core::ComponentType::SPDT:
     case Core::ComponentType::DPDT:
+    case Core::ComponentType::TPDT:
     case Core::ComponentType::GROUND:
     case Core::ComponentType::NET_LABEL:
     case Core::ComponentType::BUS_TAP:

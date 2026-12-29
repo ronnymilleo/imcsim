@@ -6,16 +6,86 @@
 #include "windows/part_editor.h"
 
 #include "base/theme.h"
+#include "circuit/components/potentiometer.h"
 #include "schematic/element_factory.h"
 #include "schematic/live_input.h"
 #include "schematic/part_properties.h"
 #include "windows/part_editor_dependent_sources.h"
 #include <algorithm>
+#include <array>
 #include <format>
 #include <string_view>
 #include <utility>
 
 namespace GUI {
+
+namespace {
+
+struct ModeledPartDrawer {
+    bool (*Matches)(Core::ComponentType);
+    void (*Draw)(Core::Component &, ModelFields &, Schematic &);
+};
+
+constexpr std::array<ModeledPartDrawer, 14> MODELED_PART_DRAWERS = {{
+    {Core::IsDiode,
+     [](Core::Component &component, ModelFields &fields, Schematic &schematic) {
+         DrawDiode(static_cast<Core::Diode &>(component), fields, schematic);
+     }},
+    {Core::IsBJT,
+     [](Core::Component &component, ModelFields &fields, Schematic &schematic) {
+         DrawBJT(static_cast<Core::BJT &>(component), fields, schematic);
+     }},
+    {Core::IsMOSFET,
+     [](Core::Component &component, ModelFields &fields, Schematic &schematic) {
+         DrawMOSFET(static_cast<Core::MOSFET &>(component), fields, schematic);
+     }},
+    {Core::IsJFET,
+     [](Core::Component &component, ModelFields &fields, Schematic &schematic) {
+         DrawJFET(static_cast<Core::JFET &>(component), fields, schematic);
+     }},
+    {Core::IsIGBT,
+     [](Core::Component &component, ModelFields &fields, Schematic &schematic) {
+         DrawIGBT(static_cast<Core::IGBT &>(component), fields, schematic);
+     }},
+    {Core::IsTriode,
+     [](Core::Component &component, ModelFields &fields, Schematic &schematic) {
+         DrawTriode(static_cast<Core::Triode &>(component), fields, schematic);
+     }},
+    {Core::IsPentode,
+     [](Core::Component &component, ModelFields &fields, Schematic &schematic) {
+         DrawPentode(static_cast<Core::Pentode &>(component), fields, schematic);
+     }},
+    {Core::IsBbd,
+     [](Core::Component &component, ModelFields &fields, Schematic &schematic) {
+         DrawBbd(static_cast<Core::Bbd &>(component), fields, schematic);
+     }},
+    {Core::IsBbdClockDriver,
+     [](Core::Component &component, ModelFields &fields, Schematic &schematic) {
+         DrawBbdClockDriver(static_cast<Core::BbdClockDriver &>(component), fields, schematic);
+     }},
+    {Core::IsCompander,
+     [](Core::Component &component, ModelFields &fields, Schematic &schematic) {
+         DrawCompander(static_cast<Core::Compander &>(component), fields, schematic);
+     }},
+    {Core::IsOta,
+     [](Core::Component &component, ModelFields &fields, Schematic &schematic) {
+         DrawOta(static_cast<Core::Ota &>(component), fields, schematic);
+     }},
+    {Core::IsComparator,
+     [](Core::Component &component, ModelFields &fields, Schematic &schematic) {
+         DrawComparator(static_cast<Core::Comparator &>(component), fields, schematic);
+     }},
+    {Core::IsLinearRegulator,
+     [](Core::Component &component, ModelFields &fields, Schematic &schematic) {
+         DrawLinearRegulator(static_cast<Core::LinearRegulator &>(component), fields, schematic);
+     }},
+    {Core::IsChargePump,
+     [](Core::Component &component, ModelFields &fields, Schematic &schematic) {
+         DrawChargePump(static_cast<Core::ChargePump &>(component), fields, schematic);
+     }},
+}};
+
+} // namespace
 
 /**
  * @brief   Creates the editor for a schematic.
@@ -238,7 +308,7 @@ void PartEditor::DrawValuedPart(Core::Component &component) {
         ImGui::TextDisabled("The node starts a transient at this voltage; other analyses ignore it");
     } else if (type == Core::ComponentType::NODESET) {
         ImGui::TextDisabled("A guess the operating point starts from, not a held voltage");
-    } else if (type == Core::ComponentType::POTENTIOMETER) {
+    } else if (Core::IsPotentiometer(type)) {
         DrawWiper(static_cast<Core::Potentiometer &>(component), *m_Schematic);
     } else if (component.SupportsInitialCondition()) {
         DrawInitialCondition(component, m_Passives, *m_Schematic);
@@ -250,30 +320,17 @@ void PartEditor::DrawValuedPart(Core::Component &component) {
  */
 bool PartEditor::DrawModeledPart(Core::Component &component) {
     const Core::ComponentType type = component.GetType();
-    if (Core::IsDiode(type)) {
-        DrawDiode(static_cast<Core::Diode &>(component), m_Models, *m_Schematic);
-    } else if (Core::IsBJT(type)) {
-        DrawBJT(static_cast<Core::BJT &>(component), m_Models, *m_Schematic);
-    } else if (Core::IsMOSFET(type)) {
-        DrawMOSFET(static_cast<Core::MOSFET &>(component), m_Models, *m_Schematic);
-    } else if (Core::IsJFET(type)) {
-        DrawJFET(static_cast<Core::JFET &>(component), m_Models, *m_Schematic);
-    } else if (Core::IsIGBT(type)) {
-        DrawIGBT(static_cast<Core::IGBT &>(component), m_Models, *m_Schematic);
-    } else if (Core::IsTriode(type)) {
-        DrawTriode(static_cast<Core::Triode &>(component), m_Models, *m_Schematic);
-    } else if (Core::IsPentode(type)) {
-        DrawPentode(static_cast<Core::Pentode &>(component), m_Models, *m_Schematic);
-    } else if (Core::IsBbd(type)) {
-        DrawBbd(static_cast<Core::Bbd &>(component), m_Models, *m_Schematic);
-    } else if (Core::IsBbdClockDriver(type)) {
-        DrawBbdClockDriver(static_cast<Core::BbdClockDriver &>(component), m_Models, *m_Schematic);
-    } else if (type == Core::ComponentType::OP_AMP) {
+    if (type == Core::ComponentType::OP_AMP) {
         DrawOpAmp(static_cast<Core::OpAmp &>(component), m_Models, m_Value, *m_Schematic);
-    } else {
-        return false;
+        return true;
     }
-    return true;
+    for (const ModeledPartDrawer &drawer : MODELED_PART_DRAWERS) {
+        if (drawer.Matches(type)) {
+            drawer.Draw(component, m_Models, *m_Schematic);
+            return true;
+        }
+    }
+    return false;
 }
 
 /**
@@ -308,7 +365,7 @@ bool PartEditor::DrawSettingPart(Core::Component &component) {
 bool PartEditor::DrawSwitchingPart(Core::Component &component) {
     const Core::ComponentType type = component.GetType();
     if (Core::IsSwitch(type)) {
-        DrawSwitch(static_cast<Core::Switch &>(component), *m_Schematic);
+        DrawSwitch(static_cast<Core::Switch &>(component), m_Electromechanical, *m_Schematic);
     } else if (Core::IsChangeoverSwitch(type)) {
         DrawChangeoverSwitch(static_cast<Core::ChangeoverSwitch &>(component), *m_Schematic);
     } else if (type == Core::ComponentType::V_SWITCH) {

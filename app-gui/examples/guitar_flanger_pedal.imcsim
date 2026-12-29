@@ -1,0 +1,2284 @@
+{
+  "format": "imcsim-schematic",
+  "version": 1,
+  "elements": [
+    {
+      "type": "VCC",
+      "name": "V1",
+      "value": 9.0,
+      "x": 4,
+      "y": 4,
+      "rotation": 0
+    },
+    {
+      "type": "NetLabel",
+      "net": "VDD",
+      "x": 7,
+      "y": 4,
+      "rotation": 0
+    },
+    {
+      "type": "Resistor",
+      "name": "R1",
+      "value": 4700.0,
+      "x": 4,
+      "y": 7,
+      "rotation": 90
+    },
+    {
+      "type": "Resistor",
+      "name": "R2",
+      "value": 4700.0,
+      "x": 4,
+      "y": 11,
+      "rotation": 90
+    },
+    {
+      "type": "Ground",
+      "x": 4,
+      "y": 13,
+      "rotation": 0
+    },
+    {
+      "type": "Capacitor",
+      "name": "C1",
+      "value": 0.00047,
+      "x": 10,
+      "y": 11,
+      "rotation": 90
+    },
+    {
+      "type": "Ground",
+      "x": 10,
+      "y": 13,
+      "rotation": 0
+    },
+    {
+      "type": "NetLabel",
+      "net": "VREF",
+      "x": 7,
+      "y": 9,
+      "rotation": 0
+    },
+    {
+      "type": "VoltageSource",
+      "name": "Vin1",
+      "source": "AC",
+      "value": 0.0,
+      "amplitude": 0.25,
+      "frequency": 440.0,
+      "offset": 0.0,
+      "ac_magnitude": 1.0,
+      "x": 4,
+      "y": 21,
+      "rotation": 90
+    },
+    {
+      "type": "Ground",
+      "x": 4,
+      "y": 23,
+      "rotation": 0
+    },
+    {
+      "type": "NetLabel",
+      "net": "IN",
+      "x": 6,
+      "y": 19,
+      "rotation": 0
+    },
+    {
+      "type": "Resistor",
+      "name": "R3",
+      "value": 1000000.0,
+      "x": 8,
+      "y": 21,
+      "rotation": 90
+    },
+    {
+      "type": "Ground",
+      "x": 8,
+      "y": 23,
+      "rotation": 0
+    },
+    {
+      "type": "NetLabel",
+      "net": "IN",
+      "x": 15,
+      "y": 13,
+      "rotation": 270
+    },
+    {
+      "type": "Capacitor",
+      "name": "C2",
+      "value": 1e-07,
+      "x": 18,
+      "y": 13,
+      "rotation": 0
+    },
+    {
+      "type": "Resistor",
+      "name": "R4",
+      "value": 470000.0,
+      "x": 22,
+      "y": 9,
+      "rotation": 90
+    },
+    {
+      "type": "NetLabel",
+      "net": "VREF",
+      "x": 22,
+      "y": 6,
+      "rotation": 0
+    },
+    {
+      "type": "NPN",
+      "name": "Q1",
+      "model": "2SC1815",
+      "x": 26,
+      "y": 13,
+      "rotation": 0
+    },
+    {
+      "type": "NetLabel",
+      "net": "VDD",
+      "x": 27,
+      "y": 9,
+      "rotation": 0
+    },
+    {
+      "type": "Resistor",
+      "name": "R5",
+      "value": 10000.0,
+      "x": 27,
+      "y": 17,
+      "rotation": 90
+    },
+    {
+      "type": "Ground",
+      "x": 27,
+      "y": 19,
+      "rotation": 0
+    },
+    {
+      "type": "NetLabel",
+      "net": "DRY",
+      "x": 30,
+      "y": 15,
+      "rotation": 0
+    },
+    {
+      "type": "NetLabel",
+      "net": "DRY",
+      "x": 35,
+      "y": 15,
+      "rotation": 270
+    },
+    {
+      "type": "Capacitor",
+      "name": "C3",
+      "value": 1e-05,
+      "x": 38,
+      "y": 15,
+      "rotation": 0
+    },
+    {
+      "type": "Resistor",
+      "name": "R6",
+      "value": 10000.0,
+      "x": 42,
+      "y": 15,
+      "rotation": 0
+    },
+    {
+      "type": "Capacitor",
+      "name": "C13",
+      "value": 1e-05,
+      "x": 38,
+      "y": 22,
+      "rotation": 0
+    },
+    {
+      "type": "NetLabel",
+      "net": "WET_SEL",
+      "x": 35,
+      "y": 22,
+      "rotation": 270
+    },
+    {
+      "type": "Potentiometer",
+      "name": "RV4",
+      "value": 20000.0,
+      "wiper": 0.6,
+      "taper": "linear",
+      "x": 42,
+      "y": 24,
+      "rotation": 270
+    },
+    {
+      "type": "NetLabel",
+      "net": "VREF",
+      "x": 42,
+      "y": 27,
+      "rotation": 180
+    },
+    {
+      "type": "Resistor",
+      "name": "R21",
+      "value": 15000.0,
+      "x": 45,
+      "y": 24,
+      "rotation": 0
+    },
+    {
+      "type": "NetLabel",
+      "net": "U1_SUM",
+      "x": 51,
+      "y": 24,
+      "rotation": 0
+    },
+    {
+      "type": "OpAmp",
+      "name": "U1",
+      "model": "JRC4558",
+      "x": 50,
+      "y": 16,
+      "rotation": 0
+    },
+    {
+      "type": "NetLabel",
+      "net": "VREF",
+      "x": 45,
+      "y": 17,
+      "rotation": 270
+    },
+    {
+      "type": "NetLabel",
+      "net": "VDD",
+      "x": 50,
+      "y": 13,
+      "rotation": 0
+    },
+    {
+      "type": "Ground",
+      "x": 50,
+      "y": 19,
+      "rotation": 0
+    },
+    {
+      "type": "Resistor",
+      "name": "R7",
+      "value": 10000.0,
+      "x": 50,
+      "y": 9,
+      "rotation": 0
+    },
+    {
+      "type": "Capacitor",
+      "name": "C4",
+      "value": 2.2e-09,
+      "x": 50,
+      "y": 6,
+      "rotation": 0
+    },
+    {
+      "type": "NetLabel",
+      "net": "U1_SUM",
+      "x": 44,
+      "y": 13,
+      "rotation": 270
+    },
+    {
+      "type": "Capacitor",
+      "name": "C5",
+      "value": 1e-05,
+      "x": 56,
+      "y": 16,
+      "rotation": 0
+    },
+    {
+      "type": "Resistor",
+      "name": "R8",
+      "value": 18000.0,
+      "x": 59,
+      "y": 12,
+      "rotation": 90
+    },
+    {
+      "type": "NetLabel",
+      "net": "VREF",
+      "x": 59,
+      "y": 9,
+      "rotation": 0
+    },
+    {
+      "type": "BBD",
+      "name": "U2",
+      "model": "Custom",
+      "parameters": {
+        "stages": 1024,
+        "clock_mode": "internal_vco",
+        "min_clock_hz": 40000.0,
+        "max_clock_hz": 400000.0,
+        "ctrl_min_v": 0.0,
+        "ctrl_max_v": 5.0
+      },
+      "x": 64,
+      "y": 17,
+      "rotation": 0
+    },
+    {
+      "type": "NetLabel",
+      "net": "CV",
+      "x": 59,
+      "y": 18,
+      "rotation": 270
+    },
+    {
+      "type": "NetLabel",
+      "net": "VDD",
+      "x": 64,
+      "y": 12,
+      "rotation": 0
+    },
+    {
+      "type": "Ground",
+      "x": 64,
+      "y": 21,
+      "rotation": 0
+    },
+    {
+      "type": "Potentiometer",
+      "name": "RV5",
+      "value": 10000.0,
+      "wiper": 0.5,
+      "taper": "linear",
+      "x": 70,
+      "y": 17,
+      "rotation": 90
+    },
+    {
+      "type": "Capacitor",
+      "name": "C6",
+      "value": 1e-05,
+      "x": 74,
+      "y": 17,
+      "rotation": 0
+    },
+    {
+      "type": "Resistor",
+      "name": "R9",
+      "value": 6200.0,
+      "x": 78,
+      "y": 17,
+      "rotation": 0
+    },
+    {
+      "type": "OpAmp",
+      "name": "U3",
+      "model": "JRC4558",
+      "x": 84,
+      "y": 18,
+      "rotation": 0
+    },
+    {
+      "type": "NetLabel",
+      "net": "VREF",
+      "x": 79,
+      "y": 19,
+      "rotation": 270
+    },
+    {
+      "type": "NetLabel",
+      "net": "VDD",
+      "x": 84,
+      "y": 15,
+      "rotation": 0
+    },
+    {
+      "type": "Ground",
+      "x": 84,
+      "y": 21,
+      "rotation": 0
+    },
+    {
+      "type": "Resistor",
+      "name": "R10",
+      "value": 10000.0,
+      "x": 84,
+      "y": 11,
+      "rotation": 0
+    },
+    {
+      "type": "Capacitor",
+      "name": "C7",
+      "value": 2.2e-09,
+      "x": 84,
+      "y": 8,
+      "rotation": 0
+    },
+    {
+      "type": "NetLabel",
+      "net": "WET_POS",
+      "x": 90,
+      "y": 18,
+      "rotation": 0
+    },
+    {
+      "type": "NetLabel",
+      "net": "WET_POS",
+      "x": 93,
+      "y": 18,
+      "rotation": 270
+    },
+    {
+      "type": "Resistor",
+      "name": "R11",
+      "value": 10000.0,
+      "x": 96,
+      "y": 18,
+      "rotation": 0
+    },
+    {
+      "type": "OpAmp",
+      "name": "U4",
+      "model": "JRC4558",
+      "x": 102,
+      "y": 19,
+      "rotation": 0
+    },
+    {
+      "type": "NetLabel",
+      "net": "VREF",
+      "x": 97,
+      "y": 20,
+      "rotation": 270
+    },
+    {
+      "type": "NetLabel",
+      "net": "VDD",
+      "x": 102,
+      "y": 16,
+      "rotation": 0
+    },
+    {
+      "type": "Ground",
+      "x": 102,
+      "y": 22,
+      "rotation": 0
+    },
+    {
+      "type": "Resistor",
+      "name": "R12",
+      "value": 10000.0,
+      "x": 102,
+      "y": 12,
+      "rotation": 0
+    },
+    {
+      "type": "NetLabel",
+      "net": "WET_NEG",
+      "x": 109,
+      "y": 19,
+      "rotation": 0
+    },
+    {
+      "type": "SPDT",
+      "name": "SW2",
+      "throw_b": false,
+      "x": 74,
+      "y": 33,
+      "rotation": 180
+    },
+    {
+      "type": "NetLabel",
+      "net": "WET_POS",
+      "x": 70,
+      "y": 34,
+      "rotation": 270
+    },
+    {
+      "type": "NetLabel",
+      "net": "WET_NEG",
+      "x": 70,
+      "y": 32,
+      "rotation": 270
+    },
+    {
+      "type": "NetLabel",
+      "net": "WET_SEL",
+      "x": 78,
+      "y": 33,
+      "rotation": 0
+    },
+    {
+      "type": "Capacitor",
+      "name": "C8",
+      "value": 1e-05,
+      "x": 85,
+      "y": 29,
+      "rotation": 0
+    },
+    {
+      "type": "NetLabel",
+      "net": "DRY",
+      "x": 82,
+      "y": 29,
+      "rotation": 270
+    },
+    {
+      "type": "Resistor",
+      "name": "R13",
+      "value": 10000.0,
+      "x": 89,
+      "y": 29,
+      "rotation": 0
+    },
+    {
+      "type": "Capacitor",
+      "name": "C9",
+      "value": 1e-05,
+      "x": 85,
+      "y": 33,
+      "rotation": 0
+    },
+    {
+      "type": "NetLabel",
+      "net": "WET_SEL",
+      "x": 82,
+      "y": 33,
+      "rotation": 270
+    },
+    {
+      "type": "Resistor",
+      "name": "R14",
+      "value": 10000.0,
+      "x": 89,
+      "y": 33,
+      "rotation": 0
+    },
+    {
+      "type": "OpAmp",
+      "name": "U5",
+      "model": "JRC4558",
+      "x": 96,
+      "y": 34,
+      "rotation": 0
+    },
+    {
+      "type": "NetLabel",
+      "net": "VREF",
+      "x": 91,
+      "y": 35,
+      "rotation": 270
+    },
+    {
+      "type": "NetLabel",
+      "net": "VDD",
+      "x": 96,
+      "y": 31,
+      "rotation": 0
+    },
+    {
+      "type": "Ground",
+      "x": 96,
+      "y": 37,
+      "rotation": 0
+    },
+    {
+      "type": "Resistor",
+      "name": "R15",
+      "value": 10000.0,
+      "x": 96,
+      "y": 27,
+      "rotation": 0
+    },
+    {
+      "type": "Capacitor",
+      "name": "C10",
+      "value": 4.7e-08,
+      "x": 102,
+      "y": 34,
+      "rotation": 0
+    },
+    {
+      "type": "Resistor",
+      "name": "R16",
+      "value": 100000.0,
+      "x": 106,
+      "y": 36,
+      "rotation": 90
+    },
+    {
+      "type": "Ground",
+      "x": 106,
+      "y": 38,
+      "rotation": 0
+    },
+    {
+      "type": "NetLabel",
+      "net": "OUT",
+      "x": 109,
+      "y": 34,
+      "rotation": 0
+    },
+    {
+      "type": "OpAmp",
+      "name": "U6",
+      "model": "LM358",
+      "x": 16,
+      "y": 35,
+      "rotation": 0
+    },
+    {
+      "type": "NetLabel",
+      "net": "VREF",
+      "x": 11,
+      "y": 34,
+      "rotation": 270
+    },
+    {
+      "type": "NetLabel",
+      "net": "VDD",
+      "x": 16,
+      "y": 32,
+      "rotation": 0
+    },
+    {
+      "type": "Ground",
+      "x": 16,
+      "y": 38,
+      "rotation": 0
+    },
+    {
+      "type": "Resistor",
+      "name": "R17",
+      "value": 100000.0,
+      "x": 16,
+      "y": 41,
+      "rotation": 0
+    },
+    {
+      "type": "Resistor",
+      "name": "R18",
+      "value": 68000.0,
+      "x": 9,
+      "y": 36,
+      "rotation": 0
+    },
+    {
+      "type": "Resistor",
+      "name": "R19",
+      "value": 100000.0,
+      "x": 23,
+      "y": 35,
+      "rotation": 0
+    },
+    {
+      "type": "Potentiometer",
+      "name": "RV1",
+      "value": 1000000.0,
+      "wiper": 0.2,
+      "taper": "linear",
+      "x": 28,
+      "y": 35,
+      "rotation": 0
+    },
+    {
+      "type": "OpAmp",
+      "name": "U7",
+      "model": "LM358",
+      "x": 36,
+      "y": 36,
+      "rotation": 0
+    },
+    {
+      "type": "InitialVoltage",
+      "value": 4.5,
+      "x": 40,
+      "y": 36,
+      "rotation": 0
+    },
+    {
+      "type": "NetLabel",
+      "net": "VREF",
+      "x": 31,
+      "y": 37,
+      "rotation": 270
+    },
+    {
+      "type": "NetLabel",
+      "net": "VDD",
+      "x": 36,
+      "y": 33,
+      "rotation": 0
+    },
+    {
+      "type": "Ground",
+      "x": 36,
+      "y": 39,
+      "rotation": 0
+    },
+    {
+      "type": "Capacitor",
+      "name": "C11",
+      "value": 1e-06,
+      "x": 36,
+      "y": 30,
+      "rotation": 0
+    },
+    {
+      "type": "Resistor",
+      "name": "R20",
+      "value": 10000000.0,
+      "x": 36,
+      "y": 27,
+      "rotation": 0
+    },
+    {
+      "type": "Potentiometer",
+      "name": "RV2",
+      "value": 50000.0,
+      "wiper": 0.8,
+      "taper": "linear",
+      "x": 44,
+      "y": 38,
+      "rotation": 90
+    },
+    {
+      "type": "NetLabel",
+      "net": "VREF",
+      "x": 44,
+      "y": 34,
+      "rotation": 0
+    },
+    {
+      "type": "NetLabel",
+      "net": "LFO_MOD",
+      "x": 48,
+      "y": 38,
+      "rotation": 0
+    },
+    {
+      "type": "Resistor",
+      "name": "R23",
+      "value": 39000.0,
+      "x": 52,
+      "y": 29,
+      "rotation": 90
+    },
+    {
+      "type": "NetLabel",
+      "net": "VDD",
+      "x": 52,
+      "y": 26,
+      "rotation": 0
+    },
+    {
+      "type": "Potentiometer",
+      "name": "RV3",
+      "value": 50000.0,
+      "wiper": 0.35,
+      "taper": "linear",
+      "x": 52,
+      "y": 33,
+      "rotation": 270
+    },
+    {
+      "type": "Ground",
+      "x": 52,
+      "y": 36,
+      "rotation": 0
+    },
+    {
+      "type": "NetLabel",
+      "net": "MANUAL_CV",
+      "x": 48,
+      "y": 33,
+      "rotation": 270
+    },
+    {
+      "type": "SPDT",
+      "name": "SW1",
+      "throw_b": false,
+      "x": 58,
+      "y": 42,
+      "rotation": 180
+    },
+    {
+      "type": "NetLabel",
+      "net": "LFO_MOD",
+      "x": 54,
+      "y": 43,
+      "rotation": 270
+    },
+    {
+      "type": "NetLabel",
+      "net": "VREF",
+      "x": 54,
+      "y": 41,
+      "rotation": 270
+    },
+    {
+      "type": "Resistor",
+      "name": "R22",
+      "value": 47000.0,
+      "x": 62,
+      "y": 42,
+      "rotation": 0
+    },
+    {
+      "type": "Resistor",
+      "name": "R24",
+      "value": 47000.0,
+      "x": 62,
+      "y": 38,
+      "rotation": 0
+    },
+    {
+      "type": "NetLabel",
+      "net": "MANUAL_CV",
+      "x": 59,
+      "y": 38,
+      "rotation": 270
+    },
+    {
+      "type": "NetLabel",
+      "net": "CV",
+      "x": 67,
+      "y": 42,
+      "rotation": 0
+    }
+  ],
+  "wires": [
+    {
+      "start": [
+        4,
+        4
+      ],
+      "end": [
+        7,
+        4
+      ]
+    },
+    {
+      "start": [
+        4,
+        4
+      ],
+      "end": [
+        4,
+        5
+      ]
+    },
+    {
+      "start": [
+        4,
+        9
+      ],
+      "end": [
+        10,
+        9
+      ]
+    },
+    {
+      "start": [
+        4,
+        19
+      ],
+      "end": [
+        6,
+        19
+      ]
+    },
+    {
+      "start": [
+        6,
+        19
+      ],
+      "end": [
+        8,
+        19
+      ]
+    },
+    {
+      "start": [
+        15,
+        13
+      ],
+      "end": [
+        16,
+        13
+      ]
+    },
+    {
+      "start": [
+        22,
+        6
+      ],
+      "end": [
+        22,
+        7
+      ]
+    },
+    {
+      "start": [
+        20,
+        13
+      ],
+      "end": [
+        24,
+        13
+      ]
+    },
+    {
+      "start": [
+        22,
+        11
+      ],
+      "end": [
+        22,
+        13
+      ]
+    },
+    {
+      "start": [
+        27,
+        9
+      ],
+      "end": [
+        27,
+        11
+      ]
+    },
+    {
+      "start": [
+        27,
+        15
+      ],
+      "end": [
+        30,
+        15
+      ]
+    },
+    {
+      "start": [
+        35,
+        15
+      ],
+      "end": [
+        36,
+        15
+      ]
+    },
+    {
+      "start": [
+        35,
+        22
+      ],
+      "end": [
+        36,
+        22
+      ]
+    },
+    {
+      "start": [
+        40,
+        22
+      ],
+      "end": [
+        42,
+        22
+      ]
+    },
+    {
+      "start": [
+        42,
+        26
+      ],
+      "end": [
+        42,
+        27
+      ]
+    },
+    {
+      "start": [
+        40,
+        24
+      ],
+      "end": [
+        40,
+        28
+      ]
+    },
+    {
+      "start": [
+        40,
+        28
+      ],
+      "end": [
+        43,
+        28
+      ]
+    },
+    {
+      "start": [
+        43,
+        28
+      ],
+      "end": [
+        43,
+        24
+      ]
+    },
+    {
+      "start": [
+        47,
+        24
+      ],
+      "end": [
+        51,
+        24
+      ]
+    },
+    {
+      "start": [
+        44,
+        15
+      ],
+      "end": [
+        47,
+        15
+      ]
+    },
+    {
+      "start": [
+        45,
+        17
+      ],
+      "end": [
+        47,
+        17
+      ]
+    },
+    {
+      "start": [
+        50,
+        13
+      ],
+      "end": [
+        50,
+        14
+      ]
+    },
+    {
+      "start": [
+        50,
+        18
+      ],
+      "end": [
+        50,
+        19
+      ]
+    },
+    {
+      "start": [
+        47,
+        15
+      ],
+      "end": [
+        46,
+        15
+      ]
+    },
+    {
+      "start": [
+        46,
+        15
+      ],
+      "end": [
+        46,
+        13
+      ]
+    },
+    {
+      "start": [
+        46,
+        13
+      ],
+      "end": [
+        44,
+        13
+      ]
+    },
+    {
+      "start": [
+        46,
+        13
+      ],
+      "end": [
+        46,
+        9
+      ]
+    },
+    {
+      "start": [
+        46,
+        9
+      ],
+      "end": [
+        48,
+        9
+      ]
+    },
+    {
+      "start": [
+        46,
+        9
+      ],
+      "end": [
+        46,
+        6
+      ]
+    },
+    {
+      "start": [
+        46,
+        6
+      ],
+      "end": [
+        48,
+        6
+      ]
+    },
+    {
+      "start": [
+        52,
+        6
+      ],
+      "end": [
+        54,
+        6
+      ]
+    },
+    {
+      "start": [
+        54,
+        6
+      ],
+      "end": [
+        54,
+        9
+      ]
+    },
+    {
+      "start": [
+        52,
+        9
+      ],
+      "end": [
+        54,
+        9
+      ]
+    },
+    {
+      "start": [
+        54,
+        9
+      ],
+      "end": [
+        54,
+        16
+      ]
+    },
+    {
+      "start": [
+        53,
+        16
+      ],
+      "end": [
+        54,
+        16
+      ]
+    },
+    {
+      "start": [
+        59,
+        9
+      ],
+      "end": [
+        59,
+        10
+      ]
+    },
+    {
+      "start": [
+        58,
+        16
+      ],
+      "end": [
+        61,
+        16
+      ]
+    },
+    {
+      "start": [
+        59,
+        14
+      ],
+      "end": [
+        59,
+        16
+      ]
+    },
+    {
+      "start": [
+        59,
+        18
+      ],
+      "end": [
+        61,
+        18
+      ]
+    },
+    {
+      "start": [
+        64,
+        12
+      ],
+      "end": [
+        64,
+        14
+      ]
+    },
+    {
+      "start": [
+        64,
+        20
+      ],
+      "end": [
+        64,
+        21
+      ]
+    },
+    {
+      "start": [
+        67,
+        16
+      ],
+      "end": [
+        68,
+        16
+      ]
+    },
+    {
+      "start": [
+        68,
+        16
+      ],
+      "end": [
+        68,
+        15
+      ]
+    },
+    {
+      "start": [
+        68,
+        15
+      ],
+      "end": [
+        70,
+        15
+      ]
+    },
+    {
+      "start": [
+        67,
+        18
+      ],
+      "end": [
+        68,
+        18
+      ]
+    },
+    {
+      "start": [
+        68,
+        18
+      ],
+      "end": [
+        68,
+        19
+      ]
+    },
+    {
+      "start": [
+        68,
+        19
+      ],
+      "end": [
+        70,
+        19
+      ]
+    },
+    {
+      "start": [
+        80,
+        17
+      ],
+      "end": [
+        81,
+        17
+      ]
+    },
+    {
+      "start": [
+        79,
+        19
+      ],
+      "end": [
+        81,
+        19
+      ]
+    },
+    {
+      "start": [
+        84,
+        15
+      ],
+      "end": [
+        84,
+        16
+      ]
+    },
+    {
+      "start": [
+        84,
+        20
+      ],
+      "end": [
+        84,
+        21
+      ]
+    },
+    {
+      "start": [
+        80,
+        17
+      ],
+      "end": [
+        80,
+        11
+      ]
+    },
+    {
+      "start": [
+        80,
+        11
+      ],
+      "end": [
+        82,
+        11
+      ]
+    },
+    {
+      "start": [
+        80,
+        11
+      ],
+      "end": [
+        80,
+        8
+      ]
+    },
+    {
+      "start": [
+        80,
+        8
+      ],
+      "end": [
+        82,
+        8
+      ]
+    },
+    {
+      "start": [
+        86,
+        8
+      ],
+      "end": [
+        88,
+        8
+      ]
+    },
+    {
+      "start": [
+        88,
+        8
+      ],
+      "end": [
+        88,
+        11
+      ]
+    },
+    {
+      "start": [
+        86,
+        11
+      ],
+      "end": [
+        88,
+        11
+      ]
+    },
+    {
+      "start": [
+        88,
+        11
+      ],
+      "end": [
+        88,
+        18
+      ]
+    },
+    {
+      "start": [
+        87,
+        18
+      ],
+      "end": [
+        88,
+        18
+      ]
+    },
+    {
+      "start": [
+        88,
+        18
+      ],
+      "end": [
+        90,
+        18
+      ]
+    },
+    {
+      "start": [
+        93,
+        18
+      ],
+      "end": [
+        94,
+        18
+      ]
+    },
+    {
+      "start": [
+        98,
+        18
+      ],
+      "end": [
+        99,
+        18
+      ]
+    },
+    {
+      "start": [
+        97,
+        20
+      ],
+      "end": [
+        99,
+        20
+      ]
+    },
+    {
+      "start": [
+        102,
+        16
+      ],
+      "end": [
+        102,
+        17
+      ]
+    },
+    {
+      "start": [
+        102,
+        21
+      ],
+      "end": [
+        102,
+        22
+      ]
+    },
+    {
+      "start": [
+        98,
+        18
+      ],
+      "end": [
+        98,
+        12
+      ]
+    },
+    {
+      "start": [
+        98,
+        12
+      ],
+      "end": [
+        100,
+        12
+      ]
+    },
+    {
+      "start": [
+        104,
+        12
+      ],
+      "end": [
+        106,
+        12
+      ]
+    },
+    {
+      "start": [
+        106,
+        12
+      ],
+      "end": [
+        106,
+        19
+      ]
+    },
+    {
+      "start": [
+        105,
+        19
+      ],
+      "end": [
+        106,
+        19
+      ]
+    },
+    {
+      "start": [
+        106,
+        19
+      ],
+      "end": [
+        109,
+        19
+      ]
+    },
+    {
+      "start": [
+        70,
+        34
+      ],
+      "end": [
+        72,
+        34
+      ]
+    },
+    {
+      "start": [
+        70,
+        32
+      ],
+      "end": [
+        72,
+        32
+      ]
+    },
+    {
+      "start": [
+        76,
+        33
+      ],
+      "end": [
+        78,
+        33
+      ]
+    },
+    {
+      "start": [
+        82,
+        29
+      ],
+      "end": [
+        83,
+        29
+      ]
+    },
+    {
+      "start": [
+        82,
+        33
+      ],
+      "end": [
+        83,
+        33
+      ]
+    },
+    {
+      "start": [
+        91,
+        29
+      ],
+      "end": [
+        92,
+        29
+      ]
+    },
+    {
+      "start": [
+        92,
+        29
+      ],
+      "end": [
+        92,
+        33
+      ]
+    },
+    {
+      "start": [
+        91,
+        33
+      ],
+      "end": [
+        92,
+        33
+      ]
+    },
+    {
+      "start": [
+        92,
+        33
+      ],
+      "end": [
+        93,
+        33
+      ]
+    },
+    {
+      "start": [
+        91,
+        35
+      ],
+      "end": [
+        93,
+        35
+      ]
+    },
+    {
+      "start": [
+        96,
+        31
+      ],
+      "end": [
+        96,
+        32
+      ]
+    },
+    {
+      "start": [
+        96,
+        36
+      ],
+      "end": [
+        96,
+        37
+      ]
+    },
+    {
+      "start": [
+        92,
+        29
+      ],
+      "end": [
+        92,
+        27
+      ]
+    },
+    {
+      "start": [
+        92,
+        27
+      ],
+      "end": [
+        94,
+        27
+      ]
+    },
+    {
+      "start": [
+        98,
+        27
+      ],
+      "end": [
+        100,
+        27
+      ]
+    },
+    {
+      "start": [
+        100,
+        27
+      ],
+      "end": [
+        100,
+        34
+      ]
+    },
+    {
+      "start": [
+        99,
+        34
+      ],
+      "end": [
+        100,
+        34
+      ]
+    },
+    {
+      "start": [
+        104,
+        34
+      ],
+      "end": [
+        106,
+        34
+      ]
+    },
+    {
+      "start": [
+        104,
+        34
+      ],
+      "end": [
+        109,
+        34
+      ]
+    },
+    {
+      "start": [
+        11,
+        34
+      ],
+      "end": [
+        13,
+        34
+      ]
+    },
+    {
+      "start": [
+        16,
+        32
+      ],
+      "end": [
+        16,
+        33
+      ]
+    },
+    {
+      "start": [
+        16,
+        37
+      ],
+      "end": [
+        16,
+        38
+      ]
+    },
+    {
+      "start": [
+        13,
+        36
+      ],
+      "end": [
+        11,
+        36
+      ]
+    },
+    {
+      "start": [
+        14,
+        41
+      ],
+      "end": [
+        12,
+        41
+      ]
+    },
+    {
+      "start": [
+        12,
+        41
+      ],
+      "end": [
+        12,
+        36
+      ]
+    },
+    {
+      "start": [
+        7,
+        36
+      ],
+      "end": [
+        7,
+        44
+      ]
+    },
+    {
+      "start": [
+        7,
+        44
+      ],
+      "end": [
+        40,
+        44
+      ]
+    },
+    {
+      "start": [
+        40,
+        44
+      ],
+      "end": [
+        40,
+        40
+      ]
+    },
+    {
+      "start": [
+        18,
+        41
+      ],
+      "end": [
+        20,
+        41
+      ]
+    },
+    {
+      "start": [
+        20,
+        41
+      ],
+      "end": [
+        20,
+        35
+      ]
+    },
+    {
+      "start": [
+        19,
+        35
+      ],
+      "end": [
+        20,
+        35
+      ]
+    },
+    {
+      "start": [
+        20,
+        35
+      ],
+      "end": [
+        21,
+        35
+      ]
+    },
+    {
+      "start": [
+        25,
+        35
+      ],
+      "end": [
+        26,
+        35
+      ]
+    },
+    {
+      "start": [
+        28,
+        33
+      ],
+      "end": [
+        28,
+        32
+      ]
+    },
+    {
+      "start": [
+        28,
+        32
+      ],
+      "end": [
+        30,
+        32
+      ]
+    },
+    {
+      "start": [
+        30,
+        32
+      ],
+      "end": [
+        30,
+        35
+      ]
+    },
+    {
+      "start": [
+        30,
+        35
+      ],
+      "end": [
+        33,
+        35
+      ]
+    },
+    {
+      "start": [
+        31,
+        37
+      ],
+      "end": [
+        33,
+        37
+      ]
+    },
+    {
+      "start": [
+        36,
+        33
+      ],
+      "end": [
+        36,
+        34
+      ]
+    },
+    {
+      "start": [
+        36,
+        38
+      ],
+      "end": [
+        36,
+        39
+      ]
+    },
+    {
+      "start": [
+        33,
+        35
+      ],
+      "end": [
+        32,
+        35
+      ]
+    },
+    {
+      "start": [
+        32,
+        35
+      ],
+      "end": [
+        32,
+        30
+      ]
+    },
+    {
+      "start": [
+        32,
+        30
+      ],
+      "end": [
+        34,
+        30
+      ]
+    },
+    {
+      "start": [
+        32,
+        30
+      ],
+      "end": [
+        32,
+        27
+      ]
+    },
+    {
+      "start": [
+        32,
+        27
+      ],
+      "end": [
+        34,
+        27
+      ]
+    },
+    {
+      "start": [
+        38,
+        27
+      ],
+      "end": [
+        40,
+        27
+      ]
+    },
+    {
+      "start": [
+        40,
+        27
+      ],
+      "end": [
+        40,
+        30
+      ]
+    },
+    {
+      "start": [
+        38,
+        30
+      ],
+      "end": [
+        40,
+        30
+      ]
+    },
+    {
+      "start": [
+        40,
+        30
+      ],
+      "end": [
+        40,
+        36
+      ]
+    },
+    {
+      "start": [
+        39,
+        36
+      ],
+      "end": [
+        40,
+        36
+      ]
+    },
+    {
+      "start": [
+        44,
+        34
+      ],
+      "end": [
+        44,
+        36
+      ]
+    },
+    {
+      "start": [
+        40,
+        36
+      ],
+      "end": [
+        40,
+        40
+      ]
+    },
+    {
+      "start": [
+        40,
+        40
+      ],
+      "end": [
+        44,
+        40
+      ]
+    },
+    {
+      "start": [
+        46,
+        38
+      ],
+      "end": [
+        48,
+        38
+      ]
+    },
+    {
+      "start": [
+        52,
+        26
+      ],
+      "end": [
+        52,
+        27
+      ]
+    },
+    {
+      "start": [
+        52,
+        35
+      ],
+      "end": [
+        52,
+        36
+      ]
+    },
+    {
+      "start": [
+        50,
+        33
+      ],
+      "end": [
+        48,
+        33
+      ]
+    },
+    {
+      "start": [
+        54,
+        43
+      ],
+      "end": [
+        56,
+        43
+      ]
+    },
+    {
+      "start": [
+        54,
+        41
+      ],
+      "end": [
+        56,
+        41
+      ]
+    },
+    {
+      "start": [
+        59,
+        38
+      ],
+      "end": [
+        60,
+        38
+      ]
+    },
+    {
+      "start": [
+        64,
+        38
+      ],
+      "end": [
+        64,
+        42
+      ]
+    },
+    {
+      "start": [
+        64,
+        42
+      ],
+      "end": [
+        67,
+        42
+      ]
+    }
+  ],
+  "simulation": {
+    "analysis": "transient",
+    "transient": {
+      "step": 5e-05,
+      "stop": 0.35
+    },
+    "ac_sweep": {
+      "start": 20.0,
+      "stop": 5000.0,
+      "points_per_decade": 200
+    },
+    "dc_sweep": {
+      "step_source": false,
+      "swept": {
+        "source": "",
+        "start": 0.0,
+        "step": 0.1,
+        "stop": 5.0
+      },
+      "stepped": {
+        "source": "",
+        "start": 0.0,
+        "step": 1.0,
+        "stop": 5.0
+      }
+    }
+  },
+  "measurements": {
+    "voltages": [
+      [
+        4,
+        19
+      ],
+      [
+        4,
+        9
+      ],
+      [
+        59,
+        18
+      ],
+      [
+        104,
+        34
+      ]
+    ],
+    "currents": []
+  },
+  "easy_control": {
+    "style": "knob",
+    "show_groups": true,
+    "entries": [
+      {
+        "component": "RV1",
+        "label": "Rate",
+        "group": "Controls"
+      },
+      {
+        "component": "RV2",
+        "label": "Depth",
+        "group": "Controls"
+      },
+      {
+        "component": "RV3",
+        "label": "Manual",
+        "group": "Controls"
+      },
+      {
+        "component": "RV4",
+        "label": "Resonance",
+        "group": "Controls"
+      },
+      {
+        "component": "RV5",
+        "label": "Clock Trim",
+        "group": "Internal",
+        "hidden": true
+      },
+      {
+        "component": "SW1",
+        "label": "Filter Matrix",
+        "group": "Switches"
+      },
+      {
+        "component": "SW2",
+        "label": "Phase",
+        "group": "Switches"
+      }
+    ]
+  }
+}

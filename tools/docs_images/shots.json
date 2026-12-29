@@ -9,6 +9,7 @@
       "height": 1080,
       "theme": "Graphite",
       "engine": "Nodalys",
+      "ini_file": "fixtures/split_1920x1080.ini",
       "live_effects": ["Heat Glow", "LED Glow", "Fuse"],
       "steps": [
         { "action": "open_example", "name": "tube_guitar_amplifier" },
@@ -25,6 +26,7 @@
       "height": 1080,
       "theme": "Graphite",
       "engine": "Nodalys",
+      "ini_file": "fixtures/split_1920x1080.ini",
       "steps": [
         { "action": "open_example", "name": "guitar_tone_stacks" },
         { "action": "run" },
@@ -38,6 +40,7 @@
       "height": 1080,
       "theme": "Graphite",
       "engine": "Nodalys",
+      "ini_file": "fixtures/split_1920x1080.ini",
       "steps": [
         { "action": "open_example", "name": "hb_load_pull_amplifier" },
         { "action": "zoom_canvas", "steps": 1 },
@@ -52,6 +55,7 @@
       "height": 1080,
       "theme": "Graphite",
       "engine": "Nodalys",
+      "ini_file": "fixtures/split_1920x1080.ini",
       "steps": [
         { "action": "open_example", "name": "hybrid_pi_model" },
         { "action": "select_analysis", "analysis": "AC sweep" },
@@ -66,6 +70,7 @@
       "height": 1080,
       "theme": "Graphite",
       "engine": "Nodalys",
+      "ini_file": "fixtures/split_1920x1080.ini",
       "steps": [
         { "action": "open_example", "name": "bjt_output_characteristics" },
         { "action": "select_analysis", "analysis": "DC sweep" },
@@ -79,6 +84,7 @@
       "width": 1920,
       "height": 1080,
       "theme": "Graphite",
+      "ini_file": "fixtures/split_1920x1080.ini",
       "steps": [
         { "action": "open_file", "path": "fixtures/tutorial_rc.imcsim" },
         { "action": "zoom_canvas", "steps": 2 },
@@ -137,6 +143,7 @@
       "width": 1920,
       "height": 1080,
       "theme": "Graphite",
+      "ini_file": "fixtures/split_1920x1080.ini",
       "steps": [
         { "action": "open_file", "path": "fixtures/rectifier.imcsim" },
         { "action": "zoom_canvas", "steps": 2 },
@@ -176,6 +183,7 @@
       "width": 1920,
       "height": 1080,
       "theme": "Graphite",
+      "ini_file": "fixtures/split_1920x1080.ini",
       "steps": [
         { "action": "open_file", "path": "fixtures/rectifier_probed.imcsim" },
         { "action": "zoom_canvas", "steps": 2 },
@@ -229,6 +237,7 @@
       "height": 1080,
       "theme": "Graphite",
       "engine": "Nodalys",
+      "ini_file": "fixtures/split_1920x1080.ini",
       "steps": [
         { "action": "open_file", "path": "fixtures/rectifier_probed.imcsim" },
         { "action": "zoom_canvas", "steps": 2 },
@@ -270,6 +279,7 @@
       "height": 1080,
       "theme": "Graphite",
       "engine": "Nodalys",
+      "ini_file": "fixtures/split_1920x1080.ini",
       "steps": [
         { "action": "open_file", "path": "fixtures/rectifier_probed.imcsim" },
         { "action": "zoom_canvas", "steps": 2 },
@@ -313,6 +323,7 @@
       "height": 1080,
       "theme": "Graphite",
       "engine": "Nodalys",
+      "ini_file": "fixtures/split_1920x1080.ini",
       "steps": [
         { "action": "open_file", "path": "fixtures/rectifier_220.imcsim" },
         { "action": "zoom_canvas", "steps": 2 },
@@ -367,6 +378,7 @@
       "height": 1080,
       "theme": "Graphite",
       "engine": "Nodalys",
+      "ini_file": "fixtures/split_1920x1080.ini",
       "steps": [
         { "action": "open_file", "path": "fixtures/rectifier_math.imcsim" },
         { "action": "zoom_canvas", "steps": 2 },
@@ -408,6 +420,7 @@
       "height": 1080,
       "theme": "Graphite",
       "engine": "Nodalys",
+      "ini_file": "fixtures/split_1920x1080.ini",
       "steps": [
         { "action": "open_example", "name": "rc_low_pass_filter" },
         { "action": "select_analysis", "analysis": "Transient" },
@@ -458,6 +471,7 @@
       "theme": "Graphite",
       "wire_colors": "Voltage",
       "engine": "Nodalys",
+      "ini_file": "fixtures/split_1920x1080.ini",
       "steps": [
         { "action": "open_file", "path": "fixtures/divider.imcsim" },
         { "action": "pan_canvas", "dx": 0, "dy": 220 },
@@ -476,6 +490,7 @@
       "height": 1080,
       "theme": "Graphite",
       "engine": "Nodalys",
+      "ini_file": "fixtures/split_1920x1080.ini",
       "steps": [
         { "action": "open_file", "path": "fixtures/rectifier_math.imcsim" },
         { "action": "run" },
@@ -867,6 +882,7 @@
       "width": 1920,
       "height": 1080,
       "theme": "Graphite",
+      "ini_file": "fixtures/split_1920x1080.ini",
       "steps": [
         { "action": "open_file", "path": "fixtures/rectifier_start.imcsim" },
         { "action": "zoom_canvas", "steps": 2 },
@@ -901,6 +917,341 @@
           "label": "Enter to place Diode"
         }
       ]
+    },
+    {
+      "name": "audio_tutorial_pwl",
+      "output": "audio_tutorial_pwl.png",
+      "width": 1280,
+      "height": 800,
+      "theme": "Graphite",
+      "engine": "Nodalys",
+      "ini_file": "fixtures/tabs_1280x800.ini",
+      "steps": [
+        { "action": "open_file", "path": "fixtures/audio_distortion_pwl.imcsim" },
+        { "action": "focus_window", "window": "Schematic" },
+        { "action": "click_component", "component": "Vin1" },
+        { "action": "focus_window", "window": "Properties" },
+        { "action": "park_pointer" }
+      ],
+      "annotations": [
+        {
+          "type": "box",
+          "from": { "pixel": [468, 206] },
+          "to": { "pixel": [536, 231] },
+          "padding": 2,
+          "filled": true
+        },
+        {
+          "type": "arrow",
+          "from": { "pixel": [538, 174] },
+          "to": { "pixel": [504, 203] },
+          "tip_gap": 3
+        },
+        {
+          "type": "callout",
+          "at": { "pixel": [546, 174] },
+          "number": 1,
+          "label": "Select PWL"
+        },
+        {
+          "type": "box",
+          "from": { "pixel": [133, 303] },
+          "to": { "pixel": [274, 336] },
+          "padding": 2,
+          "filled": true
+        },
+        {
+          "type": "arrow",
+          "from": { "pixel": [392, 319] },
+          "to": { "pixel": [296, 319] },
+          "tip_gap": 4
+        },
+        {
+          "type": "callout",
+          "at": { "pixel": [400, 319] },
+          "number": 2,
+          "label": "Set Peak before importing"
+        },
+        {
+          "type": "box",
+          "from": { "pixel": [132, 344] },
+          "to": { "pixel": [372, 375] },
+          "padding": 2,
+          "filled": true
+        },
+        {
+          "type": "arrow",
+          "from": { "pixel": [392, 360] },
+          "to": { "pixel": [376, 360] },
+          "tip_gap": 4
+        },
+        {
+          "type": "callout",
+          "at": { "pixel": [400, 360] },
+          "number": 3,
+          "label": "Import WAV or load preset"
+        }
+      ],
+      "crop": {
+        "x": 0,
+        "y": 97,
+        "width": 760,
+        "height": 300
+      }
+    },
+    {
+      "name": "audio_tutorial_listen",
+      "output": "audio_tutorial_listen.png",
+      "width": 1520,
+      "height": 820,
+      "theme": "Graphite",
+      "engine": "Nodalys",
+      "ini_file": "fixtures/tabs_1280x800.ini",
+      "steps": [
+        { "action": "open_example", "name": "guitar_distortion_pedal" },
+        { "action": "run" },
+        { "action": "set_playhead", "fraction": 0.45 },
+        { "action": "focus_window", "window": "Output" },
+        { "action": "park_pointer" }
+      ],
+      "annotations": [
+        {
+          "type": "box",
+          "from": { "pixel": [159, 479] },
+          "to": { "pixel": [224, 509] },
+          "padding": 2,
+          "filled": true
+        },
+        {
+          "type": "arrow",
+          "from": { "pixel": [815, 622] },
+          "to": { "pixel": [228, 504] },
+          "tip_gap": 4
+        },
+        {
+          "type": "callout",
+          "at": { "pixel": [823, 622] },
+          "number": 1,
+          "label": "Listen & switch traces live"
+        },
+        {
+          "type": "box",
+          "from": { "pixel": [786, 479] },
+          "to": { "pixel": [964, 509] },
+          "padding": 2,
+          "filled": true
+        },
+        {
+          "type": "arrow",
+          "from": { "pixel": [875, 558] },
+          "to": { "pixel": [875, 513] },
+          "tip_gap": 4
+        },
+        {
+          "type": "callout",
+          "at": { "pixel": [823, 578] },
+          "number": 2,
+          "label": "Toggle Cab IR or load WAV IR"
+        }
+      ],
+      "crop": {
+        "window": "Output"
+      }
+    },
+    {
+      "name": "audio_tutorial_export",
+      "output": "audio_tutorial_export.png",
+      "width": 1920,
+      "height": 1080,
+      "theme": "Graphite",
+      "engine": "Nodalys",
+      "steps": [
+        { "action": "open_example", "name": "guitar_distortion_pedal" },
+        { "action": "run" },
+        { "action": "open_export_popup" },
+        { "action": "click", "anchor": { "pixel": [1270, 344] } },
+        { "action": "wait_frames", "count": 3 },
+        { "action": "park_pointer" }
+      ],
+      "crop": {
+        "window": "Export WAV audio",
+        "padding": 2
+      }
+    },
+    {
+      "name": "easy_control_knobs",
+      "output": "easy_control_knobs.png",
+      "width": 1440,
+      "height": 900,
+      "theme": "Graphite",
+      "engine": "Nodalys",
+      "steps": [
+        { "action": "open_example", "name": "guitar_distortion_pedal" },
+        { "action": "focus_window", "window": "Easy Control" },
+        { "action": "park_pointer" }
+      ],
+      "annotations": [
+        {
+          "type": "box",
+          "from": { "pixel": [14, 138] },
+          "to": { "pixel": [260, 170] },
+          "padding": 2,
+          "filled": true
+        },
+        {
+          "type": "arrow",
+          "from": { "pixel": [137, 198] },
+          "to": { "pixel": [137, 174] },
+          "tip_gap": 3
+        },
+        {
+          "type": "callout",
+          "at": { "pixel": [145, 200] },
+          "number": 1,
+          "label": "Style switcher"
+        },
+        {
+          "type": "box",
+          "from": { "pixel": [266, 138] },
+          "to": { "pixel": [360, 170] },
+          "padding": 2,
+          "filled": true
+        },
+        {
+          "type": "arrow",
+          "from": { "pixel": [313, 198] },
+          "to": { "pixel": [313, 174] },
+          "tip_gap": 3
+        },
+        {
+          "type": "callout",
+          "at": { "pixel": [321, 200] },
+          "number": 2,
+          "label": "Customize labels & groups"
+        },
+        {
+          "type": "box",
+          "from": { "pixel": [367, 138] },
+          "to": { "pixel": [447, 170] },
+          "padding": 2,
+          "filled": true
+        },
+        {
+          "type": "arrow",
+          "from": { "pixel": [488, 154] },
+          "to": { "pixel": [451, 154] },
+          "tip_gap": 3
+        },
+        {
+          "type": "callout",
+          "at": { "pixel": [496, 154] },
+          "number": 3,
+          "label": "Reset all"
+        },
+        {
+          "type": "box",
+          "from": { "pixel": [1104, 138] },
+          "to": { "pixel": [1164, 170] },
+          "padding": 2,
+          "filled": true
+        },
+        {
+          "type": "arrow",
+          "from": { "pixel": [1058, 154] },
+          "to": { "pixel": [1100, 154] },
+          "tip_gap": 3
+        },
+        {
+          "type": "callout",
+          "at": { "pixel": [858, 154] },
+          "number": 4,
+          "label": "Run / re-simulate (F5)"
+        },
+        {
+          "type": "box",
+          "from": { "pixel": [381, 400] },
+          "to": { "pixel": [450, 422] },
+          "padding": 2,
+          "filled": true
+        },
+        {
+          "type": "arrow",
+          "from": { "pixel": [526, 411] },
+          "to": { "pixel": [454, 411] },
+          "tip_gap": 4
+        },
+        {
+          "type": "callout",
+          "at": { "pixel": [534, 411] },
+          "number": 5,
+          "label": "Locate part on Schematic"
+        }
+      ],
+      "crop": {
+        "x": 0,
+        "y": 95,
+        "width": 1180,
+        "height": 540
+      }
+    },
+    {
+      "name": "easy_control_faders",
+      "output": "easy_control_faders.png",
+      "width": 1440,
+      "height": 1040,
+      "theme": "Graphite",
+      "engine": "Nodalys",
+      "steps": [
+        { "action": "open_example", "name": "guitar_graphic_eq_pedal" },
+        { "action": "focus_window", "window": "Easy Control" },
+        { "action": "park_pointer" }
+      ],
+      "annotations": [
+        {
+          "type": "box",
+          "from": { "pixel": [12, 232] },
+          "to": { "pixel": [892, 466] },
+          "padding": 2,
+          "filled": false
+        },
+        {
+          "type": "arrow",
+          "from": { "pixel": [452, 540] },
+          "to": { "pixel": [452, 470] },
+          "tip_gap": 4
+        },
+        {
+          "type": "callout",
+          "at": { "pixel": [290, 560] },
+          "number": 1,
+          "label": "Bipolar vertical faders (double-click to center)"
+        },
+        {
+          "type": "box",
+          "from": { "pixel": [14, 796] },
+          "to": { "pixel": [194, 928] },
+          "padding": 2,
+          "filled": true
+        },
+        {
+          "type": "arrow",
+          "from": { "pixel": [254, 862] },
+          "to": { "pixel": [198, 862] },
+          "tip_gap": 4
+        },
+        {
+          "type": "callout",
+          "at": { "pixel": [262, 862] },
+          "number": 2,
+          "label": "Toggle 18 V / 9 V headroom"
+        }
+      ],
+      "crop": {
+        "x": 0,
+        "y": 95,
+        "width": 1180,
+        "height": 860
+      }
     }
   ]
 }

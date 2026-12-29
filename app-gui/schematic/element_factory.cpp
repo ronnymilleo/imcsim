@@ -12,12 +12,16 @@
 #include "ui_elements/ui_bus_tap.h"
 #include "ui_elements/ui_capacitor.h"
 #include "ui_elements/ui_changeover_switch.h"
+#include "ui_elements/ui_charge_pump.h"
 #include "ui_elements/ui_clock.h"
+#include "ui_elements/ui_compander.h"
+#include "ui_elements/ui_comparator.h"
 #include "ui_elements/ui_controlled_source.h"
 #include "ui_elements/ui_controlled_switch.h"
 #include "ui_elements/ui_current_source.h"
 #include "ui_elements/ui_diac.h"
 #include "ui_elements/ui_diode.h"
+#include "ui_elements/ui_dual_potentiometer.h"
 #include "ui_elements/ui_flip_flop.h"
 #include "ui_elements/ui_fuse.h"
 #include "ui_elements/ui_gate.h"
@@ -26,6 +30,7 @@
 #include "ui_elements/ui_inductor.h"
 #include "ui_elements/ui_initial_voltage.h"
 #include "ui_elements/ui_jfet.h"
+#include "ui_elements/ui_linear_regulator.h"
 #include "ui_elements/ui_logic_input.h"
 #include "ui_elements/ui_logic_output.h"
 #include "ui_elements/ui_loop_probe.h"
@@ -33,6 +38,7 @@
 #include "ui_elements/ui_net_label.h"
 #include "ui_elements/ui_nodeset.h"
 #include "ui_elements/ui_op_amp.h"
+#include "ui_elements/ui_ota.h"
 #include "ui_elements/ui_pentode.h"
 #include "ui_elements/ui_potentiometer.h"
 #include "ui_elements/ui_resistor.h"
@@ -109,6 +115,21 @@ constexpr auto PARTS = std::to_array<PartInfo>({
     {Core::ComponentType::BBD_CLOCK_DRIVER,
      "BBD clock driver",
      "bbd clock driver oscillator mn3101 mn3102 two phase cp1 cp2 vgg chorus flanger analog audio"},
+    {Core::ComponentType::COMPANDER,
+     "Compander",
+     "compander compressor expander ne570 sa571 v571 bbd delay audio noise reduction crect"},
+    {Core::ComponentType::OTA,
+     "OTA (transconductance amp)",
+     "ota operational transconductance amplifier lm13700 ca3080 ca3094 vca vcf iabc audio synth"},
+    {Core::ComponentType::COMPARATOR,
+     "Comparator",
+     "comparator lm311 lm393 lm339 tlv3501 open collector push pull hysteresis voltage"},
+    {Core::ComponentType::LINEAR_REGULATOR,
+     "Linear regulator",
+     "linear voltage regulator ldo 7805 7812 7815 78l05 78l12 78l15 7912 7915 lm317 power supply"},
+    {Core::ComponentType::CHARGE_PUMP,
+     "Charge pump",
+     "charge pump dc-dc doubler inverter lt1054 tc1044 tc1044scpa max1044 voltage converter power 18v 15v"},
     {Core::ComponentType::VCVS, "VCVS (E)"},
     {Core::ComponentType::VCCS, "VCCS (G)"},
     {Core::ComponentType::CCCS, "CCCS (F)"},
@@ -123,10 +144,14 @@ constexpr auto PARTS = std::to_array<PartInfo>({
     {Core::ComponentType::PIN, "Block pin"},
     {Core::ComponentType::LOOP_PROBE, "Loop probe"},
     {Core::ComponentType::POTENTIOMETER, "Potentiometer"},
+    {Core::ComponentType::DUAL_POTENTIOMETER, "Dual-gang potentiometer", "dual pot dual-gang stereo pot potentiometer"},
     {Core::ComponentType::SWITCH, "Switch"},
     {Core::ComponentType::PUSH_BUTTON, "Push button"},
     {Core::ComponentType::SPDT, "SPDT switch", "spdt toggle changeover selector single pole double throw"},
     {Core::ComponentType::DPDT, "DPDT switch", "dpdt toggle changeover bypass selector double pole double throw"},
+    {Core::ComponentType::TPDT,
+     "3PDT switch",
+     "3pdt tpdt toggle changeover bypass footswitch led pedal selector three pole double throw"},
     {Core::ComponentType::V_SWITCH, "Voltage-controlled switch"},
     {Core::ComponentType::RELAY, "Relay"},
     {Core::ComponentType::FUSE, "Fuse"},
@@ -195,6 +220,11 @@ constexpr auto ELEMENT_FACTORIES = std::to_array<ElementFactory>({
     {.Type = Core::ComponentType::PENTODE, .Create = &MakeElement<UIPentode>},
     {.Type = Core::ComponentType::BBD, .Create = &MakeElement<UIBbd>},
     {.Type = Core::ComponentType::BBD_CLOCK_DRIVER, .Create = &MakeElement<UIBbdClockDriver>},
+    {.Type = Core::ComponentType::COMPANDER, .Create = &MakeElement<UICompander>},
+    {.Type = Core::ComponentType::OTA, .Create = &MakeElement<UIOta>},
+    {.Type = Core::ComponentType::COMPARATOR, .Create = &MakeElement<UIComparator>},
+    {.Type = Core::ComponentType::LINEAR_REGULATOR, .Create = &MakeElement<UILinearRegulator>},
+    {.Type = Core::ComponentType::CHARGE_PUMP, .Create = &MakeElement<UIChargePump>},
     {.Type = Core::ComponentType::VCVS, .Create = &MakeElement<UIControlledSource>},
     {.Type = Core::ComponentType::VCCS, .Create = &MakeElement<UIControlledSource>},
     {.Type = Core::ComponentType::CCCS, .Create = &MakeElement<UIControlledSource>},
@@ -210,10 +240,12 @@ constexpr auto ELEMENT_FACTORIES = std::to_array<ElementFactory>({
     {.Type = Core::ComponentType::PIN, .Create = &MakeElement<UISubcircuitPin>},
     {.Type = Core::ComponentType::LOOP_PROBE, .Create = &MakeElement<UILoopProbe>},
     {.Type = Core::ComponentType::POTENTIOMETER, .Create = &MakeElement<UIPotentiometer>},
+    {.Type = Core::ComponentType::DUAL_POTENTIOMETER, .Create = &MakeElement<UIDualPotentiometer>},
     {.Type = Core::ComponentType::SWITCH, .Create = &MakeElement<UISwitch>},
     {.Type = Core::ComponentType::PUSH_BUTTON, .Create = &MakeElement<UISwitch>},
     {.Type = Core::ComponentType::SPDT, .Create = &MakeElement<UIChangeoverSwitch>},
     {.Type = Core::ComponentType::DPDT, .Create = &MakeElement<UIChangeoverSwitch>},
+    {.Type = Core::ComponentType::TPDT, .Create = &MakeElement<UIChangeoverSwitch>},
     {.Type = Core::ComponentType::V_SWITCH, .Create = &MakeElement<UIControlledSwitch>},
     {.Type = Core::ComponentType::RELAY, .Create = &MakeElement<UIControlledSwitch>},
     {.Type = Core::ComponentType::FUSE, .Create = &MakeElement<UIFuse>},

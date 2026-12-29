@@ -9,6 +9,7 @@ This hub indexes all guides, device model references, build instructions and eng
 | Document | Description |
 | :--- | :--- |
 | [Tutorial](tutorial.md) | Step-by-step walkthrough that builds, simulates and exports a half-wave rectifier in ~10 minutes |
+| [Audio WAV Tutorial](audio_tutorial.md) | Step-by-step guide to importing WAV clips, auditioning with cabinet IRs and exporting processed audio |
 | [Building from Source & Packaging](building.md) | Dependencies, CMake/Ninja builds on Linux, macOS and Windows, AUR, tests and settings paths |
 | [Themes](themes.md) | Side-by-side comparison of all 9 built-in themes (7 dark and 2 light) |
 
@@ -30,7 +31,9 @@ This hub indexes all guides, device model references, build instructions and eng
 | [Passives & Sources](models/passive_and_sources.md) | Resistors, capacitors, inductors, potentiometers, transformers, fuses and independent/controlled/behavioral sources |
 | [Semiconductors & Op-Amps](models/semiconductors_and_opamps.md) | Diodes, BJTs, MOSFETs, VDMOS, IGBTs, SCR/TRIAC/GTO/DIAC thyristors and ideal/Boyle op-amps |
 | [Vacuum Tubes](models/vacuum_tubes.md) | Norman Koren triode (`12AX7`, `12AU7`, `12AT7`, `6SN7`) and pentode (`EL34`, `6L6GC`, `EL84`, `6V6GT`) models, capacitances, noise and ratings |
-| [Bucket-Brigade Delay Lines](models/bbd.md) | Analog BBD delay lines (`MN3007`, `MN3207`, `MN3005`, `MN3205`, `MN3008`, `MN3208`, `SAD1024`), internal VCO/external clock modes, CTE loss and comb filtering |
+| [Operational Transconductance Amplifiers](models/ota.md) | Native `OTA` model (`LM13700`, `CA3080`, `CA3094`), `I_ABC` bias mirror, linearizing diodes and Ross/Dyna Comp workflow |
+| [Bucket-Brigade Delay Lines](models/bbd.md) | Analog BBDs (`MN3007`–`SAD1024`), clock drivers (`MN3101`/`MN3102`), companders (`NE570`/`SA571`/`V571`), delay workflow and pedal examples |
+| [Power ICs](models/power_ics.md) | Linear voltage regulators (`78Lxx`/`78xx`/`79xx`/`LM317`) and DC-DC charge pumps (`LT1054`/`TC1044SCPA`/`MAX1044`) |
 | [RF & Digital](models/rf_and_digital.md) | Transmission lines, Touchstone blocks, RF IC blocks, digital gates, flip-flops and analog/digital bridges |
 
 ## Nodalys Engine & Architecture

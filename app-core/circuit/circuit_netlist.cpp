@@ -13,7 +13,10 @@
 #include "circuit/components/behavioral_source.h"
 #include "circuit/components/bjt.h"
 #include "circuit/components/changeover_switch.h"
+#include "circuit/components/charge_pump.h"
 #include "circuit/components/clock.h"
+#include "circuit/components/compander.h"
+#include "circuit/components/comparator.h"
 #include "circuit/components/component.h"
 #include "circuit/components/controlled_source.h"
 #include "circuit/components/diac.h"
@@ -21,10 +24,12 @@
 #include "circuit/components/fuse.h"
 #include "circuit/components/igbt.h"
 #include "circuit/components/jfet.h"
+#include "circuit/components/linear_regulator.h"
 #include "circuit/components/logic_input.h"
 #include "circuit/components/logic_part.h"
 #include "circuit/components/mosfet.h"
 #include "circuit/components/op_amp.h"
+#include "circuit/components/ota.h"
 #include "circuit/components/pentode.h"
 #include "circuit/components/potentiometer.h"
 #include "circuit/components/relay.h"
@@ -302,6 +307,131 @@ std::string FormatBbdClockDriver(const BbdClockDriver &driver,
                        FormatSpiceValue(f.SupplyCurrent));
 }
 
+std::string FormatCompander(const Compander &compander,
+                            const std::vector<int> &nodes,
+                            std::vector<std::string> &model_names,
+                            std::string &models) {
+    const CompanderParameters f = compander.GetEffectiveParameters();
+    AddModelLine(GetCompanderSubcircuitName(), FormatCompanderSubcircuit(), model_names, models);
+    return std::format("X-{} {} {} {} {} {} {} {} MODE={} VREF0={} GMAX={} RRECT={} RIN={} ROUT={} BIAS={} VHR={} "
+                       "IQ={}\n",
+                       compander.GetName(),
+                       nodes[0],
+                       nodes[1],
+                       nodes[2],
+                       nodes[3],
+                       nodes[4],
+                       nodes[5],
+                       GetCompanderSubcircuitName(),
+                       GetCompanderModeName(f.Mode),
+                       FormatSpiceValue(f.ReferenceVoltage),
+                       FormatSpiceValue(f.MaxGain),
+                       FormatSpiceValue(f.RectifierResistance),
+                       FormatSpiceValue(f.InputResistance),
+                       FormatSpiceValue(f.OutputResistance),
+                       FormatSpiceValue(f.BiasRatio),
+                       FormatSpiceValue(f.Headroom),
+                       FormatSpiceValue(f.SupplyCurrent));
+}
+
+std::string
+FormatOta(const Ota &ota, const std::vector<int> &nodes, std::vector<std::string> &model_names, std::string &models) {
+    const OtaParameters f = ota.GetEffectiveParameters();
+    AddModelLine(GetOtaSubcircuitName(), FormatOtaSubcircuit(), model_names, models);
+    return std::format("X-{} {} {} {} {} {} {} {} GMK={} VBIAS={} RBIAS={} IABCMAX={} RIN={} ROUT={} VHR={} IQ={} "
+                       "LINDIODES={}\n",
+                       ota.GetName(),
+                       nodes[0],
+                       nodes[1],
+                       nodes[2],
+                       nodes[3],
+                       nodes[4],
+                       nodes[5],
+                       GetOtaSubcircuitName(),
+                       FormatSpiceValue(f.TransconductancePerAmp),
+                       FormatSpiceValue(f.BiasPinDrop),
+                       FormatSpiceValue(f.BiasPinResistance),
+                       FormatSpiceValue(f.MaxBiasCurrent),
+                       FormatSpiceValue(f.InputResistance),
+                       FormatSpiceValue(f.OutputResistance),
+                       FormatSpiceValue(f.Headroom),
+                       FormatSpiceValue(f.SupplyCurrent),
+                       f.LinearizingDiodes ? 1 : 0);
+}
+
+std::string FormatComparator(const Comparator &comparator,
+                             const std::vector<int> &nodes,
+                             std::vector<std::string> &model_names,
+                             std::string &models) {
+    const ComparatorParameters f = comparator.GetEffectiveParameters();
+    AddModelLine(GetComparatorSubcircuitName(), FormatComparatorSubcircuit(), model_names, models);
+    return std::format("X-{} {} {} {} {} {} {} STAGE={} AVOL={} RIN={} RSINK={} ISINK={} RLEAK={} VNH={} VPH={} "
+                       "VHYST={} TPD={} IQ={}\n",
+                       comparator.GetName(),
+                       nodes[0],
+                       nodes[1],
+                       nodes[2],
+                       nodes[3],
+                       nodes[4],
+                       GetComparatorSubcircuitName(),
+                       f.OutputStage == ComparatorOutputStage::PUSH_PULL ? 1 : 0,
+                       FormatSpiceValue(f.OpenLoopGain),
+                       FormatSpiceValue(f.InputResistance),
+                       FormatSpiceValue(f.SinkResistance),
+                       FormatSpiceValue(f.MaxSinkCurrent),
+                       FormatSpiceValue(f.PullUpLeakageResistance),
+                       FormatSpiceValue(f.NegativeHeadroom),
+                       FormatSpiceValue(f.PositiveHeadroom),
+                       FormatSpiceValue(f.HysteresisVoltage),
+                       FormatSpiceValue(f.PropagationDelaySeconds),
+                       FormatSpiceValue(f.SupplyCurrent));
+}
+
+std::string FormatLinearRegulator(const LinearRegulator &regulator,
+                                  const std::vector<int> &nodes,
+                                  std::vector<std::string> &model_names,
+                                  std::string &models) {
+    const LinearRegulatorParameters &f = regulator.GetParameters();
+    AddModelLine(GetLinearRegulatorSubcircuitName(), FormatLinearRegulatorSubcircuit(), model_names, models);
+    return std::format("X-{} {} {} {} {} VREG={} VDO={} ROUT={} ILIM={} IQ={} PSRR={} ADJ={}\n",
+                       regulator.GetName(),
+                       nodes[0],
+                       nodes[1],
+                       nodes[2],
+                       GetLinearRegulatorSubcircuitName(),
+                       FormatSpiceValue(f.RegulatedVoltage),
+                       FormatSpiceValue(f.DropoutVoltage),
+                       FormatSpiceValue(f.OutputResistance),
+                       FormatSpiceValue(f.CurrentLimit),
+                       FormatSpiceValue(f.QuiescentCurrent),
+                       FormatSpiceValue(f.PsrrDecibels),
+                       f.IsAdjustable ? 1 : 0);
+}
+
+std::string FormatChargePump(const ChargePump &pump,
+                             const std::vector<int> &nodes,
+                             std::vector<std::string> &model_names,
+                             std::string &models) {
+    const ChargePumpParameters f = pump.GetEffectiveParameters();
+    AddModelLine(GetChargePumpSubcircuitName(), FormatChargePumpSubcircuit(), model_names, models);
+    return std::format("X-{} {} {} {} {} {} {} TOPO={} MODE={} FSW={} ROUT={} RSW={} VD={} IQ={} IMAX={}\n",
+                       pump.GetName(),
+                       nodes[0],
+                       nodes[1],
+                       nodes[2],
+                       nodes[3],
+                       nodes[4],
+                       GetChargePumpSubcircuitName(),
+                       GetChargePumpTopologyName(f.Topology),
+                       GetChargePumpSimulationModeName(f.SimulationMode),
+                       FormatSpiceValue(f.SwitchingFrequencyHz),
+                       FormatSpiceValue(f.OutputResistance),
+                       FormatSpiceValue(f.SwitchResistance),
+                       FormatSpiceValue(f.DiodeDrop),
+                       FormatSpiceValue(f.QuiescentCurrent),
+                       FormatSpiceValue(f.MaxOutputCurrent));
+}
+
 std::string FormatFidelityComment(const Component &component) {
     if (component.GetFidelity() == ComponentFidelity::IDEAL) {
         return std::format("* {} fidelity=IDEAL\n", component.GetName());
@@ -465,6 +595,21 @@ std::string FormatModeledPart(const Circuit &circuit,
     }
     if (IsBbdClockDriver(type)) {
         return FormatBbdClockDriver(static_cast<const BbdClockDriver &>(component), nodes, model_names, models);
+    }
+    if (IsCompander(type)) {
+        return FormatCompander(static_cast<const Compander &>(component), nodes, model_names, models);
+    }
+    if (IsOta(type)) {
+        return FormatOta(static_cast<const Ota &>(component), nodes, model_names, models);
+    }
+    if (IsComparator(type)) {
+        return FormatComparator(static_cast<const Comparator &>(component), nodes, model_names, models);
+    }
+    if (IsLinearRegulator(type)) {
+        return FormatLinearRegulator(static_cast<const LinearRegulator &>(component), nodes, model_names, models);
+    }
+    if (IsChargePump(type)) {
+        return FormatChargePump(static_cast<const ChargePump &>(component), nodes, model_names, models);
     }
     if (IsJFET(type)) {
         return FormatJFETPart(circuit, static_cast<const JFET &>(component), nodes, model_names, models);
@@ -656,21 +801,24 @@ std::string FormatOpAmpPart(const OpAmp &op_amp, const std::vector<int> &nodes, 
  *          a minimum and would otherwise hide an edit near either end from model reuse.
  */
 std::string FormatPotentiometer(const Potentiometer &pot, const std::vector<int> &nodes) {
-    return std::format("R-{}a {} {} {}\n",
-                       pot.GetName(),
-                       nodes[0],
-                       nodes[2],
-                       FormatSpiceValue(pot.GetFirstTrackResistance()))
-         + std::format("R-{}b {} {} {}\n",
-                       pot.GetName(),
-                       nodes[2],
-                       nodes[1],
-                       FormatSpiceValue(pot.GetSecondTrackResistance()))
-         + std::format("* {} potentiometer R={} WIPER={} TAPER={}\n",
-                       pot.GetName(),
-                       pot.GetValue(),
-                       pot.GetWiper(),
-                       GetPotentiometerTaperName(pot.GetTaper()));
+    std::string lines;
+    const double first = pot.GetFirstTrackResistance();
+    const double second = pot.GetSecondTrackResistance();
+    for (const PotentiometerBranch &branch : GetPotentiometerBranches(pot.GetType())) {
+        const double resistance = branch.IsSecondTrack ? second : first;
+        lines += std::format("R-{}{} {} {} {}\n",
+                             pot.GetName(),
+                             branch.Suffix,
+                             nodes[branch.FirstNode],
+                             nodes[branch.SecondNode],
+                             FormatSpiceValue(resistance));
+    }
+    lines += std::format("* {} potentiometer R={} WIPER={} TAPER={}\n",
+                         pot.GetName(),
+                         pot.GetValue(),
+                         pot.GetWiper(),
+                         GetPotentiometerTaperName(pot.GetTaper()));
+    return lines;
 }
 
 std::string
@@ -931,7 +1079,7 @@ std::string FormatRfBlock(const RfBlock &block, const std::vector<int> &nodes) {
 }
 
 /**
- * @brief   Formats the contact resistors of an SPDT or DPDT changeover switch.
+ * @brief   Formats the contact resistors of an SPDT, DPDT or 3PDT changeover switch.
  */
 std::string FormatChangeoverSwitch(const ChangeoverSwitch &changeover, const std::vector<int> &nodes) {
     std::string lines;
@@ -948,24 +1096,63 @@ std::string FormatChangeoverSwitch(const ChangeoverSwitch &changeover, const std
 }
 
 /**
+ * @brief   Formats a timed push button as a PWL control voltage driving a SPICE voltage-controlled switch.
+ */
+std::string FormatTimedPushButton(const Switch &contact, const std::vector<int> &nodes, NetlistExtras &extras) {
+    const int ctrl_node = extras.NextExtraNode++;
+    const std::string model_name = std::format("SW-{}", contact.GetName());
+    const std::string model_line = std::format(".model {} SW(VT=0.5 VH=0 RON={} ROFF={})\n",
+                                               model_name,
+                                               FormatSpiceValue(SWITCH_CLOSED_RESISTANCE),
+                                               FormatSpiceValue(SWITCH_OPEN_RESISTANCE));
+    AddModelLine(model_name, model_line, extras.ModelNames, extras.Models);
+    const std::vector<std::pair<double, double>> points = BuildPushButtonControlPoints(contact);
+    std::string pwl;
+    for (std::size_t index = 0; index < points.size(); ++index) {
+        if (index > 0) {
+            pwl += ' ';
+        }
+        pwl += std::format("{} {}", FormatSpiceValue(points[index].first), points[index].second);
+    }
+    const double first_value = points.empty() ? 0.0 : points.front().second;
+    return std::format("V-{}_ctrl {} 0 DC {} PWL({})\nS-{} {} {} {} 0 {}\n",
+                       contact.GetName(),
+                       ctrl_node,
+                       first_value,
+                       pwl,
+                       contact.GetName(),
+                       nodes[0],
+                       nodes[1],
+                       ctrl_node,
+                       model_name);
+}
+
+/**
  * @brief   Resistors, reactive parts, potentiometers and switches, which write a plain value or a fixed resistance.
  */
-std::string FormatPassivePart(const Component &component, const std::vector<int> &nodes) {
+std::string FormatPassivePart(const Component &component, const std::vector<int> &nodes, NetlistExtras &extras) {
     switch (component.GetType()) {
     case ComponentType::CAPACITOR:
     case ComponentType::INDUCTOR:
         return FormatReactivePart(component, nodes);
     case ComponentType::POTENTIOMETER:
+    case ComponentType::DUAL_POTENTIOMETER:
         return FormatPotentiometer(static_cast<const Potentiometer &>(component), nodes);
     case ComponentType::SWITCH:
-    case ComponentType::PUSH_BUTTON:
+    case ComponentType::PUSH_BUTTON: {
+        const auto &contact = static_cast<const Switch &>(component);
+        if (component.GetType() == ComponentType::PUSH_BUTTON && contact.HasTimedWindow()) {
+            return FormatTimedPushButton(contact, nodes, extras);
+        }
         return std::format("R-{} {} {} {}\n",
                            component.GetName(),
                            nodes[0],
                            nodes[1],
-                           FormatSpiceValue(static_cast<const Switch &>(component).GetResistance()));
+                           FormatSpiceValue(contact.GetResistance()));
+    }
     case ComponentType::SPDT:
     case ComponentType::DPDT:
+    case ComponentType::TPDT:
         return FormatChangeoverSwitch(static_cast<const ChangeoverSwitch &>(component), nodes);
     case ComponentType::RESISTOR:
     default:
@@ -1053,7 +1240,7 @@ std::string
 FormatPart(const Circuit &circuit, const Component &component, const std::vector<int> &nodes, NetlistExtras &extras) {
     switch (GetFamily(component.GetType())) {
     case ComponentFamily::PASSIVE:
-        return FormatPassivePart(component, nodes);
+        return FormatPassivePart(component, nodes, extras);
     case ComponentFamily::SOURCE:
         return FormatSourcePart(component, nodes);
     case ComponentFamily::CONTROLLED_SOURCE:
@@ -1104,7 +1291,7 @@ bool WritesNoElement(const ComponentType type) {
 bool IsWrittenAsSubcircuit(const ComponentType type) {
     return type == ComponentType::OP_AMP || type == ComponentType::FUSE || IsThyristor(type)
         || type == ComponentType::DIAC || IsIGBT(type) || IsTriode(type) || IsPentode(type) || IsBbd(type)
-        || IsBbdClockDriver(type);
+        || IsBbdClockDriver(type) || IsCompander(type) || IsOta(type) || IsComparator(type) || IsLinearRegulator(type);
 }
 
 /**
@@ -1118,6 +1305,32 @@ std::vector<std::string> GetIdealOpAmpElementNames(const std::string &name) {
             std::format("D-{}-P", name),
             std::format("D-{}-N", name),
             std::format("E-{}", name)};
+}
+
+std::vector<std::string> GetSwitchElementNames(const Component &component) {
+    const std::string &name = component.GetName();
+    if (component.GetType() == ComponentType::PUSH_BUTTON && static_cast<const Switch &>(component).HasTimedWindow()) {
+        return {std::format("S-{}", name)};
+    }
+    return {std::format("R-{}", name)};
+}
+
+std::vector<std::string> GetChangeoverElementNames(const Component &component) {
+    const std::string &name = component.GetName();
+    std::vector<std::string> names;
+    for (const ChangeoverBranch &branch : GetChangeoverBranches(component.GetType())) {
+        names.push_back(std::format("R-{}{}", name, branch.Suffix));
+    }
+    return names;
+}
+
+std::vector<std::string> GetPotentiometerElementNames(const Component &component) {
+    const std::string &name = component.GetName();
+    std::vector<std::string> names;
+    for (const PotentiometerBranch &branch : GetPotentiometerBranches(component.GetType())) {
+        names.push_back(std::format("R-{}{}", name, branch.Suffix));
+    }
+    return names;
 }
 
 } // namespace
@@ -1221,18 +1434,14 @@ std::vector<std::string> GetElementNames(const Component &component) {
     if (IsWrittenAsSubcircuit(type)) {
         return {std::format("X-{}", name)};
     }
-    if (type == ComponentType::POTENTIOMETER) {
-        return {std::format("R-{}a", name), std::format("R-{}b", name)};
+    if (IsPotentiometer(type)) {
+        return GetPotentiometerElementNames(component);
     }
     if (IsSwitch(type)) {
-        return {std::format("R-{}", name)};
+        return GetSwitchElementNames(component);
     }
     if (IsChangeoverSwitch(type)) {
-        std::vector<std::string> names;
-        for (const ChangeoverBranch &branch : GetChangeoverBranches(type)) {
-            names.push_back(std::format("R-{}{}", name, branch.Suffix));
-        }
-        return names;
+        return GetChangeoverElementNames(component);
     }
     if (type == ComponentType::LOOP_PROBE) {
         return {std::format("V-{}", name)};

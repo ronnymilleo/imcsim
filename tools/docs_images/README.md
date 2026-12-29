@@ -31,19 +31,24 @@ Always inspect generated screenshots visually before committing.
 
 All shots live in `tools/docs_images/shots.json`:
 
-- **README & showcases** (`1920x1080`, Graphite, clean):
+- **README & showcases** (`1920x1080`, Graphite, clean, side-by-side via `fixtures/split_1920x1080.ini`):
   - `screenshot.png`: Single-ended Class-A tube guitar amplifier (`tube_guitar_amplifier`) on Nodalys with glowing
     12AX7 and EL84 filaments, node/plate waveforms, Listen bar and Copy for AI.
   - `guitar_tone_stacks.png`: Classic Fender, Marshall and Vox passive guitar tone stacks compared in an AC sweep.
   - `load_pull.png`: Harmonic Balance Load-Pull Smith chart contours (`hb_load_pull_amplifier`) on Nodalys.
   - `bode.png`: Small-signal BJT stage alongside its hybrid-pi model (`hybrid_pi_model`).
   - `dc_sweep.png`: Stepped DC sweep output characteristics of a 2N3904 (`bjt_output_characteristics`).
-- **Tutorial walkthrough** (`docs/tutorial.md`, with declarative callout badges, arrows, circles and highlight boxes):
+- **Tutorial walkthrough** (`docs/tutorial.md`, side-by-side via `fixtures/split_1920x1080.ini`, with declarative callout badges, arrows, circles and highlight boxes):
   - `tutorial_build.png`, `tutorial_search.png`, `tutorial_properties.png`, `tutorial_probe.png`, `tutorial_run.png`,
     `tutorial_value.png`, `tutorial_cursors.png`, `tutorial_math.png`, `tutorial_xy.png`, `tutorial_heat_map.png`,
     `tutorial_export.png` and `tutorial_bom.png`.
-- **User guide crops** (`docs/guide/editor.md`, clean):
-  - `blocks_contents.png`, `blocks_dialog.png` and `spice_import.png`.
+- **Audio WAV tutorial** (`docs/audio_tutorial.md`):
+  - `audio_tutorial_pwl.png` and `audio_tutorial_listen.png` (with declarative callout badges, arrows and highlight
+    boxes), and `audio_tutorial_export.png` (clean).
+- **User guide crops & showcases** (`docs/guide/editor.md`):
+  - `blocks_contents.png`, `blocks_dialog.png` and `spice_import.png` (clean).
+  - `easy_control_knobs.png` and `easy_control_faders.png` (with declarative callout badges, arrows and highlight
+    boxes).
 - **Theme gallery** (`docs/themes.md`, `1280x800` using `fixtures/tabs_1280x800.ini`):
   - `theme_<slug>_output.png` and `theme_<slug>_schematic.png` across all 9 built-in themes (`Graphite`, `Ember`,
     `Phosphor`, `Oscilloscope`, `Cyber Slate`, `Blueprint`, `Amber`, `Paper`, `Vintage`).

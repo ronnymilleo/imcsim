@@ -22,6 +22,7 @@ TEST_CASE("GetPartName names parts as the user reads them", "[element_factory]")
     CHECK(std::string(GUI::GetPartName(Core::ComponentType::PUSH_BUTTON)) == "Push button");
     CHECK(std::string(GUI::GetPartName(Core::ComponentType::SPDT)) == "SPDT switch");
     CHECK(std::string(GUI::GetPartName(Core::ComponentType::DPDT)) == "DPDT switch");
+    CHECK(std::string(GUI::GetPartName(Core::ComponentType::TPDT)) == "3PDT switch");
     CHECK(std::string(GUI::GetPartName(Core::ComponentType::V_SWITCH)) == "Voltage-controlled switch");
     CHECK(std::string(GUI::GetPartName(Core::ComponentType::RELAY)) == "Relay");
     CHECK(std::string(GUI::GetPartName(Core::ComponentType::FUSE)) == "Fuse");
@@ -64,11 +65,31 @@ TEST_CASE("FindParts ignores case, spaces and punctuation", "[element_factory]")
     CHECK(GUI::FindParts("controlled switch") == std::vector{ComponentType::V_SWITCH});
     CHECK(GUI::FindParts("spdt") == std::vector{ComponentType::SPDT});
     CHECK(GUI::FindParts("dpdt") == std::vector{ComponentType::DPDT});
-    CHECK(GUI::FindParts("changeover") == std::vector{ComponentType::SPDT, ComponentType::DPDT});
-    CHECK(GUI::FindParts("bypass") == std::vector{ComponentType::DPDT});
-    CHECK(GUI::FindParts("and") == std::vector{ComponentType::AND, ComponentType::NAND});
-    CHECK(GUI::FindParts("inverter") == std::vector{ComponentType::NOT});
+    CHECK(GUI::FindParts("3pdt") == std::vector{ComponentType::TPDT});
+    CHECK(GUI::FindParts("changeover") == std::vector{ComponentType::SPDT, ComponentType::DPDT, ComponentType::TPDT});
+    CHECK(GUI::FindParts("bypass") == std::vector{ComponentType::DPDT, ComponentType::TPDT});
+    CHECK(GUI::FindParts("dual pot") == std::vector{ComponentType::DUAL_POTENTIOMETER});
+    CHECK(GUI::FindParts("dual-gang") == std::vector{ComponentType::DUAL_POTENTIOMETER});
+    CHECK(GUI::FindParts("stereo pot") == std::vector{ComponentType::DUAL_POTENTIOMETER});
+    CHECK(GUI::FindParts("potentiometer")
+          == std::vector{ComponentType::POTENTIOMETER, ComponentType::DUAL_POTENTIOMETER});
+    CHECK(GUI::FindParts("and") == std::vector{ComponentType::COMPANDER, ComponentType::AND, ComponentType::NAND});
+    CHECK(GUI::FindParts("inverter") == std::vector{ComponentType::CHARGE_PUMP, ComponentType::NOT});
     CHECK(GUI::FindParts("clock") == std::vector{ComponentType::BBD_CLOCK_DRIVER, ComponentType::CLOCK});
+    CHECK(GUI::FindParts("compander") == std::vector{ComponentType::COMPANDER});
+    CHECK(GUI::FindParts("ne570") == std::vector{ComponentType::COMPANDER});
+    CHECK(GUI::FindParts("ota") == std::vector{ComponentType::OTA});
+    CHECK(GUI::FindParts("lm13700") == std::vector{ComponentType::OTA});
+    CHECK(GUI::FindParts("ca3080") == std::vector{ComponentType::OTA});
+    CHECK(GUI::FindParts("ca3094") == std::vector{ComponentType::OTA});
+    CHECK(GUI::FindParts("comparator") == std::vector{ComponentType::COMPARATOR});
+    CHECK(GUI::FindParts("lm311") == std::vector{ComponentType::COMPARATOR});
+    CHECK(GUI::FindParts("lm393") == std::vector{ComponentType::COMPARATOR});
+    CHECK(GUI::FindParts("lm339") == std::vector{ComponentType::COMPARATOR});
+    CHECK(GUI::FindParts("tlv3501") == std::vector{ComponentType::COMPARATOR});
+    CHECK(GUI::FindParts("lm317") == std::vector{ComponentType::LINEAR_REGULATOR});
+    CHECK(GUI::FindParts("7805") == std::vector{ComponentType::LINEAR_REGULATOR});
+    CHECK(GUI::FindParts("linear regulator") == std::vector{ComponentType::LINEAR_REGULATOR});
     CHECK(GUI::FindParts("logic input") == std::vector{ComponentType::LOGIC_INPUT});
     CHECK(GUI::FindParts("block pin") == std::vector{ComponentType::PIN});
     CHECK(GUI::FindParts("bus tap") == std::vector{ComponentType::BUS_TAP});
@@ -89,13 +110,20 @@ TEST_CASE("FindParts ignores case, spaces and punctuation", "[element_factory]")
     }
     SECTION("an empty query lists every part") {
         const std::vector<ComponentType> all = GUI::FindParts("");
-        CHECK(all.size() == 70);
+        CHECK(all.size() == 77);
+        CHECK(std::ranges::contains(all, ComponentType::COMPARATOR));
+        CHECK(std::ranges::contains(all, ComponentType::DUAL_POTENTIOMETER));
         CHECK(std::ranges::contains(all, ComponentType::BBD));
         CHECK(std::ranges::contains(all, ComponentType::BBD_CLOCK_DRIVER));
+        CHECK(std::ranges::contains(all, ComponentType::COMPANDER));
+        CHECK(std::ranges::contains(all, ComponentType::OTA));
+        CHECK(std::ranges::contains(all, ComponentType::LINEAR_REGULATOR));
+        CHECK(std::ranges::contains(all, ComponentType::CHARGE_PUMP));
         CHECK(std::ranges::contains(all, ComponentType::TRIODE));
         CHECK(std::ranges::contains(all, ComponentType::PENTODE));
         CHECK(std::ranges::contains(all, ComponentType::SPDT));
         CHECK(std::ranges::contains(all, ComponentType::DPDT));
+        CHECK(std::ranges::contains(all, ComponentType::TPDT));
         CHECK(std::ranges::contains(all, ComponentType::NJF));
         CHECK(std::ranges::contains(all, ComponentType::PJF));
         CHECK(std::ranges::contains(all, ComponentType::LAPLACE_BLOCK));

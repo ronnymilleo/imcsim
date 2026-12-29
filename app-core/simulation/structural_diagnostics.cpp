@@ -40,7 +40,7 @@ struct VoltageEdge {
 struct DcEdgePattern {
     std::size_t MinNodes = 0;
     std::size_t PairCount = 0;
-    std::array<std::pair<std::size_t, std::size_t>, 4> Pairs{};
+    std::array<std::pair<std::size_t, std::size_t>, 6> Pairs{};
 };
 
 struct DcEdgeRule {
@@ -62,8 +62,27 @@ constexpr DcEdgePattern DC_CHANNEL_0_2{.MinNodes = 3, .PairCount = 1, .Pairs = {
 constexpr DcEdgePattern DC_CHANNEL_0_3{.MinNodes = 4, .PairCount = 1, .Pairs = {{{0, 3}}}};
 constexpr DcEdgePattern DC_OP_AMP_RAILS{.MinNodes = 5, .PairCount = 2, .Pairs = {{{0, 3}, {3, 4}}}};
 constexpr DcEdgePattern DC_DPDT_CONTACTS{.MinNodes = 6, .PairCount = 4, .Pairs = {{{0, 1}, {0, 2}, {3, 4}, {3, 5}}}};
+constexpr DcEdgePattern DC_TPDT_CONTACTS{
+    .MinNodes = 9,
+    .PairCount = 6,
+    .Pairs = {{{0, 1}, {0, 2}, {3, 4}, {3, 5}, {6, 7}, {6, 8}}},
+};
 constexpr DcEdgePattern DC_BBD_PATHS{.MinNodes = 6, .PairCount = 4, .Pairs = {{{0, 3}, {2, 3}, {4, 3}, {5, 3}}}};
 constexpr DcEdgePattern DC_BBD_CLOCK_PATHS{.MinNodes = 7, .PairCount = 4, .Pairs = {{{2, 3}, {4, 3}, {5, 3}, {6, 3}}}};
+constexpr DcEdgePattern DC_COMPANDER_PATHS{.MinNodes = 6,
+                                           .PairCount = 5,
+                                           .Pairs = {{{0, 5}, {1, 3}, {2, 3}, {4, 3}, {5, 3}}}};
+constexpr DcEdgePattern DC_OTA_PATHS{.MinNodes = 6,
+                                     .PairCount = 5,
+                                     .Pairs = {{{0, 1}, {2, 4}, {3, 4}, {5, 3}, {5, 4}}}};
+constexpr DcEdgePattern DC_COMPARATOR_PATHS{.MinNodes = 5, .PairCount = 3, .Pairs = {{{0, 1}, {2, 3}, {4, 3}}}};
+constexpr DcEdgePattern DC_LINEAR_REGULATOR_PATHS{.MinNodes = 3, .PairCount = 2, .Pairs = {{{0, 1}, {2, 1}}}};
+constexpr DcEdgePattern DC_CHARGE_PUMP_PATHS{.MinNodes = 5,
+                                             .PairCount = 4,
+                                             .Pairs = {{{0, 1}, {2, 1}, {3, 1}, {4, 1}}}};
+constexpr DcEdgePattern DC_DUAL_POTENTIOMETER_PATHS{.MinNodes = 6,
+                                                    .PairCount = 4,
+                                                    .Pairs = {{{0, 2}, {2, 1}, {3, 5}, {5, 4}}}};
 
 constexpr auto DC_EDGE_RULES = std::to_array<DcEdgeRule>({
     // Open at DC: ideal capacitors, current sources, read-only displays
@@ -108,7 +127,19 @@ constexpr auto DC_EDGE_RULES = std::to_array<DcEdgeRule>({
     {.Type = ComponentType::BBD, .Pattern = DC_BBD_PATHS},
     // BBD clock driver conducts DC from VDD, CP1, CP2, and VGG to GND; MOD is high-Z and OSC is high-Z in FAST_CV
     {.Type = ComponentType::BBD_CLOCK_DRIVER, .Pattern = DC_BBD_CLOCK_PATHS},
+    // Compander conducts DC from IN to VREF and from CRECT, VDD, OUT, and VREF to GND
+    {.Type = ComponentType::COMPANDER, .Pattern = DC_COMPANDER_PATHS},
+    // OTA conducts DC between IN+/IN-, from I_ABC and VDD to VEE, and symmetrically from OUT to VDD and VEE
+    {.Type = ComponentType::OTA, .Pattern = DC_OTA_PATHS},
+    // Comparator conducts DC between IN+/IN-, from VDD to VEE, and via pull-up leakage from OUT to VEE
+    {.Type = ComponentType::COMPARATOR, .Pattern = DC_COMPARATOR_PATHS},
+    // Linear regulator conducts DC between IN, OUT, and REF (GND or ADJ)
+    {.Type = ComponentType::LINEAR_REGULATOR, .Pattern = DC_LINEAR_REGULATOR_PATHS},
+    // Charge pump ties VDD, CAP_P, CAP_N, and VOUT to GND via supply, bleed, or switch paths
+    {.Type = ComponentType::CHARGE_PUMP, .Pattern = DC_CHARGE_PUMP_PATHS},
     {.Type = ComponentType::DPDT, .Pattern = DC_DPDT_CONTACTS},
+    {.Type = ComponentType::TPDT, .Pattern = DC_TPDT_CONTACTS},
+    {.Type = ComponentType::DUAL_POTENTIOMETER, .Pattern = DC_DUAL_POTENTIOMETER_PATHS},
 });
 
 class DisjointSet {

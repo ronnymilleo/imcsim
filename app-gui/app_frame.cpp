@@ -38,8 +38,6 @@ constexpr float EXAMPLE_TOOLTIP_WIDTH = 30.0f;
 /// Width of the side column that holds Properties, the analysis settings and the netlist; narrow, since Properties
 /// holds one line until a part is selected.
 constexpr float SIDE_COLUMN_SHARE = 0.18f;
-/// Width of Output beside the schematic, which takes the rest; Output is the widest, as plots need the room.
-constexpr float OUTPUT_SHARE = 0.56f;
 /// Height of the analysis settings and the netlist under Properties.
 constexpr float SIDE_BOTTOM_SHARE = 0.45f;
 
@@ -59,7 +57,13 @@ AppFrame::AppFrame(GlowRenderer &glow_renderer)
                      m_PartEditor,
                      glow_renderer,
                      m_Playback,
-                     m_Preferences} {
+                     m_Preferences},
+      m_EasyControlWindow{m_Schematic, m_AnalysisControls, [this](const std::size_t index) {
+                              if (index < m_Schematic.GetElements().size()) {
+                                  m_Schematic.SelectElement(index);
+                              }
+                              m_EditorWindow.Focus();
+                          }} {
     m_Schematic.SetListener(&m_Results);
 }
 
@@ -107,6 +111,7 @@ void AppFrame::Update(const std::function<void()> &overlay) {
     // Runs even while the editor tab is hidden, so quitting, the menus and the shortcuts work from any window
     m_EditorWindow.Update();
     m_EditorWindow.Render();
+    m_EasyControlWindow.Render();
     m_PropertiesWindow.Render();
     m_NetlistWindow.Render();
     m_SimulationWindow.Render();
@@ -240,6 +245,22 @@ const EditorWindow &AppFrame::GetEditorWindow() const {
 }
 
 /**
+ * @brief   Gives the Easy Control window.
+ * @return  Mutable reference to the EasyControlWindow.
+ */
+EasyControlWindow &AppFrame::GetEasyControlWindow() {
+    return m_EasyControlWindow;
+}
+
+/**
+ * @brief   Gives the Easy Control window.
+ * @return  Const reference to the EasyControlWindow.
+ */
+const EasyControlWindow &AppFrame::GetEasyControlWindow() const {
+    return m_EasyControlWindow;
+}
+
+/**
  * @brief   Gives the Output window.
  * @return  Mutable reference to the OutputWindow.
  */
@@ -286,7 +307,8 @@ Schematic &AppFrame::GetSchematic() {
  * @param[in] is_open  Whether the window should be open and focused.
  */
 void AppFrame::SetToolWindowOpen(const std::string_view title, const bool is_open) {
-    for (AppWindow *window : {static_cast<AppWindow *>(&m_PropertiesWindow),
+    for (AppWindow *window : {static_cast<AppWindow *>(&m_EasyControlWindow),
+                              static_cast<AppWindow *>(&m_PropertiesWindow),
                               static_cast<AppWindow *>(&m_NetlistWindow),
                               static_cast<AppWindow *>(&m_SimulationWindow),
                               static_cast<AppWindow *>(&m_OutputWindow),
@@ -577,8 +599,9 @@ void AppFrame::DrawViewMenu() {
     ImGui::Separator();
     m_PreferencesWindow.DrawViewMenuItems();
     ImGui::Separator();
-    // The editor cannot be closed, so only the side windows are listed
-    const std::array<AppWindow *, 5> closable_windows = {&m_PropertiesWindow,
+    // The editor cannot be closed, so only the side and companion windows are listed
+    const std::array<AppWindow *, 6> closable_windows = {&m_EasyControlWindow,
+                                                         &m_PropertiesWindow,
                                                          &m_NetlistWindow,
                                                          &m_SimulationWindow,
                                                          &m_OutputWindow,
@@ -662,13 +685,11 @@ void AppFrame::FollowWindowSize(const ImGuiID dockspace_id) {
 }
 
 /**
- * @brief   The editor and Output sit side by side, and a column on the right holds Properties over Analysis Settings
- *          and Netlist, which share a node as tabs.
- * @details The editor, Output and Properties start open, so the schematic and its results are seen together from the
- *          first run; the others open from the View menu in their place, and ImGui folds away the node of a closed
- *          window. They start open because a folded node hands its width to the schematic, which keeps it when the
- *          node comes back. Must run before the windows are drawn. A split returns the new node in the given direction
- * and leaves the rest in its last argument.
+ * @brief   Schematic, Easy Control and Output share the central dock node as tabs, and a column on the right holds
+ *          Properties over Analysis Settings, Netlist and Explain the solve.
+ * @details Keeping the three main views tabbed gives plots and schematics full width on smaller screens; users may
+ *          still drag Output or Easy Control to split them side by side. Must run before the windows are drawn. A
+ *          split returns the new node in the given direction and leaves the rest in its last argument.
  */
 void AppFrame::SetupDefaultLayout(ImGuiID dockspace_id) {
     ImGui::DockBuilderSetNodeSize(dockspace_id, ImGui::GetMainViewport()->WorkSize);
@@ -677,14 +698,15 @@ void AppFrame::SetupDefaultLayout(ImGuiID dockspace_id) {
         ImGui::DockBuilderSplitNode(editor_id, ImGuiDir_Right, SIDE_COLUMN_SHARE, nullptr, &editor_id);
     const ImGuiID settings_id =
         ImGui::DockBuilderSplitNode(properties_id, ImGuiDir_Down, SIDE_BOTTOM_SHARE, nullptr, &properties_id);
-    const ImGuiID output_id = ImGui::DockBuilderSplitNode(editor_id, ImGuiDir_Right, OUTPUT_SHARE, nullptr, &editor_id);
     ImGui::DockBuilderDockWindow(m_EditorWindow.GetWindowTitle().c_str(), editor_id);
-    ImGui::DockBuilderDockWindow(m_OutputWindow.GetWindowTitle().c_str(), output_id);
+    ImGui::DockBuilderDockWindow(m_EasyControlWindow.GetWindowTitle().c_str(), editor_id);
+    ImGui::DockBuilderDockWindow(m_OutputWindow.GetWindowTitle().c_str(), editor_id);
     ImGui::DockBuilderDockWindow(m_PropertiesWindow.GetWindowTitle().c_str(), properties_id);
     ImGui::DockBuilderDockWindow(m_SimulationWindow.GetWindowTitle().c_str(), settings_id);
     ImGui::DockBuilderDockWindow(m_NetlistWindow.GetWindowTitle().c_str(), settings_id);
     ImGui::DockBuilderDockWindow(m_ExplainWindow.GetWindowTitle().c_str(), settings_id);
     ImGui::DockBuilderFinish(dockspace_id);
+    m_EditorWindow.Focus();
 }
 
 } // namespace GUI

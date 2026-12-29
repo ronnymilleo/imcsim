@@ -20,22 +20,24 @@ namespace Core {
  * @return  True for switches, push buttons, logic inputs and potentiometers, which the user sets by hand.
  */
 bool IsLiveChangeable(const ComponentType type) {
-    return IsSwitch(type) || IsChangeoverSwitch(type) || type == ComponentType::LOGIC_INPUT
-        || type == ComponentType::POTENTIOMETER;
+    return IsSwitch(type) || IsChangeoverSwitch(type) || type == ComponentType::LOGIC_INPUT || IsPotentiometer(type);
 }
 
 /**
  * @brief   Describes the state of a part as the changes that bring a run in progress to it.
  * @param[in] component  Part whose state the run should take, as it is now.
- * @return  The resistance of a switch or push button, all contact branch resistances of an SPDT or DPDT switch, the
- *          voltage of a logic input or the two halves of the track of a potentiometer, with the values the netlist
- *          writes for that state; nothing for any other part.
+ * @return  The resistance of a switch or manual push button, all contact branch resistances of an SPDT, DPDT or 3PDT
+ *          switch, the voltage of a logic input or the two halves of the track of a potentiometer, with the values the
+ *          netlist writes for that state; nothing for any other part or a timed push button.
  */
 std::vector<LiveChange> DescribeLiveChange(const Component &component) {
     const std::string &name = component.GetName();
     const ComponentType type = component.GetType();
     if (IsSwitch(type)) {
         const auto &contact = static_cast<const Switch &>(component);
+        if (type == ComponentType::PUSH_BUTTON && contact.HasTimedWindow()) {
+            return {};
+        }
         return {{.Element = std::format("R-{}", name),
                  .Quantity = LiveQuantity::RESISTANCE,
                  .Value = contact.GetResistance()}};
@@ -55,14 +57,17 @@ std::vector<LiveChange> DescribeLiveChange(const Component &component) {
         const auto &input = static_cast<const LogicInput &>(component);
         return {{.Element = name, .Quantity = LiveQuantity::DC_VOLTAGE, .Value = input.GetVoltage()}};
     }
-    if (type == ComponentType::POTENTIOMETER) {
+    if (IsPotentiometer(type)) {
         const auto &pot = static_cast<const Potentiometer &>(component);
-        return {{.Element = std::format("R-{}a", name),
-                 .Quantity = LiveQuantity::RESISTANCE,
-                 .Value = pot.GetFirstTrackResistance()},
-                {.Element = std::format("R-{}b", name),
-                 .Quantity = LiveQuantity::RESISTANCE,
-                 .Value = pot.GetSecondTrackResistance()}};
+        const double first = pot.GetFirstTrackResistance();
+        const double second = pot.GetSecondTrackResistance();
+        std::vector<LiveChange> changes;
+        for (const PotentiometerBranch &branch : GetPotentiometerBranches(type)) {
+            changes.push_back({.Element = std::format("R-{}{}", name, branch.Suffix),
+                               .Quantity = LiveQuantity::RESISTANCE,
+                               .Value = branch.IsSecondTrack ? second : first});
+        }
+        return changes;
     }
     return {};
 }

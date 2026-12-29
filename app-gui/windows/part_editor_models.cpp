@@ -189,6 +189,59 @@ constexpr auto BBD_CLOCK_FIELDS = std::to_array<ParameterField<Core::BbdClockDri
     {"Supply current", &Core::BbdClockDriverParameters::SupplyCurrent, "A"},
 });
 
+constexpr auto COMPANDER_FIELDS = std::to_array<ParameterField<Core::CompanderParameters>>({
+    {"Ref voltage", &Core::CompanderParameters::ReferenceVoltage, "V"},
+    {"Max gain", &Core::CompanderParameters::MaxGain, "V/V"},
+    {"Rectifier R", &Core::CompanderParameters::RectifierResistance, "Ohm"},
+    {"Rin", &Core::CompanderParameters::InputResistance, "Ohm"},
+    {"Rout", &Core::CompanderParameters::OutputResistance, "Ohm"},
+    {"Bias ratio", &Core::CompanderParameters::BiasRatio, ""},
+    {"Headroom", &Core::CompanderParameters::Headroom, "V"},
+    {"Supply current", &Core::CompanderParameters::SupplyCurrent, "A"},
+});
+
+constexpr auto OTA_FIELDS = std::to_array<ParameterField<Core::OtaParameters>>({
+    {"gm / Iabc", &Core::OtaParameters::TransconductancePerAmp, "1/V"},
+    {"Bias drop", &Core::OtaParameters::BiasPinDrop, "V"},
+    {"Bias pin R", &Core::OtaParameters::BiasPinResistance, "Ohm"},
+    {"Iabc max", &Core::OtaParameters::MaxBiasCurrent, "A"},
+    {"Rin", &Core::OtaParameters::InputResistance, "Ohm"},
+    {"Rout", &Core::OtaParameters::OutputResistance, "Ohm"},
+    {"Headroom", &Core::OtaParameters::Headroom, "V"},
+    {"Supply current", &Core::OtaParameters::SupplyCurrent, "A"},
+});
+
+constexpr auto COMPARATOR_FIELDS = std::to_array<ParameterField<Core::ComparatorParameters>>({
+    {"Avol", &Core::ComparatorParameters::OpenLoopGain, "V/V"},
+    {"Rin", &Core::ComparatorParameters::InputResistance, "Ohm"},
+    {"Rsink", &Core::ComparatorParameters::SinkResistance, "Ohm"},
+    {"Isink max", &Core::ComparatorParameters::MaxSinkCurrent, "A"},
+    {"Rleak", &Core::ComparatorParameters::PullUpLeakageResistance, "Ohm"},
+    {"Neg headroom", &Core::ComparatorParameters::NegativeHeadroom, "V"},
+    {"Pos headroom", &Core::ComparatorParameters::PositiveHeadroom, "V"},
+    {"Hysteresis", &Core::ComparatorParameters::HysteresisVoltage, "V"},
+    {"t_pd", &Core::ComparatorParameters::PropagationDelaySeconds, "s"},
+    {"Supply current", &Core::ComparatorParameters::SupplyCurrent, "A"},
+});
+
+constexpr auto LINEAR_REGULATOR_FIELDS = std::to_array<ParameterField<Core::LinearRegulatorParameters>>({
+    {"Vreg", &Core::LinearRegulatorParameters::RegulatedVoltage, "V"},
+    {"Dropout", &Core::LinearRegulatorParameters::DropoutVoltage, "V"},
+    {"Rout", &Core::LinearRegulatorParameters::OutputResistance, "Ohm"},
+    {"I limit", &Core::LinearRegulatorParameters::CurrentLimit, "A"},
+    {"Iq / Iadj", &Core::LinearRegulatorParameters::QuiescentCurrent, "A"},
+    {"PSRR", &Core::LinearRegulatorParameters::PsrrDecibels, "dB"},
+});
+
+constexpr auto CHARGE_PUMP_FIELDS = std::to_array<ParameterField<Core::ChargePumpParameters>>({
+    {"Fsw", &Core::ChargePumpParameters::SwitchingFrequencyHz, "Hz"},
+    {"Rout", &Core::ChargePumpParameters::OutputResistance, "Ohm"},
+    {"Rsw", &Core::ChargePumpParameters::SwitchResistance, "Ohm"},
+    {"Vdiode", &Core::ChargePumpParameters::DiodeDrop, "V"},
+    {"Iq", &Core::ChargePumpParameters::QuiescentCurrent, "A"},
+    {"Imax", &Core::ChargePumpParameters::MaxOutputCurrent, "A"},
+});
+
 /// Datasheet specifications, from which the macromodel is built.
 constexpr auto OP_AMP_FIELDS = std::to_array<ParameterField<Core::OpAmpParameters>>({
     {"Avol", &Core::OpAmpParameters::OpenLoopGainDecibels, "dB"},
@@ -377,6 +430,70 @@ void DrawBbdClockOutputMode(Core::BbdClockDriver &driver, ModelFields &fields, S
     ImGui::EndCombo();
 }
 
+void DrawCompanderMode(Core::Compander &compander, Schematic &schematic) {
+    const Core::CompanderMode current = compander.GetMode();
+    DrawFieldLabel("Mode");
+    if (!ImGui::BeginCombo("##compander_mode", Core::GetCompanderModeLabel(current))) {
+        return;
+    }
+    for (const Core::CompanderMode mode : Core::GetCompanderModes()) {
+        const bool is_selected = mode == current;
+        if (ImGui::Selectable(Core::GetCompanderModeLabel(mode), is_selected) && !is_selected) {
+            compander.SetMode(mode);
+            schematic.MarkModified();
+        }
+    }
+    ImGui::EndCombo();
+}
+
+void DrawComparatorOutputStage(Core::Comparator &comparator, Schematic &schematic) {
+    const Core::ComparatorOutputStage current = comparator.GetOutputStage();
+    DrawFieldLabel("Output stage");
+    if (!ImGui::BeginCombo("##comparator_output_stage", Core::GetComparatorOutputStageLabel(current))) {
+        return;
+    }
+    for (const Core::ComparatorOutputStage stage : Core::GetComparatorOutputStages()) {
+        const bool is_selected = stage == current;
+        if (ImGui::Selectable(Core::GetComparatorOutputStageLabel(stage), is_selected) && !is_selected) {
+            comparator.SetOutputStage(stage);
+            schematic.MarkModified();
+        }
+    }
+    ImGui::EndCombo();
+}
+
+void DrawChargePumpTopology(Core::ChargePump &pump, Schematic &schematic) {
+    const Core::ChargePumpTopology current = pump.GetTopology();
+    DrawFieldLabel("Topology");
+    if (!ImGui::BeginCombo("##charge_pump_topology", Core::GetChargePumpTopologyLabel(current))) {
+        return;
+    }
+    for (const Core::ChargePumpTopology topology : Core::GetChargePumpTopologies()) {
+        const bool is_selected = topology == current;
+        if (ImGui::Selectable(Core::GetChargePumpTopologyLabel(topology), is_selected) && !is_selected) {
+            pump.SetTopology(topology);
+            schematic.MarkModified();
+        }
+    }
+    ImGui::EndCombo();
+}
+
+void DrawChargePumpSimulationMode(Core::ChargePump &pump, Schematic &schematic) {
+    const Core::ChargePumpSimulationMode current = pump.GetSimulationMode();
+    DrawFieldLabel("Simulation mode");
+    if (!ImGui::BeginCombo("##charge_pump_mode", Core::GetChargePumpSimulationModeLabel(current))) {
+        return;
+    }
+    for (const Core::ChargePumpSimulationMode mode : Core::GetChargePumpSimulationModes()) {
+        const bool is_selected = mode == current;
+        if (ImGui::Selectable(Core::GetChargePumpSimulationModeLabel(mode), is_selected) && !is_selected) {
+            pump.SetSimulationMode(mode);
+            schematic.MarkModified();
+        }
+    }
+    ImGui::EndCombo();
+}
+
 void DrawBbdStageCount(Core::Bbd &bbd, ValueField &field, Schematic &schematic) {
     const auto is_valid_stage_count = [](const double value) {
         return std::isfinite(value) && value >= 1.0 && std::trunc(value) == value
@@ -444,6 +561,18 @@ void LoadModelFields(ModelFields &fields, const Core::Component &component, Valu
         LoadParameterFields(BBD_CLOCK_FIELDS,
                             fields.BbdClockDriver,
                             static_cast<const Core::BbdClockDriver &>(component).GetParameters());
+    } else if (Core::IsCompander(type)) {
+        LoadParameterFields(COMPANDER_FIELDS,
+                            fields.Compander,
+                            static_cast<const Core::Compander &>(component).GetParameters());
+    } else if (Core::IsLinearRegulator(type)) {
+        LoadParameterFields(LINEAR_REGULATOR_FIELDS,
+                            fields.LinearRegulator,
+                            static_cast<const Core::LinearRegulator &>(component).GetParameters());
+    } else if (Core::IsChargePump(type)) {
+        LoadParameterFields(CHARGE_PUMP_FIELDS,
+                            fields.ChargePump,
+                            static_cast<const Core::ChargePump &>(component).GetParameters());
     } else if (type == Core::ComponentType::OP_AMP) {
         const auto &op_amp = static_cast<const Core::OpAmp &>(component);
         LoadParameterFields(OP_AMP_FIELDS, fields.OpAmp, op_amp.GetParameters());
@@ -678,6 +807,107 @@ void DrawBbdClockDriver(Core::BbdClockDriver &driver, ModelFields &fields, Schem
     }
     DrawBbdClockOutputMode(driver, fields, schematic);
     ImGui::TextDisabled("Nodalys simulates the clock driver; ngspice refuses it");
+}
+
+/**
+ * @brief   A compander runs on Nodalys only; lets the user pick NE570/SA571/V571, mode, or custom fields.
+ * @param[in,out] compander  Compander component being edited.
+ * @param[in,out] fields     Custom parameter fields for the compander.
+ * @param[in,out] schematic  Marked modified when model, mode or parameters change.
+ */
+void DrawCompander(Core::Compander &compander, ModelFields &fields, Schematic &schematic) {
+    if (DrawModelChoice(compander,
+                        Core::GetCompanderModels(),
+                        Core::CUSTOM_COMPANDER_MODEL_NAME,
+                        COMPANDER_FIELDS,
+                        fields.Compander)) {
+        schematic.MarkModified();
+    }
+    DrawCompanderMode(compander, schematic);
+    ImGui::TextDisabled("Nodalys simulates the compander; ngspice refuses it");
+}
+
+/**
+ * @brief   An OTA runs on Nodalys only; lets the user pick LM13700/CA3080/CA3094, toggle linearizing diodes, or edit
+ *          custom fields.
+ * @param[in,out] ota        OTA component being edited.
+ * @param[in,out] fields     Custom parameter fields for the OTA.
+ * @param[in,out] schematic  Marked modified when model, linearizing diodes, or parameters change.
+ */
+void DrawOta(Core::Ota &ota, ModelFields &fields, Schematic &schematic) {
+    if (DrawModelChoice(ota, Core::GetOtaModels(), Core::CUSTOM_OTA_MODEL_NAME, OTA_FIELDS, fields.Ota)) {
+        schematic.MarkModified();
+    }
+    bool has_diodes = ota.HasLinearizingDiodes();
+    if (ImGui::Checkbox("Linearizing diodes (~3x input range)", &has_diodes)) {
+        ota.SetLinearizingDiodes(has_diodes);
+        schematic.MarkModified();
+    }
+    ImGui::TextDisabled("gm = %.1f * Iabc (or /3 with linearizing diodes); Nodalys only",
+                        ota.GetParameters().TransconductancePerAmp);
+}
+
+/**
+ * @brief   A comparator runs on Nodalys only; lets the user pick LM311/LM393/TLV3501, output stage, or custom fields.
+ * @param[in,out] comparator  Comparator component being edited.
+ * @param[in,out] fields      Custom parameter fields for the comparator.
+ * @param[in,out] schematic   Marked modified when model, output stage, or parameters change.
+ */
+void DrawComparator(Core::Comparator &comparator, ModelFields &fields, Schematic &schematic) {
+    if (DrawModelChoice(comparator,
+                        Core::GetComparatorModels(),
+                        Core::CUSTOM_COMPARATOR_MODEL_NAME,
+                        COMPARATOR_FIELDS,
+                        fields.Comparator)) {
+        schematic.MarkModified();
+    }
+    DrawComparatorOutputStage(comparator, schematic);
+    ImGui::TextDisabled("Nodalys simulates the comparator; ngspice refuses it");
+}
+
+/**
+ * @brief   A linear voltage regulator runs on Nodalys only; lets the user pick a built-in IC or custom fields.
+ * @param[in,out] regulator  Linear regulator component being edited.
+ * @param[in,out] fields     Custom parameter fields for the regulator.
+ * @param[in,out] schematic  Marked modified when model or parameters change.
+ */
+void DrawLinearRegulator(Core::LinearRegulator &regulator, ModelFields &fields, Schematic &schematic) {
+    if (DrawModelChoice(regulator,
+                        Core::GetLinearRegulatorModels(),
+                        Core::CUSTOM_LINEAR_REGULATOR_MODEL_NAME,
+                        LINEAR_REGULATOR_FIELDS,
+                        fields.LinearRegulator)) {
+        schematic.MarkModified();
+    }
+    if (regulator.IsCustom()) {
+        Core::LinearRegulatorParameters parameters = regulator.GetParameters();
+        if (ImGui::Checkbox("Adjustable (ADJ pin)", &parameters.IsAdjustable)) {
+            regulator.SetCustomParameters(parameters);
+            schematic.MarkModified();
+        }
+        ImGui::TextDisabled("Negative Vreg models a negative regulator (79xx)");
+    }
+    ImGui::TextDisabled("Nodalys simulates the regulator; ngspice refuses it");
+}
+
+/**
+ * @brief   A charge pump runs on Nodalys only; lets the user pick a built-in IC, topology, simulation mode, or custom
+ *          parameters.
+ * @param[in,out] pump       Charge pump component being edited.
+ * @param[in,out] fields     Custom parameter fields for the charge pump.
+ * @param[in,out] schematic  Marked modified when model, topology, simulation mode or parameters change.
+ */
+void DrawChargePump(Core::ChargePump &pump, ModelFields &fields, Schematic &schematic) {
+    if (DrawModelChoice(pump,
+                        Core::GetChargePumpModels(),
+                        Core::CUSTOM_CHARGE_PUMP_MODEL_NAME,
+                        CHARGE_PUMP_FIELDS,
+                        fields.ChargePump)) {
+        schematic.MarkModified();
+    }
+    DrawChargePumpTopology(pump, schematic);
+    DrawChargePumpSimulationMode(pump, schematic);
+    ImGui::TextDisabled("Nodalys simulates the charge pump; ngspice refuses it");
 }
 
 /**

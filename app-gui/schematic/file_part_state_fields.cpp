@@ -166,18 +166,53 @@ std::expected<void, std::string> ReadPortSettings(const nlohmann::json &object, 
 }
 
 /**
- * @brief   A switch saved without a state stays open.
+ * @brief   A switch saved without a state stays open; a push button keeps optional polarity and timed window fields.
  */
 void WriteSwitchState(const Core::Component &component, nlohmann::json &object) {
-    if (Core::IsSwitch(component.GetType())) {
-        object["closed"] = static_cast<const Core::Switch &>(component).IsClosed();
+    if (!Core::IsSwitch(component.GetType())) {
+        return;
     }
+    const auto &contact = static_cast<const Core::Switch &>(component);
+    object["closed"] = contact.IsClosed();
+    if (component.GetType() != Core::ComponentType::PUSH_BUTTON) {
+        return;
+    }
+    if (contact.IsNormallyClosed()) {
+        object["normally_closed"] = true;
+    }
+    if (const std::optional<Core::PushButtonTiming> &timing = contact.GetTimedWindow()) {
+        object["press_time"] = timing->PressTime;
+        object["release_time"] = timing->ReleaseTime;
+    }
+}
+
+std::expected<void, std::string> ReadPushButtonTiming(const nlohmann::json &object, Core::Switch &contact) {
+    const bool has_press = object.contains("press_time");
+    const bool has_release = object.contains("release_time");
+    if (!has_press && !has_release) {
+        return {};
+    }
+    if (has_press != has_release) {
+        return std::unexpected("has a push button timed window missing press_time or release_time");
+    }
+    const std::optional<double> press_time = ReadNumber(object, "press_time");
+    const std::optional<double> release_time = ReadNumber(object, "release_time");
+    if (!press_time || !release_time) {
+        return std::unexpected("has a push button press_time or release_time that is not a number");
+    }
+    const Core::PushButtonTiming timing{.PressTime = *press_time, .ReleaseTime = *release_time};
+    if (!Core::Switch::IsValidTiming(timing)) {
+        return std::unexpected("has an invalid push button timed window");
+    }
+    contact.SetTimedWindow(timing);
+    return {};
 }
 
 std::expected<void, std::string> ReadSwitchState(const nlohmann::json &object, Core::Component &component) {
     if (!Core::IsSwitch(component.GetType())) {
         return {};
     }
+    auto &contact = static_cast<Core::Switch &>(component);
     bool is_closed = false;
     const std::expected<bool, std::string> has_state =
         ReadOptionalBool(object, "closed", is_closed, "has a closed flag that is not true or false");
@@ -185,17 +220,35 @@ std::expected<void, std::string> ReadSwitchState(const nlohmann::json &object, C
         return std::unexpected(has_state.error());
     }
     if (*has_state) {
-        static_cast<Core::Switch &>(component).SetClosed(is_closed);
+        contact.SetClosed(is_closed);
     }
-    return {};
+    if (component.GetType() != Core::ComponentType::PUSH_BUTTON) {
+        return {};
+    }
+    bool is_nc = false;
+    const std::expected<bool, std::string> has_nc =
+        ReadOptionalBool(object, "normally_closed", is_nc, "has a normally_closed flag that is not true or false");
+    if (!has_nc) {
+        return std::unexpected(has_nc.error());
+    }
+    if (*has_nc) {
+        contact.SetNormallyClosed(is_nc);
+    }
+    return ReadPushButtonTiming(object, contact);
 }
 
 /**
- * @brief   A changeover switch saved without a throw state stays on Throw A.
+ * @brief   A changeover switch saved without a throw state stays on Throw A in two-position mode.
  */
 void WriteChangeoverSwitchState(const Core::Component &component, nlohmann::json &object) {
-    if (Core::IsChangeoverSwitch(component.GetType())) {
-        object["throw_b"] = static_cast<const Core::ChangeoverSwitch &>(component).IsThrowB();
+    if (!Core::IsChangeoverSwitch(component.GetType())) {
+        return;
+    }
+    const auto &changeover = static_cast<const Core::ChangeoverSwitch &>(component);
+    object["throw_b"] = changeover.IsThrowB();
+    if (changeover.IsCenterOff()) {
+        object["center_off"] = true;
+        object["position"] = Core::GetChangeoverPositionName(changeover.GetPosition());
     }
 }
 
@@ -203,14 +256,31 @@ std::expected<void, std::string> ReadChangeoverSwitchState(const nlohmann::json 
     if (!Core::IsChangeoverSwitch(component.GetType())) {
         return {};
     }
+    auto &changeover = static_cast<Core::ChangeoverSwitch &>(component);
+    bool is_center_off = false;
     bool is_throw_b = false;
-    const std::expected<bool, std::string> has_state =
+    std::string position_text;
+    const std::expected<bool, std::string> has_center_off =
+        ReadOptionalBool(object, "center_off", is_center_off, "has a center_off flag that is not true or false");
+    const std::expected<bool, std::string> has_throw_b =
         ReadOptionalBool(object, "throw_b", is_throw_b, "has a throw_b flag that is not true or false");
-    if (!has_state) {
-        return std::unexpected(has_state.error());
+    const std::expected<bool, std::string> has_position =
+        ReadOptionalString(object, "position", position_text, "has a position that is not text");
+    if (const std::expected<void, std::string> error = FirstError({has_center_off, has_throw_b, has_position});
+        !error) {
+        return error;
     }
-    if (*has_state) {
-        static_cast<Core::ChangeoverSwitch &>(component).SetThrowB(is_throw_b);
+    if (*has_center_off) {
+        changeover.SetCenterOff(is_center_off);
+    }
+    if (*has_position) {
+        const std::optional<Core::ChangeoverPosition> parsed = Core::ParseChangeoverPosition(position_text);
+        if (!parsed) {
+            return std::unexpected(std::format("has an unknown switch position \"{}\"", position_text));
+        }
+        changeover.SetPosition(*parsed);
+    } else if (*has_throw_b) {
+        changeover.SetThrowB(is_throw_b);
     }
     return {};
 }
@@ -219,7 +289,7 @@ std::expected<void, std::string> ReadChangeoverSwitchState(const nlohmann::json 
  * @brief   A potentiometer saved without a wiper keeps it in the middle, and without a taper stays linear.
  */
 void WriteWiper(const Core::Component &component, nlohmann::json &object) {
-    if (component.GetType() == Core::ComponentType::POTENTIOMETER) {
+    if (Core::IsPotentiometer(component.GetType())) {
         const auto &pot = static_cast<const Core::Potentiometer &>(component);
         object["wiper"] = pot.GetWiper();
         object["taper"] = Core::GetPotentiometerTaperName(pot.GetTaper());
@@ -227,7 +297,7 @@ void WriteWiper(const Core::Component &component, nlohmann::json &object) {
 }
 
 std::expected<void, std::string> ReadWiper(const nlohmann::json &object, Core::Component &component) {
-    if (component.GetType() != Core::ComponentType::POTENTIOMETER) {
+    if (!Core::IsPotentiometer(component.GetType())) {
         return {};
     }
     auto &pot = static_cast<Core::Potentiometer &>(component);

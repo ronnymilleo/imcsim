@@ -27,16 +27,21 @@ datasheets.
 
 ## Potentiometers & Switches
 
-- **Potentiometer**: Value sets total end-to-end resistance; **Wiper** slider sets tap position from `0%` (terminal
-  1) to `100%` (terminal 2), and **Taper** selects **Linear (B)**, **Logarithmic (A)**, or **Reverse-log (C)** (shown
-  as `A` / `C` in the canvas label). During a live run, scroll the mouse wheel over the part or its **Wiper** field to
-  step by 5% without stopping the simulation.
-- **Mechanical Switch & Push Button**: Both start open and expose a **Closed** / **Pressed** checkbox in
-  properties. Outside a live run the state holds for the whole simulation; during a live run, click a switch to
-  toggle it or hold a push button down.
-- **Changeover Switches (`SPDT` / `DPDT`)**: Start on **Throw A** and select **Throw A** or **Throw B** in properties
-  (both poles switch together on `DPDT`). During a live run, click the switch on the canvas or change its throw in
-  properties to flip routing immediately (Nodalys updates contacts in place).
+- **Potentiometer & Dual-Gang Potentiometer**: Value sets total end-to-end resistance per track; **Wiper** slider
+  sets tap position from `0%` (terminal 1) to `100%` (terminal 2), and **Taper** selects **Linear (B)**,
+  **Logarithmic (A)**, **Reverse-log (C)**, or **S-curve (W)** (shown as `A` / `C` / `W` in the canvas label).
+  `DUAL_POTENTIOMETER` provides two matched tracks (`(A1, A2, W1, B1, B2, W2)`) moving together on one shared wiper.
+  During a live run, scroll the mouse wheel over the part or its **Wiper** field to step by 5% without stopping the
+  simulation.
+- **Mechanical Switch & Push Button**: Switches start open with a **Closed** checkbox. Push buttons default to
+  **Normally open** and support a **Normally closed** toggle, press-and-hold in live mode, and an optional **Timed
+  press** window (`PressTime` / `ReleaseTime`, default `0.05 s` to `0.15 s`) for deterministic transient actuation on
+  both Nodalys and ngspice.
+- **Changeover Switches (`SPDT` / `DPDT` / `3PDT`)**: Start on **Throw A** and select **Throw A** or **Throw B** in
+  properties (all poles switch together). `SPDT` and `DPDT` also offer a **Center-off (`On-Off-On`)** toggle that
+  cycles `Throw A -> Off -> Throw B` with both throws open in the middle position; `3PDT` provides three ganged poles
+  for true-bypass pedals with status LED switching. During a live run, click the switch on the canvas or change its
+  position in properties to flip routing immediately (Nodalys updates contacts in place).
 - **Voltage-Controlled Switch & Relay**: Both draw open since they actuate dynamically. Configure threshold,
   hysteresis, and on/off resistances on a V-switch, or coil and contact ratings on a relay. See [Passive Parts &
   Sources](../models/passive_and_sources.md).
@@ -109,8 +114,8 @@ datasheets.
 ## Sources & Digital Parts
 
 - **PWL sources**: Enter `(time, value)` points as text or click **Import CSV...** / **Import WAV...** (scaled to
-  **WAV peak**). Points save inside the schematic; tables over 64 points summarize with **Reset points**. See
-  [Passive & Sources](../models/passive_and_sources.md).
+  **Peak**). Points save inside the schematic; tables over 64 points summarize with **Reset points**. See
+  [Passive & Sources](../models/passive_and_sources.md) and the [Audio WAV Tutorial](../audio_tutorial.md).
 - **Logic gates & flip-flops**: Thresholds are 70% (high) and 30% (low) of **Logic level**; unconnected inputs read
   `0`. `AND`, `OR`, `NAND`, `NOR`, `XOR`, and `XNOR` support **Inputs** from `2` to `8`. Increasing inputs extends
   the body downward and shifts the centered output pin (redraw its wire); decreasing removes bottom pins and leaves
@@ -126,6 +131,10 @@ datasheets.
 
 ## Ready Analog Blocks
 
+- **Operational transconductance amplifier (`OTA`)**: Six-terminal current-output amplifier (`IN+`, `IN-`, `I_ABC`,
+  `VDD`, `VEE`, `OUT`) simulated natively on **Nodalys** (`ngspice` refuses it). Ships with `LM13700`, `CA3080`, and
+  `CA3094` presets plus `Custom` parameters. Toggle **Linearizing diodes** to widen the linear input range by ~3x
+  without leaving the selected preset. See [Operational Transconductance Amplifiers](../models/ota.md).
 - **Bucket-brigade delay line (`BBD`)**: Six-terminal analog delay line (`IN`, `CV`/`CLK`, `VDD`, `GND`, `OUT1`,
   `OUT2`) simulated natively on **Nodalys** (`ngspice` refuses it). Ships with `MN3007`, `MN3207`, `MN3005`,
   `MN3205`, `MN3008`, `MN3208`, and `SAD1024` presets plus `Custom` parameters. Supports **Internal VCO (`CV`)**
@@ -133,6 +142,30 @@ datasheets.
   Clock (`CLK`)** mode (shifts on hysteretic clock edges). Dual outputs alternate phases with opposite-phase clock
   bleed so a trimpot between `OUT1` and `OUT2` cancels feedthrough. Bias `IN` near `BiasRatio * VDD` so the signal
   sits inside the soft-clipping window. See [Bucket-Brigade Delay Lines](../models/bbd.md).
+- **BBD clock driver (`BBD_CLOCK_DRIVER`)**: Seven-terminal two-phase clock generator/driver (`OSC`, `MOD`, `VDD`,
+  `GND`, `CP1`, `CP2`, `VGG`) simulated natively on **Nodalys** (`ngspice` refuses it). Ships with `MN3101` (PMOS
+  BBDs) and `MN3102` (NMOS BBDs) presets plus `Custom` parameters. **Fast CV** mode maps `MOD` to complementary DC
+  control voltages on `CP1`/`CP2`; **Two-Phase Clock** mode runs a Schmitt RC oscillator on `OSC` with exact edge
+  events. See [Bucket-Brigade Delay Lines](../models/bbd.md).
+- **Dual compander (`COMPANDER`)**: Six-terminal gain-control section (`IN`, `CRECT`, `VDD`, `GND`, `OUT`, `VREF`)
+  simulated natively on **Nodalys** (`ngspice` refuses it). Ships with `NE570`, `SA571`, and `V571` presets plus
+  `Custom` parameters. Switch **Mode** between **Compressor (2:1)** and **Expander (1:2)** without changing the
+  selected model; attach an external timing capacitor (typically `1 uF`) from `CRECT` to `GND`. See
+  [Bucket-Brigade Delay Lines](../models/bbd.md).
+- **Analog voltage comparator (`COMPARATOR`)**: Five-terminal comparator (`IN+`, `IN-`, `VDD`, `VEE`, `OUT`) simulated
+  natively on **Nodalys** (`ngspice` refuses it). Ships with `LM311` (open-collector, 165 ns), `LM393` (open-collector,
+  300 ns, low power), and `TLV3501` (push-pull, 4.5 ns, 6 mV built-in hysteresis) presets plus `Custom` parameters.
+  Toggle **Output stage** between **Open-collector** and **Push-pull** without changing the selected model. See
+  [Semiconductors & Op-Amps](../models/semiconductors_and_opamps.md).
+- **Linear voltage regulator (`LINEAR_REGULATOR`)**: Three-terminal regulator (`IN`, `GND`/`ADJ`, `OUT`) simulated
+  natively on **Nodalys** (`ngspice` refuses it). Ships with fixed positive (`78L15`, `78L12`, `78L05`, `7815`,
+  `7812`, `7805`), fixed negative (`7915`, `7912`), and adjustable (`LM317`, pin labeled `ADJ`) presets plus `Custom`
+  parameters. See [Power ICs](../models/power_ics.md).
+- **DC-DC charge pump (`CHARGE_PUMP`)**: Five-terminal switched-capacitor converter (`VDD`, `GND`, `C+`, `C-`,
+  `VOUT`) simulated natively on **Nodalys** (`ngspice` refuses it). Ships with `LT1054`, `TC1044SCPA`, and `MAX1044`
+  presets plus `Custom` parameters. Pick **Doubler (2x VDD)** or **Inverter (-VDD)** topology and **Fast Averaged**
+  (default for audio/AC/HB) or **Switched (Oscillator)** simulation mode (requires external flying and reservoir
+  capacitors). See [Power ICs](../models/power_ics.md).
 - **555 timer (`TIMER_555`)**: 8-pin NE555 analog macromodel with `VCC` (top), `GND` (bottom), `TRIG`, `THRES`,
   `CTRL`, `RESET` (left), `OUT`, and `DISCH` (right). Inside, a 3 x 5 kOhm divider sets the 2/3 and 1/3 supply
   thresholds relative to the `GND` pin, two smooth comparators drive an SR latch with active-low `RESET` override

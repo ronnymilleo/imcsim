@@ -185,14 +185,16 @@ void DrawWiper(Core::Potentiometer &pot, Schematic &schematic) {
         pot.SetWiper(static_cast<double>(percent) / 100.0);
         schematic.MarkLiveChanged(pot);
     }
-    ImGui::TextDisabled("0%% is terminal 1 and 100%% is terminal 2");
+    ImGui::TextDisabled(Core::IsDualPotentiometer(pot.GetType()) ? "0%% is end 1 (A1/B1) and 100%% is end 2 (A2/B2)"
+                                                                 : "0%% is terminal 1 and 100%% is terminal 2");
 
     const Core::PotentiometerTaper current_taper = pot.GetTaper();
     DrawFieldLabel("Taper");
     if (ImGui::BeginCombo("##taper", Core::GetPotentiometerTaperLabel(current_taper))) {
         for (const Core::PotentiometerTaper candidate : {Core::PotentiometerTaper::LINEAR,
                                                          Core::PotentiometerTaper::LOGARITHMIC,
-                                                         Core::PotentiometerTaper::REVERSE_LOG}) {
+                                                         Core::PotentiometerTaper::REVERSE_LOG,
+                                                         Core::PotentiometerTaper::W_TAPER}) {
             if (ImGui::Selectable(Core::GetPotentiometerTaperLabel(candidate), candidate == current_taper)
                 && candidate != current_taper) {
                 pot.SetTaper(candidate);

@@ -25,11 +25,13 @@ LiveAction GetLiveAction(const Core::ComponentType type) {
     case Core::ComponentType::SWITCH:
     case Core::ComponentType::SPDT:
     case Core::ComponentType::DPDT:
+    case Core::ComponentType::TPDT:
     case Core::ComponentType::LOGIC_INPUT:
         return LiveAction::FLIP;
     case Core::ComponentType::PUSH_BUTTON:
         return LiveAction::HOLD;
     case Core::ComponentType::POTENTIOMETER:
+    case Core::ComponentType::DUAL_POTENTIOMETER:
         return LiveAction::TURN;
     default:
         return LiveAction::NONE;
@@ -67,10 +69,12 @@ const char *GetLiveEditNote(const Core::ComponentType type) {
     case Core::ComponentType::PUSH_BUTTON:
     case Core::ComponentType::SPDT:
     case Core::ComponentType::DPDT:
+    case Core::ComponentType::TPDT:
         return nullptr;
     case Core::ComponentType::LOGIC_INPUT:
         return "High changes in the live run; changing the logic level ends it";
     case Core::ComponentType::POTENTIOMETER:
+    case Core::ComponentType::DUAL_POTENTIOMETER:
         return "The wiper and taper change in the live run; changing the resistance ends it";
     default:
         return "Changing this part ends the live run";
@@ -111,7 +115,7 @@ void SetPressed(Core::Component &component, const bool is_pressed) {
  * @return  True when the wiper moved; false at the end of the track, without notches or for another part.
  */
 bool Turn(Core::Component &component, const float wheel_notches) {
-    if (component.GetType() != Core::ComponentType::POTENTIOMETER || wheel_notches == 0.0f) {
+    if (!Core::IsPotentiometer(component.GetType()) || wheel_notches == 0.0f) {
         return false;
     }
     auto &pot = static_cast<Core::Potentiometer &>(component);

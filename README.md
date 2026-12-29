@@ -19,30 +19,41 @@ New to imcsim? The [tutorial](docs/tutorial.md) builds, simulates and exports a 
 
 ### Editor & Schematics
 
-- **Dockable ImGui interface**: schematic canvas, plots, properties, analysis settings and netlist float or dock in
-  tabs and keep their layout across sessions, with a command bar, part rail and quick search (`Space`).
+- **Dockable ImGui interface**: schematic canvas, **Easy Control** and plots open as three central tabs by default
+  (float or dock them anywhere and keep layouts across sessions), with a command bar, part rail and quick search
+  (`Space`).
+- **Easy Control panel**: auto-discovers potentiometers, switches, `SPDT`/`DPDT`/`3PDT` changeover switches, push
+  buttons and logic inputs in a customizable front panel (knobs, vertical or horizontal faders, groups, custom labels,
+  hidden trimpots and bipolar readouts) saved per schematic—ready to tweak live or re-simulate with `Run` (`F5`).
 - **Drafting & organization**: IEC and ANSI symbols, optional terminal numbers, E6–E192 standard values, net labels,
   physical buses, multi-selection, undo/redo and JSON schematics saved with all analysis settings.
 - **Hierarchy & reuse**: reusable schematic blocks with edge pins and instance parameters, nested block editing,
   classic Fender/Marshall/Vox ready tone-stack blocks, and vendor SPICE subcircuits imported from libraries
   (`.include`/`.lib` kept self-contained in the schematic).
-- **Themes & examples**: 9 color themes (7 dark, 2 light) and 72 built-in example circuits across analog, audio, power,
-  RF, digital and hierarchical designs (including guitar tone stacks, distortion, BBD chorus and analog delay pedals,
-  and a single-ended Class-A tube guitar amplifier).
+- **Themes & examples**: 9 color themes (7 dark, 2 light) and 76 built-in example circuits across analog, audio, power,
+  RF, digital and hierarchical designs (including guitar tone stacks, distortion, BBD chorus, analog delay, flanger,
+  MXR Phase 90 phaser, Boss GE-7 graphic EQ, and Ross/Dyna Comp OTA compressor pedals, and a single-ended Class-A tube
+  guitar amplifier).
 
 ### Components & Models
 
-- **Passives & sources**: resistors, capacitors, inductors, potentiometers (Linear B, Logarithmic A and Reverse-log C
-  tapers), transformers, DC/AC/Pulse/EXP/PWL sources (with built-in test signal presets, CSV and WAV import), SFFM, AM,
-  seedable Noise/Random transient sources, controlled sources and behavioral `V=`/`I=` expressions.
-- **Semiconductors & fidelity**: diodes, Zeners, LEDs, BJTs, JFETs (`NJF`/`PJF`), MOSFETs and VDMOS with ready models,
-  custom SPICE parameters or imported `.model` cards, plus per-component **Ideal vs Real fidelity** and
+- **Passives & sources**: resistors, capacitors, inductors, single- and dual-gang potentiometers (Linear B,
+  Logarithmic A, Reverse-log C and S-curve W tapers), transformers, DC/AC/Pulse/EXP/PWL sources (with built-in test signal
+  presets, CSV and WAV import), SFFM, AM, seedable Noise/Random transient sources, controlled sources and behavioral
+  `V=`/`I=` expressions.
+- **Semiconductors & fidelity**: diodes (including `1N34A` germanium and `BAT41` Schottky), Zeners (up to `18V`
+  `1N4746A`), LEDs, BJTs (including `2N5089`/`2N5087`), JFETs (`NJF`/`PJF`, including `2N5952`), MOSFETs and VDMOS with
+  ready models, custom SPICE parameters or imported `.model` cards, plus per-component **Ideal vs Real fidelity** and
   voltage/current/power rating warnings.
-- **Power, switches, tubes, BBD & op-amps**: IGBTs with turn-off tail current, SCR/TRIAC/GTO/DIAC thyristors, $I^2t$ fuses,
-  vacuum tubes (Norman Koren triodes `12AX7`/`12AU7`/`12AT7`/`6SN7` and power pentodes `EL34`/`6L6GC`/`EL84`/`6V6GT`
-  with filament glow), bucket-brigade delay lines (`MN3007`/`MN3207`/`MN3005`/`MN3205`/`MN3008`/`MN3208`/`SAD1024`,
-  `Custom`), switches, `SPDT`/`DPDT` changeover switches, push buttons, relays, ideal GBW op-amps and Boyle
-  macromodels (`uA741`, `LM358`, `TL072`, `NE5532`, `OP07`, `JRC4558`, `TL062`, custom).
+- **Power, switches, tubes, BBD & op-amps**: linear voltage regulators (`78Lxx`/`78xx`/`79xx`/`LM317`), DC-DC charge
+  pumps (`LT1054`/`TC1044SCPA`/`MAX1044`, doubler/inverter, averaged or switched), IGBTs with turn-off tail current,
+  SCR/TRIAC/GTO/DIAC thyristors, $I^2t$ fuses, vacuum tubes (Norman Koren triodes `12AX7`/`12AU7`/`12AT7`/`6SN7` and
+  power pentodes `EL34`/`6L6GC`/`EL84`/`6V6GT` with filament glow), OTAs (`LM13700`/`CA3080`/`CA3094` with linearizing
+  diodes), bucket-brigade delay lines (`MN3007`/`MN3207`/`MN3005`/`MN3205`/`MN3008`/`MN3208`/`SAD1024`, `Custom`),
+  two-phase BBD clock drivers (`MN3101`/`MN3102`), dual companders (`NE570`/`SA571`/`V571`, 2:1 / 1:2), switches,
+  `SPDT`/`DPDT`/`3PDT` changeover switches (with `On-Off-On` center-off mode on `SPDT`/`DPDT`), momentary NO/NC timed
+  push buttons, relays, analog voltage comparators (`LM311`/`LM393`/`TLV3501`), ideal GBW op-amps and Boyle macromodels
+  (`uA741`, `LM358`, `LM324`, `TL072`, `TL062`, `NE5532`, `OP07`, `JRC4558`, custom).
 - **RF & digital**: lossless and lossy transmission lines with a geometry calculator, Touchstone `.s1p`/`.s2p` blocks,
   RF IC blocks, logic inputs/outputs, gates, flip-flops, 7-segment displays and 8 ready digital blocks.
 
