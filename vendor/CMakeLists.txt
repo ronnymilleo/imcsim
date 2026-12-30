@@ -1,3 +1,9 @@
+# Directory scope keeps CI caches limited to dependencies and preserves user launchers in local builds.
+if(IMCSIM_VENDOR_COMPILER_LAUNCHER)
+    set(CMAKE_C_COMPILER_LAUNCHER "${IMCSIM_VENDOR_COMPILER_LAUNCHER}")
+    set(CMAKE_CXX_COMPILER_LAUNCHER "${IMCSIM_VENDOR_COMPILER_LAUNCHER}")
+endif()
+
 # =============================================================================
 # SDL
 # =============================================================================
