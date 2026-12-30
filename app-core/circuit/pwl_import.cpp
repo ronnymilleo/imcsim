@@ -218,6 +218,21 @@ std::expected<std::vector<PWLPoint>, std::string> LoadPWLCSVFile(const std::file
  */
 std::expected<std::vector<PWLPoint>, std::string> LoadPWLWAVFile(const std::filesystem::path &path,
                                                                  const double peak_amplitude) {
+    auto imported = LoadPWLWAVFileWithMetadata(path, peak_amplitude);
+    if (!imported) {
+        return std::unexpected(imported.error());
+    }
+    return std::move(imported->Points);
+}
+
+/**
+ * @brief   Reads an uncompressed WAV audio file from disk into PWL points along with its import metadata.
+ * @param[in] path            Path to the WAV file.
+ * @param[in] peak_amplitude  Full-scale amplitude multiplying the normalized samples.
+ * @return  Decoded PWL points, native sample rate, and applied peak scale, or an error message.
+ */
+std::expected<PwlWavImport, std::string> LoadPWLWAVFileWithMetadata(const std::filesystem::path &path,
+                                                                    const double peak_amplitude) {
     if (!std::isfinite(peak_amplitude) || peak_amplitude <= 0.0) {
         return std::unexpected("The WAV peak amplitude must be positive");
     }
@@ -225,7 +240,11 @@ std::expected<std::vector<PWLPoint>, std::string> LoadPWLWAVFile(const std::file
     if (!decoded) {
         return std::unexpected(decoded.error());
     }
-    return BuildPwlFromDecodedWav(*decoded, peak_amplitude);
+    return PwlWavImport{
+        .Points = BuildPwlFromDecodedWav(*decoded, peak_amplitude),
+        .SampleRateHz = decoded->SampleRateHz,
+        .PeakAmplitude = peak_amplitude,
+    };
 }
 
 /**

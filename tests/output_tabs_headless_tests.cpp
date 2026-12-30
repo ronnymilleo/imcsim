@@ -463,15 +463,36 @@ TEST_CASE("AudioListenControl and WavExportControl render cabinet IR controls ac
     player.Update();
     player.Stop();
 
-    // Export modal with IR loaded and enabled
+    // Export modal with IR loaded and enabled, including optional render context
     GUI::PlotExporter exporter;
     GUI::WavExportControl wav_export;
+    const GUI::WavRenderContext render_context{
+        .CircuitPathOrName = "/tmp/example_pedal.imcsim",
+        .BackendName = "nodalys",
+        .Transient = Core::TransientSettings{.StopTime = tone.Times.back(), .TimeStep = 10e-6, .Seed = 7},
+    };
     wav_export.OpenPopup(audio.GetCabinetIr().IsEnabled());
     RunFrame(gui, [&] {
-        wav_export.DrawPopup(tone, 1, no_math, span, schematic, exporter, std::nullopt, audio.GetCabinetIr());
+        wav_export.DrawPopup(tone,
+                             1,
+                             no_math,
+                             span,
+                             schematic,
+                             exporter,
+                             std::nullopt,
+                             audio.GetCabinetIr(),
+                             &render_context);
     });
     RunFrame(gui, [&] {
-        wav_export.DrawPopup(tone, 1, no_math, span, schematic, exporter, std::nullopt, audio.GetCabinetIr());
+        wav_export.DrawPopup(tone,
+                             1,
+                             no_math,
+                             span,
+                             schematic,
+                             exporter,
+                             std::nullopt,
+                             audio.GetCabinetIr(),
+                             &render_context);
     });
 
     // Cleared IR state in both controls

@@ -101,6 +101,16 @@ struct PWLPoint {
 };
 
 /**
+ * @struct  PwlProvenance
+ * @brief   In-memory provenance recorded when PWL points are imported from a WAV file.
+ * @details Never serialized into `.imcsim` schematic files; cleared on CSV import, preset generation, or manual edits.
+ */
+struct PwlProvenance {
+    std::optional<double> WavPeakScale;
+    std::optional<int> WavSampleRateHz;
+};
+
+/**
  * @struct  PWLParameters
  * @brief   Shape of a piecewise linear source, as in the SPICE PWL source: the value at each time, joined by straight
  *          lines and held at the first and last value outside the points.
@@ -108,6 +118,8 @@ struct PWLPoint {
  */
 struct PWLParameters {
     std::vector<PWLPoint> Points = {{0.0, 0.0}, {1e-3, 5.0}, {2e-3, 0.0}};
+    /// Optional in-memory WAV import metadata; omitted from `.imcsim` serialization.
+    std::optional<PwlProvenance> Provenance;
 };
 
 /**

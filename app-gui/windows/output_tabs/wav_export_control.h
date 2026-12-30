@@ -11,6 +11,8 @@
 #include "plots/plot_types.h"
 #include "results/cabinet_ir_state.h"
 #include "schematic/schematic.h"
+#include "simulation/analysis_settings.h"
+#include "simulation/audio_render_report.h"
 #include "simulation/simulation_results.h"
 #include "simulation/wav_export.h"
 #include <cstddef>
@@ -31,6 +33,17 @@ struct WavTraceRef {
     std::string Label;
     std::string Unit;
     const std::vector<double> *Values = nullptr; ///< Points into Core::Transient or MathTrace; must not outlive them.
+    std::optional<int> NodeIndex;                ///< Schematic node index for voltage traces, or empty otherwise.
+};
+
+/**
+ * @struct  WavRenderContext
+ * @brief   Optional provenance context forwarded from the Output window into WAV render-report generation.
+ */
+struct WavRenderContext {
+    std::optional<std::string> CircuitPathOrName;
+    std::optional<std::string> BackendName;
+    std::optional<Core::TransientSettings> Transient;
 };
 
 /**
@@ -48,7 +61,8 @@ public:
                    Schematic &schematic,
                    PlotExporter &exporter,
                    const std::optional<std::filesystem::path> &schematic_path,
-                   const CabinetIrState &cabinet_ir);
+                   const CabinetIrState &cabinet_ir,
+                   const WavRenderContext *render_context = nullptr);
 
 private:
     struct PreviewKey {
@@ -74,6 +88,7 @@ private:
     std::size_t m_SelectedTrace = 0;
     bool m_IsWholeRun = true;
     bool m_ApplyIr = false;
+    bool m_SaveRenderReport = false;
     bool m_ShouldOpen = false;
     std::string m_Error; ///< Error from the last save attempt, or empty.
     std::optional<PreviewKey> m_PreviewKey;
@@ -90,14 +105,17 @@ private:
     void Save(const Core::Transient &transient,
               const WavTraceRef &trace,
               PlotSpan span,
+              const Schematic &schematic,
               PlotExporter &exporter,
               const std::optional<std::filesystem::path> &schematic_path,
-              const CabinetIrState &cabinet_ir);
+              const CabinetIrState &cabinet_ir,
+              const WavRenderContext *render_context);
 };
 
 // Helpers
 std::vector<WavTraceRef>
 BuildWavTraceChoices(const Core::Transient &transient, Schematic &schematic, std::span<const MathTrace> math_traces);
+std::vector<Core::PwlSourceReport> CollectPwlSourceReports(const Schematic &schematic);
 PlotSpan ResolveWavSpan(const Core::Transient &transient, PlotSpan measured_span, bool is_whole_run);
 std::string SanitizeWavSuffix(std::string_view label);
 

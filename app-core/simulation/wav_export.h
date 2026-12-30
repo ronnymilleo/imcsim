@@ -81,6 +81,18 @@ struct AudioBuffer {
     double ScaleFactor = 1.0;       ///< Multiplicative gain applied after optional DC removal; 0 for silent traces.
     double DcOffsetRemoved = 0.0;   ///< Mean subtracted before scaling, or 0 when DC removal is disabled.
     std::size_t ClippedSamples = 0; ///< Number of samples clamped to `[-1, 1]` under fixed full-scale scaling.
+    /// Max absolute value of the uniform resampled trace before DC removal and IR convolution.
+    double RawPreIrPeak = 0.0;
+    /// RMS of the uniform resampled trace before DC removal and IR convolution.
+    double RawPreIrRms = 0.0;
+    /// Max absolute value after optional DC removal and before IR convolution.
+    double PreIrAcPeak = 0.0;
+    /// RMS after optional DC removal and before IR convolution.
+    double PreIrAcRms = 0.0;
+    /// Number of raw transient knots falling within `[from_time, to_time]`.
+    std::size_t SourceSampleCount = 0;
+    /// Mean effective source sample rate across `[from_time, to_time]`, or 0 when unavailable.
+    double SourceEffectiveRateHz = 0.0;
 };
 
 /**
@@ -93,6 +105,12 @@ struct WavExportResult {
     std::size_t ClippedSamples = 0;
     double ScaleFactor = 1.0;
     double DcOffsetRemoved = 0.0;
+    double RawPreIrPeak = 0.0;
+    double RawPreIrRms = 0.0;
+    double PreIrAcPeak = 0.0;
+    double PreIrAcRms = 0.0;
+    std::size_t SourceSampleCount = 0;
+    double SourceEffectiveRateHz = 0.0;
 };
 
 // Resampling and encoding
