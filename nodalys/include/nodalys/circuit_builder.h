@@ -298,6 +298,14 @@ public:
                                   NodeId cap_n,
                                   NodeId vout,
                                   const ChargePumpParameters &params = {});
+    CircuitBuilder &AddDualRailChargePump(std::string name,
+                                          NodeId vdd,
+                                          NodeId gnd,
+                                          NodeId cap_p,
+                                          NodeId cap_n,
+                                          NodeId vout_neg,
+                                          NodeId vout_pos,
+                                          const DualRailChargePumpParameters &params = {});
 
     // Vacuum Tubes
     CircuitBuilder &AddPentode(std::string name,

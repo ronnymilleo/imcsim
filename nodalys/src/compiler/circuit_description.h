@@ -371,6 +371,7 @@ struct CircuitDescription {
                                      DigitalShiftRegister8Spec,
                                      DigitalTriStateSpec,
                                      DiodeSpec,
+                                     DualRailChargePumpSpec,
                                      FuseSpec,
                                      IdealOpAmpSpec,
                                      IgbtSpec,

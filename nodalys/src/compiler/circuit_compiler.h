@@ -113,6 +113,7 @@ private:
     void Lower(const DigitalShiftRegister8Spec &spec);
     void Lower(const DigitalTriStateSpec &spec);
     void Lower(const DiodeSpec &spec);
+    void Lower(const DualRailChargePumpSpec &spec);
     void Lower(const FuseSpec &spec);
     void Lower(const IdealOpAmpSpec &spec);
     void Lower(const IgbtSpec &spec);

@@ -5,6 +5,7 @@
 
 #include "devices/power/charge_pump_device.h"
 
+#include "devices/power/charge_pump_math.h"
 #include "devices/semiconductor_math.h"
 #include "devices/stamp_helpers.h"
 #include <cmath>
@@ -15,37 +16,6 @@ namespace Nodalys {
 
 namespace {
 
-/// Smooth turn-on knee voltage keeping output and supply currents zero when `VDD <= 0`.
-constexpr double VDD_GATE_KNEE_VOLTS = 0.2;
-/// Transition width of the softplus smooth-max used in the doubler target and rectifier diodes.
-constexpr double VOLTAGE_SMOOTH_WIDTH = 0.02;
-/// Transition width of the softplus smooth-max used when reflecting positive load current onto `VDD`.
-constexpr double CURRENT_SMOOTH_WIDTH = 1.0e-4;
-/// Upper linear fraction of `MaxOutputCurrent` before smooth saturation begins.
-constexpr double POSITIVE_LINEAR_FRACTION = 0.90;
-/// Lower linear fraction of `MaxOutputCurrent` before smooth reverse saturation begins.
-constexpr double NEGATIVE_LINEAR_FRACTION = 0.05;
-/// Tiny leak conductance across the averaged output stage to keep the Jacobian nonsingular at deep saturation.
-constexpr double OUTPUT_LEAK_CONDUCTANCE = 1.0e-9;
-/// High-impedance bleed from unused flying-capacitor pins to `GND` in `FAST_AVERAGED` mode.
-constexpr double AVERAGED_CAP_BLEED = 1.0e-6;
-/// Off-state switch conductance and unloaded `VOUT` bleed in `SWITCHED` mode.
-constexpr double SWITCH_OFF_CONDUCTANCE = 1.0e-7;
-/// Softplus clamping threshold preventing exponential overflow.
-constexpr double SOFTPLUS_CLAMP = 40.0;
-/// Relative tolerance for snapping breakpoint phase computation across floating-point rounding.
-constexpr double PHASE_EPSILON = 1.0e-9;
-
-struct SmoothValue {
-    double Value = 0.0;
-    double Derivative = 0.0;
-};
-
-struct SupplyPoint {
-    double Current = 0.0;
-    double Conductance = 0.0;
-};
-
 struct AveragedPoint {
     double IVdd = 0.0;
     double DVddDVdd = 0.0;
@@ -54,50 +24,6 @@ struct AveragedPoint {
     double DVoutDVdd = 0.0;
     double DVoutDVout = 0.0;
 };
-
-struct DiodePoint {
-    double Current = 0.0;
-    double Conductance = 0.0;
-};
-
-SmoothValue EvaluateSmoothMax(const double x, const double floor_value, const double width) {
-    const double scaled = (x - floor_value) / width;
-    if (scaled > SOFTPLUS_CLAMP) {
-        return {.Value = x, .Derivative = 1.0};
-    }
-    if (scaled < -SOFTPLUS_CLAMP) {
-        return {.Value = floor_value, .Derivative = 0.0};
-    }
-    const double exp_term = std::exp(scaled);
-    return {.Value = floor_value + width * std::log1p(exp_term), .Derivative = exp_term / (1.0 + exp_term)};
-}
-
-SupplyPoint EvaluateSupplyCurrent(const double v_dd, const double quiescent_current) {
-    if (v_dd <= 0.0 || quiescent_current <= 0.0) {
-        return {};
-    }
-    const double t = std::tanh(v_dd / VDD_GATE_KNEE_VOLTS);
-    return {
-        .Current = quiescent_current * t,
-        .Conductance = quiescent_current * (1.0 - t * t) / VDD_GATE_KNEE_VOLTS,
-    };
-}
-
-SmoothValue EvaluateOutputLimit(const double i_raw, const double max_current) {
-    const double pos_knee = POSITIVE_LINEAR_FRACTION * max_current;
-    const double pos_width = (1.0 - POSITIVE_LINEAR_FRACTION) * max_current;
-    if (i_raw > pos_knee) {
-        const double t = std::tanh((i_raw - pos_knee) / pos_width);
-        return {.Value = pos_knee + pos_width * t, .Derivative = 1.0 - t * t};
-    }
-    const double neg_knee = -NEGATIVE_LINEAR_FRACTION * max_current;
-    const double neg_width = NEGATIVE_LINEAR_FRACTION * max_current;
-    if (i_raw < neg_knee) {
-        const double t = std::tanh((i_raw - neg_knee) / neg_width);
-        return {.Value = neg_knee + neg_width * t, .Derivative = 1.0 - t * t};
-    }
-    return {.Value = i_raw, .Derivative = 1.0};
-}
 
 AveragedPoint EvaluateAveraged(const double v_dd, const double v_out, const ChargePumpParameters &params) {
     const bool is_doubler = params.Topology == ChargePumpTopology::DOUBLER;
@@ -139,14 +65,6 @@ AveragedPoint EvaluateAveraged(const double v_dd, const double v_out, const Char
     };
 }
 
-DiodePoint EvaluateRectifierDiode(const double v_diode, const double diode_drop, const double g_on) {
-    const SmoothValue excess = EvaluateSmoothMax(v_diode - diode_drop, 0.0, VOLTAGE_SMOOTH_WIDTH);
-    return {
-        .Current = excess.Value * g_on + SWITCH_OFF_CONDUCTANCE * v_diode,
-        .Conductance = excess.Derivative * g_on + SWITCH_OFF_CONDUCTANCE,
-    };
-}
-
 template <typename T>
 T SelectChargePumpCurrent(const int terminal, const T i_vdd, const T i_cap_p, const T i_cap_n, const T i_vout) {
     switch (terminal) {
@@ -163,36 +81,6 @@ T SelectChargePumpCurrent(const int terminal, const T i_vdd, const T i_cap_p, co
     default:
         return T{0};
     }
-}
-
-void StampTransconductance(MnaSystem &sys,
-                           const int out_pos,
-                           const int out_neg,
-                           const int ctrl_pos,
-                           const int ctrl_neg,
-                           const double gm) {
-    if (gm == 0.0) {
-        return;
-    }
-    sys.AddA(out_pos, ctrl_pos, gm);
-    sys.AddA(out_pos, ctrl_neg, -gm);
-    sys.AddA(out_neg, ctrl_pos, -gm);
-    sys.AddA(out_neg, ctrl_neg, gm);
-}
-
-void StampControlledBranch(MnaSystem &sys,
-                           const int branch_node,
-                           const int other_ctrl_node,
-                           const int gnd_node,
-                           const double self_g,
-                           const double cross_gm,
-                           const double current,
-                           const double v_self,
-                           const double v_other) {
-    StampConductance(sys, branch_node, gnd_node, self_g);
-    StampTransconductance(sys, branch_node, gnd_node, other_ctrl_node, gnd_node, cross_gm);
-    const double i_eq = current - self_g * v_self - cross_gm * v_other;
-    StampCurrentSource(sys, branch_node, gnd_node, i_eq);
 }
 
 } // namespace

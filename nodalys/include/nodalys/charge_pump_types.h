@@ -47,6 +47,30 @@ struct ChargePumpParameters {
     bool operator==(const ChargePumpParameters &) const = default;
 };
 
+/**
+ * @struct  DualRailChargePumpParameters
+ * @brief   Electrical and oscillator parameters for a single-converter dual-rail charge pump (generating both
+ *          `VOUT_NEG ≈ -VDD` and `VOUT_POS ≈ 2 * VDD - 2 * DiodeDrop` from a shared oscillator and `CAP_P` node).
+ */
+struct DualRailChargePumpParameters {
+    ChargePumpSimulationMode SimulationMode = ChargePumpSimulationMode::FAST_AVERAGED;
+    double SwitchingFrequencyHz = 25.0e3; ///< Pump oscillator frequency in SWITCHED mode, in Hertz.
+    double OutputResistance = 15.0;       ///< Per-rail self output resistance in FAST_AVERAGED mode, in Ohms.
+    double SwitchResistance = 4.0;        ///< Internal switch on-resistance in SWITCHED mode, in Ohms.
+    double DiodeDrop = 0.45;              ///< Forward voltage drop per positive rectifier diode stage, Volts.
+    double QuiescentCurrent = 2.5e-3;     ///< Single quiescent supply current from VDD to GND, in Amperes.
+    double MaxOutputCurrent = 0.10;       ///< Per-rail output current limit in FAST_AVERAGED mode, in Amperes.
+    double BoostCapacitance = 10.0e-6;    ///< Internal positive multiplier flying capacitance in SWITCHED mode, Farads.
+    /// Symmetric cross-rail coupling factor in `[0.0, 0.95)` giving `R_cross = CrossCouplingFactor * OutputResistance`.
+    double CrossCouplingFactor = 0.5;
+
+    /**
+     * @brief   Compares two DualRailChargePumpParameters values for equality.
+     * @return  True when all fields match.
+     */
+    bool operator==(const DualRailChargePumpParameters &) const = default;
+};
+
 } // namespace Nodalys
 
 #endif // NODALYS_CHARGE_PUMP_TYPES_H
