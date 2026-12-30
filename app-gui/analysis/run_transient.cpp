@@ -32,6 +32,7 @@ int FindReferenceNode(const Measurements &measurements, const Core::Circuit &cir
 
 void AnalysisControls::RunTransientAnalysis(const Core::Circuit &circuit, const RunRepeat &repeat) {
     const Core::TransientSettings settings = m_Schematic.GetSimulationSettings().Transient;
+    const std::string backend_name(Core::GetBackend().GetName());
     // Only a single run can be live, and the transient it makes is the one on display until another one starts
     m_IsLiveResult = IsSingleRun(repeat) && m_IsLiveModeOn && !FindLiveObstacle();
     if (IsSingleRun(repeat)) {
@@ -39,23 +40,34 @@ void AnalysisControls::RunTransientAnalysis(const Core::Circuit &circuit, const 
         return;
     }
     const int reference_node = FindReferenceNode(m_Schematic.GetMeasurements(), circuit);
-    StartRepeatable<Core::Transient>(
-        Analysis::TRANSIENT,
-        circuit,
-        repeat,
-        {.RunOnce =
-             [settings](const Core::Circuit &copy,
-                        const std::optional<Core::ParameterValue> &value,
-                        const std::optional<Core::ParameterValue> &second) {
-                 return Core::RunTransient(copy, settings, value, {}, false, second);
-             },
-         .Measure =
-             [reference_node](const Core::Transient &transient) {
-                 return MeasureTransientWithReference(transient, reference_node);
-             },
-         .StoreSingle = [this](std::optional<Core::Transient> result) { m_Results.SetTransient(std::move(result)); },
-         .StoreFamily = [this](StepFamily<Core::Transient> family) { m_Results.SetTransientSteps(std::move(family)); },
-         .StoreGrid = [this](StepFamily2D<Core::Transient> grid) { m_Results.SetTransientGrid(std::move(grid)); }});
+    StartRepeatable<Core::Transient>(Analysis::TRANSIENT,
+                                     circuit,
+                                     repeat,
+                                     {.RunOnce =
+                                          [settings](const Core::Circuit &copy,
+                                                     const std::optional<Core::ParameterValue> &value,
+                                                     const std::optional<Core::ParameterValue> &second) {
+                                              return Core::RunTransient(copy, settings, value, {}, false, second);
+                                          },
+                                      .Measure =
+                                          [reference_node](const Core::Transient &transient) {
+                                              return MeasureTransientWithReference(transient, reference_node);
+                                          },
+                                      .StoreSingle =
+                                          [this, backend_name, settings](std::optional<Core::Transient> result) {
+                                              m_Results.SetTransient(std::move(result));
+                                              m_Results.SetTransientProvenance(backend_name, settings);
+                                          },
+                                      .StoreFamily =
+                                          [this, backend_name, settings](StepFamily<Core::Transient> family) {
+                                              m_Results.SetTransientSteps(std::move(family));
+                                              m_Results.SetTransientProvenance(backend_name, settings);
+                                          },
+                                      .StoreGrid =
+                                          [this, backend_name, settings](StepFamily2D<Core::Transient> grid) {
+                                              m_Results.SetTransientGrid(std::move(grid));
+                                              m_Results.SetTransientProvenance(backend_name, settings);
+                                          }});
 }
 
 /**
@@ -66,6 +78,7 @@ void AnalysisControls::RunTransientAnalysis(const Core::Circuit &circuit, const 
 void AnalysisControls::StartSingleTransient(const Core::Circuit &circuit, const Core::TransientSettings &settings) {
     // The points arrive in chunks while the run goes on, so the old result gives way to the first one
     m_Results.SetTransient(std::nullopt);
+    const std::string backend_name(Core::GetBackend().GetName());
     const bool is_live = m_IsLiveResult;
     m_IsLiveRun = is_live;
     m_Schematic.SetLiveRun(is_live);
@@ -73,6 +86,7 @@ void AnalysisControls::StartSingleTransient(const Core::Circuit &circuit, const 
                                      : LiveRunPlan{.StopTime = settings.StopTime};
     Core::TransientSettings run_settings = settings;
     run_settings.StopTime = plan.StopTime;
+    m_Results.SetTransientProvenance(backend_name, run_settings);
     const std::size_t circuit_version = m_Schematic.GetCircuitVersion();
     StartRun(Analysis::TRANSIENT,
              MakeJob<Core::TransientRun, KEEPS_PARTIAL_RESULT>(
@@ -86,13 +100,19 @@ void AnalysisControls::StartSingleTransient(const Core::Circuit &circuit, const 
                          {.Control = &control, .OnChunk = MakeChunkSink(control, circuit_version), .LivePace = pace},
                          true);
                  },
-                 [this, is_live](Core::TransientRun run) {
+                 [this, is_live, backend_name, run_settings](Core::TransientRun run) {
                      if (is_live) {
                          AddLiveLimitWarning(run);
                      }
                      RecordRunOutcome(Analysis::TRANSIENT,
                                       StoreResult(std::move(run.Result),
-                                                  [this](auto result) { m_Results.SetTransient(std::move(result)); }),
+                                                  [this, backend_name, run_settings](auto result) {
+                                                      const bool has_result = result.has_value();
+                                                      m_Results.SetTransient(std::move(result));
+                                                      if (has_result) {
+                                                          m_Results.SetTransientProvenance(backend_name, run_settings);
+                                                      }
+                                                  }),
                                       std::move(run.Messages),
                                       std::move(run.Diagnostics));
                  }));

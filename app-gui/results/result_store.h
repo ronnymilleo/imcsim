@@ -67,6 +67,10 @@ public:
     void SetTransient(std::optional<Core::Transient> transient);
     void AppendTransient(Core::Transient chunk);
     const std::optional<Core::Transient> &GetTransient() const;
+    void SetTransientProvenance(std::optional<std::string> backend_name,
+                                std::optional<Core::TransientSettings> settings);
+    const std::optional<std::string> &GetTransientBackendName() const;
+    const std::optional<Core::TransientSettings> &GetTransientSettings() const;
     void SetTransientSteps(StepFamily<Core::Transient> steps);
     const std::optional<StepFamily<Core::Transient>> &GetTransientSteps() const;
     void SelectTransientStep(std::size_t step);
@@ -167,6 +171,8 @@ private:
     /// The grid of a two-dimensional operating point step; m_OperatingPointSteps holds its selected inner family.
     std::optional<StepFamily2D<Core::OperatingPoint>> m_OperatingPointGrid;
     std::optional<Core::Transient> m_Transient; ///< The transient the views read; for a stepped run, its selected step.
+    std::optional<std::string> m_TransientBackendName;
+    std::optional<Core::TransientSettings> m_TransientSettings;
     std::optional<StepFamily<Core::Transient>> m_TransientSteps; ///< Every step of a stepped transient, or none.
     /// The grid of a two-dimensional transient step; m_TransientSteps holds its selected inner family.
     std::optional<StepFamily2D<Core::Transient>> m_TransientGrid;

@@ -143,6 +143,7 @@ void PlotExporter::Start(ExportFigure figure,
     m_PendingFigure = std::move(figure);
     m_PendingText.reset();
     m_PendingBinary.reset();
+    m_PendingSidecarReport.reset();
     m_PendingFormat = format;
     m_PendingExtension = GetExtension(format);
     const std::string stem = schematic_path ? schematic_path->stem().string() : "circuit";
@@ -172,6 +173,7 @@ void PlotExporter::StartText(std::string csv,
     m_PendingText = std::move(csv);
     m_PendingFigure.reset();
     m_PendingBinary.reset();
+    m_PendingSidecarReport.reset();
     m_PendingFormat = ExportFormat::CSV;
     m_PendingExtension = GetExtension(ExportFormat::CSV);
     const std::string stem = schematic_path ? schematic_path->stem().string() : "circuit";
@@ -199,6 +201,7 @@ void PlotExporter::StartTouchstone(std::string text,
     m_PendingText = std::move(text);
     m_PendingFigure.reset();
     m_PendingBinary.reset();
+    m_PendingSidecarReport.reset();
     m_PendingExtension = Core::GetTouchstoneExtension(port_count);
     const std::string stem = schematic_path ? schematic_path->stem().string() : "circuit";
     const std::string file_name = std::format("{}-{}{}", stem, file_suffix, m_PendingExtension);
@@ -208,19 +211,23 @@ void PlotExporter::StartTouchstone(std::string text,
 }
 
 /**
- * @brief   Asks where to save a mono RIFF/WAVE file encoded from a transient trace.
+ * @brief   Asks where to save a mono RIFF/WAVE file encoded from a transient trace, optionally accompanied by a
+ *          sidecar JSON render report.
  * @param[in] bytes           Encoded WAV bytes.
  * @param[in] schematic_path  File the schematic was saved to, which names the file and sets the folder; none for an
  *                            untitled one.
  * @param[in] file_suffix     Added to the schematic's name.
+ * @param[in] sidecar_report  Optional JSON report written to `<wav_stem>.render-report.json` after the WAV succeeds.
  */
 void PlotExporter::StartWav(std::vector<std::byte> bytes,
                             const std::optional<std::filesystem::path> &schematic_path,
-                            const std::string &file_suffix) {
+                            const std::string &file_suffix,
+                            std::optional<std::string> sidecar_report) {
     if (m_Dialog.IsPending()) {
         return;
     }
     m_PendingBinary = std::move(bytes);
+    m_PendingSidecarReport = std::move(sidecar_report);
     m_PendingFigure.reset();
     m_PendingText.reset();
     m_PendingFormat = ExportFormat::WAV;
@@ -245,6 +252,7 @@ void PlotExporter::Update() {
     const std::optional<ExportFigure> figure = std::exchange(m_PendingFigure, std::nullopt);
     std::optional<std::string> pending_text = std::exchange(m_PendingText, std::nullopt);
     const std::optional<std::vector<std::byte>> pending_binary = std::exchange(m_PendingBinary, std::nullopt);
+    const std::optional<std::string> pending_sidecar = std::exchange(m_PendingSidecarReport, std::nullopt);
     if (!*result || (!figure && !pending_text && !pending_binary)) {
         return;
     }
@@ -254,7 +262,7 @@ void PlotExporter::Update() {
     }
     std::expected<void, std::string> written;
     if (pending_binary) {
-        written = WriteBinaryFile(path, *pending_binary);
+        written = WriteWavWithOptionalSidecar(path, *pending_binary, pending_sidecar);
     } else {
         std::expected<std::string, std::string> text = std::string();
         if (pending_text) {
@@ -282,6 +290,35 @@ void PlotExporter::DrawError() {
         ImGui::CloseCurrentPopup();
     }
     ImGui::EndPopup();
+}
+
+/**
+ * @brief   Returns the sidecar render-report path corresponding to an exported WAV path.
+ * @param[in] wav_path  Destination path of the WAV file.
+ * @return  `<wav_stem>.render-report.json` in the same directory as `wav_path`.
+ */
+std::filesystem::path GetWavSidecarReportPath(const std::filesystem::path &wav_path) {
+    return wav_path.parent_path() / std::format("{}.render-report.json", wav_path.stem().string());
+}
+
+/**
+ * @brief   Writes encoded WAV bytes verbatim and, only after the WAV write succeeds, writes the optional sidecar JSON
+ *          report next to it.
+ * @param[in] wav_path        Destination path of the WAV file.
+ * @param[in] wav_bytes       Exact RIFF/WAVE bytes to write without modification.
+ * @param[in] sidecar_report  Optional JSON text to write to GetWavSidecarReportPath(wav_path).
+ * @return  Empty value on success, or an error message if writing either file fails.
+ */
+std::expected<void, std::string> WriteWavWithOptionalSidecar(const std::filesystem::path &wav_path,
+                                                             const std::span<const std::byte> wav_bytes,
+                                                             const std::optional<std::string> &sidecar_report) {
+    if (const auto written = WriteBinaryFile(wav_path, wav_bytes); !written) {
+        return written;
+    }
+    if (!sidecar_report) {
+        return {};
+    }
+    return WriteTextFile(GetWavSidecarReportPath(wav_path), *sidecar_report);
 }
 
 } // namespace GUI

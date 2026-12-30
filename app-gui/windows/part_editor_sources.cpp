@@ -200,12 +200,13 @@ void ApplyPWLPoints(Core::Source &source,
                     SourceFields &fields,
                     Schematic &schematic,
                     const std::expected<std::vector<Core::PWLPoint>, std::string> &points,
-                    const char *invalid_message) {
+                    const char *invalid_message,
+                    const std::optional<Core::PwlProvenance> &provenance = std::nullopt) {
     if (!points) {
         fields.PWLImportError = points.error();
         return;
     }
-    const Core::PWLParameters candidate{.Points = *points};
+    const Core::PWLParameters candidate{.Points = *points, .Provenance = provenance};
     if (!source.IsValidPWL(candidate)) {
         fields.PWLImportError = invalid_message;
         return;
@@ -219,10 +220,29 @@ void ApplyImportedPWL(Core::Source &source,
                       SourceFields &fields,
                       Schematic &schematic,
                       const std::filesystem::path &path) {
-    const auto loaded = fields.PendingImportKind == SourceFields::ImportKind::WAV
-                          ? Core::LoadPWLWAVFile(path, fields.WavPeakValue)
-                          : Core::LoadPWLCSVFile(path);
-    ApplyPWLPoints(source, fields, schematic, loaded, "Imported points are not a valid increasing PWL table");
+    if (fields.PendingImportKind == SourceFields::ImportKind::WAV) {
+        const auto loaded = Core::LoadPWLWAVFileWithMetadata(path, fields.WavPeakValue);
+        if (!loaded) {
+            fields.PWLImportError = loaded.error();
+            return;
+        }
+        const Core::PwlProvenance provenance{
+            .WavPeakScale = loaded->PeakAmplitude,
+            .WavSampleRateHz = loaded->SampleRateHz,
+        };
+        ApplyPWLPoints(source,
+                       fields,
+                       schematic,
+                       loaded->Points,
+                       "Imported points are not a valid increasing PWL table",
+                       provenance);
+        return;
+    }
+    ApplyPWLPoints(source,
+                   fields,
+                   schematic,
+                   Core::LoadPWLCSVFile(path),
+                   "Imported points are not a valid increasing PWL table");
 }
 
 void ApplyPresetPWL(Core::Source &source, SourceFields &fields, Schematic &schematic, const Core::PwlPresetKind kind) {

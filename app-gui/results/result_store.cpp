@@ -32,6 +32,8 @@ std::vector<std::string> ListWarnings(const std::optional<Result> &result) {
  */
 void ResultStore::OnCircuitChanged() {
     m_Transient.reset();
+    m_TransientBackendName.reset();
+    m_TransientSettings.reset();
     m_TransientSteps.reset();
     m_TransientGrid.reset();
     m_DiagnosticMarkers.clear();
@@ -186,6 +188,10 @@ void ResultStore::SetTransient(std::optional<Core::Transient> transient) {
     m_TransientSteps.reset();
     m_TransientGrid.reset();
     ClearMonteCarlo();
+    if (!transient) {
+        m_TransientBackendName.reset();
+        m_TransientSettings.reset();
+    }
     m_Transient = std::move(transient);
     ++m_TransientVersion;
     ++m_TransientDataVersion;
@@ -233,6 +239,33 @@ void ResultStore::AppendTransient(Core::Transient chunk) {
  */
 const std::optional<Core::Transient> &ResultStore::GetTransient() const {
     return m_Transient;
+}
+
+/**
+ * @brief   Records the simulation backend name and transient settings that produced the stored transient.
+ * @param[in] backend_name  Backend name captured when the run started, or empty when unknown.
+ * @param[in] settings      Transient settings used for the run, or empty when unknown.
+ */
+void ResultStore::SetTransientProvenance(std::optional<std::string> backend_name,
+                                         std::optional<Core::TransientSettings> settings) {
+    m_TransientBackendName = std::move(backend_name);
+    m_TransientSettings = std::move(settings);
+}
+
+/**
+ * @brief   Returns the backend name recorded for the stored transient, if known.
+ * @return  Backend name, or no value when unavailable.
+ */
+const std::optional<std::string> &ResultStore::GetTransientBackendName() const {
+    return m_TransientBackendName;
+}
+
+/**
+ * @brief   Returns the transient settings recorded for the stored transient, if known.
+ * @return  Transient settings, or no value when unavailable.
+ */
+const std::optional<Core::TransientSettings> &ResultStore::GetTransientSettings() const {
+    return m_TransientSettings;
 }
 
 /**

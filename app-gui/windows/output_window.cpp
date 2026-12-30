@@ -713,6 +713,14 @@ void OutputWindow::DrawExportButton(const ImVec2 tab_row,
         static const std::vector<MathTrace> no_math;
         const std::span<const MathTrace> math_traces =
             frame.WholeRunMath != nullptr ? std::span<const MathTrace>(frame.WholeRunMath->Traces) : no_math;
+        const WavRenderContext render_context{
+            .CircuitPathOrName = m_Schematic.GetFilePath()
+                                   ? std::optional<std::string>(m_Schematic.GetFilePath()->string())
+                                   : std::nullopt,
+            .BackendName = m_Results.GetTransientBackendName(),
+            .Transient = m_Results.GetTransientSettings(),
+            .PwlSources = CollectPwlSourceReports(m_Schematic),
+        };
         m_WavExport.DrawPopup(*transient,
                               m_Results.GetTransientDataVersion(),
                               math_traces,
@@ -720,7 +728,8 @@ void OutputWindow::DrawExportButton(const ImVec2 tab_row,
                               m_Schematic,
                               m_Exporter,
                               m_Schematic.GetFilePath(),
-                              m_TransientTab.GetCabinetIr());
+                              m_TransientTab.GetCabinetIr(),
+                              &render_context);
     }
 }
 

@@ -40,6 +40,55 @@ struct ResampleStats {
     std::size_t ClippedSamples = 0;
 };
 
+struct SignalLevels {
+    double Peak = 0.0;
+    double Rms = 0.0;
+};
+
+struct SourceSpanStats {
+    std::size_t SampleCount = 0;
+    double EffectiveRateHz = 0.0;
+};
+
+SignalLevels MeasureSignalLevels(const std::span<const double> samples) {
+    if (samples.empty()) {
+        return {};
+    }
+    double peak = 0.0;
+    double sum_squares = 0.0;
+    for (const double value : samples) {
+        peak = std::max(peak, std::abs(value));
+        sum_squares += value * value;
+    }
+    return {
+        .Peak = peak,
+        .Rms = std::sqrt(sum_squares / static_cast<double>(samples.size())),
+    };
+}
+
+SourceSpanStats MeasureSourceSpan(const std::span<const double> times, const double from_time, const double to_time) {
+    SourceSpanStats stats;
+    double first_time = 0.0;
+    double last_time = 0.0;
+    for (const double time : times) {
+        if (time < from_time) {
+            continue;
+        }
+        if (time > to_time) {
+            break;
+        }
+        if (stats.SampleCount == 0) {
+            first_time = time;
+        }
+        last_time = time;
+        ++stats.SampleCount;
+    }
+    if (stats.SampleCount >= 2 && last_time > first_time) {
+        stats.EffectiveRateHz = static_cast<double>(stats.SampleCount - 1) / (last_time - first_time);
+    }
+    return stats;
+}
+
 double ComputeSampleTime(const double from_time, const std::size_t index, const int sample_rate_hz) {
     return from_time + static_cast<double>(index) / static_cast<double>(sample_rate_hz);
 }
@@ -385,9 +434,12 @@ std::expected<AudioBuffer, std::string> ResampleTraceToAudio(const std::span<con
         return std::unexpected(sample_count.error());
     }
 
+    const SourceSpanStats source_stats = MeasureSourceSpan(times, from_time, to_time);
     const KnotSeries knots = BuildKnotSeries(times, values);
     std::vector<double> resampled = ResampleUniform(knots, from_time, *sample_count, options);
+    const SignalLevels raw_pre_ir = MeasureSignalLevels(resampled);
     const double dc_removed = options.RemoveDcOffset ? RemoveMean(resampled) : 0.0;
+    const SignalLevels pre_ir_ac = options.RemoveDcOffset ? MeasureSignalLevels(resampled) : raw_pre_ir;
 
     if (impulse_response != nullptr) {
         const auto resampled_ir = ResampleImpulseResponse(*impulse_response, options.SampleRateHz);
@@ -408,6 +460,12 @@ std::expected<AudioBuffer, std::string> ResampleTraceToAudio(const std::span<con
     buffer.ScaleFactor = stats.ScaleFactor;
     buffer.DcOffsetRemoved = dc_removed;
     buffer.ClippedSamples = stats.ClippedSamples;
+    buffer.RawPreIrPeak = raw_pre_ir.Peak;
+    buffer.RawPreIrRms = raw_pre_ir.Rms;
+    buffer.PreIrAcPeak = pre_ir_ac.Peak;
+    buffer.PreIrAcRms = pre_ir_ac.Rms;
+    buffer.SourceSampleCount = source_stats.SampleCount;
+    buffer.SourceEffectiveRateHz = source_stats.EffectiveRateHz;
     return buffer;
 }
 
@@ -499,6 +557,12 @@ std::expected<WavExportResult, std::string> ExportTraceToWav(const std::span<con
         .ClippedSamples = buffer->ClippedSamples,
         .ScaleFactor = buffer->ScaleFactor,
         .DcOffsetRemoved = buffer->DcOffsetRemoved,
+        .RawPreIrPeak = buffer->RawPreIrPeak,
+        .RawPreIrRms = buffer->RawPreIrRms,
+        .PreIrAcPeak = buffer->PreIrAcPeak,
+        .PreIrAcRms = buffer->PreIrAcRms,
+        .SourceSampleCount = buffer->SourceSampleCount,
+        .SourceEffectiveRateHz = buffer->SourceEffectiveRateHz,
     };
 }
 

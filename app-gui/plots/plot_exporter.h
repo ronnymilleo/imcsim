@@ -9,8 +9,10 @@
 #include "base/file_dialog.h"
 #include "plots/plot_export.h"
 #include <cstddef>
+#include <expected>
 #include <filesystem>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -63,7 +65,8 @@ public:
                          const std::string &file_suffix);
     void StartWav(std::vector<std::byte> bytes,
                   const std::optional<std::filesystem::path> &schematic_path,
-                  const std::string &file_suffix);
+                  const std::string &file_suffix,
+                  std::optional<std::string> sidecar_report = std::nullopt);
     void Update();
     void DrawError();
 
@@ -73,10 +76,19 @@ private:
     std::optional<ExportFigure> m_PendingFigure;
     std::optional<std::string> m_PendingText;              ///< A table written as it is, in place of a figure.
     std::optional<std::vector<std::byte>> m_PendingBinary; ///< Binary bytes written as-is, such as WAV audio.
+    /// Optional sidecar JSON report written alongside a WAV file without altering WAV bytes.
+    std::optional<std::string> m_PendingSidecarReport;
     ExportFormat m_PendingFormat = ExportFormat::SVG;
     std::string m_PendingExtension; ///< Extension the file takes when the dialog leaves it out.
     std::string m_Error;
 };
+
+// Sidecar helpers
+std::filesystem::path GetWavSidecarReportPath(const std::filesystem::path &wav_path);
+[[nodiscard]] std::expected<void, std::string>
+WriteWavWithOptionalSidecar(const std::filesystem::path &wav_path,
+                            std::span<const std::byte> wav_bytes,
+                            const std::optional<std::string> &sidecar_report);
 
 } // namespace GUI
 

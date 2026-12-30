@@ -6,6 +6,7 @@
 #include "windows/output_tabs/wav_export_control.h"
 
 #include "base/theme.h"
+#include "circuit/components/source.h"
 #include "imgui.h"
 #include "schematic/probing.h"
 #include "windows/output_tabs/cursor_widgets.h"
@@ -82,6 +83,7 @@ void WavExportControl::OpenPopup(const bool apply_ir_default) {
  * @param[in,out] exporter                Plot exporter owning the native save dialog and binary file write.
  * @param[in]     schematic_path          Current schematic file path for default naming, or empty when unsaved.
  * @param[in]     cabinet_ir              Shared session cabinet IR state available for optional convolution on export.
+ * @param[in]     render_context          Optional provenance context used when writing a sidecar render report.
  */
 void WavExportControl::DrawPopup(const Core::Transient &transient,
                                  const std::size_t transient_data_version,
@@ -90,7 +92,8 @@ void WavExportControl::DrawPopup(const Core::Transient &transient,
                                  Schematic &schematic,
                                  PlotExporter &exporter,
                                  const std::optional<std::filesystem::path> &schematic_path,
-                                 const CabinetIrState &cabinet_ir) {
+                                 const CabinetIrState &cabinet_ir,
+                                 const WavRenderContext *render_context) {
     if (m_ShouldOpen) {
         ImGui::OpenPopup(WAV_POPUP);
         m_ShouldOpen = false;
@@ -135,7 +138,7 @@ void WavExportControl::DrawPopup(const Core::Transient &transient,
 
     ImGui::BeginDisabled(!m_Preview.Error.empty());
     if (PrimaryButton("Save WAV...")) {
-        Save(transient, selected, span, exporter, schematic_path, cabinet_ir);
+        Save(transient, selected, span, exporter, schematic_path, cabinet_ir, render_context);
     }
     ImGui::EndDisabled();
     ImGui::SameLine();
@@ -227,6 +230,11 @@ void WavExportControl::DrawAudioOptions(const CabinetIrState &cabinet_ir) {
         ImGui::SameLine();
         ImGui::TextDisabled("No IR loaded");
     }
+
+    if (ImGui::Checkbox("Save render report (.json)", &m_SaveRenderReport)) {
+        m_Error.clear();
+    }
+    ImGui::SetItemTooltip("Write a sidecar JSON report with render settings, provenance, and pre-IR electrical levels");
 }
 
 void WavExportControl::DrawScalingOptions(const std::string &unit) {
@@ -292,15 +300,39 @@ void WavExportControl::Save(const Core::Transient &transient,
                             const PlotSpan span,
                             PlotExporter &exporter,
                             const std::optional<std::filesystem::path> &schematic_path,
-                            const CabinetIrState &cabinet_ir) {
+                            const CabinetIrState &cabinet_ir,
+                            const WavRenderContext *render_context) {
     const Core::ImpulseResponse *active_ir = (m_ApplyIr && cabinet_ir.HasIr()) ? cabinet_ir.GetIr() : nullptr;
     auto exported = Core::ExportTraceToWav(transient.Times, *trace.Values, span.From, span.To, m_Options, active_ir);
     if (!exported) {
         m_Error = exported.error();
         return;
     }
+    std::optional<std::string> sidecar_report;
+    if (m_SaveRenderReport) {
+        Core::AudioRenderReportInput report_input;
+        if (render_context != nullptr) {
+            report_input.CircuitPathOrName = render_context->CircuitPathOrName;
+            report_input.BackendName = render_context->BackendName;
+            report_input.Transient = render_context->Transient;
+            report_input.PwlSources = render_context->PwlSources;
+        } else if (schematic_path) {
+            report_input.CircuitPathOrName = schematic_path->string();
+        }
+        report_input.TraceLabel = trace.Label;
+        report_input.TraceUnit = trace.Unit;
+        report_input.NodeIndex = trace.NodeIndex;
+        report_input.ExportFromTimeSeconds = span.From;
+        report_input.ExportToTimeSeconds = span.To;
+        report_input.ExportOptions = m_Options;
+        sidecar_report =
+            Core::FormatAudioRenderReportJson(Core::BuildAudioRenderReport(report_input, *exported, active_ir));
+    }
     m_Error.clear();
-    exporter.StartWav(std::move(exported->Bytes), schematic_path, SanitizeWavSuffix(trace.Label));
+    exporter.StartWav(std::move(exported->Bytes),
+                      schematic_path,
+                      SanitizeWavSuffix(trace.Label),
+                      std::move(sidecar_report));
     ImGui::CloseCurrentPopup();
 }
 
@@ -325,6 +357,7 @@ std::vector<WavTraceRef> BuildWavTraceChoices(const Core::Transient &transient,
                 .Label = GetVoltageLabel(connectivity, static_cast<int>(node)),
                 .Unit = "V",
                 .Values = &transient.NodeVoltages[node],
+                .NodeIndex = static_cast<int>(node),
             });
         }
     }
@@ -343,6 +376,29 @@ std::vector<WavTraceRef> BuildWavTraceChoices(const Core::Transient &transient,
         }
     }
     return choices;
+}
+
+/**
+ * @brief   Collects electrical summaries and optional in-memory WAV provenance for every PWL source in a schematic.
+ * @param[in] schematic  Schematic whose elements are inspected.
+ * @return  One PwlSourceReport per voltage or current source currently configured as PWL.
+ */
+std::vector<Core::PwlSourceReport> CollectPwlSourceReports(const Schematic &schematic) {
+    std::vector<Core::PwlSourceReport> reports;
+    for (const std::unique_ptr<UIElement> &element : schematic.GetElements()) {
+        if (!element) {
+            continue;
+        }
+        const Core::Component &component = element->GetComponent();
+        if (!Core::IsSource(component.GetType())) {
+            continue;
+        }
+        const auto &source = static_cast<const Core::Source &>(component);
+        if (source.GetSourceType() == Core::Source::SourceType::PWL) {
+            reports.push_back(Core::SummarizePwlSource(source.GetName(), source.GetPWL()));
+        }
+    }
+    return reports;
 }
 
 /**
