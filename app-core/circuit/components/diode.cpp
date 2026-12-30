@@ -21,17 +21,21 @@ constexpr double IDEAL_DIODE_EMISSION_COEFFICIENT = 0.05;
 constexpr double IDEAL_DIODE_BREAKDOWN_VOLTAGE = 1e6;
 
 /// Grouped by part, default model first. LEDs are tuned for the typical forward voltage at 20 mA of their datasheets
-/// below (1.85 V red, 2.2 V green, 3.3 V blue), Zeners break down at
-/// their voltage at 5 mA. Ratings are the average forward current and the power dissipation of these datasheets:
-/// onsemi 1N914/D Rev. 6 (1N4148: 200 mA, 500 mW); Diodes Inc DS28002 Rev. 11 (1N4001-1N4007: 1 A, and 1.25 W from
-/// its 100 K/W to ambient and 150 C junction); onsemi 1N5817/D (1N5819: 1 A, and 1.25 W from its 80 C/W and 125 C
-/// junction); Central/NTE 1N34A (Ge point-contact: 60 V, 50 mA, 80 mW, ~0.31 V at 1 mA); NTE/BKC 1N270 (Ge
-/// gold-bonded: 100 V min at 1 mA, 40 mA average, 80 mW per NTE109, <=1.0 V at 200 mA, <=100 uA at 50 V, ~0.8 pF at
-/// 1 V; IS/N/RS fitted to ~0.34 V at 1 mA, VJ 0.3 V assumed); ST BAT41 DS0845
-/// (Schottky: 100 V, 100 mA, 400 mW, 0.45 V max at 1 mA and 1.0 V max at 200 mA); Vishay BZX55 document 85604
-/// Rev. 2.0 (3V3/5V1/12V: 500 mW; it gives no forward current limit, so the 200 mA its forward voltage is specified
-/// at stands in); onsemi 1N4746A/D (18V: 1 W); Kingbright WP7113SRD/D V.9A (red: 30 mA, 75 mW), WP7113SGD V.11B
-/// (green: 25 mA, 62.5 mW) and WP7113QBC/D V.18B (blue: 30 mA, 120 mW).
+/// below (1.85 V red, 2.2 V green, 3.3 V blue). Generic Zeners (3V3/5V1/12V/18V) break down at their voltage at 5 mA;
+/// 1N4742A breaks down at 12 V at its datasheet IZT of 21 mA. Ratings are the average forward current and the power
+/// dissipation of these datasheets: onsemi 1N914/D Rev. 6 (1N4148 and 1N914: 200 mA, 500 mW, VRRM 100 V with 75 V
+/// continuous VR on 1N914; shared SPICE electrical parameters with distinct catalog identity and ratings); Diodes Inc
+/// DS28002 Rev. 11 (1N4001-1N4007: 1 A, and 1.25 W from its 100 K/W to ambient and 150 C junction; 1N4001 50 V and
+/// 1N4002 100 V share 1N4007 forward/capacitance parameters with distinct BV); onsemi 1N5817/D (1N5819: 1 A, and
+/// 1.25 W from its 80 C/W and 125 C junction); Central/NTE 1N34A (Ge point-contact: 60 V, 50 mA, 80 mW, ~0.31 V at
+/// 1 mA); NTE/BKC 1N270 (Ge gold-bonded: 100 V min at 1 mA, 40 mA average, 80 mW per NTE109, <=1.0 V at 200 mA,
+/// <=100 uA at 50 V, ~0.8 pF at 1 V; IS/N/RS fitted to ~0.34 V at 1 mA, VJ 0.3 V assumed); ST BAT41 DS0845 (Schottky:
+/// 100 V, 100 mA, 400 mW, 0.45 V max at 1 mA and 1.0 V max at 200 mA); Vishay BZX55 document 85604 Rev. 2.0
+/// (3V3/5V1/12V: 500 mW; it gives no forward current limit, so the 200 mA its forward voltage is specified at stands
+/// in); onsemi 1N4746A/D (18V: 1 W); onsemi/Vishay 1N4742A (12 V +/-5%, 1 W, IZT 21 mA, ZZT <= 9 Ohm, ZZK <= 700 Ohm
+/// at 0.25 mA, VF <= 1.2 V at 200 mA, IR <= 5 uA at 9.1 V; N=1.5 and RS=1 Ohm give ~2.85 Ohm at 21 mA); Kingbright
+/// WP7113SRD/D V.9A (red: 30 mA, 75 mW), WP7113SGD V.11B (green: 25 mA, 62.5 mW) and WP7113QBC/D V.18B (blue: 30 mA,
+/// 120 mW).
 constexpr auto DIODE_MODELS = std::to_array<DiodeModel>({
     {"1N4148",
      "Small-signal switching diode, 100 V",
@@ -46,6 +50,51 @@ constexpr auto DIODE_MODELS = std::to_array<DiodeModel>({
       .TransitTime = 20e-9,
       .MaxForwardCurrent = 0.2,
       .MaxPower = 0.5},
+     ComponentType::DIODE,
+     LEDColor::NONE},
+    {"1N914",
+     "Small-signal switching diode, 100 V (75 V DC)",
+     "D1N914",
+     {.SaturationCurrent = 2.52e-9,
+      .EmissionCoefficient = 1.752,
+      .SeriesResistance = 0.568,
+      .BreakdownVoltage = 100.0,
+      .BreakdownCurrent = 100e-6,
+      .JunctionCapacitance = 4e-12,
+      .GradingCoefficient = 0.4,
+      .TransitTime = 20e-9,
+      .MaxForwardCurrent = 0.2,
+      .MaxPower = 0.5},
+     ComponentType::DIODE,
+     LEDColor::NONE},
+    {"1N4001",
+     "Rectifier diode, 50 V 1 A",
+     "D1N4001",
+     {.SaturationCurrent = 7.02767e-9,
+      .EmissionCoefficient = 1.80803,
+      .SeriesResistance = 0.0341512,
+      .BreakdownVoltage = 50.0,
+      .BreakdownCurrent = 5e-6,
+      .JunctionCapacitance = 10e-12,
+      .JunctionPotential = 0.7,
+      .TransitTime = 100e-9,
+      .MaxForwardCurrent = 1.0,
+      .MaxPower = 1.25},
+     ComponentType::DIODE,
+     LEDColor::NONE},
+    {"1N4002",
+     "Rectifier diode, 100 V 1 A",
+     "D1N4002",
+     {.SaturationCurrent = 7.02767e-9,
+      .EmissionCoefficient = 1.80803,
+      .SeriesResistance = 0.0341512,
+      .BreakdownVoltage = 100.0,
+      .BreakdownCurrent = 5e-6,
+      .JunctionCapacitance = 10e-12,
+      .JunctionPotential = 0.7,
+      .TransitTime = 100e-9,
+      .MaxForwardCurrent = 1.0,
+      .MaxPower = 1.25},
      ComponentType::DIODE,
      LEDColor::NONE},
     {"1N4007",
@@ -183,6 +232,19 @@ constexpr auto DIODE_MODELS = std::to_array<DiodeModel>({
       .SeriesResistance = 1.0,
       .BreakdownVoltage = 18.0,
       .BreakdownCurrent = 5e-3,
+      .JunctionCapacitance = 100e-12,
+      .MaxForwardCurrent = 0.2,
+      .MaxPower = 1.0},
+     ComponentType::ZENER_DIODE,
+     LEDColor::NONE},
+    {"1N4742A",
+     "Zener diode, 12 V 1 W",
+     "D1N4742A",
+     {.SaturationCurrent = 1e-9,
+      .EmissionCoefficient = 1.5,
+      .SeriesResistance = 1.0,
+      .BreakdownVoltage = 12.0,
+      .BreakdownCurrent = 21e-3,
       .JunctionCapacitance = 100e-12,
       .MaxForwardCurrent = 0.2,
       .MaxPower = 1.0},
