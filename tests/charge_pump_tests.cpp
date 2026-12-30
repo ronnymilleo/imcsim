@@ -1,8 +1,8 @@
 /**
  * @file    charge_pump_tests.cpp
  * @brief   Integration tests for the DC-DC charge pump (LT1054 / TC1044SCPA / MAX1044) part: catalog, topology and
- *          simulation mode independence, validation, netlist export, ngspice refusal, Nodalys OP and transient, JSON
- *          round-trip, BOM, and UI terminals.
+ *          simulation mode independence, validation, netlist export, ngspice refusal, Nodalys OP and transient,
+ *          composed single-converter dual-rail behavior, JSON round-trip, BOM, and UI terminals.
  */
 
 #include "backends/ngspice/ngspice_backend.h"
@@ -11,6 +11,7 @@
 #include "circuit/circuit_currents.h"
 #include "circuit/components/capacitor.h"
 #include "circuit/components/charge_pump.h"
+#include "circuit/components/diode.h"
 #include "circuit/components/ground.h"
 #include "circuit/components/resistor.h"
 #include "circuit/components/voltage_source.h"
@@ -224,4 +225,91 @@ TEST_CASE("Charge pump saves and loads built-in and custom parameters with topol
     CHECK(loaded_u2.GetSimulationMode() == Core::ChargePumpSimulationMode::FAST_AVERAGED);
     CHECK_THAT(loaded_u2.GetParameters().SwitchingFrequencyHz, WithinRel(40.0e3, 1e-12));
     CHECK_THAT(loaded_u2.GetParameters().OutputResistance, WithinRel(22.0, 1e-12));
+}
+
+TEST_CASE("Composed TC1044SCPA inverter with external 1N5817 doubler generates dual rails only in SWITCHED mode",
+          "[charge_pump][simulator]") {
+    const TestSupport::NodalysInUse nodalys;
+    const Core::ChargePumpModel *tc1044 = Core::FindChargePumpModel(Core::ComponentType::CHARGE_PUMP, "TC1044SCPA");
+    const Core::DiodeModel *schottky = Core::FindDiodeModel(Core::ComponentType::DIODE, "1N5817");
+    REQUIRE(tc1044 != nullptr);
+    REQUIRE(schottky != nullptr);
+
+    auto run_dual_rail = [&](const Core::ChargePumpSimulationMode mode) {
+        constexpr double VDD_VOLTS = 9.0;
+        constexpr double CAP_FARADS = 10.0e-6;
+        constexpr double NEG_LOAD_OHMS = 1.8e3;
+        constexpr double POS_LOAD_OHMS = 2.2e3;
+        constexpr double STOP_SECONDS = 25.0e-3;
+        constexpr double STEP_SECONDS = 5.0e-6;
+
+        Core::Circuit circuit;
+        Core::VoltageSource vdd;
+        vdd.SetName("Vdd");
+        vdd.SetValue(VDD_VOLTS);
+
+        Core::ChargePump pump;
+        pump.SetName("U1");
+        pump.SetModel(*tc1044);
+        pump.SetTopology(Core::ChargePumpTopology::INVERTER);
+        pump.SetSimulationMode(mode);
+
+        Core::Capacitor cfly1;
+        cfly1.SetName("Cfly1");
+        cfly1.SetValue(CAP_FARADS);
+        Core::Capacitor cres_neg;
+        cres_neg.SetName("CresNeg");
+        cres_neg.SetValue(CAP_FARADS);
+        Core::Capacitor cfly2;
+        cfly2.SetName("Cfly2");
+        cfly2.SetValue(CAP_FARADS);
+        Core::Capacitor cres_pos;
+        cres_pos.SetName("CresPos");
+        cres_pos.SetValue(CAP_FARADS);
+
+        Core::Diode d1(Core::ComponentType::DIODE);
+        d1.SetName("D1");
+        d1.SetModel(*schottky);
+        Core::Diode d2(Core::ComponentType::DIODE);
+        d2.SetName("D2");
+        d2.SetModel(*schottky);
+
+        Core::Resistor rneg;
+        rneg.SetName("Rneg");
+        rneg.SetValue(NEG_LOAD_OHMS);
+        Core::Resistor rpos;
+        rpos.SetName("Rpos");
+        rpos.SetValue(POS_LOAD_OHMS);
+        Core::Ground gnd;
+
+        circuit.Add(vdd, {1, 0});
+        circuit.Add(pump, {1, 0, 2, 3, 4});
+        circuit.Add(cfly1, {2, 3});
+        circuit.Add(cres_neg, {4, 0});
+        circuit.Add(cfly2, {2, 5});
+        circuit.Add(d1, {1, 5});
+        circuit.Add(d2, {5, 6});
+        circuit.Add(cres_pos, {6, 0});
+        circuit.Add(rneg, {4, 0});
+        circuit.Add(rpos, {6, 0});
+        circuit.Add(gnd, {0});
+
+        return Core::RunTransient(circuit, {.StopTime = STOP_SECONDS, .TimeStep = STEP_SECONDS});
+    };
+
+    const Core::TransientRun switched = run_dual_rail(Core::ChargePumpSimulationMode::SWITCHED);
+    REQUIRE(switched.Result.has_value());
+    const double sw_vneg = switched.Result->NodeVoltages[4].back();
+    const double sw_vpos = switched.Result->NodeVoltages[6].back();
+    INFO("Core SWITCHED end: Vneg=" << sw_vneg << " V, Vpos=" << sw_vpos << " V");
+    CHECK(sw_vneg < -7.0);
+    CHECK(sw_vpos > 14.0);
+
+    const Core::TransientRun averaged = run_dual_rail(Core::ChargePumpSimulationMode::FAST_AVERAGED);
+    REQUIRE(averaged.Result.has_value());
+    const double avg_vneg = averaged.Result->NodeVoltages[4].back();
+    const double avg_vpos = averaged.Result->NodeVoltages[6].back();
+    INFO("Core FAST_AVERAGED end: Vneg=" << avg_vneg << " V, Vpos=" << avg_vpos << " V");
+    CHECK(avg_vneg < -8.0);
+    CHECK(avg_vpos < 9.0);
 }
