@@ -1,7 +1,7 @@
 /**
  * @file    charge_pump.h
- * @brief   DC-DC charge pump (LT1054 / TC1044SCPA / MAX1044) devices, simulated natively by Nodalys from a built-in
- *          catalog or custom parameters.
+ * @brief   DC-DC charge pump (LT1054 / TC1044SCPA / MAX1044 / ICL7660S) devices, simulated natively by Nodalys from a
+ *          built-in catalog or custom parameters.
  */
 
 #ifndef IMCSIM_CHARGE_PUMP_H
@@ -37,7 +37,7 @@ enum class ChargePumpSimulationMode {
 
 /**
  * @struct  ChargePumpParameters
- * @brief   Electrical and oscillator parameters for a DC-DC charge pump (LT1054 / TC1044SCPA / MAX1044).
+ * @brief   Electrical and oscillator parameters for a DC-DC charge pump (LT1054 / TC1044SCPA / MAX1044 / ICL7660S).
  * @details Mirrors `Nodalys::ChargePumpParameters` field-for-field so `Core` stays decoupled from the simulation
  *          engine.
  */
@@ -68,6 +68,8 @@ struct ChargePumpModel {
     const char *SpiceName;
     ChargePumpParameters Parameters;
     ComponentType Type;
+    /// Pump frequency when BOOST (Pin 1 -> V+) is enabled, in Hertz; 0 when the IC has no BOOST pin.
+    double BoostedSwitchingFrequencyHz = 0.0;
 };
 
 inline constexpr const char *CUSTOM_CHARGE_PUMP_MODEL_NAME = CUSTOM_MODEL_NAME;
@@ -75,8 +77,8 @@ inline constexpr const char *CUSTOM_CHARGE_PUMP_MODEL_NAME = CUSTOM_MODEL_NAME;
 /**
  * @class   ChargePump
  * @brief   A five-terminal DC-DC charge pump with `VDD`, `GND`, `CAP_P`, `CAP_N`, and `VOUT` terminals, in that order.
- * @details Keeps `Topology` and `SimulationMode` independently of the selected built-in IC so switching either one
- *          preserves `LT1054`, `TC1044SCPA`, or `MAX1044`. Only Nodalys simulates it natively; ngspice refuses it.
+ * @details Keeps `Topology`, `SimulationMode`, and `BOOST` independently of the selected built-in IC so switching any
+ *          of them preserves the active IC model. Only Nodalys simulates it natively; ngspice refuses it.
  */
 class ChargePump : public ModeledComponent<ChargePumpModel, ChargePumpParameters> {
 public:
@@ -91,6 +93,9 @@ public:
     void SetTopology(ChargePumpTopology topology);
     ChargePumpSimulationMode GetSimulationMode() const;
     void SetSimulationMode(ChargePumpSimulationMode mode);
+    bool SupportsBoost() const;
+    bool IsBoostEnabled() const;
+    void SetBoostEnabled(bool is_enabled);
     ChargePumpParameters GetEffectiveParameters() const;
 
     // Custom parameters
@@ -99,6 +104,7 @@ public:
 private:
     ChargePumpTopology m_Topology = ChargePumpTopology::DOUBLER;
     ChargePumpSimulationMode m_SimulationMode = ChargePumpSimulationMode::FAST_AVERAGED;
+    bool m_IsBoostEnabled = false;
 };
 
 // Charge pump devices

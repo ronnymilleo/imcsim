@@ -1,7 +1,7 @@
 /**
  * @file    charge_pump.cpp
- * @brief   DC-DC charge pump (LT1054 / TC1044SCPA / MAX1044) devices, simulated natively by Nodalys from a built-in
- *          catalog or custom parameters.
+ * @brief   DC-DC charge pump (LT1054 / TC1044SCPA / MAX1044 / ICL7660S) devices, simulated natively by Nodalys from a
+ *          built-in catalog or custom parameters.
  */
 
 #include "circuit/components/charge_pump.h"
@@ -42,7 +42,17 @@ constexpr auto CHARGE_PUMP_SIMULATION_MODES = std::to_array<ChargePumpSimulation
     ChargePumpSimulationMode::SWITCHED,
 });
 
-/// Default model first. Parameters calibrated to LT1054, TC1044SCPA, and MAX1044 datasheets.
+/// Default model first. Parameters calibrated to primary datasheets:
+/// - LT1054 (TI/LTC): 25 kHz typ, no hardware BOOST pin (BoostedSwitchingFrequencyHz = 0).
+/// - TC1044SCPA (Microchip DS21348): f_osc = 10 kHz open (f_pump = f_osc / 2 = 5 kHz), BOOST = V+ raises f_osc to
+///   45 kHz (~4.5x, f_pump = 22.5 kHz). Legacy nominal SwitchingFrequencyHz stays 10 kHz for backward compatibility.
+/// - MAX1044 (Analog Devices 19-4667): f_osc ~ 10 kHz typ at 5 V (LV-dependent), BOOST = V+ scales f_osc by 6x
+///   (f_pump = 30 kHz). Legacy nominal SwitchingFrequencyHz stays 10 kHz for backward compatibility.
+/// - ICL7660S (Renesas/Intersil FN3179): f_osc = 10 kHz typ at 5 V (f_pump = f_osc / 2 = 5 kHz), BOOST = V+ scales
+///   f_osc by ~3.5x (f_pump = 17.5 kHz). R_out ~ 60 Ohm typ at 5 V / 20 mA, R_sw = 10 Ohm matches
+///   4 * R_sw + 1 / (f_pump * 10 uF) = 60 Ohm, I_q ~ 80 uA typ at 5 V, I_max = 20 mA.
+/// All three CMOS oscillators vary with supply voltage (VDD) and LV pin state; ChargePumpDevice uses a fixed
+/// SwitchingFrequencyHz without a VCO law.
 constexpr auto CHARGE_PUMP_MODELS = std::to_array<ChargePumpModel>({
     {"LT1054",
      "Switched-capacitor voltage converter, 25 kHz, 100 mA",
@@ -55,7 +65,8 @@ constexpr auto CHARGE_PUMP_MODELS = std::to_array<ChargePumpModel>({
       .DiodeDrop = 0.45,
       .QuiescentCurrent = 2.5e-3,
       .MaxOutputCurrent = 0.10},
-     ComponentType::CHARGE_PUMP},
+     ComponentType::CHARGE_PUMP,
+     0.0},
     {"TC1044SCPA",
      "Switched-capacitor voltage converter, 10 kHz, 25 mA",
      "CP_TC1044SCPA",
@@ -67,7 +78,8 @@ constexpr auto CHARGE_PUMP_MODELS = std::to_array<ChargePumpModel>({
       .DiodeDrop = 0.35,
       .QuiescentCurrent = 160.0e-6,
       .MaxOutputCurrent = 0.025},
-     ComponentType::CHARGE_PUMP},
+     ComponentType::CHARGE_PUMP,
+     22.5e3},
     {"MAX1044",
      "Switched-capacitor voltage converter, 10 kHz, 20 mA",
      "CP_MAX1044",
@@ -79,7 +91,21 @@ constexpr auto CHARGE_PUMP_MODELS = std::to_array<ChargePumpModel>({
       .DiodeDrop = 0.35,
       .QuiescentCurrent = 200.0e-6,
       .MaxOutputCurrent = 0.020},
-     ComponentType::CHARGE_PUMP},
+     ComponentType::CHARGE_PUMP,
+     30.0e3},
+    {"ICL7660S",
+     "Switched-capacitor voltage converter, 5 kHz pump (10 kHz osc), 20 mA",
+     "CP_ICL7660S",
+     {.Topology = ChargePumpTopology::DOUBLER,
+      .SimulationMode = ChargePumpSimulationMode::FAST_AVERAGED,
+      .SwitchingFrequencyHz = 5.0e3,
+      .OutputResistance = 60.0,
+      .SwitchResistance = 10.0,
+      .DiodeDrop = 0.35,
+      .QuiescentCurrent = 80.0e-6,
+      .MaxOutputCurrent = 0.020},
+     ComponentType::CHARGE_PUMP,
+     17.5e3},
 });
 
 } // namespace
@@ -131,14 +157,44 @@ void ChargePump::SetSimulationMode(const ChargePumpSimulationMode mode) {
 }
 
 /**
- * @brief   Returns the complete parameter set combining the active IC/custom figures with the selected topology and
- *          simulation mode.
+ * @brief   Reports whether the active built-in model provides a hardware BOOST pin (Pin 1 -> V+).
+ * @return  True when a built-in model with a positive boosted switching frequency is selected.
+ */
+bool ChargePump::SupportsBoost() const {
+    const ChargePumpModel *model = GetModel();
+    return model != nullptr && model->BoostedSwitchingFrequencyHz > 0.0;
+}
+
+/**
+ * @brief   Reports whether frequency boost is currently active for the selected model.
+ * @return  True only when boost is enabled and supported by the active model.
+ */
+bool ChargePump::IsBoostEnabled() const {
+    return m_IsBoostEnabled && SupportsBoost();
+}
+
+/**
+ * @brief   Enables or disables the hardware BOOST pin without changing the built-in IC model.
+ * @param[in] is_enabled  Requested boost state; ignored (forced false) when the active model lacks BOOST.
+ */
+void ChargePump::SetBoostEnabled(const bool is_enabled) {
+    m_IsBoostEnabled = is_enabled && SupportsBoost();
+}
+
+/**
+ * @brief   Returns the complete parameter set combining the active IC/custom figures with the selected topology,
+ *          simulation mode, and BOOST state.
  * @return  Effective parameters ready for netlist export and Nodalys lowering.
  */
 ChargePumpParameters ChargePump::GetEffectiveParameters() const {
     ChargePumpParameters params = GetParameters();
     params.Topology = m_Topology;
     params.SimulationMode = m_SimulationMode;
+    if (m_IsBoostEnabled) {
+        if (const ChargePumpModel *model = GetModel(); model != nullptr && model->BoostedSwitchingFrequencyHz > 0.0) {
+            params.SwitchingFrequencyHz = model->BoostedSwitchingFrequencyHz;
+        }
+    }
     return params;
 }
 
@@ -306,7 +362,8 @@ const char *GetChargePumpSubcircuitName() {
  * @note    Nodalys simulates the charge pump natively without parsing this subcircuit, and ngspice refuses it.
  */
 std::string FormatChargePumpSubcircuit() {
-    return ".subckt imcsim_charge_pump vdd gnd cap_p cap_n vout params: TOPO=doubler MODE=fast_averaged FSW=25k "
+    return ".subckt imcsim_charge_pump vdd gnd cap_p cap_n vout params: TOPO=doubler MODE=fast_averaged BOOST=0 "
+           "FSW=25k "
            "ROUT=15 RSW=4 VD=0.45 IQ=2.5m IMAX=0.1\n"
            "* Descriptive placeholder; simulated natively by Nodalys only.\n"
            "Rcapp cap_p gnd 1Meg\n"
