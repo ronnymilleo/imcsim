@@ -22,6 +22,18 @@ struct ChargePumpSpec {
     ChargePumpParameters Params;
 };
 
+/// Specification for a six-terminal single-converter dual-rail DC-DC charge pump device.
+struct DualRailChargePumpSpec {
+    std::string Name;
+    NodeId Vdd = 0;
+    NodeId Gnd = 0;
+    NodeId CapP = 0;
+    NodeId CapN = 0;
+    NodeId VoutNeg = 0;
+    NodeId VoutPos = 0;
+    DualRailChargePumpParameters Params;
+};
+
 } // namespace Nodalys
 
 #endif // NODALYS_COMPILER_CHARGE_PUMP_SPEC_H
