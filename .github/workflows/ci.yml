@@ -29,11 +29,12 @@ env:
     alsa-lib libpulse pipewire
   # Test-only and coverage-merge jobs download prebuilt binaries and do not need compilers, X11 headers, or clang
   RUNTIME_PACKAGES: git python ngspice gcc curl tar
-  # Compiled objects are kept between runs, so a push only recompiles what changed; 2G avoids thrashing a Debug build
+  # Compiler timestamps can change between runners with the same toolchain.
+  CCACHE_COMPILERCHECK: content
   CCACHE_MAXSIZE: 2G
   CCACHE_COMPRESS: "true"
   CCACHE_SLOPPINESS: pch_defines,time_macros,include_file_mtime
-  COMPILER_LAUNCHER: -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+  VENDOR_LAUNCHER: -DIMCSIM_VENDOR_COMPILER_LAUNCHER=ccache
   # Disabling SDL's precompiled headers avoids ~315 uncacheable C compilations per Linux run
   DISABLE_PCH: -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON
 
@@ -58,18 +59,14 @@ jobs:
       - name: Locate the compiler cache
         run: echo "CCACHE_DIR=$GITHUB_WORKSPACE/.ccache" >> "$GITHUB_ENV"
 
-      # Each run saves a new cache and restores the newest one of its job, whatever the branch
-      - name: Restore the compiler cache
-        uses: actions/cache@v6
-        with:
-          path: .ccache
-          key: ccache-debug-${{ github.sha }}
-          restore-keys: ccache-debug-
-
       - name: Configure
         run: >-
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTS=ON -DENABLE_COVERAGE=ON
-          $COMPILER_LAUNCHER $DISABLE_PCH
+          $VENDOR_LAUNCHER $DISABLE_PCH
+
+      - uses: ./.github/actions/vendor-cache
+        with:
+          path: .ccache
 
       - name: Build
         run: cmake --build build
@@ -266,18 +263,15 @@ jobs:
       - name: Locate the compiler cache
         run: echo "CCACHE_DIR=$GITHUB_WORKSPACE/.ccache" >> "$GITHUB_ENV"
 
-      - name: Restore the compiler cache
-        uses: actions/cache@v6
-        with:
-          path: .ccache
-          key: ccache-sanitizers-${{ github.sha }}
-          restore-keys: ccache-sanitizers-
-
       - name: Configure with AddressSanitizer and UndefinedBehaviorSanitizer
         run: >-
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTS=ON $COMPILER_LAUNCHER $DISABLE_PCH
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTS=ON $VENDOR_LAUNCHER $DISABLE_PCH
           -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined"
           -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
+
+      - uses: ./.github/actions/vendor-cache
+        with:
+          path: .ccache
 
       - name: Build
         run: cmake --build build
@@ -344,18 +338,15 @@ jobs:
       - name: Locate the compiler cache
         run: echo "CCACHE_DIR=$GITHUB_WORKSPACE/.ccache" >> "$GITHUB_ENV"
 
-      - name: Restore the compiler cache
-        uses: actions/cache@v6
-        with:
-          path: .ccache
-          key: ccache-thread-sanitizer-${{ github.sha }}
-          restore-keys: ccache-thread-sanitizer-
-
       - name: Configure with ThreadSanitizer
         run: >-
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTS=ON $COMPILER_LAUNCHER $DISABLE_PCH
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTS=ON $VENDOR_LAUNCHER $DISABLE_PCH
           -DCMAKE_CXX_FLAGS="-fsanitize=thread -fno-omit-frame-pointer"
           -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=thread"
+
+      - uses: ./.github/actions/vendor-cache
+        with:
+          path: .ccache
 
       - name: Build
         run: cmake --build build
@@ -424,21 +415,16 @@ jobs:
       - name: Set up sccache
         uses: mozilla-actions/sccache-action@v0.0.9
 
-      # Store sccache in a single GitHub cache archive instead of SCCACHE_GHA_ENABLED per-object entries, which would
-      # create thousands of tiny caches and evict Linux/macOS compiler caches under the 10 GB repository quota
-      - name: Restore the compiler cache
-        uses: actions/cache@v6
-        with:
-          path: .sccache
-          key: sccache-windows-${{ github.sha }}
-          restore-keys: sccache-windows-
-
       # sccache cannot cache objects whose debug information goes to a shared PDB (/Zi), so it is embedded (/Z7)
       - name: Configure
         run: >-
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTS=ON
-          -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
+          -DIMCSIM_VENDOR_COMPILER_LAUNCHER=sccache
           -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON
+
+      - uses: ./.github/actions/vendor-cache
+        with:
+          path: .sccache
 
       - name: Build
         run: cmake --build build
@@ -470,15 +456,12 @@ jobs:
       - name: Locate the compiler cache
         run: echo "CCACHE_DIR=$GITHUB_WORKSPACE/.ccache" >> "$GITHUB_ENV"
 
-      - name: Restore the compiler cache
-        uses: actions/cache@v6
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTS=ON $VENDOR_LAUNCHER $DISABLE_PCH
+
+      - uses: ./.github/actions/vendor-cache
         with:
           path: .ccache
-          key: ccache-macos-${{ github.sha }}
-          restore-keys: ccache-macos-
-
-      - name: Configure
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTS=ON $COMPILER_LAUNCHER $DISABLE_PCH
 
       - name: Build
         run: cmake --build build
