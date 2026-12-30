@@ -58,6 +58,8 @@ struct DynaCompFixtureConfig {
     double SupplyVoltage = 9.0;
     double InputAmplitudeVolts = 0.15;
     double InputFrequencyHz = 440.0;
+    /// Optional piecewise-linear input replacing the analytic sine source when set.
+    std::optional<Core::PWLParameters> InputPwl;
     double LoadResistanceOhms = 1.0e6; ///< Explicit load resistor from FX_OUT to ground.
 
     std::string InitialConditionMode = "dc_operating_point";
@@ -346,11 +348,16 @@ inline DynaCompFixtureCircuit BuildDynaCompFixture(const DynaCompFixtureConfig &
     // Input stimulus and bypass switch
     Core::VoltageSource &vin = AddFixturePart<Core::VoltageSource>(fixture, {N::IN, N::GND});
     vin.SetName("Vin1");
-    vin.SetSourceType(Core::Source::SourceType::AC);
-    vin.SetAC({.Amplitude = config.InputAmplitudeVolts,
-               .Frequency = config.InputFrequencyHz,
-               .Offset = 0.0,
-               .Magnitude = 1.0});
+    if (config.InputPwl.has_value()) {
+        vin.SetSourceType(Core::Source::SourceType::PWL);
+        vin.SetPWL(*config.InputPwl);
+    } else {
+        vin.SetSourceType(Core::Source::SourceType::AC);
+        vin.SetAC({.Amplitude = config.InputAmplitudeVolts,
+                   .Frequency = config.InputFrequencyHz,
+                   .Offset = 0.0,
+                   .Magnitude = 1.0});
+    }
 
     AddFixtureResistor(fixture, "R31", 2.2e6, N::FX_IN, N::GND);
     Core::ChangeoverSwitch &sw3 =
