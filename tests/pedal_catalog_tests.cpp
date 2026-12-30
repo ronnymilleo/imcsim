@@ -151,6 +151,160 @@ void Check1N270ForwardAndReverseSweep(Core::SimulationBackend &backend, const Co
     CHECK(std::abs(ir_50v) <= 100e-6);
 }
 
+/**
+ * @struct  BJTOperatingPointReading
+ * @brief   Collector current, base-emitter voltage, collector-emitter voltage, and DC gain measured at one bias point.
+ */
+struct BJTOperatingPointReading {
+    double CollectorCurrent = 0.0;
+    double BaseEmitterVoltage = 0.0;
+    double CollectorEmitterVoltage = 0.0;
+    double ForwardGain = 0.0;
+};
+
+/**
+ * @struct  SplitLoadReading
+ * @brief   Collector, emitter, and base node voltages measured in a split-load phase splitter.
+ */
+struct SplitLoadReading {
+    double CollectorVoltage = 0.0;
+    double EmitterVoltage = 0.0;
+    double BaseVoltage = 0.0;
+};
+
+BJTOperatingPointReading MeasureNPNBiasPoint(Core::SimulationBackend &backend,
+                                             const Core::BJTModel &model,
+                                             const double vce_volts,
+                                             const double ib_amps) {
+    Core::VoltageSource vce;
+    vce.SetName("Vce");
+    vce.SetValue(vce_volts);
+    Core::CurrentSource ib;
+    ib.SetName("Ib");
+    ib.SetValue(ib_amps);
+    Core::BJT q1(Core::ComponentType::NPN);
+    q1.SetName("Q1");
+    q1.SetModel(model);
+    Core::Ground ground;
+
+    Core::Circuit circuit;
+    circuit.Add(vce, {1, 0});
+    // Current flows from node 0 to node 2 inside the source, feeding base current into Q1
+    circuit.Add(ib, {0, 2});
+    circuit.Add(q1, {1, 2, 0});
+    circuit.Add(ground, {0});
+
+    const Core::OperatingPointRun run = backend.RunOperatingPoint(circuit, NOMINAL_TEMPERATURE_CELSIUS, false);
+    REQUIRE(run.Result.has_value());
+    const double ic = CurrentOf(*run.Result, "Q1.C");
+    const double vbe = run.Result->NodeVoltages[2];
+    const double vce_measured = run.Result->NodeVoltages[1];
+    REQUIRE(std::isfinite(ic));
+    REQUIRE(std::isfinite(vbe));
+    REQUIRE(std::isfinite(vce_measured));
+    return {.CollectorCurrent = ic,
+            .BaseEmitterVoltage = vbe,
+            .CollectorEmitterVoltage = vce_measured,
+            .ForwardGain = ic / ib_amps};
+}
+
+double MeasureNPNSaturationVoltage(Core::SimulationBackend &backend,
+                                   const Core::BJTModel &model,
+                                   const double ic_amps,
+                                   const double ib_amps) {
+    Core::CurrentSource ic_source;
+    ic_source.SetName("Ic");
+    ic_source.SetValue(ic_amps);
+    Core::CurrentSource ib_source;
+    ib_source.SetName("Ib");
+    ib_source.SetValue(ib_amps);
+    Core::BJT q1(Core::ComponentType::NPN);
+    q1.SetName("Q1");
+    q1.SetModel(model);
+    Core::Ground ground;
+
+    Core::Circuit circuit;
+    circuit.Add(ic_source, {0, 1});
+    circuit.Add(ib_source, {0, 2});
+    circuit.Add(q1, {1, 2, 0});
+    circuit.Add(ground, {0});
+
+    const Core::OperatingPointRun run = backend.RunOperatingPoint(circuit, NOMINAL_TEMPERATURE_CELSIUS, false);
+    REQUIRE(run.Result.has_value());
+    const double vce_sat = run.Result->NodeVoltages[1];
+    REQUIRE(std::isfinite(vce_sat));
+    return vce_sat;
+}
+
+double MeasureNPNEmitterFollowerOutput(Core::SimulationBackend &backend,
+                                       const Core::BJTModel &model,
+                                       const double base_volts) {
+    Core::VCC supply;
+    supply.SetName("Vcc");
+    supply.SetValue(9.0);
+    Core::VoltageSource base_bias;
+    base_bias.SetName("Vb");
+    base_bias.SetValue(base_volts);
+    Core::BJT transistor(Core::ComponentType::NPN);
+    transistor.SetName("Q1");
+    transistor.SetModel(model);
+    Core::Resistor emitter_load;
+    emitter_load.SetName("Re");
+    emitter_load.SetValue(10e3);
+    Core::Ground ground;
+
+    Core::Circuit circuit;
+    circuit.Add(supply, {1});
+    circuit.Add(base_bias, {2, 0});
+    circuit.Add(transistor, {1, 2, 3});
+    circuit.Add(emitter_load, {3, 0});
+    circuit.Add(ground, {0});
+
+    const Core::OperatingPointRun run = backend.RunOperatingPoint(circuit, NOMINAL_TEMPERATURE_CELSIUS, false);
+    REQUIRE(run.Result.has_value());
+    const double emitter_volts = run.Result->NodeVoltages[3];
+    REQUIRE(std::isfinite(emitter_volts));
+    return emitter_volts;
+}
+
+SplitLoadReading
+MeasureNPNPhaseSplitter(Core::SimulationBackend &backend, const Core::BJTModel &model, const double base_volts) {
+    Core::VCC supply;
+    supply.SetName("Vcc");
+    supply.SetValue(9.0);
+    Core::VoltageSource base_bias;
+    base_bias.SetName("Vb");
+    base_bias.SetValue(base_volts);
+    Core::Resistor collector_load;
+    collector_load.SetName("Rc");
+    collector_load.SetValue(4.7e3);
+    Core::Resistor emitter_load;
+    emitter_load.SetName("Re");
+    emitter_load.SetValue(4.7e3);
+    Core::BJT transistor(Core::ComponentType::NPN);
+    transistor.SetName("Q1");
+    transistor.SetModel(model);
+    Core::Ground ground;
+
+    Core::Circuit circuit;
+    circuit.Add(supply, {1});
+    circuit.Add(base_bias, {2, 0});
+    circuit.Add(collector_load, {1, 3});
+    circuit.Add(transistor, {3, 2, 4});
+    circuit.Add(emitter_load, {4, 0});
+    circuit.Add(ground, {0});
+
+    const Core::OperatingPointRun run = backend.RunOperatingPoint(circuit, NOMINAL_TEMPERATURE_CELSIUS, false);
+    REQUIRE(run.Result.has_value());
+    const double vc = run.Result->NodeVoltages[3];
+    const double ve = run.Result->NodeVoltages[4];
+    const double vb = run.Result->NodeVoltages[2];
+    REQUIRE(std::isfinite(vc));
+    REQUIRE(std::isfinite(ve));
+    REQUIRE(std::isfinite(vb));
+    return {.CollectorVoltage = vc, .EmitterVoltage = ve, .BaseVoltage = vb};
+}
+
 } // namespace
 
 TEST_CASE("Pedal op-amp models are present, valid, and solve a unity follower in Nodalys", "[pedal_catalog]") {
@@ -700,4 +854,156 @@ TEST_CASE("1N270 matches low-current I-V curve, datasheet bounds, and antiparall
     }
     CHECK_THAT(MeasureClipperOutput(nodalys, *d1n270, 0.0), WithinAbs(0.0, 1e-6));
     CHECK_THAT(MeasureClipperOutput(ngspice, *d1n270, 0.0), WithinAbs(0.0, 1e-6));
+}
+
+TEST_CASE("2SC1849 NPN audio model preserves catalog ratings, defaults, JSON round-trip, BOM, and netlist export",
+          "[pedal_catalog]") {
+    const Core::BJTModel *q2sc1849 = Core::FindBJTModel(Core::ComponentType::NPN, "2SC1849");
+    const Core::BJTModel *q2n3904 = Core::FindBJTModel(Core::ComponentType::NPN, "2N3904");
+    const Core::BJTModel *q2sc1815 = Core::FindBJTModel(Core::ComponentType::NPN, "2SC1815");
+    REQUIRE(q2sc1849 != nullptr);
+    REQUIRE(q2n3904 != nullptr);
+    REQUIRE(q2sc1815 != nullptr);
+
+    // Default NPN model and existing audio NPN preset remain unchanged
+    CHECK(std::string_view(Core::GetBJTModels(Core::ComponentType::NPN).front().Name) == "2N3904");
+    CHECK(q2n3904->Parameters.ForwardBeta == 416.4);
+    CHECK(q2sc1815->Parameters.ForwardBeta == 260.0);
+
+    // Cross-type lookup rejects PNP lookup for an NPN part
+    CHECK(Core::FindBJTModel(Core::ComponentType::PNP, "2SC1849") == nullptr);
+
+    // Catalog identity and datasheet ratings
+    CHECK(std::string_view(q2sc1849->SpiceName) == "Q2SC1849");
+    CHECK(q2sc1849->Type == Core::ComponentType::NPN);
+    CHECK(Core::BJT::IsValidParameters(q2sc1849->Parameters));
+    CHECK(q2sc1849->Parameters.MaxCollectorEmitterVoltage == 25.0);
+    CHECK(q2sc1849->Parameters.MaxCollectorCurrent == 0.1);
+    CHECK(q2sc1849->Parameters.MaxPower == 0.35);
+
+    // Editor element creation, JSON round-trip, and BOM identity
+    GUI::Schematic schematic;
+    std::unique_ptr<GUI::UIElement> element = GUI::CreateElement(Core::ComponentType::NPN, {0, 0}, GUI::Rotation::R0);
+    element->GetComponent().SetName("Q1");
+    static_cast<Core::BJT &>(element->GetComponent()).SetModel(*q2sc1849);
+    schematic.AddElement(std::move(element));
+
+    const std::vector<GUI::BomRow> rows = GUI::BuildBillOfMaterials(schematic);
+    REQUIRE(rows.size() == 1);
+    CHECK(rows[0].Quantity == 1);
+    CHECK(rows[0].ValueOrModel == "2SC1849");
+
+    const std::string json = GUI::SaveSchematic(schematic.GetElements(), {}, {}, {});
+    const auto loaded = GUI::LoadSchematic(json);
+    REQUIRE(loaded.has_value());
+    CAPTURE(loaded->Warnings);
+    CHECK(loaded->Warnings.empty());
+    REQUIRE(loaded->Elements.size() == 1);
+    CHECK(std::string_view(static_cast<const Core::BJT &>(loaded->Elements[0]->GetComponent()).GetModelName())
+          == "2SC1849");
+
+    // SPICE netlist export emits the Q2SC1849 model card
+    Core::Circuit circuit;
+    Core::BJT transistor(Core::ComponentType::NPN);
+    transistor.SetName("Q1");
+    transistor.SetModel(*q2sc1849);
+    Core::Ground ground;
+    circuit.Add(transistor, {1, 2, 0});
+    circuit.Add(ground, {0});
+    const std::string netlist = circuit.ToSpiceNetlist();
+    CHECK(netlist.find(".model Q2SC1849 NPN(") != std::string::npos);
+}
+
+TEST_CASE("2SC1849 matches R-rank operating point, saturation, follower, and phase-splitter behavior in Nodalys and "
+          "ngspice",
+          "[pedal_catalog]") {
+    const Core::BJTModel *q2sc1849 = Core::FindBJTModel(Core::ComponentType::NPN, "2SC1849");
+    REQUIRE(q2sc1849 != nullptr);
+
+    Core::NodalysBackend nodalys;
+    Core::NgspiceBackend ngspice;
+
+    // R-rank datasheet test point: VCE = 6 V, IC ~ 2 mA driven by IB = 6.65 uA
+    constexpr double TEST_VCE = 6.0;
+    constexpr double TEST_IB = 6.65e-6;
+    const BJTOperatingPointReading op_nodalys = MeasureNPNBiasPoint(nodalys, *q2sc1849, TEST_VCE, TEST_IB);
+    const BJTOperatingPointReading op_ngspice = MeasureNPNBiasPoint(ngspice, *q2sc1849, TEST_VCE, TEST_IB);
+    CAPTURE(op_nodalys.CollectorCurrent,
+            op_nodalys.ForwardGain,
+            op_nodalys.BaseEmitterVoltage,
+            op_ngspice.CollectorCurrent,
+            op_ngspice.ForwardGain,
+            op_ngspice.BaseEmitterVoltage);
+
+    for (const BJTOperatingPointReading &op : {op_nodalys, op_ngspice}) {
+        CHECK(op.CollectorCurrent > 1.8e-3);
+        CHECK(op.CollectorCurrent < 2.2e-3);
+        CHECK(op.ForwardGain >= 210.0);
+        CHECK(op.ForwardGain <= 420.0);
+        CHECK(op.BaseEmitterVoltage > 0.60);
+        CHECK(op.BaseEmitterVoltage < 0.72);
+    }
+    CHECK_THAT(op_nodalys.CollectorCurrent, WithinAbs(op_ngspice.CollectorCurrent, 1e-5));
+    CHECK_THAT(op_nodalys.ForwardGain, WithinAbs(op_ngspice.ForwardGain, 1.5));
+    CHECK_THAT(op_nodalys.BaseEmitterVoltage, WithinAbs(op_ngspice.BaseEmitterVoltage, 1e-3));
+
+    // Saturation check: datasheet VCE(sat) <= 0.3 V at IC = 100 mA, IB = 10 mA
+    const double vce_sat_nodalys = MeasureNPNSaturationVoltage(nodalys, *q2sc1849, 0.1, 0.01);
+    const double vce_sat_ngspice = MeasureNPNSaturationVoltage(ngspice, *q2sc1849, 0.1, 0.01);
+    CAPTURE(vce_sat_nodalys, vce_sat_ngspice);
+    CHECK(vce_sat_nodalys > 0.0);
+    CHECK(vce_sat_nodalys <= 0.3);
+    CHECK(vce_sat_ngspice > 0.0);
+    CHECK(vce_sat_ngspice <= 0.3);
+    CHECK_THAT(vce_sat_nodalys, WithinAbs(vce_sat_ngspice, 2e-3));
+
+    // Emitter follower transfer across 9 V rail
+    const double ef_low_nodalys = MeasureNPNEmitterFollowerOutput(nodalys, *q2sc1849, 4.0);
+    const double ef_mid_nodalys = MeasureNPNEmitterFollowerOutput(nodalys, *q2sc1849, 4.5);
+    const double ef_high_nodalys = MeasureNPNEmitterFollowerOutput(nodalys, *q2sc1849, 5.0);
+    const double ef_low_ngspice = MeasureNPNEmitterFollowerOutput(ngspice, *q2sc1849, 4.0);
+    const double ef_mid_ngspice = MeasureNPNEmitterFollowerOutput(ngspice, *q2sc1849, 4.5);
+    const double ef_high_ngspice = MeasureNPNEmitterFollowerOutput(ngspice, *q2sc1849, 5.0);
+    CAPTURE(ef_low_nodalys, ef_mid_nodalys, ef_high_nodalys, ef_low_ngspice, ef_mid_ngspice, ef_high_ngspice);
+
+    CHECK(ef_mid_nodalys > 3.7);
+    CHECK(ef_mid_nodalys < 4.0);
+    CHECK_THAT(ef_low_nodalys, WithinAbs(ef_low_ngspice, 1e-3));
+    CHECK_THAT(ef_mid_nodalys, WithinAbs(ef_mid_ngspice, 1e-3));
+    CHECK_THAT(ef_high_nodalys, WithinAbs(ef_high_ngspice, 1e-3));
+    const double ef_gain_nodalys = (ef_high_nodalys - ef_low_nodalys) / 1.0;
+    const double ef_gain_ngspice = (ef_high_ngspice - ef_low_ngspice) / 1.0;
+    CAPTURE(ef_gain_nodalys, ef_gain_ngspice);
+    CHECK(ef_gain_nodalys > 0.98);
+    CHECK(ef_gain_nodalys < 1.0);
+    CHECK_THAT(ef_gain_nodalys, WithinAbs(ef_gain_ngspice, 1e-3));
+
+    // Split-load phase splitter (equal 4.7 kOhm collector and emitter loads on 9 V)
+    const SplitLoadReading ps_low_nodalys = MeasureNPNPhaseSplitter(nodalys, *q2sc1849, 2.6);
+    const SplitLoadReading ps_high_nodalys = MeasureNPNPhaseSplitter(nodalys, *q2sc1849, 3.0);
+    const SplitLoadReading ps_low_ngspice = MeasureNPNPhaseSplitter(ngspice, *q2sc1849, 2.6);
+    const SplitLoadReading ps_high_ngspice = MeasureNPNPhaseSplitter(ngspice, *q2sc1849, 3.0);
+    const double c_gain_nodalys = (ps_high_nodalys.CollectorVoltage - ps_low_nodalys.CollectorVoltage) / 0.4;
+    const double e_gain_nodalys = (ps_high_nodalys.EmitterVoltage - ps_low_nodalys.EmitterVoltage) / 0.4;
+    const double c_gain_ngspice = (ps_high_ngspice.CollectorVoltage - ps_low_ngspice.CollectorVoltage) / 0.4;
+    const double e_gain_ngspice = (ps_high_ngspice.EmitterVoltage - ps_low_ngspice.EmitterVoltage) / 0.4;
+    CAPTURE(ps_low_nodalys.CollectorVoltage,
+            ps_low_nodalys.EmitterVoltage,
+            ps_high_nodalys.CollectorVoltage,
+            ps_high_nodalys.EmitterVoltage,
+            c_gain_nodalys,
+            e_gain_nodalys,
+            c_gain_ngspice,
+            e_gain_ngspice);
+
+    CHECK(ps_low_nodalys.CollectorVoltage > ps_low_nodalys.EmitterVoltage);
+    CHECK(c_gain_nodalys < -0.95);
+    CHECK(c_gain_nodalys > -1.0);
+    CHECK(e_gain_nodalys > 0.95);
+    CHECK(e_gain_nodalys < 1.0);
+    CHECK_THAT(c_gain_nodalys + e_gain_nodalys, WithinAbs(0.0, 0.02));
+    CHECK_THAT(ps_low_nodalys.CollectorVoltage, WithinAbs(ps_low_ngspice.CollectorVoltage, 1e-3));
+    CHECK_THAT(ps_low_nodalys.EmitterVoltage, WithinAbs(ps_low_ngspice.EmitterVoltage, 1e-3));
+    CHECK_THAT(ps_high_nodalys.CollectorVoltage, WithinAbs(ps_high_ngspice.CollectorVoltage, 1e-3));
+    CHECK_THAT(ps_high_nodalys.EmitterVoltage, WithinAbs(ps_high_ngspice.EmitterVoltage, 1e-3));
 }

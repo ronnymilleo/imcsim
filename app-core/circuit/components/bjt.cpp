@@ -19,7 +19,13 @@ namespace {
 /// stays within the datasheet range at the test currents of each part. Ratings are the absolute maximum VCEO and
 /// IC and the dissipation at 25 C in free air of the TO-92 onsemi datasheets: 2N3904/D Rev. 3, P2N2222A/D Rev. 7,
 /// BC546/D Rev. 8, 2N5088/2N5089/D (2N5088: 30 V, 50 mA; 2N5089: 25 V, 50 mA), 2N3906/D Rev. 4, P2N2907A/D Rev. 6,
-/// BC556B/D Rev. 3 and 2N5086/2N5087/D (2N5087: 50 V, 50 mA), all 625 mW.
+/// BC556B/D Rev. 3 and 2N5086/2N5087/D (2N5087: 50 V, 50 mA), all 625 mW. 2SC1849 (Matsushita/Panasonic TO-92 NPN;
+/// historical Dyna Comp / Ross Compressor stages, no noise claims): VCEO 25 V (VCBO 30 V, VEBO 5 V; some secondary
+/// catalogs list 30 V VCEO), IC 100 mA continuous (some list 200 mA peak), PC 350 mW at 25 C. Calibrated to R rank
+/// (hFE 210-420 at VCE = 6 V, IC = 2 mA; O 90-180, P 120-240, Q 160-320, R 210-420), targeting hFE ~300,
+/// VCE(sat) <= 0.3 V at IC = 100 mA / IB = 10 mA, typical fT ~150 MHz and Cob ~3.5 pF. BF/IS/VAF/IKF/ISE/NE/BR/RB/
+/// RC/RE/CJE/TF are fitted or assumed typical small-signal silicon values; CJC uses typical Cob as nominal
+/// zero-bias capacitance.
 constexpr auto BJT_MODELS = std::to_array<BJTModel>({
     {"2N3904",
      "General-purpose NPN, 40 V 200 mA",
@@ -210,6 +216,26 @@ constexpr auto BJT_MODELS = std::to_array<BJTModel>({
       .MaxCollectorEmitterVoltage = 50.0,
       .MaxCollectorCurrent = 0.15,
       .MaxPower = 0.4},
+     ComponentType::NPN},
+    {"2SC1849",
+     "Audio NPN, 25 V 100 mA",
+     "Q2SC1849",
+     {.SaturationCurrent = 15e-15,
+      .ForwardBeta = 290.0,
+      .ReverseBeta = 4.0,
+      .EarlyVoltage = 70.0,
+      .ForwardKneeCurrent = 80e-3,
+      .LeakageSaturationCurrent = 3.0e-15,
+      .LeakageEmissionCoefficient = 1.5,
+      .BaseResistance = 10.0,
+      .CollectorResistance = 1.0,
+      .EmitterResistance = 0.5,
+      .EmitterCapacitance = 12e-12,
+      .CollectorCapacitance = 3.5e-12,
+      .TransitTime = 850e-12,
+      .MaxCollectorEmitterVoltage = 25.0,
+      .MaxCollectorCurrent = 0.1,
+      .MaxPower = 0.35},
      ComponentType::NPN},
     {"2N3906",
      "General-purpose PNP, 40 V 200 mA",

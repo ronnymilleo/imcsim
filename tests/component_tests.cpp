@@ -653,7 +653,7 @@ TEST_CASE("Transistors have the Q or M prefix, a model and no value", "[componen
         CHECK(std::string_view(bjt.GetNamePrefix()) == "Q");
         CHECK_FALSE(bjt.HasValue());
         CHECK(bjt.GetModel() == Core::GetBJTModels(type).data());
-        const std::size_t expected_count = type == Core::ComponentType::NPN ? 10 : 6;
+        const std::size_t expected_count = type == Core::ComponentType::NPN ? 11 : 6;
         CHECK(Core::GetBJTModels(type).size() == expected_count);
     }
     for (const Core::ComponentType type : {Core::ComponentType::NMOS, Core::ComponentType::PMOS}) {
