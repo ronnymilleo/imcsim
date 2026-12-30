@@ -29,6 +29,10 @@ namespace {
 
 using Catch::Approx;
 
+/**
+ * @struct  TracePair
+ * @brief   Synthetic transient timestamps and matching voltage samples.
+ */
 struct TracePair {
     std::vector<double> Times;
     std::vector<double> Values;
