@@ -33,11 +33,19 @@ constexpr double LINEARIZING_DIODE_FACTOR = 3.0;
 
 constexpr std::array<double, 3> CHARACTERIZATION_BIAS_AMPS = {10.0e-6, 100.0e-6, 500.0e-6};
 
+/**
+ * @struct  OtaCase
+ * @brief   Named OTA parameter preset evaluated across characterization sweeps.
+ */
 struct OtaCase {
     const char *Label;
     Nodalys::OtaParameters Params;
 };
 
+/**
+ * @struct  CircuitNodes
+ * @brief   Named node indices for the six-terminal single-supply OTA test bench.
+ */
 struct CircuitNodes {
     static constexpr int INP = 1;
     static constexpr int INN = 2;
