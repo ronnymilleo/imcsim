@@ -28,6 +28,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -90,6 +91,118 @@ double MeasureDiodeReverseCurrent(Core::SimulationBackend &backend,
     const double current = CurrentOf(*run.Result, "D1");
     REQUIRE(std::isfinite(current));
     return current;
+}
+
+double MeasureDiodeReverseVoltage(Core::SimulationBackend &backend,
+                                  const Core::DiodeModel &model,
+                                  const double reverse_current_amps) {
+    Core::CurrentSource source;
+    source.SetName("Irev");
+    source.SetValue(reverse_current_amps);
+    Core::Diode diode(model.Type);
+    diode.SetName("D1");
+    diode.SetModel(model);
+    Core::Ground ground;
+
+    Core::Circuit circuit;
+    // Anode at ground, cathode at node 1 so positive source current reverse-biases the diode
+    circuit.Add(source, {0, 1});
+    circuit.Add(diode, {0, 1});
+    circuit.Add(ground, {0});
+
+    const Core::OperatingPointRun run = backend.RunOperatingPoint(circuit, NOMINAL_TEMPERATURE_CELSIUS, false);
+    REQUIRE(run.Result.has_value());
+    const double voltage = run.Result->NodeVoltages[1];
+    REQUIRE(std::isfinite(voltage));
+    return voltage;
+}
+
+/**
+ * @struct  ZenerBiasReading
+ * @brief   Cathode voltage and reverse current measured across a series-resistor-biased Zener diode.
+ */
+struct ZenerBiasReading {
+    double CathodeVoltage = 0.0;
+    double ReverseCurrent = 0.0;
+};
+
+ZenerBiasReading MeasureZenerWithSeriesResistor(Core::SimulationBackend &backend,
+                                                const Core::DiodeModel &model,
+                                                const double supply_volts,
+                                                const double series_ohms) {
+    Core::VoltageSource supply;
+    supply.SetName("Vsup");
+    supply.SetValue(supply_volts);
+    Core::Resistor resistor;
+    resistor.SetName("R1");
+    resistor.SetValue(series_ohms);
+    Core::Diode zener(model.Type);
+    zener.SetName("DZ1");
+    zener.SetModel(model);
+    Core::Ground ground;
+
+    Core::Circuit circuit;
+    circuit.Add(supply, {1, 0});
+    circuit.Add(resistor, {1, 2});
+    circuit.Add(zener, {0, 2});
+    circuit.Add(ground, {0});
+
+    const Core::OperatingPointRun run = backend.RunOperatingPoint(circuit, NOMINAL_TEMPERATURE_CELSIUS, false);
+    REQUIRE(run.Result.has_value());
+    const double voltage = run.Result->NodeVoltages[2];
+    const double current = -CurrentOf(*run.Result, "DZ1");
+    REQUIRE(std::isfinite(voltage));
+    REQUIRE(std::isfinite(current));
+    return {.CathodeVoltage = voltage, .ReverseCurrent = current};
+}
+
+double MeasureZenerDynamicImpedance(Core::SimulationBackend &backend,
+                                    const Core::DiodeModel &model,
+                                    const double center_current_amps,
+                                    const double delta_current_amps) {
+    const double v_high = MeasureDiodeReverseVoltage(backend, model, center_current_amps + delta_current_amps);
+    const double v_low = MeasureDiodeReverseVoltage(backend, model, center_current_amps - delta_current_amps);
+    return (v_high - v_low) / (2.0 * delta_current_amps);
+}
+
+void CheckForwardSweepAgreement(Core::SimulationBackend &nodalys,
+                                Core::SimulationBackend &ngspice,
+                                const Core::DiodeModel &model) {
+    const std::array<double, 3> currents = {1e-3, 10e-3, 100e-3};
+    double previous_voltage = 0.0;
+    for (const double current : currents) {
+        const double vf_nodalys = MeasureDiodeForwardVoltage(nodalys, model, current);
+        const double vf_ngspice = MeasureDiodeForwardVoltage(ngspice, model, current);
+        CAPTURE(model.Name, current, vf_nodalys, vf_ngspice);
+        CHECK(vf_nodalys > 0.50);
+        CHECK(vf_nodalys < 1.05);
+        CHECK(vf_nodalys > previous_voltage);
+        CHECK_THAT(vf_nodalys, WithinAbs(vf_ngspice, 1e-3));
+        previous_voltage = vf_nodalys;
+    }
+}
+
+void AddDiodeElement(GUI::Schematic &schematic,
+                     const std::string_view name,
+                     const Core::DiodeModel &model,
+                     const int grid_x) {
+    std::unique_ptr<GUI::UIElement> element = GUI::CreateElement(model.Type, {grid_x, 0}, GUI::Rotation::R0);
+    element->GetComponent().SetName(std::string(name));
+    static_cast<Core::Diode &>(element->GetComponent()).SetModel(model);
+    schematic.AddElement(std::move(element));
+}
+
+void CheckDiodeNetlistModel(const Core::DiodeModel &model, const std::string_view expected_card) {
+    Core::Circuit circuit;
+    Core::Diode diode(model.Type);
+    diode.SetName("D1");
+    diode.SetModel(model);
+    Core::Ground ground;
+    circuit.Add(diode, {1, 0});
+    circuit.Add(ground, {0});
+    const std::string netlist = circuit.ToSpiceNetlist();
+    CAPTURE(model.Name, expected_card);
+    CHECK(netlist.find(expected_card) != std::string::npos);
 }
 
 double MeasureClipperOutput(Core::SimulationBackend &backend, const Core::DiodeModel &model, const double input_volts) {
@@ -1006,4 +1119,230 @@ TEST_CASE("2SC1849 matches R-rank operating point, saturation, follower, and pha
     CHECK_THAT(ps_low_nodalys.EmitterVoltage, WithinAbs(ps_low_ngspice.EmitterVoltage, 1e-3));
     CHECK_THAT(ps_high_nodalys.CollectorVoltage, WithinAbs(ps_high_ngspice.CollectorVoltage, 1e-3));
     CHECK_THAT(ps_high_nodalys.EmitterVoltage, WithinAbs(ps_high_ngspice.EmitterVoltage, 1e-3));
+}
+
+TEST_CASE("1N914, 1N4001, 1N4002, and 1N4742A preserve catalog ratings, defaults, JSON round-trip, BOM, and netlist "
+          "export",
+          "[pedal_catalog]") {
+    const Core::DiodeModel *d1n914 = Core::FindDiodeModel(Core::ComponentType::DIODE, "1N914");
+    const Core::DiodeModel *d1n4001 = Core::FindDiodeModel(Core::ComponentType::DIODE, "1N4001");
+    const Core::DiodeModel *d1n4002 = Core::FindDiodeModel(Core::ComponentType::DIODE, "1N4002");
+    const Core::DiodeModel *d1n4007 = Core::FindDiodeModel(Core::ComponentType::DIODE, "1N4007");
+    const Core::DiodeModel *d1n4742a = Core::FindDiodeModel(Core::ComponentType::ZENER_DIODE, "1N4742A");
+    const Core::DiodeModel *z12v = Core::FindDiodeModel(Core::ComponentType::ZENER_DIODE, "12V");
+    REQUIRE(d1n914 != nullptr);
+    REQUIRE(d1n4001 != nullptr);
+    REQUIRE(d1n4002 != nullptr);
+    REQUIRE(d1n4007 != nullptr);
+    REQUIRE(d1n4742a != nullptr);
+    REQUIRE(z12v != nullptr);
+
+    // Defaults and existing 1N4007 and 12V presets remain unchanged
+    CHECK(std::string_view(Core::GetDiodeModels(Core::ComponentType::DIODE).front().Name) == "1N4148");
+    CHECK(std::string_view(Core::GetDiodeModels(Core::ComponentType::ZENER_DIODE).front().Name) == "5V1");
+    CHECK(d1n4007->Parameters.BreakdownVoltage == 1000.0);
+    CHECK(d1n4007->Parameters.BreakdownCurrent == 5e-6);
+    CHECK(d1n4007->Parameters.MaxForwardCurrent == 1.0);
+    CHECK(d1n4007->Parameters.MaxPower == 1.25);
+    CHECK(z12v->Parameters.BreakdownVoltage == 12.0);
+    CHECK(z12v->Parameters.BreakdownCurrent == 5e-3);
+    CHECK(z12v->Parameters.MaxPower == 0.5);
+
+    // Cross-type lookups reject mismatched diode kinds
+    for (const Core::DiodeModel *rectifier : {d1n914, d1n4001, d1n4002}) {
+        CHECK(Core::FindDiodeModel(Core::ComponentType::ZENER_DIODE, rectifier->Name) == nullptr);
+        CHECK(Core::FindDiodeModel(Core::ComponentType::LED, rectifier->Name) == nullptr);
+    }
+    CHECK(Core::FindDiodeModel(Core::ComponentType::DIODE, "1N4742A") == nullptr);
+    CHECK(Core::FindDiodeModel(Core::ComponentType::LED, "1N4742A") == nullptr);
+
+    // Catalog identity and datasheet ratings
+    CHECK(std::string_view(d1n914->SpiceName) == "D1N914");
+    CHECK(d1n914->Type == Core::ComponentType::DIODE);
+    CHECK(d1n914->Color == Core::LEDColor::NONE);
+    CHECK(Core::Diode::IsValidParameters(d1n914->Parameters));
+    CHECK(d1n914->Parameters.BreakdownVoltage == 100.0);
+    CHECK(d1n914->Parameters.BreakdownCurrent == 100e-6);
+    CHECK(d1n914->Parameters.MaxForwardCurrent == 0.2);
+    CHECK(d1n914->Parameters.MaxPower == 0.5);
+
+    CHECK(std::string_view(d1n4001->SpiceName) == "D1N4001");
+    CHECK(Core::Diode::IsValidParameters(d1n4001->Parameters));
+    CHECK(d1n4001->Parameters.BreakdownVoltage == 50.0);
+    CHECK(d1n4001->Parameters.BreakdownCurrent == 5e-6);
+    CHECK(d1n4001->Parameters.MaxForwardCurrent == 1.0);
+    CHECK(d1n4001->Parameters.MaxPower == 1.25);
+
+    CHECK(std::string_view(d1n4002->SpiceName) == "D1N4002");
+    CHECK(Core::Diode::IsValidParameters(d1n4002->Parameters));
+    CHECK(d1n4002->Parameters.BreakdownVoltage == 100.0);
+    CHECK(d1n4002->Parameters.BreakdownCurrent == 5e-6);
+    CHECK(d1n4002->Parameters.MaxForwardCurrent == 1.0);
+    CHECK(d1n4002->Parameters.MaxPower == 1.25);
+
+    CHECK(std::string_view(d1n4742a->SpiceName) == "D1N4742A");
+    CHECK(d1n4742a->Type == Core::ComponentType::ZENER_DIODE);
+    CHECK(d1n4742a->Color == Core::LEDColor::NONE);
+    CHECK(Core::Diode::IsValidParameters(d1n4742a->Parameters));
+    CHECK(d1n4742a->Parameters.BreakdownVoltage == 12.0);
+    CHECK(d1n4742a->Parameters.BreakdownCurrent == 21e-3);
+    CHECK(d1n4742a->Parameters.MaxForwardCurrent == 0.2);
+    CHECK(d1n4742a->Parameters.MaxPower == 1.0);
+
+    // Editor element creation, BOM identity, and JSON round-trip with zero warnings
+    GUI::Schematic schematic;
+    AddDiodeElement(schematic, "D1", *d1n914, 0);
+    AddDiodeElement(schematic, "D2", *d1n4001, 4);
+    AddDiodeElement(schematic, "D3", *d1n4002, 8);
+    AddDiodeElement(schematic, "DZ1", *d1n4742a, 12);
+
+    const std::vector<GUI::BomRow> rows = GUI::BuildBillOfMaterials(schematic);
+    REQUIRE(rows.size() == 4);
+    for (const std::string_view expected : {"1N914", "1N4001", "1N4002", "1N4742A"}) {
+        const auto row = std::ranges::find(rows, expected, &GUI::BomRow::ValueOrModel);
+        CAPTURE(expected);
+        REQUIRE(row != rows.end());
+        CHECK(row->Quantity == 1);
+    }
+
+    const std::string json = GUI::SaveSchematic(schematic.GetElements(), {}, {}, {});
+    const auto loaded = GUI::LoadSchematic(json);
+    REQUIRE(loaded.has_value());
+    CAPTURE(loaded->Warnings);
+    CHECK(loaded->Warnings.empty());
+    REQUIRE(loaded->Elements.size() == 4);
+    CHECK(std::string_view(static_cast<const Core::Diode &>(loaded->Elements[0]->GetComponent()).GetModelName())
+          == "1N914");
+    CHECK(std::string_view(static_cast<const Core::Diode &>(loaded->Elements[1]->GetComponent()).GetModelName())
+          == "1N4001");
+    CHECK(std::string_view(static_cast<const Core::Diode &>(loaded->Elements[2]->GetComponent()).GetModelName())
+          == "1N4002");
+    CHECK(std::string_view(static_cast<const Core::Diode &>(loaded->Elements[3]->GetComponent()).GetModelName())
+          == "1N4742A");
+
+    // SPICE netlist export emits the distinct .model cards
+    CheckDiodeNetlistModel(*d1n914, ".model D1N914 D(");
+    CheckDiodeNetlistModel(*d1n4001, ".model D1N4001 D(");
+    CheckDiodeNetlistModel(*d1n4002, ".model D1N4002 D(");
+    CheckDiodeNetlistModel(*d1n4742a, ".model D1N4742A D(");
+}
+
+TEST_CASE("1N914, 1N4001, and 1N4002 match silicon forward drops and distinct reverse breakdown in Nodalys and ngspice",
+          "[pedal_catalog]") {
+    const Core::DiodeModel *d1n4148 = Core::FindDiodeModel(Core::ComponentType::DIODE, "1N4148");
+    const Core::DiodeModel *d1n914 = Core::FindDiodeModel(Core::ComponentType::DIODE, "1N914");
+    const Core::DiodeModel *d1n4001 = Core::FindDiodeModel(Core::ComponentType::DIODE, "1N4001");
+    const Core::DiodeModel *d1n4002 = Core::FindDiodeModel(Core::ComponentType::DIODE, "1N4002");
+    const Core::DiodeModel *d1n4007 = Core::FindDiodeModel(Core::ComponentType::DIODE, "1N4007");
+    REQUIRE(d1n4148 != nullptr);
+    REQUIRE(d1n914 != nullptr);
+    REQUIRE(d1n4001 != nullptr);
+    REQUIRE(d1n4002 != nullptr);
+    REQUIRE(d1n4007 != nullptr);
+
+    Core::NodalysBackend nodalys;
+    Core::NgspiceBackend ngspice;
+
+    CheckForwardSweepAgreement(nodalys, ngspice, *d1n914);
+    CheckForwardSweepAgreement(nodalys, ngspice, *d1n4001);
+    CheckForwardSweepAgreement(nodalys, ngspice, *d1n4002);
+
+    // 1N914 shares the 1N4148 electrical parameter set and meets the 75 V continuous leakage spec (<= 5 uA)
+    for (const double current : {1e-3, 10e-3, 100e-3}) {
+        const double vf_914 = MeasureDiodeForwardVoltage(nodalys, *d1n914, current);
+        const double vf_4148 = MeasureDiodeForwardVoltage(nodalys, *d1n4148, current);
+        CAPTURE(current, vf_914, vf_4148);
+        CHECK_THAT(vf_914, WithinAbs(vf_4148, 1e-6));
+    }
+    const double ir_914_nodalys = MeasureDiodeReverseCurrent(nodalys, *d1n914, 75.0);
+    const double ir_914_ngspice = MeasureDiodeReverseCurrent(ngspice, *d1n914, 75.0);
+    CAPTURE(ir_914_nodalys, ir_914_ngspice);
+    CHECK(std::abs(ir_914_nodalys) <= 5e-6);
+    CHECK(std::abs(ir_914_ngspice) <= 5e-6);
+    CHECK_THAT(ir_914_nodalys, WithinAbs(ir_914_ngspice, 1e-8));
+
+    // Distinct reverse breakdown voltage for 1N4001 (50 V), 1N4002 (100 V), and 1N4007 (1000 V)
+    const std::array<std::pair<const Core::DiodeModel *, double>, 3> rectifiers = {{
+        {d1n4001, 50.0},
+        {d1n4002, 100.0},
+        {d1n4007, 1000.0},
+    }};
+    for (const auto &[model, expected_bv] : rectifiers) {
+        const double vbr_nodalys = MeasureDiodeReverseVoltage(nodalys, *model, 1e-3);
+        const double vbr_ngspice = MeasureDiodeReverseVoltage(ngspice, *model, 1e-3);
+        const double ir_nodalys = MeasureDiodeReverseCurrent(nodalys, *model, 0.8 * expected_bv);
+        const double ir_ngspice = MeasureDiodeReverseCurrent(ngspice, *model, 0.8 * expected_bv);
+        CAPTURE(model->Name, expected_bv, vbr_nodalys, vbr_ngspice, ir_nodalys, ir_ngspice);
+        CHECK_THAT(vbr_nodalys, WithinAbs(expected_bv, 0.5));
+        // ngspice skips the IBV offset for the 5 uA 1N400x knee (~0.31 V) and its default reltol widens 1000 V by ~0.4
+        // V
+        CHECK_THAT(vbr_ngspice, WithinAbs(expected_bv, 1.2));
+        CHECK_THAT(vbr_nodalys, WithinAbs(vbr_ngspice, 1.0));
+        CHECK(std::abs(ir_nodalys) <= 5e-6);
+        CHECK(std::abs(ir_ngspice) <= 5e-6);
+    }
+}
+
+TEST_CASE("1N4742A regulates at 12 V with datasheet dynamic impedance in Nodalys and ngspice", "[pedal_catalog]") {
+    const Core::DiodeModel *d1n4742a = Core::FindDiodeModel(Core::ComponentType::ZENER_DIODE, "1N4742A");
+    const Core::DiodeModel *z12v = Core::FindDiodeModel(Core::ComponentType::ZENER_DIODE, "12V");
+    REQUIRE(d1n4742a != nullptr);
+    REQUIRE(z12v != nullptr);
+
+    Core::NodalysBackend nodalys;
+    Core::NgspiceBackend ngspice;
+
+    // Current-limited regulation from a 24 V supply through 560 Ohm (~21.4 mA, near IZT = 21 mA)
+    const ZenerBiasReading reg_nodalys = MeasureZenerWithSeriesResistor(nodalys, *d1n4742a, 24.0, 560.0);
+    const ZenerBiasReading reg_ngspice = MeasureZenerWithSeriesResistor(ngspice, *d1n4742a, 24.0, 560.0);
+    CAPTURE(reg_nodalys.CathodeVoltage,
+            reg_nodalys.ReverseCurrent,
+            reg_ngspice.CathodeVoltage,
+            reg_ngspice.ReverseCurrent);
+    for (const ZenerBiasReading &reading : {reg_nodalys, reg_ngspice}) {
+        CHECK(reading.CathodeVoltage >= 11.4);
+        CHECK(reading.CathodeVoltage <= 12.6);
+        CHECK_THAT(reading.CathodeVoltage, WithinAbs(12.02, 0.05));
+        CHECK_THAT(reading.ReverseCurrent, WithinAbs(21.4e-3, 1e-3));
+    }
+    // Default 1e-3 Newton reltol across the 2.85 Ohm Zener slope allows ~1.7 mV difference with a series resistor
+    CHECK_THAT(reg_nodalys.CathodeVoltage, WithinAbs(reg_ngspice.CathodeVoltage, 5e-3));
+
+    // Direct IZT = 21 mA bias and finite-difference dynamic impedance ZZT <= 9 Ohm
+    constexpr double IZT_AMPS = 21e-3;
+    constexpr double DELTA_AMPS = 0.5e-3;
+    const double vz_izt_nodalys = MeasureDiodeReverseVoltage(nodalys, *d1n4742a, IZT_AMPS);
+    const double vz_izt_ngspice = MeasureDiodeReverseVoltage(ngspice, *d1n4742a, IZT_AMPS);
+    const double zzt_nodalys = MeasureZenerDynamicImpedance(nodalys, *d1n4742a, IZT_AMPS, DELTA_AMPS);
+    const double zzt_ngspice = MeasureZenerDynamicImpedance(ngspice, *d1n4742a, IZT_AMPS, DELTA_AMPS);
+    CAPTURE(vz_izt_nodalys, vz_izt_ngspice, zzt_nodalys, zzt_ngspice);
+    CHECK(vz_izt_nodalys >= 11.4);
+    CHECK(vz_izt_nodalys <= 12.6);
+    CHECK_THAT(vz_izt_nodalys, WithinAbs(12.021, 0.01));
+    CHECK_THAT(vz_izt_nodalys, WithinAbs(vz_izt_ngspice, 1e-3));
+    CHECK(zzt_nodalys > 0.0);
+    CHECK(zzt_nodalys <= 9.0);
+    CHECK(zzt_ngspice > 0.0);
+    CHECK(zzt_ngspice <= 9.0);
+    CHECK_THAT(zzt_nodalys, WithinAbs(zzt_ngspice, 0.05));
+
+    // Datasheet forward drop (<= 1.2 V at 200 mA) and reverse leakage (<= 5 uA at 9.1 V)
+    const double vf_200ma_nodalys = MeasureDiodeForwardVoltage(nodalys, *d1n4742a, 0.2);
+    const double vf_200ma_ngspice = MeasureDiodeForwardVoltage(ngspice, *d1n4742a, 0.2);
+    const double ir_9v1_nodalys = MeasureDiodeReverseCurrent(nodalys, *d1n4742a, 9.1);
+    const double ir_9v1_ngspice = MeasureDiodeReverseCurrent(ngspice, *d1n4742a, 9.1);
+    CAPTURE(vf_200ma_nodalys, vf_200ma_ngspice, ir_9v1_nodalys, ir_9v1_ngspice);
+    CHECK(vf_200ma_nodalys <= 1.2);
+    CHECK(vf_200ma_ngspice <= 1.2);
+    CHECK_THAT(vf_200ma_nodalys, WithinAbs(vf_200ma_ngspice, 1e-3));
+    CHECK(std::abs(ir_9v1_nodalys) <= 5e-6);
+    CHECK(std::abs(ir_9v1_ngspice) <= 5e-6);
+
+    // Distinct from generic 12V BZX55 (IBV = 5 mA): lower VZ at 5 mA and at 21 mA
+    const double vz_4742_5ma = MeasureDiodeReverseVoltage(nodalys, *d1n4742a, 5e-3);
+    const double vz_bzx_5ma = MeasureDiodeReverseVoltage(nodalys, *z12v, 5e-3);
+    const double vz_bzx_21ma = MeasureDiodeReverseVoltage(nodalys, *z12v, IZT_AMPS);
+    CAPTURE(vz_4742_5ma, vz_bzx_5ma, vz_izt_nodalys, vz_bzx_21ma);
+    CHECK(vz_4742_5ma < vz_bzx_5ma - 0.03);
+    CHECK(vz_izt_nodalys < vz_bzx_21ma - 0.03);
 }

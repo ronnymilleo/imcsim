@@ -520,7 +520,7 @@ TEST_CASE("Every diode model is found by name for its own part only", "[componen
          {Core::ComponentType::DIODE, Core::ComponentType::ZENER_DIODE, Core::ComponentType::LED}) {
         const std::span<const Core::DiodeModel> models = Core::GetDiodeModels(type);
         const std::size_t expected_count =
-            type == Core::ComponentType::DIODE ? 7 : (type == Core::ComponentType::ZENER_DIODE ? 4 : 3);
+            type == Core::ComponentType::DIODE ? 10 : (type == Core::ComponentType::ZENER_DIODE ? 5 : 3);
         CHECK(models.size() == expected_count);
         for (const Core::DiodeModel &model : models) {
             CAPTURE(model.Name);
