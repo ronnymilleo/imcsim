@@ -17,6 +17,7 @@
 #include "circuit/components/comparator.h"
 #include "circuit/components/diac.h"
 #include "circuit/components/diode.h"
+#include "circuit/components/dual_rail_charge_pump.h"
 #include "circuit/components/fuse.h"
 #include "circuit/components/igbt.h"
 #include "circuit/components/jfet.h"
@@ -93,6 +94,8 @@ Nodalys::ComparatorParameters ToNodalysComparatorParameters(const ComparatorPara
 // Power management
 Nodalys::LinearRegulatorParameters ToNodalysLinearRegulatorParameters(const LinearRegulatorParameters &parameters);
 Nodalys::ChargePumpParameters ToNodalysChargePumpParameters(const ChargePumpParameters &parameters);
+Nodalys::DualRailChargePumpParameters
+ToNodalysDualRailChargePumpParameters(const DualRailChargePumpParameters &parameters);
 
 // Vacuum tubes
 Nodalys::PentodeParameters ToNodalys(const PentodeParameters &parameters);

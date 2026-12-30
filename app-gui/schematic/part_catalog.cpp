@@ -25,7 +25,7 @@ constexpr auto COMPANDER = std::to_array({ComponentType::COMPANDER});
 constexpr auto OTA = std::to_array({ComponentType::OTA});
 constexpr auto COMPARATOR = std::to_array({ComponentType::COMPARATOR});
 constexpr auto LINEAR_REGULATOR = std::to_array({ComponentType::LINEAR_REGULATOR});
-constexpr auto CHARGE_PUMP = std::to_array({ComponentType::CHARGE_PUMP});
+constexpr auto CHARGE_PUMP = std::to_array({ComponentType::CHARGE_PUMP, ComponentType::DUAL_RAIL_CHARGE_PUMP});
 
 // Groups, the first part being the one a group places until another is picked
 constexpr auto SOURCES =

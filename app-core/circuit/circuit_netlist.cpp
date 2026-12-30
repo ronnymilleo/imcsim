@@ -21,6 +21,7 @@
 #include "circuit/components/controlled_source.h"
 #include "circuit/components/diac.h"
 #include "circuit/components/diode.h"
+#include "circuit/components/dual_rail_charge_pump.h"
 #include "circuit/components/fuse.h"
 #include "circuit/components/igbt.h"
 #include "circuit/components/jfet.h"
@@ -433,6 +434,34 @@ std::string FormatChargePump(const ChargePump &pump,
                        FormatSpiceValue(f.MaxOutputCurrent));
 }
 
+std::string FormatDualRailChargePump(const DualRailChargePump &pump,
+                                     const std::vector<int> &nodes,
+                                     std::vector<std::string> &model_names,
+                                     std::string &models) {
+    const DualRailChargePumpParameters f = pump.GetEffectiveParameters();
+    AddModelLine(GetDualRailChargePumpSubcircuitName(), FormatDualRailChargePumpSubcircuit(), model_names, models);
+    return std::format(
+        "X-{} {} {} {} {} {} {} {} MODE={} BOOST={} FSW={} ROUT={} RSW={} VD={} IQ={} IMAX={} CBOOST={} KCROSS={}\n",
+        pump.GetName(),
+        nodes[0],
+        nodes[1],
+        nodes[2],
+        nodes[3],
+        nodes[4],
+        nodes[5],
+        GetDualRailChargePumpSubcircuitName(),
+        GetChargePumpSimulationModeName(f.SimulationMode),
+        pump.IsBoostEnabled() ? 1 : 0,
+        FormatSpiceValue(f.SwitchingFrequencyHz),
+        FormatSpiceValue(f.OutputResistance),
+        FormatSpiceValue(f.SwitchResistance),
+        FormatSpiceValue(f.DiodeDrop),
+        FormatSpiceValue(f.QuiescentCurrent),
+        FormatSpiceValue(f.MaxOutputCurrent),
+        FormatSpiceValue(f.BoostCapacitance),
+        FormatSpiceValue(f.CrossCouplingFactor));
+}
+
 std::string FormatFidelityComment(const Component &component) {
     if (component.GetFidelity() == ComponentFidelity::IDEAL) {
         return std::format("* {} fidelity=IDEAL\n", component.GetName());
@@ -611,6 +640,9 @@ std::string FormatModeledPart(const Circuit &circuit,
     }
     if (IsChargePump(type)) {
         return FormatChargePump(static_cast<const ChargePump &>(component), nodes, model_names, models);
+    }
+    if (IsDualRailChargePump(type)) {
+        return FormatDualRailChargePump(static_cast<const DualRailChargePump &>(component), nodes, model_names, models);
     }
     if (IsJFET(type)) {
         return FormatJFETPart(circuit, static_cast<const JFET &>(component), nodes, model_names, models);

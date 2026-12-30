@@ -17,6 +17,7 @@
 #include "circuit/components/component.h"
 #include "circuit/components/diac.h"
 #include "circuit/components/diode.h"
+#include "circuit/components/dual_rail_charge_pump.h"
 #include "circuit/components/fuse.h"
 #include "circuit/components/igbt.h"
 #include "circuit/components/jfet.h"
@@ -144,6 +145,7 @@ bool IsBomComponent(const Core::ComponentType type) {
     case Core::ComponentType::COMPARATOR:
     case Core::ComponentType::LINEAR_REGULATOR:
     case Core::ComponentType::CHARGE_PUMP:
+    case Core::ComponentType::DUAL_RAIL_CHARGE_PUMP:
         return true;
     default:
         return false;
@@ -240,6 +242,8 @@ std::string FormatValueOrModel(const Core::Component &component) {
         return FormatModeledPart<Core::LinearRegulator>(component);
     case Core::ComponentType::CHARGE_PUMP:
         return FormatModeledPart<Core::ChargePump>(component);
+    case Core::ComponentType::DUAL_RAIL_CHARGE_PUMP:
+        return FormatModeledPart<Core::DualRailChargePump>(component);
     case Core::ComponentType::OP_AMP: {
         const auto &op_amp = static_cast<const Core::OpAmp &>(component);
         std::string model = op_amp.GetModelName();

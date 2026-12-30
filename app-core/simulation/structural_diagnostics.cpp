@@ -80,6 +80,9 @@ constexpr DcEdgePattern DC_LINEAR_REGULATOR_PATHS{.MinNodes = 3, .PairCount = 2,
 constexpr DcEdgePattern DC_CHARGE_PUMP_PATHS{.MinNodes = 5,
                                              .PairCount = 4,
                                              .Pairs = {{{0, 1}, {2, 1}, {3, 1}, {4, 1}}}};
+constexpr DcEdgePattern DC_DUAL_RAIL_CHARGE_PUMP_PATHS{.MinNodes = 6,
+                                                       .PairCount = 5,
+                                                       .Pairs = {{{0, 1}, {2, 1}, {3, 1}, {4, 1}, {5, 1}}}};
 constexpr DcEdgePattern DC_DUAL_POTENTIOMETER_PATHS{.MinNodes = 6,
                                                     .PairCount = 4,
                                                     .Pairs = {{{0, 2}, {2, 1}, {3, 5}, {5, 4}}}};
@@ -137,6 +140,8 @@ constexpr auto DC_EDGE_RULES = std::to_array<DcEdgeRule>({
     {.Type = ComponentType::LINEAR_REGULATOR, .Pattern = DC_LINEAR_REGULATOR_PATHS},
     // Charge pump ties VDD, CAP_P, CAP_N, and VOUT to GND via supply, bleed, or switch paths
     {.Type = ComponentType::CHARGE_PUMP, .Pattern = DC_CHARGE_PUMP_PATHS},
+    // Dual-rail charge pump ties VDD, CAP_P, CAP_N, VOUT_NEG, and VOUT_POS to GND via supply, bleed, or switch paths
+    {.Type = ComponentType::DUAL_RAIL_CHARGE_PUMP, .Pattern = DC_DUAL_RAIL_CHARGE_PUMP_PATHS},
     {.Type = ComponentType::DPDT, .Pattern = DC_DPDT_CONTACTS},
     {.Type = ComponentType::TPDT, .Pattern = DC_TPDT_CONTACTS},
     {.Type = ComponentType::DUAL_POTENTIOMETER, .Pattern = DC_DUAL_POTENTIOMETER_PATHS},

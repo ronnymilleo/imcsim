@@ -14,6 +14,7 @@
 #include "circuit/components/compander.h"
 #include "circuit/components/comparator.h"
 #include "circuit/components/diode.h"
+#include "circuit/components/dual_rail_charge_pump.h"
 #include "circuit/components/igbt.h"
 #include "circuit/components/jfet.h"
 #include "circuit/components/linear_regulator.h"
@@ -230,6 +231,21 @@ std::expected<void, std::string> AddChargePumpPart(Nodalys::CircuitBuilder &buil
         ToNodalysChargePumpParameters(static_cast<const ChargePump &>(entry.Part).GetEffectiveParameters()));
     return {};
 }
+
+std::expected<void, std::string> AddDualRailChargePumpPart(Nodalys::CircuitBuilder &builder,
+                                                           const EntryContext &entry) {
+    const std::vector<int> &nodes = entry.Nodes;
+    builder.AddDualRailChargePump(entry.Name,
+                                  nodes[0],
+                                  nodes[1],
+                                  nodes[2],
+                                  nodes[3],
+                                  nodes[4],
+                                  nodes[5],
+                                  ToNodalysDualRailChargePumpParameters(
+                                      static_cast<const DualRailChargePump &>(entry.Part).GetEffectiveParameters()));
+    return {};
+}
 } // namespace
 
 /**
@@ -271,6 +287,8 @@ AddSemiconductor(Nodalys::CircuitBuilder &builder, const Circuit &top_circuit, c
         return AddLinearRegulatorPart(builder, entry);
     case ComponentType::CHARGE_PUMP:
         return AddChargePumpPart(builder, entry);
+    case ComponentType::DUAL_RAIL_CHARGE_PUMP:
+        return AddDualRailChargePumpPart(builder, entry);
     default:
         return std::unexpected(NoDeviceMessage(entry));
     }

@@ -566,6 +566,9 @@ const BackendCapabilities &NgspiceBackend::GetCapabilities() const {
                                  {ComponentType::CHARGE_PUMP,
                                   "Charge pumps are simulated natively by Nodalys; switch the simulator backend to "
                                   "Nodalys"},
+                                 {ComponentType::DUAL_RAIL_CHARGE_PUMP,
+                                  "Dual-rail charge pumps are simulated natively by Nodalys; switch the simulator "
+                                  "backend to Nodalys"},
                                  {ComponentType::TRI_STATE_BUFFER,
                                   "Tri-state buffers are simulated natively by Nodalys; switch the simulator backend "
                                   "to Nodalys"},
