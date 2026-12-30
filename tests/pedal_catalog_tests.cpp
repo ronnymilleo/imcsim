@@ -3,6 +3,7 @@
  * @brief   Tests for the guitar-pedal op-amp, BJT, JFET, and diode catalog models added for analog chorus/delay runs.
  */
 
+#include "backends/ngspice/ngspice_backend.h"
 #include "backends/nodalys/nodalys_backend.h"
 #include "circuit/circuit.h"
 #include "circuit/components/bjt.h"
@@ -14,7 +15,9 @@
 #include "circuit/components/resistor.h"
 #include "circuit/components/vcc.h"
 #include "circuit/components/voltage_source.h"
+#include "schematic/bom.h"
 #include "schematic/element_factory.h"
+#include "schematic/schematic.h"
 #include "schematic/schematic_file.h"
 #include <algorithm>
 #include <array>
@@ -35,6 +38,7 @@ constexpr auto PEDAL_OP_AMPS = std::to_array<std::string_view>({"OPA2134", "JRC4
 constexpr auto PEDAL_BJTS =
     std::to_array<std::string_view>({"2N5088", "2N5089", "BC549C", "2SC732", "2SC945", "2SC2240", "2SC1815"});
 constexpr auto PEDAL_PNP_BJTS = std::to_array<std::string_view>({"2N5087", "2SA733", "2SA1015"});
+constexpr double NOMINAL_TEMPERATURE_CELSIUS = 27.0;
 
 double CurrentOf(const Core::OperatingPoint &point, const std::string_view name) {
     const auto found = std::ranges::find(point.Currents, name, &Core::ComponentCurrent::Name);
@@ -43,7 +47,7 @@ double CurrentOf(const Core::OperatingPoint &point, const std::string_view name)
 }
 
 double
-MeasureDiodeForwardVoltage(Core::NodalysBackend &backend, const Core::DiodeModel &model, const double current_amps) {
+MeasureDiodeForwardVoltage(Core::SimulationBackend &backend, const Core::DiodeModel &model, const double current_amps) {
     Core::CurrentSource source;
     source.SetName("I1");
     source.SetValue(current_amps);
@@ -58,9 +62,93 @@ MeasureDiodeForwardVoltage(Core::NodalysBackend &backend, const Core::DiodeModel
     circuit.Add(diode, {1, 0});
     circuit.Add(ground, {0});
 
-    const Core::OperatingPointRun run = backend.RunOperatingPoint(circuit, std::nullopt, false);
+    const Core::OperatingPointRun run = backend.RunOperatingPoint(circuit, NOMINAL_TEMPERATURE_CELSIUS, false);
     REQUIRE(run.Result.has_value());
-    return run.Result->NodeVoltages[1];
+    const double voltage = run.Result->NodeVoltages[1];
+    REQUIRE(std::isfinite(voltage));
+    return voltage;
+}
+
+double MeasureDiodeReverseCurrent(Core::SimulationBackend &backend,
+                                  const Core::DiodeModel &model,
+                                  const double reverse_volts) {
+    Core::VoltageSource source;
+    source.SetName("Vrev");
+    source.SetValue(-reverse_volts);
+    Core::Diode diode(model.Type);
+    diode.SetName("D1");
+    diode.SetModel(model);
+    Core::Ground ground;
+
+    Core::Circuit circuit;
+    circuit.Add(source, {1, 0});
+    circuit.Add(diode, {1, 0});
+    circuit.Add(ground, {0});
+
+    const Core::OperatingPointRun run = backend.RunOperatingPoint(circuit, NOMINAL_TEMPERATURE_CELSIUS, false);
+    REQUIRE(run.Result.has_value());
+    const double current = CurrentOf(*run.Result, "D1");
+    REQUIRE(std::isfinite(current));
+    return current;
+}
+
+double MeasureClipperOutput(Core::SimulationBackend &backend, const Core::DiodeModel &model, const double input_volts) {
+    Core::VoltageSource source;
+    source.SetName("Vin1");
+    source.SetValue(input_volts);
+    Core::Resistor series_resistor;
+    series_resistor.SetName("R1");
+    series_resistor.SetValue(1e3);
+    Core::Resistor load_resistor;
+    load_resistor.SetName("Rload");
+    load_resistor.SetValue(100e3);
+    Core::Diode d_pos(model.Type);
+    d_pos.SetName("D1");
+    d_pos.SetModel(model);
+    Core::Diode d_neg(model.Type);
+    d_neg.SetName("D2");
+    d_neg.SetModel(model);
+    Core::Ground ground;
+
+    Core::Circuit circuit;
+    circuit.Add(source, {1, 0});
+    circuit.Add(series_resistor, {1, 2});
+    circuit.Add(load_resistor, {2, 0});
+    circuit.Add(d_pos, {2, 0});
+    circuit.Add(d_neg, {0, 2});
+    circuit.Add(ground, {0});
+
+    const Core::OperatingPointRun run = backend.RunOperatingPoint(circuit, NOMINAL_TEMPERATURE_CELSIUS, false);
+    REQUIRE(run.Result.has_value());
+    const double output_volts = run.Result->NodeVoltages[2];
+    REQUIRE(std::isfinite(output_volts));
+    return output_volts;
+}
+
+void Check1N270ForwardAndReverseSweep(Core::SimulationBackend &backend, const Core::DiodeModel &model) {
+    const std::array<double, 5> currents = {10e-6, 100e-6, 1e-3, 10e-3, 0.2};
+    std::array<double, 5> voltages{};
+    for (std::size_t i = 0; i < currents.size(); ++i) {
+        voltages[i] = MeasureDiodeForwardVoltage(backend, model, currents[i]);
+    }
+    CAPTURE(backend.GetName(), voltages[0], voltages[1], voltages[2], voltages[3], voltages[4]);
+    CHECK(voltages[0] > 0.10);
+    CHECK(voltages[0] < 0.20);
+    CHECK(voltages[1] > 0.20);
+    CHECK(voltages[1] < 0.28);
+    CHECK(voltages[2] > 0.28);
+    CHECK(voltages[2] < 0.36);
+    CHECK(voltages[3] > 0.40);
+    CHECK(voltages[3] < 0.50);
+    CHECK(voltages[4] <= 1.0);
+    for (std::size_t i = 1; i < voltages.size(); ++i) {
+        CHECK(voltages[i] > voltages[i - 1]);
+    }
+
+    const double ir_50v = MeasureDiodeReverseCurrent(backend, model, 50.0);
+    CAPTURE(backend.GetName(), ir_50v);
+    CHECK(ir_50v < 0.0);
+    CHECK(std::abs(ir_50v) <= 100e-6);
 }
 
 } // namespace
@@ -488,4 +576,128 @@ TEST_CASE("2N5089, 2N5087, and 2N5952 match datasheet gain, IDSS, and pinch-off 
         CAPTURE(id_off);
         CHECK(std::abs(id_off) < 1e-9);
     }
+}
+
+TEST_CASE("1N270 germanium model preserves catalog ratings, defaults, JSON round-trip, BOM, and netlist export",
+          "[pedal_catalog]") {
+    const Core::DiodeModel *d1n270 = Core::FindDiodeModel(Core::ComponentType::DIODE, "1N270");
+    const Core::DiodeModel *d1n4148 = Core::FindDiodeModel(Core::ComponentType::DIODE, "1N4148");
+    const Core::DiodeModel *d1n34a = Core::FindDiodeModel(Core::ComponentType::DIODE, "1N34A");
+    const Core::DiodeModel *bat41 = Core::FindDiodeModel(Core::ComponentType::DIODE, "BAT41");
+    REQUIRE(d1n270 != nullptr);
+    REQUIRE(d1n4148 != nullptr);
+    REQUIRE(d1n34a != nullptr);
+    REQUIRE(bat41 != nullptr);
+
+    // Default diode and existing germanium/Schottky presets remain unchanged
+    CHECK(std::string_view(Core::GetDiodeModels(Core::ComponentType::DIODE).front().Name) == "1N4148");
+    CHECK(d1n34a->Parameters.SaturationCurrent == 2.6e-6);
+    CHECK(d1n34a->Parameters.SeriesResistance == 65.0);
+    CHECK(bat41->Parameters.SaturationCurrent == 1e-8);
+    CHECK(bat41->Parameters.SeriesResistance == 2.5);
+
+    // Cross-type lookups reject mismatched diode kinds
+    CHECK(Core::FindDiodeModel(Core::ComponentType::ZENER_DIODE, "1N270") == nullptr);
+    CHECK(Core::FindDiodeModel(Core::ComponentType::LED, "1N270") == nullptr);
+
+    // Catalog identity and datasheet ratings
+    CHECK(std::string_view(d1n270->SpiceName) == "D1N270");
+    CHECK(d1n270->Type == Core::ComponentType::DIODE);
+    CHECK(d1n270->Color == Core::LEDColor::NONE);
+    CHECK(Core::Diode::IsValidParameters(d1n270->Parameters));
+    CHECK(d1n270->Parameters.BreakdownVoltage == 100.0);
+    CHECK(d1n270->Parameters.BreakdownCurrent == 1e-3);
+    CHECK(d1n270->Parameters.JunctionCapacitance == 0.8e-12);
+    CHECK(d1n270->Parameters.JunctionPotential == 0.3);
+    CHECK(d1n270->Parameters.MaxForwardCurrent == 0.04);
+    CHECK(d1n270->Parameters.MaxPower == 0.08);
+
+    // Editor element creation, JSON round-trip, and BOM identity
+    GUI::Schematic schematic;
+    std::unique_ptr<GUI::UIElement> element = GUI::CreateElement(Core::ComponentType::DIODE, {0, 0}, GUI::Rotation::R0);
+    element->GetComponent().SetName("D1");
+    static_cast<Core::Diode &>(element->GetComponent()).SetModel(*d1n270);
+    schematic.AddElement(std::move(element));
+
+    const std::vector<GUI::BomRow> rows = GUI::BuildBillOfMaterials(schematic);
+    REQUIRE(rows.size() == 1);
+    CHECK(rows[0].Quantity == 1);
+    CHECK(rows[0].ValueOrModel == "1N270");
+
+    const std::string json = GUI::SaveSchematic(schematic.GetElements(), {}, {}, {});
+    const auto loaded = GUI::LoadSchematic(json);
+    REQUIRE(loaded.has_value());
+    CAPTURE(loaded->Warnings);
+    CHECK(loaded->Warnings.empty());
+    REQUIRE(loaded->Elements.size() == 1);
+    CHECK(std::string_view(static_cast<const Core::Diode &>(loaded->Elements[0]->GetComponent()).GetModelName())
+          == "1N270");
+
+    // SPICE netlist export emits the D1N270 model card
+    Core::Circuit circuit;
+    Core::Diode diode(Core::ComponentType::DIODE);
+    diode.SetName("D1");
+    diode.SetModel(*d1n270);
+    Core::Ground ground;
+    circuit.Add(diode, {1, 0});
+    circuit.Add(ground, {0});
+    const std::string netlist = circuit.ToSpiceNetlist();
+    CHECK(netlist.find(".model D1N270 D(") != std::string::npos);
+}
+
+TEST_CASE("1N270 matches low-current I-V curve, datasheet bounds, and antiparallel clipping in Nodalys and ngspice",
+          "[pedal_catalog]") {
+    const Core::DiodeModel *d1n270 = Core::FindDiodeModel(Core::ComponentType::DIODE, "1N270");
+    const Core::DiodeModel *d1n34a = Core::FindDiodeModel(Core::ComponentType::DIODE, "1N34A");
+    const Core::DiodeModel *d1n4148 = Core::FindDiodeModel(Core::ComponentType::DIODE, "1N4148");
+    REQUIRE(d1n270 != nullptr);
+    REQUIRE(d1n34a != nullptr);
+    REQUIRE(d1n4148 != nullptr);
+
+    Core::NodalysBackend nodalys;
+    Core::NgspiceBackend ngspice;
+
+    Check1N270ForwardAndReverseSweep(nodalys, *d1n270);
+    Check1N270ForwardAndReverseSweep(ngspice, *d1n270);
+
+    for (const double current : {10e-6, 100e-6, 1e-3, 10e-3, 0.2}) {
+        const double vf_nodalys = MeasureDiodeForwardVoltage(nodalys, *d1n270, current);
+        const double vf_ngspice = MeasureDiodeForwardVoltage(ngspice, *d1n270, current);
+        CAPTURE(current, vf_nodalys, vf_ngspice);
+        CHECK_THAT(vf_nodalys, WithinAbs(vf_ngspice, 1e-3));
+    }
+
+    const double ir_nodalys = MeasureDiodeReverseCurrent(nodalys, *d1n270, 50.0);
+    const double ir_ngspice = MeasureDiodeReverseCurrent(ngspice, *d1n270, 50.0);
+    CAPTURE(ir_nodalys, ir_ngspice);
+    CHECK_THAT(ir_nodalys, WithinAbs(ir_ngspice, 1e-7));
+
+    // Antiparallel clipper driven through 1 kOhm into a 100 kOhm load
+    const std::array<double, 4> magnitudes = {0.2, 0.5, 1.0, 3.0};
+    for (const double vin : magnitudes) {
+        const double vpos_nodalys = MeasureClipperOutput(nodalys, *d1n270, vin);
+        const double vneg_nodalys = MeasureClipperOutput(nodalys, *d1n270, -vin);
+        const double vpos_ngspice = MeasureClipperOutput(ngspice, *d1n270, vin);
+        const double vneg_ngspice = MeasureClipperOutput(ngspice, *d1n270, -vin);
+        const double vpos_1n34a = MeasureClipperOutput(nodalys, *d1n34a, vin);
+        const double vpos_1n4148 = MeasureClipperOutput(nodalys, *d1n4148, vin);
+        CAPTURE(vin, vpos_nodalys, vneg_nodalys, vpos_ngspice, vneg_ngspice, vpos_1n34a, vpos_1n4148);
+
+        CHECK(vpos_nodalys > 0.0);
+        CHECK(vneg_nodalys < 0.0);
+        CHECK(vpos_nodalys < vin);
+        CHECK_THAT(vpos_nodalys + vneg_nodalys, WithinAbs(0.0, 1e-5));
+        CHECK_THAT(vpos_nodalys, WithinAbs(vpos_ngspice, 1e-3));
+        CHECK_THAT(vneg_nodalys, WithinAbs(vneg_ngspice, 1e-3));
+        CHECK(vpos_nodalys < vpos_1n4148);
+        if (vin <= 1.0) {
+            // Lower IS than 1N34A gives a slightly higher knee at light drive
+            CHECK(vpos_nodalys > vpos_1n34a);
+        } else {
+            // Gold-bonded RS (2 Ohm) stays well below point-contact 1N34A (65 Ohm) at hard drive
+            CHECK(vpos_nodalys < vpos_1n34a);
+        }
+    }
+    CHECK_THAT(MeasureClipperOutput(nodalys, *d1n270, 0.0), WithinAbs(0.0, 1e-6));
+    CHECK_THAT(MeasureClipperOutput(ngspice, *d1n270, 0.0), WithinAbs(0.0, 1e-6));
 }

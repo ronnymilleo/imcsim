@@ -25,7 +25,9 @@ constexpr double IDEAL_DIODE_BREAKDOWN_VOLTAGE = 1e6;
 /// their voltage at 5 mA. Ratings are the average forward current and the power dissipation of these datasheets:
 /// onsemi 1N914/D Rev. 6 (1N4148: 200 mA, 500 mW); Diodes Inc DS28002 Rev. 11 (1N4001-1N4007: 1 A, and 1.25 W from
 /// its 100 K/W to ambient and 150 C junction); onsemi 1N5817/D (1N5819: 1 A, and 1.25 W from its 80 C/W and 125 C
-/// junction); Central/NTE 1N34A (Ge point-contact: 60 V, 50 mA, 80 mW, ~0.31 V at 1 mA); ST BAT41 DS0845
+/// junction); Central/NTE 1N34A (Ge point-contact: 60 V, 50 mA, 80 mW, ~0.31 V at 1 mA); NTE/BKC 1N270 (Ge
+/// gold-bonded: 100 V min at 1 mA, 40 mA average, 80 mW per NTE109, <=1.0 V at 200 mA, <=100 uA at 50 V, ~0.8 pF at
+/// 1 V; IS/N/RS fitted to ~0.34 V at 1 mA, VJ 0.3 V assumed); ST BAT41 DS0845
 /// (Schottky: 100 V, 100 mA, 400 mW, 0.45 V max at 1 mA and 1.0 V max at 200 mA); Vishay BZX55 document 85604
 /// Rev. 2.0 (3V3/5V1/12V: 500 mW; it gives no forward current limit, so the 200 mA its forward voltage is specified
 /// at stands in); onsemi 1N4746A/D (18V: 1 W); Kingbright WP7113SRD/D V.9A (red: 30 mA, 75 mW), WP7113SGD V.11B
@@ -102,6 +104,20 @@ constexpr auto DIODE_MODELS = std::to_array<DiodeModel>({
       .JunctionCapacitance = 1e-12,
       .JunctionPotential = 0.3,
       .MaxForwardCurrent = 0.05,
+      .MaxPower = 0.08},
+     ComponentType::DIODE,
+     LEDColor::NONE},
+    {"1N270",
+     "Germanium gold-bonded diode, 100 V 40 mA",
+     "D1N270",
+     {.SaturationCurrent = 300e-9,
+      .EmissionCoefficient = 1.6,
+      .SeriesResistance = 2.0,
+      .BreakdownVoltage = 100.0,
+      .BreakdownCurrent = 1e-3,
+      .JunctionCapacitance = 0.8e-12,
+      .JunctionPotential = 0.3,
+      .MaxForwardCurrent = 0.04,
       .MaxPower = 0.08},
      ComponentType::DIODE,
      LEDColor::NONE},
