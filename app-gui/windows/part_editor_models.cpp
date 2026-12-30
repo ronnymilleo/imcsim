@@ -242,6 +242,17 @@ constexpr auto CHARGE_PUMP_FIELDS = std::to_array<ParameterField<Core::ChargePum
     {"Imax", &Core::ChargePumpParameters::MaxOutputCurrent, "A"},
 });
 
+constexpr auto DUAL_RAIL_CHARGE_PUMP_FIELDS = std::to_array<ParameterField<Core::DualRailChargePumpParameters>>({
+    {"Fsw", &Core::DualRailChargePumpParameters::SwitchingFrequencyHz, "Hz"},
+    {"Rout", &Core::DualRailChargePumpParameters::OutputResistance, "Ohm"},
+    {"Rsw", &Core::DualRailChargePumpParameters::SwitchResistance, "Ohm"},
+    {"Vdiode", &Core::DualRailChargePumpParameters::DiodeDrop, "V"},
+    {"Iq", &Core::DualRailChargePumpParameters::QuiescentCurrent, "A"},
+    {"Imax", &Core::DualRailChargePumpParameters::MaxOutputCurrent, "A"},
+    {"Cboost", &Core::DualRailChargePumpParameters::BoostCapacitance, "F"},
+    {"Kcross", &Core::DualRailChargePumpParameters::CrossCouplingFactor, ""},
+});
+
 /// Datasheet specifications, from which the macromodel is built.
 constexpr auto OP_AMP_FIELDS = std::to_array<ParameterField<Core::OpAmpParameters>>({
     {"Avol", &Core::OpAmpParameters::OpenLoopGainDecibels, "dB"},
@@ -478,7 +489,8 @@ void DrawChargePumpTopology(Core::ChargePump &pump, Schematic &schematic) {
     ImGui::EndCombo();
 }
 
-void DrawChargePumpSimulationMode(Core::ChargePump &pump, Schematic &schematic) {
+template <typename Pump>
+void DrawChargePumpSimulationMode(Pump &pump, Schematic &schematic) {
     const Core::ChargePumpSimulationMode current = pump.GetSimulationMode();
     DrawFieldLabel("Simulation mode");
     if (!ImGui::BeginCombo("##charge_pump_mode", Core::GetChargePumpSimulationModeLabel(current))) {
@@ -494,7 +506,8 @@ void DrawChargePumpSimulationMode(Core::ChargePump &pump, Schematic &schematic) 
     ImGui::EndCombo();
 }
 
-void DrawChargePumpBoost(Core::ChargePump &pump, Schematic &schematic) {
+template <typename Pump>
+void DrawChargePumpBoost(Pump &pump, Schematic &schematic) {
     if (!pump.SupportsBoost()) {
         return;
     }
@@ -503,8 +516,8 @@ void DrawChargePumpBoost(Core::ChargePump &pump, Schematic &schematic) {
         pump.SetBoostEnabled(is_boost);
         schematic.MarkModified();
     }
-    if (const Core::ChargePumpModel *model = pump.GetModel(); model != nullptr) {
-        ImGui::TextDisabled("f_pump = f_osc / 2: %.3g kHz nominal, %.3g kHz boosted",
+    if (const auto *model = pump.GetModel(); model != nullptr) {
+        ImGui::TextDisabled("f_pump: %.3g kHz nominal, %.3g kHz boosted",
                             model->Parameters.SwitchingFrequencyHz * 1.0e-3,
                             model->BoostedSwitchingFrequencyHz * 1.0e-3);
     }
@@ -589,6 +602,10 @@ void LoadModelFields(ModelFields &fields, const Core::Component &component, Valu
         LoadParameterFields(CHARGE_PUMP_FIELDS,
                             fields.ChargePump,
                             static_cast<const Core::ChargePump &>(component).GetParameters());
+    } else if (Core::IsDualRailChargePump(type)) {
+        LoadParameterFields(DUAL_RAIL_CHARGE_PUMP_FIELDS,
+                            fields.DualRailChargePump,
+                            static_cast<const Core::DualRailChargePump &>(component).GetParameters());
     } else if (type == Core::ComponentType::OP_AMP) {
         const auto &op_amp = static_cast<const Core::OpAmp &>(component);
         LoadParameterFields(OP_AMP_FIELDS, fields.OpAmp, op_amp.GetParameters());
@@ -925,6 +942,26 @@ void DrawChargePump(Core::ChargePump &pump, ModelFields &fields, Schematic &sche
     DrawChargePumpSimulationMode(pump, schematic);
     DrawChargePumpBoost(pump, schematic);
     ImGui::TextDisabled("Nodalys simulates the charge pump; ngspice refuses it");
+}
+
+/**
+ * @brief   A dual-rail charge pump runs on Nodalys only; lets the user pick a built-in IC, simulation mode, BOOST pin,
+ *          or custom parameters.
+ * @param[in,out] pump       Dual-rail charge pump component being edited.
+ * @param[in,out] fields     Custom parameter fields for the dual-rail charge pump.
+ * @param[in,out] schematic  Marked modified when model, simulation mode, boost flag, or parameters change.
+ */
+void DrawDualRailChargePump(Core::DualRailChargePump &pump, ModelFields &fields, Schematic &schematic) {
+    if (DrawModelChoice(pump,
+                        Core::GetDualRailChargePumpModels(),
+                        Core::CUSTOM_DUAL_RAIL_CHARGE_PUMP_MODEL_NAME,
+                        DUAL_RAIL_CHARGE_PUMP_FIELDS,
+                        fields.DualRailChargePump)) {
+        schematic.MarkModified();
+    }
+    DrawChargePumpSimulationMode(pump, schematic);
+    DrawChargePumpBoost(pump, schematic);
+    ImGui::TextDisabled("Nodalys simulates the dual-rail charge pump; ngspice refuses it");
 }
 
 /**

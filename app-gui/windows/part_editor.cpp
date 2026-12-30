@@ -26,7 +26,7 @@ struct ModeledPartDrawer {
     void (*Draw)(Core::Component &, ModelFields &, Schematic &);
 };
 
-constexpr std::array<ModeledPartDrawer, 14> MODELED_PART_DRAWERS = {{
+constexpr std::array<ModeledPartDrawer, 15> MODELED_PART_DRAWERS = {{
     {Core::IsDiode,
      [](Core::Component &component, ModelFields &fields, Schematic &schematic) {
          DrawDiode(static_cast<Core::Diode &>(component), fields, schematic);
@@ -82,6 +82,10 @@ constexpr std::array<ModeledPartDrawer, 14> MODELED_PART_DRAWERS = {{
     {Core::IsChargePump,
      [](Core::Component &component, ModelFields &fields, Schematic &schematic) {
          DrawChargePump(static_cast<Core::ChargePump &>(component), fields, schematic);
+     }},
+    {Core::IsDualRailChargePump,
+     [](Core::Component &component, ModelFields &fields, Schematic &schematic) {
+         DrawDualRailChargePump(static_cast<Core::DualRailChargePump &>(component), fields, schematic);
      }},
 }};
 

@@ -22,6 +22,7 @@
 #include "ui_elements/ui_diac.h"
 #include "ui_elements/ui_diode.h"
 #include "ui_elements/ui_dual_potentiometer.h"
+#include "ui_elements/ui_dual_rail_charge_pump.h"
 #include "ui_elements/ui_flip_flop.h"
 #include "ui_elements/ui_fuse.h"
 #include "ui_elements/ui_gate.h"
@@ -130,6 +131,9 @@ constexpr auto PARTS = std::to_array<PartInfo>({
     {Core::ComponentType::CHARGE_PUMP,
      "Charge pump",
      "charge pump dc-dc doubler inverter lt1054 tc1044 tc1044scpa max1044 voltage converter power 18v 15v"},
+    {Core::ComponentType::DUAL_RAIL_CHARGE_PUMP,
+     "Dual-rail charge pump",
+     "dual rail charge pump dc-dc bipolar split supply lt1054 tc1044 tc1044scpa max1044 icl7660s klon 18v -9v"},
     {Core::ComponentType::VCVS, "VCVS (E)"},
     {Core::ComponentType::VCCS, "VCCS (G)"},
     {Core::ComponentType::CCCS, "CCCS (F)"},
@@ -225,6 +229,7 @@ constexpr auto ELEMENT_FACTORIES = std::to_array<ElementFactory>({
     {.Type = Core::ComponentType::COMPARATOR, .Create = &MakeElement<UIComparator>},
     {.Type = Core::ComponentType::LINEAR_REGULATOR, .Create = &MakeElement<UILinearRegulator>},
     {.Type = Core::ComponentType::CHARGE_PUMP, .Create = &MakeElement<UIChargePump>},
+    {.Type = Core::ComponentType::DUAL_RAIL_CHARGE_PUMP, .Create = &MakeElement<UIDualRailChargePump>},
     {.Type = Core::ComponentType::VCVS, .Create = &MakeElement<UIControlledSource>},
     {.Type = Core::ComponentType::VCCS, .Create = &MakeElement<UIControlledSource>},
     {.Type = Core::ComponentType::CCCS, .Create = &MakeElement<UIControlledSource>},

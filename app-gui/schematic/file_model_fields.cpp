@@ -12,6 +12,7 @@
 #include "circuit/components/compander.h"
 #include "circuit/components/comparator.h"
 #include "circuit/components/diode.h"
+#include "circuit/components/dual_rail_charge_pump.h"
 #include "circuit/components/igbt.h"
 #include "circuit/components/jfet.h"
 #include "circuit/components/linear_regulator.h"
@@ -250,6 +251,17 @@ constexpr auto CHARGE_PUMP_KEYS = std::to_array<ParameterKey<Core::ChargePumpPar
     {"imax", &Core::ChargePumpParameters::MaxOutputCurrent},
 });
 
+constexpr auto DUAL_RAIL_CHARGE_PUMP_KEYS = std::to_array<ParameterKey<Core::DualRailChargePumpParameters>>({
+    {"fsw", &Core::DualRailChargePumpParameters::SwitchingFrequencyHz},
+    {"rout", &Core::DualRailChargePumpParameters::OutputResistance},
+    {"rsw", &Core::DualRailChargePumpParameters::SwitchResistance},
+    {"vd", &Core::DualRailChargePumpParameters::DiodeDrop},
+    {"iq", &Core::DualRailChargePumpParameters::QuiescentCurrent},
+    {"imax", &Core::DualRailChargePumpParameters::MaxOutputCurrent},
+    {"cboost", &Core::DualRailChargePumpParameters::BoostCapacitance},
+    {"kcross", &Core::DualRailChargePumpParameters::CrossCouplingFactor},
+});
+
 constexpr auto OP_AMP_KEYS = std::to_array<ParameterKey<Core::OpAmpParameters>>({
     {"avol_db", &Core::OpAmpParameters::OpenLoopGainDecibels},
     {"gbw", &Core::OpAmpParameters::GainBandwidth},
@@ -315,6 +327,10 @@ constexpr auto LINEAR_REGULATOR_MODELS = MakeModelCodec<Core::LinearRegulator>(L
                                                                                &Core::FindLinearRegulatorModel);
 constexpr auto CHARGE_PUMP_MODELS =
     MakeModelCodec<Core::ChargePump>(CHARGE_PUMP_KEYS, Core::CUSTOM_CHARGE_PUMP_MODEL_NAME, &Core::FindChargePumpModel);
+constexpr auto DUAL_RAIL_CHARGE_PUMP_MODELS =
+    MakeModelCodec<Core::DualRailChargePump>(DUAL_RAIL_CHARGE_PUMP_KEYS,
+                                             Core::CUSTOM_DUAL_RAIL_CHARGE_PUMP_MODEL_NAME,
+                                             &Core::FindDualRailChargePumpModel);
 constexpr auto OP_AMP_MODELS =
     MakeModelCodec<Core::OpAmp>(OP_AMP_KEYS, Core::CUSTOM_OP_AMP_MODEL_NAME, &Core::FindOpAmpModel);
 
@@ -715,7 +731,8 @@ std::expected<void, std::string> ReadChargePumpTopologyField(const nlohmann::jso
     return {};
 }
 
-std::expected<void, std::string> ReadChargePumpModeField(const nlohmann::json &object, Core::ChargePump &pump) {
+template <typename Pump>
+std::expected<void, std::string> ReadChargePumpModeField(const nlohmann::json &object, Pump &pump) {
     if (!object.contains("simulation_mode")) {
         return {};
     }
@@ -729,7 +746,8 @@ std::expected<void, std::string> ReadChargePumpModeField(const nlohmann::json &o
     return {};
 }
 
-std::expected<void, std::string> ReadChargePumpBoostField(const nlohmann::json &object, Core::ChargePump &pump) {
+template <typename Pump>
+std::expected<void, std::string> ReadChargePumpBoostField(const nlohmann::json &object, Pump &pump) {
     bool is_boost = false;
     const auto boost_read = ReadOptionalBool(object, "boost", is_boost, "has a boost flag that is not true or false");
     if (!boost_read) {
@@ -757,6 +775,32 @@ std::expected<void, std::string> ReadChargePumpModel(const nlohmann::json &objec
         return read;
     }
     if (!Core::ChargePump::IsValidParameters(pump.GetEffectiveParameters())) {
+        return std::unexpected("has model parameters out of range");
+    }
+    return {};
+}
+
+void WriteDualRailChargePumpModel(const Core::Component &component, nlohmann::json &object) {
+    WriteModel<DUAL_RAIL_CHARGE_PUMP_MODELS>(component, object);
+    const auto &pump = static_cast<const Core::DualRailChargePump &>(component);
+    object["simulation_mode"] = Core::GetChargePumpSimulationModeName(pump.GetSimulationMode());
+    if (pump.IsBoostEnabled()) {
+        object["boost"] = true;
+    }
+}
+
+std::expected<void, std::string> ReadDualRailChargePumpModel(const nlohmann::json &object, Core::Component &component) {
+    if (const auto read = ReadModel<DUAL_RAIL_CHARGE_PUMP_MODELS>(object, component); !read) {
+        return read;
+    }
+    auto &pump = static_cast<Core::DualRailChargePump &>(component);
+    if (const auto read = ReadChargePumpModeField(object, pump); !read) {
+        return read;
+    }
+    if (const auto read = ReadChargePumpBoostField(object, pump); !read) {
+        return read;
+    }
+    if (!Core::DualRailChargePump::IsValidParameters(pump.GetEffectiveParameters())) {
         return std::unexpected("has model parameters out of range");
     }
     return {};
@@ -857,6 +901,7 @@ constexpr auto MODEL_CODECS = std::to_array<ModelFieldCodec>({
     {&Core::IsComparator, &WriteComparatorModel, &ReadComparatorModel},
     {&Core::IsLinearRegulator, &WriteLinearRegulatorModel, &ReadLinearRegulatorModel},
     {&Core::IsChargePump, &WriteChargePumpModel, &ReadChargePumpModel},
+    {&Core::IsDualRailChargePump, &WriteDualRailChargePumpModel, &ReadDualRailChargePumpModel},
     {&IsOpAmp, &WriteOpAmpModel, &ReadOpAmpModel},
 });
 

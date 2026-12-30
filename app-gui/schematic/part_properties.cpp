@@ -13,6 +13,7 @@
 #include "circuit/components/compander.h"
 #include "circuit/components/comparator.h"
 #include "circuit/components/diode.h"
+#include "circuit/components/dual_rail_charge_pump.h"
 #include "circuit/components/igbt.h"
 #include "circuit/components/jfet.h"
 #include "circuit/components/linear_regulator.h"
@@ -86,6 +87,7 @@ constexpr auto MODELED_PROPERTIES = std::to_array<ModeledPropertyEntry>({
     {&Core::IsComparator, &IsCustomModel<Core::Comparator>},
     {&Core::IsLinearRegulator, &IsCustomModel<Core::LinearRegulator>},
     {&Core::IsChargePump, &IsCustomModel<Core::ChargePump>},
+    {&Core::IsDualRailChargePump, &IsCustomModel<Core::DualRailChargePump>},
     {&IsOpAmpType, &ShowsOpAmpValues},
 });
 

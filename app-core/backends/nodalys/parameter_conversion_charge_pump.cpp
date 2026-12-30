@@ -49,4 +49,25 @@ Nodalys::ChargePumpParameters ToNodalysChargePumpParameters(const ChargePumpPara
     };
 }
 
+/**
+ * @brief   Turns a dual-rail charge pump component's parameters into those Nodalys's DualRailChargePumpDevice takes.
+ * @param[in] parameters  Dual-rail charge pump mode, oscillator, resistance, drop, current, capacitance, and coupling
+ *                        parameters.
+ * @return  Equivalent Nodalys dual-rail charge pump parameters.
+ */
+Nodalys::DualRailChargePumpParameters
+ToNodalysDualRailChargePumpParameters(const DualRailChargePumpParameters &parameters) {
+    return {
+        .SimulationMode = ToNodalysSimulationMode(parameters.SimulationMode),
+        .SwitchingFrequencyHz = parameters.SwitchingFrequencyHz,
+        .OutputResistance = parameters.OutputResistance,
+        .SwitchResistance = parameters.SwitchResistance,
+        .DiodeDrop = parameters.DiodeDrop,
+        .QuiescentCurrent = parameters.QuiescentCurrent,
+        .MaxOutputCurrent = parameters.MaxOutputCurrent,
+        .BoostCapacitance = parameters.BoostCapacitance,
+        .CrossCouplingFactor = parameters.CrossCouplingFactor,
+    };
+}
+
 } // namespace Core
