@@ -696,6 +696,9 @@ void WriteChargePumpModel(const Core::Component &component, nlohmann::json &obje
     const auto &pump = static_cast<const Core::ChargePump &>(component);
     object["topology"] = Core::GetChargePumpTopologyName(pump.GetTopology());
     object["simulation_mode"] = Core::GetChargePumpSimulationModeName(pump.GetSimulationMode());
+    if (pump.IsBoostEnabled()) {
+        object["boost"] = true;
+    }
 }
 
 std::expected<void, std::string> ReadChargePumpTopologyField(const nlohmann::json &object, Core::ChargePump &pump) {
@@ -726,6 +729,19 @@ std::expected<void, std::string> ReadChargePumpModeField(const nlohmann::json &o
     return {};
 }
 
+std::expected<void, std::string> ReadChargePumpBoostField(const nlohmann::json &object, Core::ChargePump &pump) {
+    bool is_boost = false;
+    const auto boost_read = ReadOptionalBool(object, "boost", is_boost, "has a boost flag that is not true or false");
+    if (!boost_read) {
+        return std::unexpected(boost_read.error());
+    }
+    if (is_boost && !pump.SupportsBoost()) {
+        return std::unexpected("enables boost on a charge pump model that does not support it");
+    }
+    pump.SetBoostEnabled(is_boost);
+    return {};
+}
+
 std::expected<void, std::string> ReadChargePumpModel(const nlohmann::json &object, Core::Component &component) {
     if (const auto read = ReadModel<CHARGE_PUMP_MODELS>(object, component); !read) {
         return read;
@@ -735,6 +751,9 @@ std::expected<void, std::string> ReadChargePumpModel(const nlohmann::json &objec
         return read;
     }
     if (const auto read = ReadChargePumpModeField(object, pump); !read) {
+        return read;
+    }
+    if (const auto read = ReadChargePumpBoostField(object, pump); !read) {
         return read;
     }
     if (!Core::ChargePump::IsValidParameters(pump.GetEffectiveParameters())) {

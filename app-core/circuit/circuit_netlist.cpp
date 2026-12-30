@@ -414,7 +414,7 @@ std::string FormatChargePump(const ChargePump &pump,
                              std::string &models) {
     const ChargePumpParameters f = pump.GetEffectiveParameters();
     AddModelLine(GetChargePumpSubcircuitName(), FormatChargePumpSubcircuit(), model_names, models);
-    return std::format("X-{} {} {} {} {} {} {} TOPO={} MODE={} FSW={} ROUT={} RSW={} VD={} IQ={} IMAX={}\n",
+    return std::format("X-{} {} {} {} {} {} {} TOPO={} MODE={} BOOST={} FSW={} ROUT={} RSW={} VD={} IQ={} IMAX={}\n",
                        pump.GetName(),
                        nodes[0],
                        nodes[1],
@@ -424,6 +424,7 @@ std::string FormatChargePump(const ChargePump &pump,
                        GetChargePumpSubcircuitName(),
                        GetChargePumpTopologyName(f.Topology),
                        GetChargePumpSimulationModeName(f.SimulationMode),
+                       pump.IsBoostEnabled() ? 1 : 0,
                        FormatSpiceValue(f.SwitchingFrequencyHz),
                        FormatSpiceValue(f.OutputResistance),
                        FormatSpiceValue(f.SwitchResistance),

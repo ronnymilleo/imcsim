@@ -494,6 +494,22 @@ void DrawChargePumpSimulationMode(Core::ChargePump &pump, Schematic &schematic) 
     ImGui::EndCombo();
 }
 
+void DrawChargePumpBoost(Core::ChargePump &pump, Schematic &schematic) {
+    if (!pump.SupportsBoost()) {
+        return;
+    }
+    bool is_boost = pump.IsBoostEnabled();
+    if (ImGui::Checkbox("Boost (Pin 1 -> V+)", &is_boost)) {
+        pump.SetBoostEnabled(is_boost);
+        schematic.MarkModified();
+    }
+    if (const Core::ChargePumpModel *model = pump.GetModel(); model != nullptr) {
+        ImGui::TextDisabled("f_pump = f_osc / 2: %.3g kHz nominal, %.3g kHz boosted",
+                            model->Parameters.SwitchingFrequencyHz * 1.0e-3,
+                            model->BoostedSwitchingFrequencyHz * 1.0e-3);
+    }
+}
+
 void DrawBbdStageCount(Core::Bbd &bbd, ValueField &field, Schematic &schematic) {
     const auto is_valid_stage_count = [](const double value) {
         return std::isfinite(value) && value >= 1.0 && std::trunc(value) == value
@@ -907,6 +923,7 @@ void DrawChargePump(Core::ChargePump &pump, ModelFields &fields, Schematic &sche
     }
     DrawChargePumpTopology(pump, schematic);
     DrawChargePumpSimulationMode(pump, schematic);
+    DrawChargePumpBoost(pump, schematic);
     ImGui::TextDisabled("Nodalys simulates the charge pump; ngspice refuses it");
 }
 
