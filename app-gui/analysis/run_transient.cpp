@@ -55,8 +55,11 @@ void AnalysisControls::RunTransientAnalysis(const Core::Circuit &circuit, const 
                                           },
                                       .StoreSingle =
                                           [this, backend_name, settings](std::optional<Core::Transient> result) {
+                                              const bool has_result = result.has_value();
                                               m_Results.SetTransient(std::move(result));
-                                              m_Results.SetTransientProvenance(backend_name, settings);
+                                              if (has_result) {
+                                                  m_Results.SetTransientProvenance(backend_name, settings);
+                                              }
                                           },
                                       .StoreFamily =
                                           [this, backend_name, settings](StepFamily<Core::Transient> family) {

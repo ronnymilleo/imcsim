@@ -719,7 +719,6 @@ void OutputWindow::DrawExportButton(const ImVec2 tab_row,
                                    : std::nullopt,
             .BackendName = m_Results.GetTransientBackendName(),
             .Transient = m_Results.GetTransientSettings(),
-            .PwlSources = CollectPwlSourceReports(m_Schematic),
         };
         m_WavExport.DrawPopup(*transient,
                               m_Results.GetTransientDataVersion(),

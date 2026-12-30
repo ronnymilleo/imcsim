@@ -44,7 +44,6 @@ struct WavRenderContext {
     std::optional<std::string> CircuitPathOrName;
     std::optional<std::string> BackendName;
     std::optional<Core::TransientSettings> Transient;
-    std::vector<Core::PwlSourceReport> PwlSources;
 };
 
 /**
@@ -106,6 +105,7 @@ private:
     void Save(const Core::Transient &transient,
               const WavTraceRef &trace,
               PlotSpan span,
+              const Schematic &schematic,
               PlotExporter &exporter,
               const std::optional<std::filesystem::path> &schematic_path,
               const CabinetIrState &cabinet_ir,

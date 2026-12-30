@@ -138,7 +138,7 @@ void WavExportControl::DrawPopup(const Core::Transient &transient,
 
     ImGui::BeginDisabled(!m_Preview.Error.empty());
     if (PrimaryButton("Save WAV...")) {
-        Save(transient, selected, span, exporter, schematic_path, cabinet_ir, render_context);
+        Save(transient, selected, span, schematic, exporter, schematic_path, cabinet_ir, render_context);
     }
     ImGui::EndDisabled();
     ImGui::SameLine();
@@ -298,6 +298,7 @@ void WavExportControl::UpdatePreview(const Core::Transient &transient,
 void WavExportControl::Save(const Core::Transient &transient,
                             const WavTraceRef &trace,
                             const PlotSpan span,
+                            const Schematic &schematic,
                             PlotExporter &exporter,
                             const std::optional<std::filesystem::path> &schematic_path,
                             const CabinetIrState &cabinet_ir,
@@ -315,10 +316,10 @@ void WavExportControl::Save(const Core::Transient &transient,
             report_input.CircuitPathOrName = render_context->CircuitPathOrName;
             report_input.BackendName = render_context->BackendName;
             report_input.Transient = render_context->Transient;
-            report_input.PwlSources = render_context->PwlSources;
         } else if (schematic_path) {
             report_input.CircuitPathOrName = schematic_path->string();
         }
+        report_input.PwlSources = CollectPwlSourceReports(schematic);
         report_input.TraceLabel = trace.Label;
         report_input.TraceUnit = trace.Unit;
         report_input.NodeIndex = trace.NodeIndex;

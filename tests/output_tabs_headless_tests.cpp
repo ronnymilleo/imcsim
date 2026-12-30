@@ -470,7 +470,6 @@ TEST_CASE("AudioListenControl and WavExportControl render cabinet IR controls ac
         .CircuitPathOrName = "/tmp/example_pedal.imcsim",
         .BackendName = "nodalys",
         .Transient = Core::TransientSettings{.StopTime = tone.Times.back(), .TimeStep = 10e-6, .Seed = 7},
-        .PwlSources = GUI::CollectPwlSourceReports(schematic),
     };
     wav_export.OpenPopup(audio.GetCabinetIr().IsEnabled());
     RunFrame(gui, [&] {
