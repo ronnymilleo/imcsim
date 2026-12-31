@@ -3,13 +3,17 @@
 **Implementation files:**
 - [`nodalys/src/analyses/tf/tf_analysis.cpp`](../../nodalys/src/analyses/tf/tf_analysis.cpp) (`ComputeTransferFunction`)
 - [`app-core/backends/nodalys/nodalys_backend.cpp`](../../app-core/backends/nodalys/nodalys_backend.cpp) (`NodalysBackend::RunTransferFunction`)
+- [`nodalys/tests/analyses/tf_analysis_tests.cpp`](../../nodalys/tests/analyses/tf_analysis_tests.cpp) (differential and single-ended ports)
 - [`tests/backend_comparison_tests.cpp`](../../tests/backend_comparison_tests.cpp) (`Both backends agree on the small-signal DC transfer function`)
 
 ---
 
 ## 1. Algorithms and Mathematical Formulation
 
-The `.tf V(out) Vin` analysis computes three fundamental small-signal DC ($\omega = 0$) quantities between an **independent input source** ($V_{\text{in}}$ or $I_{\text{in}}$) and an **output node** ($n_{\text{out}}$):
+Use `.tf V(a,b) Vin` to measure the voltage $`V_{\text{out}} = V(a) - V(b)`$ in response to an independent voltage or current source. The two output nodes must be distinct. Either may be ground. The single-ended form `.tf V(a) Vin` means `.tf V(a,0) Vin`.
+
+Nodalys computes three quantities at DC ($\omega = 0$).
+
 1. **Small-Signal DC Gain:**
 
    ```math
@@ -17,13 +21,13 @@ The `.tf V(out) Vin` analysis computes three fundamental small-signal DC ($\omeg
    ```
 
 2. **Input Impedance ($Z_{\text{in}}$):** small-signal Thévenin resistance seen looking into the circuit from the input source terminals.
-3. **Output Impedance ($Z_{\text{out}}$):** small-signal Thévenin resistance seen looking back into output node $n_{\text{out}}$ (with respect to ground) with all independent sources zeroed.
+3. **Output Impedance ($Z_{\text{out}}$):** small-signal Thévenin resistance seen between `a` and `b` with all independent sources zeroed.
 
 ### 1.1 Assembling the DC Tangent Jacobian $`\mathbf{J}(\mathbf{x}_{\text{DC}})`$
 1. First, `Nodalys` computes the nonlinear DC operating point $\mathbf{x}_{\text{DC}}$ via `SolveOperatingPoint`.
-2. Next, it builds the small-signal Jacobian matrix at $\omega = 0$ by invoking `device->StampAc(system, 0.0, x_dc)` across all compiled devices:
-   - Independent voltage sources stamp only their structural short-circuit constraint ($V_{n^+} - V_{n^-} = 0$, zero right-hand side).
-   - Independent current sources stamp nothing (open circuit).
+2. Both small-signal solves reuse the DC Jacobian from the converged operating point.
+   - Independent voltage sources become short circuits when their excitation is zero.
+   - Independent current sources become open circuits when their excitation is zero.
    - Inductors stamp their DC short-circuit constraint ($V_{n^+} - V_{n^-} - R_{\text{ser}} I_L = 0$) and capacitors stamp open circuits ($\omega = 0$).
    - Diodes, BJTs, and MOSFETs stamp their exact differential conductances ($`g_d, g_\pi, g_\mu, g_m, g_o, g_{ds}`$) evaluated at $`\mathbf{x}_{\text{DC}}`$.
 
@@ -42,14 +46,16 @@ The `.tf V(out) Vin` analysis computes three fundamental small-signal DC ($\omeg
   \text{Gain} = \delta V_{\text{out}}^{(1)}, \qquad Z_{\text{in}} = \delta V_{n^-}^{(1)} - \delta V_{n^+}^{(1)}
   ```
 
-- Whenever $`|\delta I_{b_{\text{in}}}^{(1)}| \le 10^{-20}\text{ A}`$ (open-circuit input), $Z_{\text{in}} = 10^{20}\text{ }\Omega$ is reported, matching `ngspice`.
+- For a voltage input, the solver reports $`10^{20}\,\Omega`$ when the absolute current for a 1 V excitation is at most $`1.01\,G_{\min} \times 1\,\mathrm{V}`$.
 
-### 1.3 Solve 2: Unit Output Test Current Injection ($`\delta I_{\text{out}} = +1\text{ A} \implies Z_{\text{out}}`$)
-With all independent sources zeroed (voltage sources shorted, current sources opened), a $+1\text{ A}$ test current is injected into the output node ($`\mathbf{b}_{\text{out}}[n_{\text{out}}] = +1\text{ A}`$) and $`\mathbf{J}(\mathbf{x}_{\text{DC}})\,\delta\mathbf{x}^{(2)} = \mathbf{b}_{\text{out}}`$ is solved:
+### 1.3 Solve 2: Unit Output Test Current Injection
+With the independent sources zeroed, the solver injects 1 A at `a` and withdraws 1 A at `b`. Ground has no matrix row and its voltage is zero. The voltage difference for this test current gives the output impedance.
 
 ```math
-Z_{\text{out}} = \delta V_{\text{out}}^{(2)}
+Z_{\text{out}} = \frac{\delta V_a^{(2)} - \delta V_b^{(2)}}{1\,\mathrm{A}}
 ```
+
+For example, put 1 kΩ, 2 kΩ and 1 kΩ in series from a voltage source to ground. Let `a` and `b` be the two ends of the middle resistor, with `a` closer to the source. The gain is 0.5 V/V and the input impedance is 4 kΩ. Shorting the source puts the two outer resistors in series across the middle resistor, giving 1 kΩ at the output. Reversing the terminals to `V(b,a)` gives −0.5 V/V and preserves both impedances.
 
 ---
 
