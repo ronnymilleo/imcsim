@@ -1,5 +1,6 @@
 """Tests for the pure parsing, relationship inference, cycle detection and audit checks in class_diagram.py."""
 
+import time
 import unittest
 
 import class_diagram as cd
@@ -110,6 +111,26 @@ class ClassDiagramTests(unittest.TestCase):
         self.assertEqual(by_id["A9"]["count"], 1)
         self.assertEqual(by_id["A11"]["status"], "resolved")
         self.assertEqual(by_id["A12"]["status"], "resolved")
+
+    def test_nodiscard_regex_handles_nested_templates_without_redos(self):
+        sample = (
+            "std::expected<int, std::string> Run();\n"
+            "virtual std::optional<std::pair<int, double>> Find();\n"
+            "static std::expected<std::vector<int>, std::string> Load();\n"
+            "std::expected<" + ";" * 5000 + "\n"
+        )
+        start = time.monotonic()
+        matches = [(m.group(1), m.group(2)) for m in cd.NODISCARD_RE.finditer(sample)]
+        elapsed = time.monotonic() - start
+        self.assertLess(elapsed, 0.5)
+        self.assertEqual(
+            matches,
+            [
+                ("std::expected<int, std::string>", "Run"),
+                ("std::optional<std::pair<int, double>>", "Find"),
+                ("std::expected<std::vector<int>, std::string>", "Load"),
+            ],
+        )
 
 
 if __name__ == "__main__":
