@@ -40,6 +40,7 @@ public:
     [[nodiscard]] int MapNode(NodeId node) const;
     int AllocateInternalNode();
     int AllocateBranch();
+    int AllocateInductorBranch();
     void MarkDynamic(int unknown);
     int PrepareDiodeNodes(int anode, int cathode, const DiodeParameters &params);
     Device *AddDevice(std::unique_ptr<Device> device);
@@ -89,7 +90,6 @@ private:
     std::vector<CapacitorDevice *> m_Capacitors;
     std::vector<std::string> m_Errors;
     std::vector<bool> m_IsNodeUnknown;
-    std::vector<bool> m_DynamicUnknown;
     std::map<int, double> m_InitialNodeVoltages;
     std::map<int, double> m_NodesetVoltages;
     std::vector<CompiledDigitalElementSpec> m_DigitalElements;

@@ -7,6 +7,8 @@
 #include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
+#include "analyses/transient/dense_output.h"
+#include "compiler/compiled_circuit.h"
 #include "devices/sources/waveforms.h"
 #include <algorithm>
 #include <cmath>
@@ -36,13 +38,14 @@ Nodalys::TransientResult RunTransient(const Nodalys::Circuit &circuit,
                                       const double stop_time,
                                       const double time_step,
                                       const Nodalys::IntegrationMethod method,
-                                      const bool uses_initial_conditions) {
+                                      const bool uses_initial_conditions,
+                                      const Nodalys::ConvergenceOptions &options = {}) {
     const Nodalys::TransientConfig config{.StopTime = stop_time,
                                           .TimeStep = time_step,
                                           .MaxStep = time_step,
                                           .UseInitialConditions = uses_initial_conditions,
                                           .Method = method};
-    auto result = Nodalys::ComputeTransient(circuit, config, uses_initial_conditions);
+    auto result = Nodalys::ComputeTransient(circuit, config, uses_initial_conditions, {}, options);
     REQUIRE(result.has_value());
     return std::move(*result);
 }
@@ -219,7 +222,58 @@ TEST_CASE("Both integration methods follow an RC discharge and an RL decay of th
     CAPTURE(method);
 
     CHECK(MeasureRcDischargeError(method, 50e-6) < 2e-4);
-    CHECK(MeasureRlDecayError(method, 50e-6) < 2e-4);
+    // At 50 us, the fixed-step BDF-2 decay with an accurate start has about 225 uA of error by 2 ms
+    const double rl_error_limit = method == Nodalys::IntegrationMethod::GEAR2 ? 2.5e-4 : 2e-4;
+    CHECK(MeasureRlDecayError(method, 50e-6) < rl_error_limit);
+}
+
+TEST_CASE("RL decay converges as the current error tolerance tightens", "[nodalys][transient][gear]") {
+    constexpr double STOP_TIME = 2e-3;
+    constexpr double MAX_STEP = 0.5e-3;
+    constexpr double RESISTANCE = 10.0;
+    const Nodalys::IntegrationMethod method =
+        GENERATE(Nodalys::IntegrationMethod::TRAPEZOIDAL, Nodalys::IntegrationMethod::GEAR2);
+    Nodalys::CircuitBuilder builder;
+    builder.AddResistor("R1", 1, 0, RESISTANCE);
+    builder.AddInductor("L1", 1, 0, 10e-3, 1.0);
+    const auto circuit = builder.Build();
+    REQUIRE(circuit.has_value());
+
+    const double expected = std::exp(-2.0);
+    double previous_error = 1e-2;
+    for (const double relative_tolerance : {1e-3, 1e-5, 1e-8, 0.0}) {
+        CAPTURE(method, relative_tolerance);
+        const Nodalys::TransientResult result =
+            RunTransient(*circuit, STOP_TIME, MAX_STEP, method, true, {.RelTol = relative_tolerance});
+        CHECK_THAT(result.NodeVoltages[1].front(), WithinAbs(-RESISTANCE, 1e-6));
+        REQUIRE(result.Times.back() == STOP_TIME);
+        const double error = std::fabs(-result.NodeVoltages[1].back() / RESISTANCE - expected);
+        CHECK(error < previous_error);
+        previous_error = error;
+    }
+    CHECK(previous_error < 5e-6);
+}
+
+TEST_CASE("Transient truncation error uses the absolute tolerance of each dynamic quantity", "[nodalys][transient]") {
+    const std::vector<double> older{0.0};
+    const std::vector<double> old{1.0};
+    const std::vector<double> start{8.0};
+    const std::vector<double> end{27.0};
+    const Nodalys::DensePoints points{.Older = older, .Old = old, .Start = start, .End = end};
+    const Nodalys::DenseTimeGrid grid{.StartTime = 2.0, .EndTime = 3.0, .PreviousStep = 1.0, .OlderStep = 1.0};
+    const Nodalys::ConvergenceOptions options{.RelTol = 0.0, .VoltageAbsTol = 1e-3, .CurrentAbsTol = 1e-6};
+    const auto ratio = [&](const Nodalys::DynamicQuantity quantity) {
+        return Nodalys::EstimateTruncationRatio({quantity},
+                                                grid,
+                                                points,
+                                                Nodalys::IntegrationMethod::TRAPEZOIDAL,
+                                                options);
+    };
+    const double voltage_ratio = ratio(Nodalys::DynamicQuantity::VOLTAGE);
+    REQUIRE(voltage_ratio > 0.0);
+    CHECK_THAT(ratio(Nodalys::DynamicQuantity::CURRENT),
+               WithinRel(voltage_ratio * options.VoltageAbsTol / options.CurrentAbsTol, 1e-12));
+    CHECK(ratio(Nodalys::DynamicQuantity::NONE) == 0.0);
 }
 
 TEST_CASE("Halving the step divides the error of either method by about four, as a second order method does",
@@ -251,19 +305,23 @@ TEST_CASE("Gear-2 damps a lossless LC resonance that the trapezoidal rule keeps"
 
     const double stop_time = PERIODS * period;
     const double last_period = (PERIODS - 1) * period;
+    const double relative_tolerance = GENERATE(Nodalys::ConvergenceOptions{}.RelTol, 1e-2);
+    const Nodalys::ConvergenceOptions options{.RelTol = relative_tolerance};
+    const double time_step = period / STEPS_PER_PERIOD;
     const Nodalys::TransientResult trapezoidal =
-        RunTransient(*circuit, stop_time, period / STEPS_PER_PERIOD, Nodalys::IntegrationMethod::TRAPEZOIDAL, true);
+        RunTransient(*circuit, stop_time, time_step, Nodalys::IntegrationMethod::TRAPEZOIDAL, true, options);
     const Nodalys::TransientResult gear =
-        RunTransient(*circuit, stop_time, period / STEPS_PER_PERIOD, Nodalys::IntegrationMethod::GEAR2, true);
+        RunTransient(*circuit, stop_time, time_step, Nodalys::IntegrationMethod::GEAR2, true, options);
 
     // The samples of a 20-point period reach cos(18 degrees) = 0.95 of the amplitude at worst
     CHECK(FindPeakAfter(trapezoidal.Times, trapezoidal.NodeVoltages[1], last_period) > 0.94);
-    // The principal root of BDF-2 at 18 degrees per step has modulus 0.99805, so nine periods of 20 steps leave 0.70
-    CHECK(FindPeakAfter(gear.Times, gear.NodeVoltages[1], last_period) < 0.75);
+    const double gear_peak = FindPeakAfter(gear.Times, gear.NodeVoltages[1], last_period);
+    // A loose tolerance permits nearly 20 steps per period, leaving the 0.70 predicted by the BDF-2 root
+    CAPTURE(relative_tolerance, gear_peak);
+    CHECK(gear_peak < (relative_tolerance == 1e-2 ? 0.75 : 0.90));
 }
 
-TEST_CASE("Gear-2 settles an inductor whose current is cut, where the trapezoidal rule rings",
-          "[nodalys][transient][gear]") {
+TEST_CASE("Both integration methods settle an inductor after its current is cut", "[nodalys][transient][gear]") {
     // 10 V through 10 ohm feeds 1 A into 1 mH; at 50 us a switch of 1 Gohm opens in series with the inductor, whose
     // current then has nowhere to flow. The stiff mode has a time constant of 1 ps, a million times shorter than the
     // step
@@ -289,16 +347,13 @@ TEST_CASE("Gear-2 settles an inductor whose current is cut, where the trapezoida
     const Nodalys::TransientResult gear =
         RunTransient(*circuit, 100e-6, TIME_STEP, Nodalys::IntegrationMethod::GEAR2, false);
 
-    // The trapezoidal rule flips the voltage of the inductor between two values of opposite sign on every step, for
-    // ever: it is still tens to hundreds of volts at the end of the run. The Backward Euler step that follows the
-    // switch only shrinks the amplitude the flip seeds, it cannot remove what the next trapezoidal steps keep
-    CHECK(FindPeakAfter(trapezoidal.Times, trapezoidal.NodeVoltages[3], settled_from) > 50.0);
-    CHECK(std::fabs(trapezoidal.NodeVoltages[3].back()) > 50.0);
-    // Gear-2 leaves the correct answer: the inductor carries nothing and has no voltage
+    // The open branch has settled to zero current and zero voltage after the short switching transient
+    CHECK(FindPeakAfter(trapezoidal.Times, trapezoidal.NodeVoltages[3], settled_from) < 1e-3);
     CHECK(FindPeakAfter(gear.Times, gear.NodeVoltages[3], settled_from) < 1e-3);
 }
 
-TEST_CASE("Gear-2 follows an underdamped RLC step with the adaptive step", "[nodalys][transient][gear]") {
+TEST_CASE("Both integration methods follow an underdamped RLC step with the adaptive step",
+          "[nodalys][transient][gear]") {
     // R = 20 ohm, L = 10 mH, C = 1 uF: alpha = 1000 1/s, omega_d = sqrt(1e8 - 1e6)
     constexpr double ALPHA = 1000.0;
     const double omega_d = std::sqrt(1e8 - ALPHA * ALPHA);
@@ -314,8 +369,9 @@ TEST_CASE("Gear-2 follows an underdamped RLC step with the adaptive step", "[nod
     auto circuit = builder.Build();
     REQUIRE(circuit.has_value());
 
-    const Nodalys::TransientResult gear =
-        RunTransient(*circuit, 2.5e-3, 10e-6, Nodalys::IntegrationMethod::GEAR2, false);
+    const Nodalys::IntegrationMethod method =
+        GENERATE(Nodalys::IntegrationMethod::TRAPEZOIDAL, Nodalys::IntegrationMethod::GEAR2);
+    const Nodalys::TransientResult result = RunTransient(*circuit, 2.5e-3, 10e-6, method, false);
 
     for (const double time : {0.31e-3, 1.0e-3, 2.0e-3}) {
         const double expected =
@@ -323,7 +379,7 @@ TEST_CASE("Gear-2 follows an underdamped RLC step with the adaptive step", "[nod
             * (1.0 - std::exp(-ALPHA * time) * (std::cos(omega_d * time) + ALPHA / omega_d * std::sin(omega_d * time)));
         CAPTURE(time);
         // Gear-2 loses a little amplitude at this step, a few tenths of a volt of a 17 V peak
-        CHECK_THAT(ReadNodeAt(gear, 3, time), WithinAbs(expected, 0.4));
+        CHECK_THAT(ReadNodeAt(result, 3, time), WithinAbs(expected, 0.4));
     }
 }
 

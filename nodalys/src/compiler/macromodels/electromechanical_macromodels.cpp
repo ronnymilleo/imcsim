@@ -50,7 +50,7 @@ void CompileRelay(CircuitCompiler &compiler, const RelaySpec &spec) {
     const int u_cn = compiler.MapNode(spec.CoilNeg);
     const int mid = compiler.AllocateInternalNode();
     Device *coil_res = compiler.AddDevice(std::make_unique<ResistorDevice>(u_cp, mid, spec.CoilResistance));
-    const int branch = compiler.AllocateBranch();
+    const int branch = compiler.AllocateInductorBranch();
     compiler.AddDevice(std::make_unique<InductorDevice>(mid, u_cn, branch, spec.CoilInductance, 0.0, false));
     const int u_ca = compiler.MapNode(spec.ContactA);
     const int u_cb = compiler.MapNode(spec.ContactB);
@@ -74,8 +74,8 @@ void CompileTransformer(CircuitCompiler &compiler, const TransformerSpec &spec) 
     const int sec_mid = compiler.AllocateInternalNode();
     Device *primary = compiler.AddDevice(std::make_unique<ResistorDevice>(up1, pri_mid, spec.WindingResistance));
     Device *secondary = compiler.AddDevice(std::make_unique<ResistorDevice>(us1, sec_mid, spec.WindingResistance));
-    const int b1 = compiler.AllocateBranch();
-    const int b2 = compiler.AllocateBranch();
+    const int b1 = compiler.AllocateInductorBranch();
+    const int b2 = compiler.AllocateInductorBranch();
     const double mutual = spec.CouplingK * std::sqrt(spec.PrimaryInductance * spec.SecondaryInductance);
     std::vector<MutualWinding> windings = {
         {.NodeA = pri_mid, .NodeB = up2, .Branch = b1},

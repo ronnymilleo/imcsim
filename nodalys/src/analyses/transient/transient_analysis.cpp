@@ -36,8 +36,7 @@ constexpr double RETRY_STEP_SHRINK = 0.1;
 constexpr double RESTART_ERROR_RATIO = 4.0;
 /// Lowest error ratio that the growth of the step is based on, so a step that made no error cannot grow without bound.
 constexpr double MIN_ERROR_RATIO = 1e-3;
-/// Exponent that turns an error ratio into a step ratio; the error of the integration methods goes with the cube of the
-/// step.
+/// The second-order methods have cubic local error.
 constexpr double STEP_ERROR_EXPONENT = -1.0 / 3.0;
 /// Share of the largest step below which a step that switches a device is accepted whatever its error estimate: the
 /// estimate then measures the jump in slope at the switch, which no smaller step removes.
@@ -45,12 +44,12 @@ constexpr double SWITCH_RESOLUTION_SHARE = 1e-6;
 
 /**
  * @struct  StepState
- * @brief   Where the time stepping stands: the time, the length of the steps, and the solutions of the last three
- *          points, which the error of the next step is estimated from.
+ * @brief   Step timing and the three accepted solutions used to estimate the next local error.
  */
 struct StepState {
     double Time = 0.0;
     double Step = 0.0;
+    double StartupStepLimit = std::numeric_limits<double>::infinity();
     double PreviousStep = 0.0;
     double OlderStep = 0.0;
     /// Backward Euler starts the run and leaves every corner, where the trapezoidal rule would ring.
@@ -122,9 +121,7 @@ std::expected<std::vector<double>, std::string> SolveStart(CompiledCircuit &comp
 
 /**
  * @brief   Decides whether the error estimate of a solved step rejects it.
- * @details A device that switches inside the step bends the waveforms there, which the estimate, built from the
- *          points before the switch, reads as an error that no shorter step removes. Such a step is accepted once it
- *          is shorter than a tiny share of the largest step, and the history restarts after it, as after a corner.
+ * @details A switch changes the slope regardless of step size. At switch resolution, restart the history.
  * @return  True when the step must be retried shorter.
  */
 bool IsRejectedByError(const double ratio, const double step, const double max_step, const bool has_switched) {
@@ -240,8 +237,7 @@ std::optional<std::string> RetryAfterRejection(CompiledCircuit &compiled, StepSt
 }
 
 void ResetAfterDiscontinuity(StepState &state) {
-    // The slope changes at a corner, and at a switch that flipped inside the step, so the points before it
-    // say nothing about the error after it
+    // A slope change invalidates the error history
     state.IsRestart = true;
     state.PreviousStep = 0.0;
     state.OlderStep = 0.0;
@@ -314,7 +310,8 @@ void UpdateStepAfterAccept(CompiledCircuit &compiled,
                       * std::clamp(LTE_SAFETY * std::pow(std::max(ratio, MIN_ERROR_RATIO), STEP_ERROR_EXPONENT),
                                    STEP_SHRINK_LIMIT,
                                    STEP_GROW_LIMIT);
-    state.Step = std::clamp(next, MIN_STEP, max_step);
+    state.StartupStepLimit = state.OlderStep == 0.0 ? state.StartupStepLimit : std::numeric_limits<double>::infinity();
+    state.Step = std::min(std::clamp(next, MIN_STEP, max_step), state.StartupStepLimit);
     const bool reaches_source_corner = plan.ReachesSourceOrDeviceCorner && state.NextCorner >= state.NextSourceCorner;
     if (reaches_source_corner || has_switched) {
         NoteDeviceCorners(compiled, state.Time, max_step);
@@ -366,16 +363,19 @@ StepState InitStepState(CompiledCircuit &compiled,
                         std::vector<double> x_start,
                         const double max_step,
                         const double stop_time,
+                        const ConvergenceOptions &options,
                         TransientCollector &collector) {
     StepState state;
     state.CurrentsNow = ReadCurrentValues(compiled, x_start);
-    state.CurrentsOld = state.CurrentsNow;
-    state.CurrentsOlder = state.CurrentsNow;
     collector.Append(0.0, x_start, state.CurrentsNow);
-    state.Step = std::min(max_step, stop_time);
-    state.Old = x_start;
-    state.Older = x_start;
     state.Now = std::move(x_start);
+    state.Step = std::min(max_step, stop_time);
+    // The first two steps have no LTE estimate, and Backward Euler starts with a quadratic local error
+    if (std::ranges::contains(compiled.DynamicUnknowns, DynamicQuantity::CURRENT)) {
+        state.StartupStepLimit = std::max(MIN_STEP, state.Step * std::sqrt(options.RelTol));
+        state.Step = std::min(state.Step, state.StartupStepLimit);
+    }
+    ResetAfterDiscontinuity(state);
     NoteDeviceCorners(compiled, 0.0, max_step);
     state.NextCorner = FindNextCorner(compiled, state.Time);
     state.NextSourceCorner = FindNextSourceCorner(compiled, state.Time);
@@ -404,7 +404,7 @@ bool AdvanceStepIteration(CompiledCircuit &compiled,
         return false;
     }
     const double ratio =
-        EstimateTruncationRatio(compiled.DynamicNode,
+        EstimateTruncationRatio(compiled.DynamicUnknowns,
                                 {.StartTime = state.Time,
                                  .EndTime = state.Time + state.Step,
                                  .PreviousStep = state.PreviousStep,
@@ -476,7 +476,7 @@ std::expected<TransientResult, std::string> ComputeTransient(CompiledCircuit &co
         return std::unexpected(x_start.error());
     }
     AcceptDeviceStep(compiled, *x_start);
-    StepState state = InitStepState(compiled, std::move(*x_start), max_step, settings.StopTime, collector);
+    StepState state = InitStepState(compiled, std::move(*x_start), max_step, settings.StopTime, options, collector);
     ChunkPublisher publisher = MakeChunkPublisher(monitor);
     const SteppingOutcome stepping =
         RunSteppingLoop(compiled, settings, max_step, options, state, collector, publisher, messages);

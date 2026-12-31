@@ -5,6 +5,7 @@
 
 #include "analyses/transient/dense_output.h"
 
+#include "compiler/compiled_circuit.h"
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -108,14 +109,14 @@ void EvaluateDenseOutput(const InterpolationWeights &weights, const DensePoints 
 
 /**
  * @brief   Estimates the local truncation error of a step as a share of what the tolerances allow.
- * @param[in] dynamic_node  Flags marking which unknowns carry dynamic charge/flux state.
+ * @param[in] quantities    Tolerance scale of each dynamic unknown.
  * @param[in] grid          Step time span and lengths of the prior two smooth steps.
  * @param[in] x_points      Four solution vectors `(Older, Old, Start, End)`.
  * @param[in] method        Integration method used on the step.
- * @param[in] options       Convergence tolerances (`RelTol` and `VoltageAbsTol`).
- * @return  Largest error-to-tolerance ratio across dynamic nodes, or `0.0` before three smooth steps exist.
+ * @param[in] options       Relative, voltage and current tolerances.
+ * @return  Largest error-to-tolerance ratio across dynamic unknowns, or `0.0` before three smooth steps exist.
  */
-double EstimateTruncationRatio(const std::vector<bool> &dynamic_node,
+double EstimateTruncationRatio(const std::vector<DynamicQuantity> &quantities,
                                const DenseTimeGrid &grid,
                                const DensePoints &x_points,
                                const IntegrationMethod method,
@@ -126,8 +127,8 @@ double EstimateTruncationRatio(const std::vector<bool> &dynamic_node,
     const double step = grid.EndTime - grid.StartTime;
     const double factor = TruncationErrorFactor(method, step, grid.PreviousStep);
     double ratio = 0.0;
-    for (std::size_t i = 0; i < dynamic_node.size(); ++i) {
-        if (!dynamic_node[i]) {
+    for (std::size_t i = 0; i < quantities.size(); ++i) {
+        if (quantities[i] == DynamicQuantity::NONE) {
             continue;
         }
         const double d1 = (x_points.End[i] - x_points.Start[i]) / step;
@@ -137,9 +138,11 @@ double EstimateTruncationRatio(const std::vector<bool> &dynamic_node,
         const double d23 = (d2 - d3) / (grid.PreviousStep + grid.OlderStep);
         const double d123 = (d12 - d23) / (step + grid.PreviousStep + grid.OlderStep);
         const double error = factor * std::fabs(d123);
-        const double scale_v =
+        const double scale =
             std::max({std::fabs(x_points.End[i]), std::fabs(x_points.Start[i]), std::fabs(x_points.Old[i])});
-        const double tolerance = TRUNCATION_TOLERANCE_FACTOR * (options.RelTol * scale_v + options.VoltageAbsTol);
+        const double abs_tol =
+            quantities[i] == DynamicQuantity::CURRENT ? options.CurrentAbsTol : options.VoltageAbsTol;
+        const double tolerance = TRUNCATION_TOLERANCE_FACTOR * (options.RelTol * scale + abs_tol);
         ratio = std::max(ratio, error / tolerance);
     }
     return ratio;

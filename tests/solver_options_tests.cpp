@@ -440,14 +440,16 @@ TEST_CASE("Gear damps the ringing of a tank that the trapezoidal rule keeps, on 
             const Core::TransientRun run =
                 Core::RunTransient(setup.Circuit, {.StopTime = STOP_TIME, .TimeStep = 10e-6});
             REQUIRE(run.Result.has_value());
-            // The charge of the capacitor starts the ringing at 1 V, and the last 0.4 ms hold two periods
-            CHECK_THAT(PeakBetween(*run.Result, 0.0, 0.4e-3), WithinAbs(1.0, 1e-3));
+            CHECK_THAT(run.Result->NodeVoltages[1].front(), WithinAbs(1.0, 1e-3));
+            // The sampled peak includes dense output error where the internal grid differs from the output grid
+            CHECK_THAT(PeakBetween(*run.Result, 0.0, 0.4e-3), WithinAbs(1.0, 3e-3));
             return PeakBetween(*run.Result, STOP_TIME - 0.4e-3, STOP_TIME);
         };
         const double trapezoidal = last_peak(Core::IntegrationMethod::TRAPEZOIDAL);
         const double gear = last_peak(Core::IntegrationMethod::GEAR);
         CHECK(trapezoidal > 0.95);
-        CHECK(gear < 0.75);
+        // Current error control can take smaller steps, which reduce Gear's numerical damping
+        CHECK(gear < 0.80);
         // Without a fuse the default is the trapezoidal rule
         CHECK_THAT(last_peak(Core::IntegrationMethod::DEFAULT), WithinAbs(trapezoidal, 1e-6));
     });

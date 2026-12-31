@@ -79,7 +79,7 @@ CompiledCircuit CloneCompiledCircuit(const CompiledCircuit &blueprint) {
                          .CircuitNodeCount = blueprint.CircuitNodeCount,
                          .Currents = {},
                          .NoiseGroups = {},
-                         .DynamicNode = blueprint.DynamicNode,
+                         .DynamicUnknowns = blueprint.DynamicUnknowns,
                          .SourcesByName = {},
                          .ElementsByName = {},
                          .Ports = blueprint.Ports,
