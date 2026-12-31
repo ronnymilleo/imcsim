@@ -31,8 +31,8 @@ I_{\text{gm}} = I_{\text{abc,act}}\,\tanh\!\left(k_{\text{gm}}\,v_d\right)
 - **Input & Output Impedances:** Differential resistance `InputResistance` connects `IN+` to `IN-`. Output resistance `OutputResistance` is split symmetrically as `2 * OutputResistance` from `OUT` to `VDD` and from `OUT` to `VEE`.
 - **Rail Headroom Clamping & Split Branches:** $I_{\text{gm}}$ splits smoothly into non-negative sourcing (`VDD` to `OUT`) and sinking (`OUT` to `VEE`) branches satisfying $`I_{\text{src}} - I_{\text{snk}} = I_{\text{gm}}`$ identically. Smooth `tanh` clamps (offset `0.10 V`, width `0.03 V`) throttle sourcing above `VDD - Headroom` and sinking below `VEE + Headroom`.
 - **Newton Step Limiting:** Custom `Limit()` clamping limits upward steps on `I_ABC` to `0.2 V` per iteration above its turn-on region and pulls large `OUT` jumps back inside the headroom clamp knee.
-- **Supported Analyses:** Operating Point, DC Sweep, AC Sweep, Transient, Noise (noiseless default), Harmonic Balance, and Pole-Zero.
-- **Omitted:** Intrinsic high-frequency pole / slew-rate capacitance, self-heating, supply-noise/offset/quiescent-current thermal drift, and broadband semiconductor noise.
+- **Supported Analyses:** Operating Point, DC Sweep, AC Sweep, Transient, Noise (noiseless by default; opt-in broadband input-referred noise via `NoiseDensityVPerSqrtHz`), Harmonic Balance, and Pole-Zero.
+- **Omitted:** Intrinsic high-frequency pole / slew-rate capacitance, self-heating, supply-noise/offset/quiescent-current thermal drift, `1/f` flicker noise, and stochastic transient/WAV noise injection.
 
 ## Input Offset & Bias Currents
 
@@ -54,6 +54,21 @@ I_{B+} = g_{\text{sup}}\left(I_B + \tfrac{1}{2} I_{\text{OS}}\right), \qquad I_{
 | `CA3080` max bound (`FN475`) | `5 mV` | `5 uA` | `0.6 uA` |
 | `LM13700` typical (`SNOSBW2`) | `0.4 mV` | `0.4 uA` | `0.1 uA` |
 | `LM13700` max bound (`SNOSBW2`) | `4 mV` | `5 uA` | `0.5 uA` |
+
+## Intrinsic Noise (Small-Signal Noise Analysis)
+
+Optional broadband input-referred noise defaults to `0` on every built-in preset so legacy noise analyses remain bit-for-bit unchanged:
+
+- **`NoiseDensityVPerSqrtHz` (`NOISE`, JSON `"noise_density"`, units `V/sqrt(Hz)`):** Input-referred broadband voltage noise density calibrated at reference bias current $`I_{\text{ABC,ref}} = 500\text{ uA}`$ (matching TI `SNOSBW2` / Intersil `FN475`).
+- **Bias scaling (shot-noise physics):** At active bias current $`I_{\text{abc,act}}`$ and effective differential transconductance $`g_{m,\text{eff}} = g_{m,\text{src}} - g_{m,\text{snk}}`$, the equivalent output noise current PSD injected symmetrically to `VDD`/`VEE` is:
+
+```math
+S_{i,\text{out}} = \left(e_{n,\text{ref}}\,g_{m,\text{eff}}\right)^2 \frac{I_{\text{ABC,ref}}}{I_{\text{abc,act}}}
+```
+
+  so input-referred noise scales as $`e_n(I_{\text{ABC}}) = e_{n,\text{ref}}\sqrt{I_{\text{ABC,ref}} / I_{\text{abc,act}}}`$. An unpowered or rail-clamped OTA contributes zero noise.
+- **No double counting:** External resistor thermal noise continues to be modeled solely by `ResistorDevice`, and the OTA reports its own separate `NoiseContribution` entry under its reference designator when `NoiseDensityVPerSqrtHz > 0`.
+- **Deterministic transient audio unchanged:** Small-signal AC noise analysis (`RunNoise`) is strictly frequency-domain. Setting `NoiseDensityVPerSqrtHz` never adds stochastic noise to transient simulations or exported WAV renders.
 
 ## Bandwidth & Parasitic Capacitances
 

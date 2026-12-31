@@ -292,3 +292,67 @@ TEST_CASE("Dyna Comp balance trim responds to native OTA input offset and bias c
     CHECK(out_trim_low < out_nom);
     CHECK(out_trim_high > out_nom);
 }
+
+TEST_CASE("Dyna Comp noise analysis reports calibrated CA3080 contribution without changing transient audio",
+          "[ota][noise]") {
+    const TestSupport::NodalysInUse nodalys_in_use;
+    auto build_with_noise = [](const double noise_density) {
+        TestSupport::DynaCompFixtureConfig config{};
+        config.OtaModel = "CA3080";
+        config.StopTime = 2.0e-3;
+        config.TimeStep = 50.0e-6;
+        TestSupport::DynaCompFixtureCircuit fixture = TestSupport::BuildDynaCompFixture(config);
+        for (const std::unique_ptr<Core::Component> &part : fixture.Components) {
+            if (part->GetName() == "U1") {
+                auto &ota = static_cast<Core::Ota &>(*part);
+                Core::OtaParameters params = ota.GetParameters();
+                params.NoiseDensityVPerSqrtHz = noise_density;
+                ota.SetCustomParameters(params);
+                break;
+            }
+        }
+        return fixture;
+    };
+
+    const TestSupport::DynaCompFixtureCircuit base = build_with_noise(0.0);
+    const TestSupport::DynaCompFixtureCircuit noisy = build_with_noise(20.0e-9);
+    const Core::NoiseSettings noise_settings{
+        .OutputNode = TestSupport::DynaCompNodes::FX_OUT,
+        .InputSource = "Vin1",
+        .StartFrequency = 20.0,
+        .StopFrequency = 20.0e3,
+        .PointsPerDecade = 20,
+    };
+
+    const Core::NoiseRun run_base = Core::RunNoise(base.Circuit, noise_settings);
+    const Core::NoiseRun run_noisy = Core::RunNoise(noisy.Circuit, noise_settings);
+    REQUIRE(run_base.Result.has_value());
+    REQUIRE(run_noisy.Result.has_value());
+
+    const auto find_u1 = [](const Core::Noise &n) -> const Core::NoiseContribution * {
+        for (const Core::NoiseContribution &c : n.Contributions) {
+            if (c.Name == "U1") {
+                return &c;
+            }
+        }
+        return nullptr;
+    };
+    CHECK(find_u1(*run_base.Result) == nullptr);
+    const Core::NoiseContribution *u1 = find_u1(*run_noisy.Result);
+    REQUIRE(u1 != nullptr);
+    // Matches #414 Study 2 projection (~16.54 uV rms at FX_OUT for 20 nV/rtHz @ 500 uA, I_ABC ~ 27.6 uA).
+    CHECK_THAT(u1->OutputTotal * 1.0e6, WithinAbs(16.54, 1.5));
+    CHECK(run_noisy.Result->OutputTotal > run_base.Result->OutputTotal);
+
+    const Core::TransientSettings tran_settings{.StopTime = 2.0e-3, .TimeStep = 50.0e-6};
+    const Core::TransientRun tran_base = Core::RunTransient(base.Circuit, tran_settings);
+    const Core::TransientRun tran_noisy = Core::RunTransient(noisy.Circuit, tran_settings);
+    REQUIRE(tran_base.Result.has_value());
+    REQUIRE(tran_noisy.Result.has_value());
+    REQUIRE(tran_base.Result->NodeVoltages[TestSupport::DynaCompNodes::FX_OUT].size()
+            == tran_noisy.Result->NodeVoltages[TestSupport::DynaCompNodes::FX_OUT].size());
+    for (std::size_t i = 0; i < tran_base.Result->NodeVoltages[TestSupport::DynaCompNodes::FX_OUT].size(); ++i) {
+        CHECK_THAT(tran_noisy.Result->NodeVoltages[TestSupport::DynaCompNodes::FX_OUT][i],
+                   WithinAbs(tran_base.Result->NodeVoltages[TestSupport::DynaCompNodes::FX_OUT][i], 0.0));
+    }
+}

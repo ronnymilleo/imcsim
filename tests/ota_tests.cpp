@@ -504,3 +504,58 @@ TEST_CASE("OTA input offset and bias currents validate, convert, export netlist,
     CHECK(netlist.find("IB=2u") != std::string::npos);
     CHECK(netlist.find("IOS=100n") != std::string::npos);
 }
+
+TEST_CASE("OTA noise density validates, converts, exports netlist, and round-trips JSON", "[ota][noise]") {
+    Core::OtaParameters params = Core::FindOtaModel(Core::ComponentType::OTA, "CA3080")->Parameters;
+    CHECK(params.NoiseDensityVPerSqrtHz == 0.0);
+    CHECK(Core::Ota::IsValidParameters(params));
+
+    for (const double bad :
+         {-1.0e-9, std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity()}) {
+        params.NoiseDensityVPerSqrtHz = bad;
+        CHECK_FALSE(Core::Ota::IsValidParameters(params));
+    }
+    params.NoiseDensityVPerSqrtHz = 20.0e-9;
+    CHECK(Core::Ota::IsValidParameters(params));
+
+    const Nodalys::OtaParameters nodalys_params = Core::ToNodalysOtaParameters(params);
+    CHECK_THAT(nodalys_params.NoiseDensityVPerSqrtHz, WithinAbs(20.0e-9, 1.0e-18));
+
+    std::vector<std::unique_ptr<GUI::UIElement>> elements;
+    elements.push_back(GUI::CreateElement(Core::ComponentType::OTA, {0, 0}, GUI::Rotation::R0));
+    elements.back()->GetComponent().SetName("U1");
+    auto &ota = static_cast<Core::Ota &>(elements.back()->GetComponent());
+    ota.SetCustomParameters(params);
+    const std::string saved = GUI::SaveSchematic(elements, {}, {}, {});
+    CHECK(saved.find("\"noise_density\"") != std::string::npos);
+
+    const GUI::LoadedSchematic loaded = LoadOrFail(saved);
+    REQUIRE(loaded.Elements.size() == 1);
+    const auto &reloaded = static_cast<const Core::Ota &>(loaded.Elements[0]->GetComponent());
+    CHECK_THAT(reloaded.GetParameters().NoiseDensityVPerSqrtHz, WithinAbs(20.0e-9, 1.0e-18));
+
+    // Legacy JSON omitting noise_density defaults to 0.0.
+    std::string legacy = saved;
+    const std::size_t pos = legacy.find("\"noise_density\"");
+    REQUIRE(pos != std::string::npos);
+    const std::size_t line_start = legacy.rfind('\n', pos);
+    const std::size_t line_end = legacy.find('\n', pos);
+    REQUIRE(line_start != std::string::npos);
+    REQUIRE(line_end != std::string::npos);
+    legacy.erase(line_start, line_end - line_start);
+    const std::size_t last_comma = legacy.rfind(",\n      }");
+    if (last_comma != std::string::npos) {
+        legacy.erase(last_comma, 1);
+    }
+    const GUI::LoadedSchematic loaded_legacy = LoadOrFail(legacy);
+    REQUIRE(loaded_legacy.Elements.size() == 1);
+    const auto &reloaded_legacy = static_cast<const Core::Ota &>(loaded_legacy.Elements[0]->GetComponent());
+    CHECK(reloaded_legacy.GetParameters().NoiseDensityVPerSqrtHz == 0.0);
+
+    Core::Circuit circuit;
+    Core::Ground gnd;
+    circuit.Add(ota, {1, 2, 3, 4, 5, 6});
+    circuit.Add(gnd, {0});
+    const std::string netlist = circuit.ToSpiceNetlist();
+    CHECK(netlist.find("NOISE=20n") != std::string::npos);
+}

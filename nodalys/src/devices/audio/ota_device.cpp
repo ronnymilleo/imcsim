@@ -49,6 +49,15 @@ struct OtaBranchLinearization {
     double GClamp = 0.0;
 };
 
+/**
+ * @struct  OtaOutputPair
+ * @brief   Linearized sourcing and sinking output branches for one OTA operating point.
+ */
+struct OtaOutputPair {
+    OtaBranchLinearization Src;
+    OtaBranchLinearization Snk;
+};
+
 void StampControlledCurrent(MnaSystem &sys,
                             const int out_pos,
                             const int out_neg,
@@ -107,6 +116,15 @@ BuildOutputBranch(const OtaGmDeriv &gm, const double part, const double part_der
             .GmBias = clamp.Value * part_deriv * gm.GmBias,
             .GmSup = clamp.Value * part_deriv * gm.GmSup,
             .GClamp = clamp.Deriv * part};
+}
+
+OtaOutputPair
+EvaluateOutputBranches(const OtaGmDeriv &gm, const double v_vdd_out, const double v_out_vee, const double headroom) {
+    const OtaSplitCurrent split = SplitOtaSignedCurrent(gm.Current);
+    const OtaScalarDeriv clamp_pos = EvaluateOtaClamp(v_vdd_out - headroom);
+    const OtaScalarDeriv clamp_neg = EvaluateOtaClamp(v_out_vee - headroom);
+    return {.Src = BuildOutputBranch(gm, split.Pos, split.PosDeriv, clamp_pos),
+            .Snk = BuildOutputBranch(gm, split.Neg, split.NegDeriv, clamp_neg)};
 }
 
 bool LimitBiasStep(std::vector<double> &x_new,
@@ -324,6 +342,34 @@ std::complex<double> OtaDevice::AcTerminalCurrent(const int terminal,
 }
 
 /**
+ * @brief   Returns the output noise variance contribution (V^2/Hz) of the OTA at one operating point.
+ * @details Scales the calibrated input-referred noise density at `I_ABC = 500 uA` by `sqrt(I_ref / I_abc_act)` to
+ *          follow differential-pair shot-noise physics, and injects the resulting output noise current symmetrically
+ *          between `OUT` and the supply rails (`VDD`, `VEE`). Returns `0.0` when `NoiseDensityVPerSqrtHz <= 0`.
+ * @param[in] x_dc          DC operating-point solution vector.
+ * @param[in] adjoint       Complex adjoint solution vector mapping branch currents to the output node.
+ * @param[in] frequency_hz  Frequency in Hertz (unused; broadband white noise model).
+ * @return  Noise variance contribution at the output node in V^2/Hz.
+ */
+double OtaDevice::OutputNoiseVariance(const std::vector<double> &x_dc,
+                                      const std::vector<std::complex<double>> &adjoint,
+                                      const double /*frequency_hz*/) const {
+    if (m_Params.NoiseDensityVPerSqrtHz <= 0.0) {
+        return 0.0;
+    }
+    const Evaluation eval = Evaluate(x_dc);
+    const double gm_eff = eval.Src.GmIn - eval.Snk.GmIn;
+    if (eval.ActiveBiasCurrent <= 0.0 || gm_eff <= 0.0) {
+        return 0.0;
+    }
+    const double i_n_eff = m_Params.NoiseDensityVPerSqrtHz * gm_eff;
+    const double s_i_out = (i_n_eff * i_n_eff) * (OTA_NOISE_REF_BIAS_AMPS / eval.ActiveBiasCurrent);
+    const std::complex<double> transfer =
+        0.5 * (AcBranchVoltage(adjoint, m_OutNode, m_VddNode) + AcBranchVoltage(adjoint, m_OutNode, m_VeeNode));
+    return s_i_out * std::norm(transfer);
+}
+
+/**
  * @brief   Moves the OTA's transconductance factor and `I_ABC` bias mirror drop to the run temperature.
  * @details Recomputes from the immutable nominal parameters on every call so repeated temperature sweeps never
  *          compound scaling. At nominal temperature (`IsNominal(thermal)`), exact baseline values are restored.
@@ -393,12 +439,7 @@ OtaDevice::Evaluation OtaDevice::Evaluate(const std::vector<double> &x) const {
                                                               supply_gate);
     const double i_b_pos = m_Params.InputBiasCurrent + 0.5 * m_Params.InputOffsetCurrent;
     const double i_b_neg = m_Params.InputBiasCurrent - 0.5 * m_Params.InputOffsetCurrent;
-    const OtaSplitCurrent split = SplitOtaSignedCurrent(gm.Current);
-    const OtaScalarDeriv clamp_pos = EvaluateOtaClamp(v_vdd_out - m_Params.Headroom);
-    const OtaScalarDeriv clamp_neg = EvaluateOtaClamp(v_out_vee - m_Params.Headroom);
-
-    const OtaBranchLinearization src = BuildOutputBranch(gm, split.Pos, split.PosDeriv, clamp_pos);
-    const OtaBranchLinearization snk = BuildOutputBranch(gm, split.Neg, split.NegDeriv, clamp_neg);
+    const OtaOutputPair out = EvaluateOutputBranches(gm, v_vdd_out, v_out_vee, m_Params.Headroom);
     return {.SupplyCurrent = total_supply * supply_gate.Value,
             .SupplyConductance = total_supply * supply_gate.Deriv,
             .BiasPinCurrent = bias.PinCurrent,
@@ -410,8 +451,9 @@ OtaDevice::Evaluation OtaDevice::Evaluate(const std::vector<double> &x) const {
             .BiasPosGmSup = i_b_pos * supply_gate.Deriv,
             .BiasNegCurrent = i_b_neg * supply_gate.Value,
             .BiasNegGmSup = i_b_neg * supply_gate.Deriv,
-            .Src = {src.Current, src.GmIn, src.GmBias, src.GmSup, src.GClamp},
-            .Snk = {snk.Current, snk.GmIn, snk.GmBias, snk.GmSup, snk.GClamp}};
+            .ActiveBiasCurrent = bias.ActiveCurrent,
+            .Src = {out.Src.Current, out.Src.GmIn, out.Src.GmBias, out.Src.GmSup, out.Src.GClamp},
+            .Snk = {out.Snk.Current, out.Snk.GmIn, out.Snk.GmBias, out.Snk.GmSup, out.Snk.GClamp}};
 }
 
 } // namespace Nodalys

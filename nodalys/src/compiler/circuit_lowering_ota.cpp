@@ -127,6 +127,9 @@ std::optional<std::string> CheckOtaInputErrors(const OtaSpec &spec) {
         return std::format("{}: cannot combine legacy LinearizingDiodes approximation with explicit DiodeBiasCurrent",
                            spec.Name);
     }
+    if (!IsFiniteNonNegative(p.NoiseDensityVPerSqrtHz)) {
+        return std::format("{}: OTA input-referred noise density must be finite and non-negative", spec.Name);
+    }
     return std::nullopt;
 }
 
@@ -187,6 +190,17 @@ void AddOtaParasiticCapacitors(CircuitCompiler &compiler,
     }
 }
 
+OtaPinTerms MakeOtaPinTerms(Device *ota) {
+    return {
+        .InPos = {{.Element = ota, .Terminal = 0}},
+        .InNeg = {{.Element = ota, .Terminal = 1}},
+        .Iabc = {{.Element = ota, .Terminal = 2}},
+        .Vdd = {{.Element = ota, .Terminal = 3}},
+        .Vee = {{.Element = ota, .Terminal = 4}},
+        .Out = {{.Element = ota, .Terminal = 5}},
+    };
+}
+
 } // namespace
 
 void CircuitCompiler::Lower(const OtaBufferSpec &spec) {
@@ -233,14 +247,7 @@ void CircuitCompiler::Lower(const OtaSpec &spec) {
                                                         nodes.Vee,
                                                         nodes.Out,
                                                         spec.Params));
-    OtaPinTerms terms{
-        .InPos = {{.Element = ota, .Terminal = 0}},
-        .InNeg = {{.Element = ota, .Terminal = 1}},
-        .Iabc = {{.Element = ota, .Terminal = 2}},
-        .Vdd = {{.Element = ota, .Terminal = 3}},
-        .Vee = {{.Element = ota, .Terminal = 4}},
-        .Out = {{.Element = ota, .Terminal = 5}},
-    };
+    OtaPinTerms terms = MakeOtaPinTerms(ota);
     AddOtaParasiticCapacitors(*this, nodes, spec.Params, terms);
 
     RegisterElementAlias(spec.Name, ota);
@@ -250,6 +257,7 @@ void CircuitCompiler::Lower(const OtaSpec &spec) {
     AddCurrentReadout(spec.Name + ".VDD", std::move(terms.Vdd));
     AddCurrentReadout(spec.Name + ".VEE", std::move(terms.Vee));
     AddCurrentReadout(spec.Name + ".OUT", std::move(terms.Out));
+    AddNoiseGroup(spec.Name, {ota});
 }
 
 } // namespace Nodalys
