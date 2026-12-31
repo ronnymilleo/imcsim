@@ -222,8 +222,8 @@ def _make_pair_id(index: int, label: str, performance: str) -> str:
 # =============================================================================
 
 
-def parse_wav_bytes(data: bytes) -> WavAudio:
-    """Decode uncompressed mono or stereo PCM16 or IEEE float32 RIFF/WAVE bytes."""
+def _extract_riff_chunks(data: bytes) -> tuple[bytes, bytes]:
+    """Validate the RIFF/WAVE container and return its 'fmt ' and 'data' chunk payloads."""
     if len(data) < 12 or data[0:4] != b"RIFF" or data[8:12] != b"WAVE":
         raise ValueError("Invalid WAV header: expected RIFF/WAVE container.")
 
@@ -256,7 +256,11 @@ def parse_wav_bytes(data: bytes) -> WavAudio:
         raise ValueError("WAV file is missing a valid 'fmt ' chunk.")
     if audio_chunk is None:
         raise ValueError("WAV file is missing a 'data' chunk.")
+    return fmt_chunk, audio_chunk
 
+
+def _parse_wav_format(fmt_chunk: bytes) -> tuple[int, int, int, bool]:
+    """Validate a RIFF 'fmt ' chunk and return (num_channels, sample_rate, block_align, is_pcm16)."""
     format_tag, num_channels, sample_rate, _byte_rate, block_align, bits_per_sample = struct.unpack_from(
         "<HHIIHH", fmt_chunk, 0
     )
@@ -273,10 +277,16 @@ def parse_wav_bytes(data: bytes) -> WavAudio:
             "only uncompressed PCM16 and IEEE float32 are supported."
         )
 
-    bytes_per_sample = bits_per_sample // 8
-    expected_block_align = num_channels * bytes_per_sample
+    expected_block_align = num_channels * (bits_per_sample // 8)
     if block_align != expected_block_align:
         raise ValueError(f"Invalid WAV block alignment {block_align}: expected {expected_block_align}.")
+    return num_channels, sample_rate, block_align, is_pcm16
+
+
+def _decode_wav_samples(
+    audio_chunk: bytes, num_channels: int, block_align: int, is_pcm16: bool
+) -> tuple[list[float], ...]:
+    """Decode interleaved PCM16 or finite IEEE float32 sample bytes into per-channel float lists."""
     if len(audio_chunk) % block_align != 0:
         raise ValueError("Truncated WAV audio data: byte length is not a multiple of block alignment.")
 
@@ -294,7 +304,14 @@ def parse_wav_bytes(data: bytes) -> WavAudio:
             if not math.isfinite(sample):
                 raise ValueError("WAV file contains non-finite IEEE float32 samples.")
 
-    channels = tuple(scaled[ch::num_channels] for ch in range(num_channels))
+    return tuple(scaled[ch::num_channels] for ch in range(num_channels))
+
+
+def parse_wav_bytes(data: bytes) -> WavAudio:
+    """Decode uncompressed mono or stereo PCM16 or IEEE float32 RIFF/WAVE bytes."""
+    fmt_chunk, audio_chunk = _extract_riff_chunks(data)
+    num_channels, sample_rate, block_align, is_pcm16 = _parse_wav_format(fmt_chunk)
+    channels = _decode_wav_samples(audio_chunk, num_channels, block_align, is_pcm16)
     return WavAudio(sample_rate=sample_rate, channels=channels)
 
 
