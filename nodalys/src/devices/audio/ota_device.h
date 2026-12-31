@@ -44,6 +44,15 @@ public:
     [[nodiscard]] std::unique_ptr<Device> Clone() const override;
 
 private:
+    /// Linearized current and partial derivatives for one sourcing or sinking output branch.
+    struct OutputBranch {
+        double Current = 0.0;
+        double GmIn = 0.0;
+        double GmBias = 0.0;
+        double GmSup = 0.0;
+        double GClamp = 0.0;
+    };
+
     /// Evaluated branch currents and exact partial derivatives at one operating point.
     struct Evaluation {
         double SupplyCurrent = 0.0;
@@ -53,18 +62,11 @@ private:
         double BiasPinConductance = 0.0;
 
         double InputCurrent = 0.0;
+        double InputConductance = 0.0;
+        double InputGmSup = 0.0;
 
-        double SrcCurrent = 0.0;
-        double SrcGmIn = 0.0;
-        double SrcGmBias = 0.0;
-        double SrcGmSup = 0.0;
-        double SrcGClamp = 0.0;
-
-        double SnkCurrent = 0.0;
-        double SnkGmIn = 0.0;
-        double SnkGmBias = 0.0;
-        double SnkGmSup = 0.0;
-        double SnkGClamp = 0.0;
+        OutputBranch Src;
+        OutputBranch Snk;
     };
 
     int m_InPosNode;

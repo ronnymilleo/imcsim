@@ -214,6 +214,7 @@ constexpr auto OTA_FIELDS = std::to_array<ParameterField<Core::OtaParameters>>({
     {"Bias drop TC", &Core::OtaParameters::BiasPinDropTempco, "V/K"},
     {"Cin", &Core::OtaParameters::InputCapacitance, "F"},
     {"Cout", &Core::OtaParameters::OutputCapacitance, "F"},
+    {"Diode bias (ID)", &Core::OtaParameters::DiodeBiasCurrent, "A"},
 });
 
 constexpr auto OTA_BUFFER_FIELDS = std::to_array<ParameterField<Core::OtaBufferParameters>>({
@@ -898,10 +899,21 @@ void DrawOta(Core::Ota &ota, ModelFields &fields, Schematic &schematic) {
     if (DrawModelChoice(ota, Core::GetOtaModels(), Core::CUSTOM_OTA_MODEL_NAME, OTA_FIELDS, fields.Ota)) {
         schematic.MarkModified();
     }
+    const bool has_explicit_diode_bias = ota.GetParameters().DiodeBiasCurrent > 0.0;
+    if (has_explicit_diode_bias && ota.HasLinearizingDiodes()) {
+        ota.SetLinearizingDiodes(false);
+        schematic.MarkModified();
+    }
     bool has_diodes = ota.HasLinearizingDiodes();
+    ImGui::BeginDisabled(has_explicit_diode_bias);
     if (ImGui::Checkbox("Linearizing diodes (~3x input range)", &has_diodes)) {
         ota.SetLinearizingDiodes(has_diodes);
         schematic.MarkModified();
+    }
+    ImGui::EndDisabled();
+    if (has_explicit_diode_bias) {
+        ImGui::TextDisabled("Explicit LM13700 diode bias active (I_D = %.3g mA); legacy /3 disabled",
+                            ota.GetParameters().DiodeBiasCurrent * 1.0e3);
     }
     ImGui::TextDisabled("gm = %.1f * Iabc (or /3 with linearizing diodes); Nodalys only",
                         ota.GetParameters().TransconductancePerAmp);

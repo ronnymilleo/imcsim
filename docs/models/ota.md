@@ -20,11 +20,13 @@ I_{\text{pin}} = \frac{V_T}{R_{\text{bias}}}\ln\!\left(1 + \exp\!\left(\frac{v_{
 ```
 
 - **Bias Saturation & Active Current:** Up to `90%` of `MaxBiasCurrent`, active bias current tracks the pin current linearly; above that knee, a smooth `tanh` transition (width `10%` of `MaxBiasCurrent`) caps $`I_{\text{abc,act}}`$ before multiplying by $g_{\text{sup}}$.
-- **Differential Transconductance & Linearizing Diodes:** With `LinearizingDiodes` disabled, the effective proportionality factor is $`k_{\text{gm}} = \text{TransconductancePerAmp}`$ (`19.2 1/V`, giving $`g_m = 19.2\,I_{\text{ABC}}`$ near $v_d = 0$). Enabling `LinearizingDiodes` keeps the selected built-in model (such as `LM13700`) and divides $k_{\text{gm}}$ by `3.0` (`~3x` wider linear differential input range):
+- **Differential Transconductance & Linearizing Diodes:** With `LinearizingDiodes` disabled, the effective proportionality factor is $`k_{\text{gm}} = \text{TransconductancePerAmp}`$ (`19.2 1/V`, giving $`g_m = 19.2\,I_{\text{ABC}}`$ near $v_d = 0$). Enabling `LinearizingDiodes` (when `DiodeBiasCurrent == 0`) keeps the selected built-in model (such as `LM13700`) and divides $k_{\text{gm}}$ by `3.0` (`~3x` wider linear differential input range):
 
 ```math
 I_{\text{gm}} = I_{\text{abc,act}}\,\tanh\!\left(k_{\text{gm}}\,v_d\right)
 ```
+
+- **Explicit `LM13700` Linearizing Diode Bias (`DiodeBiasCurrent`, units `A`):** Optional per-diode bias current $`I_D \in [0, 1\text{ mA}]`$ (matching the `2 mA` common-anode pin rating in TI `SNOSBW2`) on the existing six-terminal `OTA` (`Option A`). When $I_D > 0$, it models the physical differential diode bridge in parallel with `InputResistance` as $`I_{\text{diode}} = I_D\,\tanh(k_{\text{gm}}\,v_d)`$ (small-signal input resistance $`r_d = 1 / (k_{\text{gm}} I_D)`$, scaled automatically with temperature via $`k_{\text{gm}}(T)`$) and folds the $2 I_D$ common-anode return current into the supply rails (`VDD` to `VEE`, gated by $g_{\text{sup}}$). Under stiff voltage drive ($R_s = 0$), the bridge provides zero linearization; with finite series resistance $R_s$, linear headroom scales with $I_D R_s$. Combining `DiodeBiasCurrent > 0` with legacy `LinearizingDiodes = true` is rejected explicitly. `CA3080` and `CA3094` presets keep `DiodeBiasCurrent = 0`.
 
 - **Input & Output Impedances:** Differential resistance `InputResistance` connects `IN+` to `IN-`. Output resistance `OutputResistance` is split symmetrically as `2 * OutputResistance` from `OUT` to `VDD` and from `OUT` to `VEE`.
 - **Rail Headroom Clamping & Split Branches:** $I_{\text{gm}}$ splits smoothly into non-negative sourcing (`VDD` to `OUT`) and sinking (`OUT` to `VEE`) branches satisfying $`I_{\text{src}} - I_{\text{snk}} = I_{\text{gm}}`$ identically. Smooth `tanh` clamps (offset `0.10 V`, width `0.03 V`) throttle sourcing above `VDD - Headroom` and sinking below `VEE + Headroom`.

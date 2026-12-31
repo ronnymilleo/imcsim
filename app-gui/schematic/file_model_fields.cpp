@@ -222,6 +222,7 @@ constexpr auto OTA_KEYS = std::to_array<ParameterKey<Core::OtaParameters>>({
     {"vbias_tc", &Core::OtaParameters::BiasPinDropTempco},
     {"cin", &Core::OtaParameters::InputCapacitance},
     {"cout", &Core::OtaParameters::OutputCapacitance},
+    {"diode_bias_current", &Core::OtaParameters::DiodeBiasCurrent},
 });
 
 constexpr auto OTA_BUFFER_KEYS = std::to_array<ParameterKey<Core::OtaBufferParameters>>({

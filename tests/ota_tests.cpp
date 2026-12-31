@@ -384,3 +384,43 @@ TEST_CASE("OTA parasitic capacitances default to zero, validate, convert, and ro
     CHECK_THAT(reloaded.GetParameters().InputCapacitance, WithinAbs(4.0e-12, 1.0e-20));
     CHECK_THAT(reloaded.GetParameters().OutputCapacitance, WithinAbs(5.0e-12, 1.0e-20));
 }
+
+TEST_CASE("OTA DiodeBiasCurrent validates, excludes legacy flag, converts, exports netlist, and round-trips",
+          "[ota][linearization][diode_bias]") {
+    Core::OtaParameters params = Core::FindOtaModel(Core::ComponentType::OTA, "LM13700")->Parameters;
+    CHECK(params.DiodeBiasCurrent == 0.0);
+    CHECK(Core::Ota::IsValidParameters(params));
+
+    params.DiodeBiasCurrent = -1.0e-6;
+    CHECK_FALSE(Core::Ota::IsValidParameters(params));
+    params.DiodeBiasCurrent = 1.1e-3;
+    CHECK_FALSE(Core::Ota::IsValidParameters(params));
+    params.DiodeBiasCurrent = 500.0e-6;
+    params.LinearizingDiodes = true;
+    CHECK_FALSE(Core::Ota::IsValidParameters(params));
+    params.LinearizingDiodes = false;
+    CHECK(Core::Ota::IsValidParameters(params));
+
+    const Nodalys::OtaParameters nodalys_params = Core::ToNodalysOtaParameters(params);
+    CHECK_THAT(nodalys_params.DiodeBiasCurrent, WithinAbs(500.0e-6, 1.0e-12));
+
+    std::vector<std::unique_ptr<GUI::UIElement>> elements;
+    elements.push_back(GUI::CreateElement(Core::ComponentType::OTA, {0, 0}, GUI::Rotation::R0));
+    elements.back()->GetComponent().SetName("U1");
+    auto &ota = static_cast<Core::Ota &>(elements.back()->GetComponent());
+    ota.SetCustomParameters(params);
+    const std::string saved = GUI::SaveSchematic(elements, {}, {}, {});
+    CHECK(saved.find("\"diode_bias_current\"") != std::string::npos);
+
+    const GUI::LoadedSchematic loaded = LoadOrFail(saved);
+    REQUIRE(loaded.Elements.size() == 1);
+    const auto &reloaded = static_cast<const Core::Ota &>(loaded.Elements[0]->GetComponent());
+    CHECK_THAT(reloaded.GetParameters().DiodeBiasCurrent, WithinAbs(500.0e-6, 1.0e-12));
+
+    Core::Circuit circuit;
+    Core::Ground gnd;
+    circuit.Add(ota, {1, 2, 3, 4, 5, 6});
+    circuit.Add(gnd, {0});
+    const std::string netlist = circuit.ToSpiceNetlist();
+    CHECK(netlist.find("IDIODE=500u") != std::string::npos);
+}
