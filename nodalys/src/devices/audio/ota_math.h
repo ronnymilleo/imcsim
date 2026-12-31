@@ -23,6 +23,8 @@ inline constexpr double OTA_BIAS_SAT_WIDTH_FRACTION = 0.10;
 inline constexpr double OTA_LINEARIZING_DIODE_FACTOR = 3.0;
 /// Maximum per-diode linearizing bias current `I_D` (matches the 2 mA TI `SNOSBW2` pin rating), in Amperes.
 inline constexpr double OTA_MAX_DIODE_BIAS_CURRENT_AMPS = 1.0e-3;
+/// Reference bias current at which `NoiseDensityVPerSqrtHz` is calibrated (TI `SNOSBW2` / `FN475`), in Amperes.
+inline constexpr double OTA_NOISE_REF_BIAS_AMPS = 500.0e-6;
 /// Offset in Volts shifting the output headroom clamp knee so current reaches ~0.1% right at the headroom limit.
 inline constexpr double OTA_CLAMP_OFFSET_VOLTS = 0.10;
 /// Transition width in Volts for the smooth output rail headroom clamp.

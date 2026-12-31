@@ -36,6 +36,9 @@ public:
                                            const std::vector<double> &x_dc,
                                            const std::vector<std::complex<double>> &x_ac,
                                            double omega) const override;
+    double OutputNoiseVariance(const std::vector<double> &x_dc,
+                               const std::vector<std::complex<double>> &adjoint,
+                               double frequency_hz) const override;
     void SetTemperature(const ThermalConditions &thermal) override;
 
     // NonlinearDevice role
@@ -69,6 +72,8 @@ private:
         double BiasPosGmSup = 0.0;
         double BiasNegCurrent = 0.0;
         double BiasNegGmSup = 0.0;
+
+        double ActiveBiasCurrent = 0.0;
 
         OutputBranch Src;
         OutputBranch Snk;

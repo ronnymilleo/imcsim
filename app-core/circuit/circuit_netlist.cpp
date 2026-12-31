@@ -342,7 +342,7 @@ FormatOta(const Ota &ota, const std::vector<int> &nodes, std::vector<std::string
     const OtaParameters f = ota.GetEffectiveParameters();
     AddModelLine(GetOtaSubcircuitName(), FormatOtaSubcircuit(), model_names, models);
     return std::format("X-{} {} {} {} {} {} {} {} GMK={} VBIAS={} RBIAS={} IABCMAX={} RIN={} ROUT={} VHR={} IQ={} "
-                       "VBIASTC={} CIN={} COUT={} IDIODE={} VOS={} IB={} IOS={} LINDIODES={}\n",
+                       "VBIASTC={} CIN={} COUT={} IDIODE={} VOS={} IB={} IOS={} NOISE={} LINDIODES={}\n",
                        ota.GetName(),
                        nodes[0],
                        nodes[1],
@@ -366,6 +366,7 @@ FormatOta(const Ota &ota, const std::vector<int> &nodes, std::vector<std::string
                        FormatSpiceValue(f.InputOffsetVoltage),
                        FormatSpiceValue(f.InputBiasCurrent),
                        FormatSpiceValue(f.InputOffsetCurrent),
+                       FormatSpiceValue(f.NoiseDensityVPerSqrtHz),
                        f.LinearizingDiodes ? 1 : 0);
 }
 

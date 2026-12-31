@@ -218,6 +218,7 @@ constexpr auto OTA_FIELDS = std::to_array<ParameterField<Core::OtaParameters>>({
     {"VOS", &Core::OtaParameters::InputOffsetVoltage, "V"},
     {"IB", &Core::OtaParameters::InputBiasCurrent, "A"},
     {"IOS", &Core::OtaParameters::InputOffsetCurrent, "A"},
+    {"Noise density", &Core::OtaParameters::NoiseDensityVPerSqrtHz, "V/sqrt(Hz)"},
 });
 
 constexpr auto OTA_BUFFER_FIELDS = std::to_array<ParameterField<Core::OtaBufferParameters>>({

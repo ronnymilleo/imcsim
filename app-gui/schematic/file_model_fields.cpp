@@ -226,6 +226,7 @@ constexpr auto OTA_KEYS = std::to_array<ParameterKey<Core::OtaParameters>>({
     {"vos", &Core::OtaParameters::InputOffsetVoltage},
     {"ib", &Core::OtaParameters::InputBiasCurrent},
     {"ios", &Core::OtaParameters::InputOffsetCurrent},
+    {"noise_density", &Core::OtaParameters::NoiseDensityVPerSqrtHz},
 });
 
 constexpr auto OTA_BUFFER_KEYS = std::to_array<ParameterKey<Core::OtaBufferParameters>>({

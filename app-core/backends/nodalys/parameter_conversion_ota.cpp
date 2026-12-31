@@ -30,6 +30,7 @@ Nodalys::OtaParameters ToNodalysOtaParameters(const OtaParameters &parameters) {
         .InputOffsetVoltage = parameters.InputOffsetVoltage,
         .InputBiasCurrent = parameters.InputBiasCurrent,
         .InputOffsetCurrent = parameters.InputOffsetCurrent,
+        .NoiseDensityVPerSqrtHz = parameters.NoiseDensityVPerSqrtHz,
         .LinearizingDiodes = parameters.LinearizingDiodes,
     };
 }

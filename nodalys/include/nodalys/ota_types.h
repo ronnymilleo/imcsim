@@ -34,6 +34,7 @@ struct OtaParameters {
     double InputOffsetVoltage = 0.0;      ///< Differential input offset voltage `V_OS` (`v_d_eff = v_d + V_OS`), in V.
     double InputBiasCurrent = 0.0;        ///< Common-mode input bias current `I_B` entering `IN+`/`IN-` to `VEE`, in A.
     double InputOffsetCurrent = 0.0;      ///< Differential input offset current `I_OS = I_B+ - I_B-`, in A.
+    double NoiseDensityVPerSqrtHz = 0.0;  ///< Input-referred noise at `I_ABC = 500 uA`, in V/sqrt(Hz) (0 disables).
     bool LinearizingDiodes = false;       ///< True when input linearizing diodes are enabled (~3x wider linear range).
 
     /**
