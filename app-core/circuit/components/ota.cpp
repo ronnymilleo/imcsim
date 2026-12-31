@@ -16,6 +16,9 @@ namespace Core {
 
 namespace {
 
+/// Maximum per-diode linearizing bias current `I_D` (matches the 2 mA TI `SNOSBW2` pin rating), in Amperes.
+constexpr double MAX_DIODE_BIAS_CURRENT_AMPS = 1.0e-3;
+
 bool IsPositive(const double value) {
     return std::isfinite(value) && value > 0.0;
 }
@@ -131,9 +134,12 @@ bool Ota::IsValidParameters(const OtaParameters &parameters) {
         parameters.SupplyCurrent,
         parameters.InputCapacitance,
         parameters.OutputCapacitance,
+        parameters.DiodeBiasCurrent,
     };
+    const bool valid_diode_bias = parameters.DiodeBiasCurrent <= MAX_DIODE_BIAS_CURRENT_AMPS
+                               && !(parameters.DiodeBiasCurrent > 0.0 && parameters.LinearizingDiodes);
     return std::ranges::all_of(positive_fields, IsPositive) && std::ranges::all_of(non_negative_fields, IsNonNegative)
-        && std::isfinite(parameters.BiasPinDropTempco);
+        && std::isfinite(parameters.BiasPinDropTempco) && valid_diode_bias;
 }
 
 /**
@@ -178,7 +184,7 @@ const char *GetOtaSubcircuitName() {
  */
 std::string FormatOtaSubcircuit() {
     return ".subckt imcsim_ota inp inn iabc vdd vee out params: GMK=19.2 VBIAS=1.2 RBIAS=100 IABCMAX=2m "
-           "RIN=100k ROUT=50Meg VHR=1.2 IQ=1.3m VBIASTC=0 CIN=0 COUT=0 LINDIODES=0\n"
+           "RIN=100k ROUT=50Meg VHR=1.2 IQ=1.3m VBIASTC=0 CIN=0 COUT=0 IDIODE=0 LINDIODES=0\n"
            "* Descriptive placeholder; simulated natively by Nodalys only.\n"
            "Rin inp inn {RIN}\n"
            "Rout1 out vdd {2*ROUT}\n"

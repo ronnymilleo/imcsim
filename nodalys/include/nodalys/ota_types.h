@@ -30,6 +30,7 @@ struct OtaParameters {
     double BiasPinDropTempco = 0.0;       ///< Linear temperature coefficient of `BiasPinDrop`, in V/K (0 disables).
     double InputCapacitance = 0.0;        ///< Optional differential input capacitance (`IN+` to `IN-`), in F.
     double OutputCapacitance = 0.0;       ///< Optional output capacitance (split to `VDD` and `VEE`), in F.
+    double DiodeBiasCurrent = 0.0;        ///< Optional per-diode linearizing bias `I_D` (LM13700), in A (0 disables).
     bool LinearizingDiodes = false;       ///< True when input linearizing diodes are enabled (~3x wider linear range).
 
     /**

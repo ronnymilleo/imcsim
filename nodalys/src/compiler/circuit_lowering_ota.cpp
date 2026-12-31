@@ -6,6 +6,7 @@
 #include "compiler/circuit_compiler.h"
 
 #include "devices/audio/ota_device.h"
+#include "devices/audio/ota_math.h"
 #include "devices/passive/passive_devices.h"
 #include "devices/semiconductors/bjt_device.h"
 #include <algorithm>
@@ -138,6 +139,13 @@ std::optional<std::string> CheckOta(const OtaSpec &spec) {
     }
     if (!std::isfinite(p.BiasPinDropTempco)) {
         return std::format("{}: OTA bias pin drop temperature coefficient must be finite", spec.Name);
+    }
+    if (!IsFiniteNonNegative(p.DiodeBiasCurrent) || p.DiodeBiasCurrent > OTA_MAX_DIODE_BIAS_CURRENT_AMPS) {
+        return std::format("{}: OTA diode bias current must be finite and between 0 and 1 mA per diode", spec.Name);
+    }
+    if (p.DiodeBiasCurrent > 0.0 && p.LinearizingDiodes) {
+        return std::format("{}: cannot combine legacy LinearizingDiodes approximation with explicit DiodeBiasCurrent",
+                           spec.Name);
     }
     return std::nullopt;
 }

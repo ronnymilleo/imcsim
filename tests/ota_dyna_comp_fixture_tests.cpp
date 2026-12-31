@@ -217,3 +217,30 @@ TEST_CASE("Dyna Comp fixture matches audio band with CA3080 parasitic capacitanc
         CHECK_THAT(cap_mag[i] - base_mag[i], WithinAbs(0.0, 0.05));
     }
 }
+
+TEST_CASE("Dyna Comp fixture converges with explicit LM13700 diode bias current", "[ota][linearization][diode_bias]") {
+    const TestSupport::NodalysInUse nodalys_in_use;
+    TestSupport::DynaCompFixtureConfig config{};
+    config.OtaModel = "LM13700";
+    const TestSupport::DynaCompFixtureCircuit fixture = TestSupport::BuildDynaCompFixture(config);
+    for (const std::unique_ptr<Core::Component> &part : fixture.Components) {
+        if (part->GetName() == "U1") {
+            auto &ota = static_cast<Core::Ota &>(*part);
+            Core::OtaParameters params = ota.GetParameters();
+            params.DiodeBiasCurrent = 500.0e-6;
+            params.LinearizingDiodes = false;
+            ota.SetCustomParameters(params);
+            break;
+        }
+    }
+    const Core::OperatingPointRun op = Core::RunOperatingPoint(fixture.Circuit);
+    REQUIRE(op.Result.has_value());
+    CHECK(std::isfinite(op.Result->NodeVoltages[TestSupport::DynaCompNodes::OTA_OUT]));
+
+    const Core::ACSweepRun ac =
+        Core::RunACSweep(fixture.Circuit, {.StartFrequency = 20.0, .StopFrequency = 20.0e3, .PointsPerDecade = 5});
+    REQUIRE(ac.Result.has_value());
+    for (const double mag : ac.Result->NodeMagnitudesDecibels[TestSupport::DynaCompNodes::FX_OUT]) {
+        CHECK(std::isfinite(mag));
+    }
+}
