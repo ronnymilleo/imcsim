@@ -13,7 +13,6 @@
 #include "analyses/common/analysis_preamble.h"
 #include "devices/sensitivity.h"
 #include "text/text_case.h"
-#include <format>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -21,19 +20,6 @@
 namespace Nodalys {
 
 namespace {
-
-std::optional<std::string> CheckOutputNodes(const CompiledCircuit &compiled, const SensitivityConfig &settings) {
-    if (settings.OutputPositiveNode < 0 || settings.OutputPositiveNode >= compiled.CircuitNodeCount) {
-        return std::format("The circuit has no output node {}", settings.OutputPositiveNode);
-    }
-    if (settings.OutputNegativeNode < 0 || settings.OutputNegativeNode >= compiled.CircuitNodeCount) {
-        return std::format("The circuit has no negative output node {}", settings.OutputNegativeNode);
-    }
-    if (settings.OutputPositiveNode == settings.OutputNegativeNode) {
-        return "Pick an output node; ground has no sensitivity";
-    }
-    return std::nullopt;
-}
 
 /**
  * @brief   The excitation of the adjoint system: +1 at the positive output node, -1 at the negative one.
@@ -105,7 +91,7 @@ std::expected<SensitivityResult, std::string> ComputeSensitivity(CompiledCircuit
                                                                  const SensitivityConfig &settings,
                                                                  const ConvergenceOptions &options,
                                                                  std::vector<DiagnosticMessage> *messages) {
-    if (const std::optional<std::string> refusal = CheckOutputNodes(compiled, settings)) {
+    if (const auto refusal = CheckOutputNodes(compiled, settings.OutputPositiveNode, settings.OutputNegativeNode)) {
         return std::unexpected(*refusal);
     }
     const std::expected<std::vector<double>, std::string> x_dc =

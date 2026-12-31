@@ -36,6 +36,7 @@ struct InputSource {
 
 // Checks
 [[nodiscard]] std::optional<std::string> CheckOutputNode(const CompiledCircuit &compiled, int node);
+[[nodiscard]] std::optional<std::string> CheckOutputNodes(const CompiledCircuit &compiled, int positive, int negative);
 
 // Input source
 [[nodiscard]] std::expected<Device *, std::string> FindSourceByName(const CompiledCircuit &compiled,

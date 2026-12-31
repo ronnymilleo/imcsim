@@ -59,6 +59,26 @@ std::optional<std::string> CheckOutputNode(const CompiledCircuit &compiled, cons
 }
 
 /**
+ * @brief   Checks a voltage output port whose positive or negative terminal may be ground.
+ * @param[in] compiled  Compiled circuit whose nodes are counted.
+ * @param[in] positive  Circuit node number of the positive terminal.
+ * @param[in] negative  Circuit node number of the negative terminal.
+ * @return  The refusal, or nothing for two distinct nodes of the circuit.
+ */
+std::optional<std::string> CheckOutputNodes(const CompiledCircuit &compiled, const int positive, const int negative) {
+    if (positive < 0 || positive >= compiled.CircuitNodeCount) {
+        return std::format("The circuit has no output node {}", positive);
+    }
+    if (negative < 0 || negative >= compiled.CircuitNodeCount) {
+        return std::format("The circuit has no negative output node {}", negative);
+    }
+    if (positive == negative) {
+        return "Choose two distinct output nodes";
+    }
+    return std::nullopt;
+}
+
+/**
  * @brief   Finds a source of the circuit by its name, in any case, as SPICE reads names.
  * @param[in] compiled  Compiled circuit with the sources by name.
  * @param[in] name      Name of the source.
