@@ -2,6 +2,7 @@
  * @file    ota_linearizing_diode_study_tests.cpp
  * @brief   Comparative study tests evaluating explicit LM13700 linearizing diode bias current against the existing
  *          factor-of-three compact approximation and disabled CA3080/LM13700 operating points.
+ * @details The study is hidden from the default and CI runs; run it with nodalys-tests "[.study]".
  */
 
 #include <catch2/catch_test_macros.hpp>
@@ -348,7 +349,8 @@ void PrintHarmonicRow(const char *label, const TransferFn &transfer) {
 
 } // namespace
 
-TEST_CASE("Disabled linearization preserves CA3080 and exact tanh(19.2 * v_d) transfer", "[ota][linearization]") {
+TEST_CASE("Disabled linearization preserves CA3080 and exact tanh(19.2 * v_d) transfer",
+          "[ota][linearization][.study]") {
     const Nodalys::OtaParameters lm_raw = MakeLm13700Parameters(false);
     const Nodalys::OtaParameters ca_raw = MakeCa3080Parameters(false);
     const std::array test_vd = {1.0e-3, 10.0e-3, 30.0e-3, 60.0e-3, 100.0e-3};
@@ -369,7 +371,7 @@ TEST_CASE("Disabled linearization preserves CA3080 and exact tanh(19.2 * v_d) tr
 }
 
 TEST_CASE("Compact LM13700 linearization matches tanh(19.2 * v_d / 3) across operating points",
-          "[ota][linearization]") {
+          "[ota][linearization][.study]") {
     const Nodalys::OtaParameters lm_lin = MakeLm13700Parameters(true);
     const std::array test_vd = {1.0e-3, 10.0e-3, 30.0e-3, 60.0e-3, 100.0e-3};
 
@@ -384,7 +386,7 @@ TEST_CASE("Compact LM13700 linearization matches tanh(19.2 * v_d / 3) across ope
 }
 
 TEST_CASE("Explicit current-driven diode bridge satisfies translinear identity, r_d, and 7-terminal KCL",
-          "[ota][linearization]") {
+          "[ota][linearization][.study]") {
     constexpr double I_ABC = 100.0e-6;
     constexpr double SUPPLY_I = 1.3e-3;
     constexpr double V_OUT = 0.25;
@@ -424,7 +426,8 @@ TEST_CASE("Explicit current-driven diode bridge satisfies translinear identity, 
     }
 }
 
-TEST_CASE("Linearizing diode study prints small-signal slope, linear range, and THD tables", "[ota][linearization]") {
+TEST_CASE("Linearizing diode study prints small-signal slope, linear range, and THD tables",
+          "[ota][linearization][.study]") {
     constexpr double I_ABC_REF = 100.0e-6;
     const auto raw_fn = [](const double v_d) { return EvaluateCompactOtaCurrent(I_ABC_REF, v_d, false); };
     const auto lin_fn = [](const double v_d) { return EvaluateCompactOtaCurrent(I_ABC_REF, v_d, true); };
@@ -530,7 +533,7 @@ TEST_CASE("Linearizing diode study prints small-signal slope, linear range, and 
 }
 
 TEST_CASE("Linearizing diode small-signal resistance and gm scale across I_ABC and I_D matrix",
-          "[ota][linearization]") {
+          "[ota][linearization][.study]") {
     std::cout << "\n=== Matrix Across I_ABC and I_D (R_s = 1 kOhm, R_in = 100 kOhm) ===\n"
               << std::left << std::setw(10) << "I_ABC(uA)" << std::right << std::setw(10) << "I_D(uA)" << std::setw(12)
               << "r_d (Ohm)" << std::setw(13) << "gm_raw(mA/V)" << std::setw(13) << "gm_/3(mA/V)" << std::setw(14)

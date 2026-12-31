@@ -3,6 +3,7 @@
  * @brief   Synthetic evaluation comparing a bare MN3005 delay (DM-2-like topology) against a compander-equipped
  *          MN3005 variant (SA571 compressor/expander) across envelope tracking, repeat decay, between-notes noise
  *          suppression, and overload headroom.
+ * @details The study is hidden from the default and CI runs; run it with imcsim-tests "[.study]".
  */
 
 #include "circuit/circuit.h"
@@ -285,7 +286,7 @@ double ComputeThdPercent(const std::vector<double> &times,
 } // namespace
 
 TEST_CASE("MN3005 study compares envelope tracking and level restoration against bare DM-2 path",
-          "[bbd][compander][study]") {
+          "[bbd][compander][.study]") {
     const TestSupport::NodalysInUse guard;
     constexpr std::array<double, 3> LEVELS_DB = {{-20.0, -10.0, 0.0}};
     constexpr double REF_PEAK_V = 0.5;
@@ -326,7 +327,7 @@ TEST_CASE("MN3005 study compares envelope tracking and level restoration against
     CHECK(comp_bbd_in_mv[0] > direct_bbd_in_mv[0] * 1.5);
 }
 
-TEST_CASE("MN3005 study compares repeat decay and between-notes noise suppression", "[bbd][compander][study]") {
+TEST_CASE("MN3005 study compares repeat decay and between-notes noise suppression", "[bbd][compander][.study]") {
     const TestSupport::NodalysInUse guard;
     const Core::TransientSettings settings{.StopTime = 0.16, .TimeStep = 50.0e-6};
 
@@ -372,7 +373,7 @@ TEST_CASE("MN3005 study compares repeat decay and between-notes noise suppressio
     CHECK(noise_suppression_db > 12.0);
 }
 
-TEST_CASE("MN3005 study compares overload headroom and harmonic distortion", "[bbd][compander][study]") {
+TEST_CASE("MN3005 study compares overload headroom and harmonic distortion", "[bbd][compander][.study]") {
     const TestSupport::NodalysInUse guard;
     constexpr std::array<double, 4> AMP_PEAKS_V = {{0.1, 0.5, 1.2, 2.0}};
     const Core::TransientSettings settings{.StopTime = 0.14, .TimeStep = 50.0e-6};

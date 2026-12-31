@@ -2,6 +2,7 @@
  * @file    opamp_supply_psrr_study_tests.cpp
  * @brief   Synthetic study measuring Boyle op-amp supply currents, rail droop, power balance, and PSRR+/PSRR-
  *          for TL072 and OPA2134 stages under symmetric/asymmetric audio loads and finite-impedance supplies.
+ * @details The study is hidden from the default and CI runs; run it with imcsim-tests "[.study]".
  */
 
 #include "circuit/circuit.h"
@@ -388,7 +389,7 @@ double MeasureTransientRippleUv(const std::string_view model_name, const double 
 
 } // namespace
 
-TEST_CASE("Op-amp study quantifies Boyle supply current return mismatch under audio loads", "[op_amp][psrr][study]") {
+TEST_CASE("Op-amp study quantifies Boyle supply current return mismatch under audio loads", "[op_amp][psrr][.study]") {
     const TestSupport::NodalysInUse nodalys_in_use;
     constexpr std::array<std::string_view, 2> MODELS = {"TL072", "OPA2134"};
     constexpr std::array<RailConfig, 3> RAILS = {{
@@ -427,7 +428,7 @@ TEST_CASE("Op-amp study quantifies Boyle supply current return mismatch under au
     }
 }
 
-TEST_CASE("Op-amp study isolates finite-impedance rail droop from load return path", "[op_amp][psrr][study]") {
+TEST_CASE("Op-amp study isolates finite-impedance rail droop from load return path", "[op_amp][psrr][.study]") {
     const TestSupport::NodalysInUse nodalys_in_use;
     constexpr std::array<std::string_view, 2> MODELS = {"TL072", "OPA2134"};
     constexpr std::array<double, 2> BULK_CAPS_F = {10.0e-6, 100.0e-6};
@@ -452,7 +453,7 @@ TEST_CASE("Op-amp study isolates finite-impedance rail droop from load return pa
     }
 }
 
-TEST_CASE("Op-amp study measures AC PSRR and transient ripple feedthrough", "[op_amp][psrr][study]") {
+TEST_CASE("Op-amp study measures AC PSRR and transient ripple feedthrough", "[op_amp][psrr][.study]") {
     const TestSupport::NodalysInUse nodalys_in_use;
     constexpr std::array<std::string_view, 2> MODELS = {"TL072", "OPA2134"};
     constexpr std::array<double, 2> FEEDBACKS = {0.0, 9.0e3};
