@@ -42,6 +42,32 @@ I_{\text{gm}} = I_{\text{abc,act}}\,\tanh\!\left(k_{\text{gm}}\,v_d\right)
 
 All built-in presets default to `LinearizingDiodes = false`. Toggling **Linearizing diodes** in properties preserves the selected preset instead of switching to `Custom`, and serializes `"linearizing_diodes": true` in `.imcsim` files. Select **`Custom`** in the part editor to override any parameter.
 
+## Frequency Response & Bandwidth Characterization
+
+The compact `OtaDevice` model is purely algebraic with no internal reactive states. `nodalys/tests/devices/ota_bandwidth_tests.cpp` (`[ota][bandwidth]`) characterizes both `CA3080` and `LM13700` presets (raw and linearized) on single `9 V` and split $`\pm 15\text{ V}`$ supplies at $`I_{\text{ABC}} = 10\,\mu\text{A}`$, $`100\,\mu\text{A}`$, and $`500\,\mu\text{A}`$.
+
+### Datasheet Reference Points & Operating-Point Gaps
+
+| Part & Source | Test Condition | Open-Loop `-3 dB` BW | $`C_{\text{in}}`$ | $`C_{\text{out}}`$ | Slew Rate |
+| :--- | :--- | ---: | ---: | ---: | ---: |
+| `CA3080` (Renesas/Intersil FN475) | $`\pm 15\text{ V}`$, $`I_{\text{ABC}} = 500\,\mu\text{A}`$ | `~2 MHz` | `~3.6 pF` | `~5.6 pF` | `~50 V/us` |
+| `LM13700` (TI SNOSBW2) | $`\pm 15\text{ V}`$, $`I_{\text{ABC}} = 500\,\mu\text{A}`$ | `~2 MHz` | `~4 pF` | `~5 pF` | `~50 V/us` |
+
+**Unsupported operating points:** Neither datasheet publishes open-loop frequency-response curves below $`I_{\text{ABC}} = 10\,\mu\text{A}`$ or high-frequency bandwidth plots at a single `9 V` supply rail. Extrapolating an uncalibrated internal pole to those pedal-biasing regimes is therefore not supported by published vendor data.
+
+### Separating Intrinsic, Load, Feedback, and Numerical Effects
+
+1. **Intrinsic compact model (algebraic):** Across `20 Hz` to `10 MHz` under purely resistive loads (`1 kOhm` and `10 kOhm`), both `CA3080` and `LM13700` stay flat within `< 1.2e-5 dB` and `0.000 deg` phase shift at matched active $`I_{\text{ABC}}`$, with `LinearizingDiodes = true` shifting gain by exactly `1/3` (`-9.5424 dB`).
+2. **External RC load dominance:** Adding external parallel loading reproduces the exact first-order pole $`1 / \sqrt{1 + (f / f_c)^2}`$ and $`-\arctan(f / f_c)`$ (within `1.2e-5 dB` and `4.3e-6 deg` across `20 Hz` to `10 MHz`), using $`R_{\text{eff}} = R_{\text{load}} \parallel R_{\text{out}}`$ ($`R_{\text{out}} = 50\text{ M}\Omega`$):
+   - Typical pedal load (`150 kOhm || 1 nF`): $`f_c = 1.061\text{ kHz}`$ ideal (`1.064 kHz` with $`R_{\text{out}}`$), more than `100x` below the `~2 MHz` datasheet open-loop bandwidth.
+   - Light capacitive load (`10 kOhm || 10 pF`): $`f_c = 1.592\text{ MHz}`$ ideal (`1.592 MHz` with $`R_{\text{out}}`$), approaching the datasheet parasitic region.
+3. **Feedback dynamics:** In closed-loop designs such as the Ross/Dyna Comp compressor, dominant low-frequency behavior comes from the external output RC network (`R11`/`C6`), coupling capacitors, and the nonlinear sidechain envelope network rather than intrinsic OTA roll-off.
+4. **Transient numerical error:** Settled `TRAPEZOIDAL` transient runs match AC sweeps within `~1.1e-5 dB` (the tiny `tanh` compression residual at `100 uV` peak input) and `0.000 deg` on resistive `10 kOhm` loads from `100 Hz` to `100 kHz`. With RC loading, residuals reflect second-order trapezoidal frequency warping ($`O(\Delta t^2)`$) that shrinks by `~4x` each time steps per period double near and above $`f_c`$.
+
+### Modeling Recommendation
+
+**Defer** adding an uncalibrated intrinsic bandwidth model to the default compact OTA. For audio-band schematics loaded by typical kOhm/nF networks, external RC loads already dominate by more than two orders of magnitude. If ultrasonic or RF OTA simulations later warrant parasitic roll-off, add opt-in pin capacitances (`InputCapacitance = 0`, `OutputCapacitance = 0` by default) so every existing schematic remains bit-for-bit unchanged.
+
 ## Ross / Dyna Comp Compressor Example Workflow
 
 Open **File > Examples > Audio > Guitar OTA compressor pedal (Ross/Dyna Comp)** (`guitar_ota_compressor_pedal.imcsim`) to explore a 9 V single-supply closed-loop OTA compressor on Nodalys:
