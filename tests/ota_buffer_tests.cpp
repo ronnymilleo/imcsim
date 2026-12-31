@@ -47,6 +47,10 @@ double FindCurrent(const Core::OperatingPoint &result, const std::string_view na
     return it->Current;
 }
 
+/**
+ * @struct  StandaloneBufferFixture
+ * @brief   Owns a standalone `OTA_BUFFER` test circuit and its referenced components so pointers remain valid.
+ */
 struct StandaloneBufferFixture {
     Core::VoltageSource Vdd;
     Core::VoltageSource Vee;

@@ -8,6 +8,8 @@
 #include "circuit/components/component.h"
 #include "spice/spice_value.h"
 #include "windows/part_fields.h"
+#include <algorithm>
+#include <array>
 #include <cfloat>
 #include <cmath>
 #include <format>
@@ -571,6 +573,53 @@ void DrawOpAmpInputStage(Core::OpAmp &op_amp, Schematic &schematic) {
     }
 }
 
+struct ModelFieldLoader {
+    bool (*Matches)(Core::ComponentType);
+    void (*Load)(ModelFields &, const Core::Component &, ValueField &);
+};
+
+template <typename Part, const auto &FieldTable, auto ModelFields::*Target>
+void LoadSimpleModelFields(ModelFields &fields, const Core::Component &component, ValueField & /*main_value*/) {
+    LoadParameterFields(FieldTable, fields.*Target, static_cast<const Part &>(component).GetParameters());
+}
+
+void LoadBbdFields(ModelFields &fields, const Core::Component &component, ValueField & /*main_value*/) {
+    const Core::BbdParameters &parameters = static_cast<const Core::Bbd &>(component).GetParameters();
+    LoadParameterFields(BBD_FIELDS, fields.Bbd, parameters);
+    fields.BbdStageCount.Load(static_cast<double>(parameters.StageCount));
+}
+
+bool IsOpAmpType(const Core::ComponentType type) {
+    return type == Core::ComponentType::OP_AMP;
+}
+
+void LoadOpAmpFields(ModelFields &fields, const Core::Component &component, ValueField &main_value) {
+    const auto &op_amp = static_cast<const Core::OpAmp &>(component);
+    LoadParameterFields(OP_AMP_FIELDS, fields.OpAmp, op_amp.GetParameters());
+    main_value.Load(op_amp.GetIdealBandwidth());
+}
+
+constexpr auto MODEL_FIELD_LOADERS = std::to_array<ModelFieldLoader>({
+    {&Core::IsDiode, &LoadSimpleModelFields<Core::Diode, DIODE_FIELDS, &ModelFields::Diode>},
+    {&Core::IsBJT, &LoadSimpleModelFields<Core::BJT, BJT_FIELDS, &ModelFields::BJT>},
+    {&Core::IsMOSFET, &LoadSimpleModelFields<Core::MOSFET, MOSFET_FIELDS, &ModelFields::MOSFET>},
+    {&Core::IsJFET, &LoadSimpleModelFields<Core::JFET, JFET_FIELDS, &ModelFields::JFET>},
+    {&Core::IsIGBT, &LoadSimpleModelFields<Core::IGBT, IGBT_FIELDS, &ModelFields::IGBT>},
+    {&Core::IsTriode, &LoadSimpleModelFields<Core::Triode, TRIODE_FIELDS, &ModelFields::Triode>},
+    {&Core::IsPentode, &LoadSimpleModelFields<Core::Pentode, PENTODE_FIELDS, &ModelFields::Pentode>},
+    {&Core::IsBbd, &LoadBbdFields},
+    {&Core::IsBbdClockDriver,
+     &LoadSimpleModelFields<Core::BbdClockDriver, BBD_CLOCK_FIELDS, &ModelFields::BbdClockDriver>},
+    {&Core::IsCompander, &LoadSimpleModelFields<Core::Compander, COMPANDER_FIELDS, &ModelFields::Compander>},
+    {&Core::IsOtaBuffer, &LoadSimpleModelFields<Core::OtaBuffer, OTA_BUFFER_FIELDS, &ModelFields::OtaBuffer>},
+    {&Core::IsLinearRegulator,
+     &LoadSimpleModelFields<Core::LinearRegulator, LINEAR_REGULATOR_FIELDS, &ModelFields::LinearRegulator>},
+    {&Core::IsChargePump, &LoadSimpleModelFields<Core::ChargePump, CHARGE_PUMP_FIELDS, &ModelFields::ChargePump>},
+    {&Core::IsDualRailChargePump,
+     &LoadSimpleModelFields<Core::DualRailChargePump, DUAL_RAIL_CHARGE_PUMP_FIELDS, &ModelFields::DualRailChargePump>},
+    {&IsOpAmpType, &LoadOpAmpFields},
+});
+
 } // namespace
 
 /**
@@ -581,54 +630,10 @@ void DrawOpAmpInputStage(Core::OpAmp &op_amp, Schematic &schematic) {
  */
 void LoadModelFields(ModelFields &fields, const Core::Component &component, ValueField &main_value) {
     const Core::ComponentType type = component.GetType();
-    if (Core::IsDiode(type)) {
-        LoadParameterFields(DIODE_FIELDS, fields.Diode, static_cast<const Core::Diode &>(component).GetParameters());
-    } else if (Core::IsBJT(type)) {
-        LoadParameterFields(BJT_FIELDS, fields.BJT, static_cast<const Core::BJT &>(component).GetParameters());
-    } else if (Core::IsMOSFET(type)) {
-        LoadParameterFields(MOSFET_FIELDS, fields.MOSFET, static_cast<const Core::MOSFET &>(component).GetParameters());
-    } else if (Core::IsJFET(type)) {
-        LoadParameterFields(JFET_FIELDS, fields.JFET, static_cast<const Core::JFET &>(component).GetParameters());
-    } else if (Core::IsIGBT(type)) {
-        LoadParameterFields(IGBT_FIELDS, fields.IGBT, static_cast<const Core::IGBT &>(component).GetParameters());
-    } else if (Core::IsTriode(type)) {
-        LoadParameterFields(TRIODE_FIELDS, fields.Triode, static_cast<const Core::Triode &>(component).GetParameters());
-    } else if (Core::IsPentode(type)) {
-        LoadParameterFields(PENTODE_FIELDS,
-                            fields.Pentode,
-                            static_cast<const Core::Pentode &>(component).GetParameters());
-    } else if (Core::IsBbd(type)) {
-        const Core::BbdParameters &parameters = static_cast<const Core::Bbd &>(component).GetParameters();
-        LoadParameterFields(BBD_FIELDS, fields.Bbd, parameters);
-        fields.BbdStageCount.Load(static_cast<double>(parameters.StageCount));
-    } else if (Core::IsBbdClockDriver(type)) {
-        LoadParameterFields(BBD_CLOCK_FIELDS,
-                            fields.BbdClockDriver,
-                            static_cast<const Core::BbdClockDriver &>(component).GetParameters());
-    } else if (Core::IsCompander(type)) {
-        LoadParameterFields(COMPANDER_FIELDS,
-                            fields.Compander,
-                            static_cast<const Core::Compander &>(component).GetParameters());
-    } else if (Core::IsOtaBuffer(type)) {
-        LoadParameterFields(OTA_BUFFER_FIELDS,
-                            fields.OtaBuffer,
-                            static_cast<const Core::OtaBuffer &>(component).GetParameters());
-    } else if (Core::IsLinearRegulator(type)) {
-        LoadParameterFields(LINEAR_REGULATOR_FIELDS,
-                            fields.LinearRegulator,
-                            static_cast<const Core::LinearRegulator &>(component).GetParameters());
-    } else if (Core::IsChargePump(type)) {
-        LoadParameterFields(CHARGE_PUMP_FIELDS,
-                            fields.ChargePump,
-                            static_cast<const Core::ChargePump &>(component).GetParameters());
-    } else if (Core::IsDualRailChargePump(type)) {
-        LoadParameterFields(DUAL_RAIL_CHARGE_PUMP_FIELDS,
-                            fields.DualRailChargePump,
-                            static_cast<const Core::DualRailChargePump &>(component).GetParameters());
-    } else if (type == Core::ComponentType::OP_AMP) {
-        const auto &op_amp = static_cast<const Core::OpAmp &>(component);
-        LoadParameterFields(OP_AMP_FIELDS, fields.OpAmp, op_amp.GetParameters());
-        main_value.Load(op_amp.GetIdealBandwidth());
+    const auto found = std::ranges::find_if(MODEL_FIELD_LOADERS,
+                                            [type](const ModelFieldLoader &entry) { return entry.Matches(type); });
+    if (found != MODEL_FIELD_LOADERS.end()) {
+        found->Load(fields, component, main_value);
     }
 }
 

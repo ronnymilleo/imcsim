@@ -56,6 +56,7 @@
 #include "circuit/subcircuit.h"
 #include "spice/spice_value.h"
 #include <algorithm>
+#include <array>
 #include <complex>
 #include <cstddef>
 #include <format>
@@ -602,6 +603,55 @@ std::string FormatJFETPart(const Circuit &circuit,
     return std::format("{} {} {} {} {}\n", jfet.GetName(), nodes[0], nodes[1], nodes[2], model_name);
 }
 
+struct ModeledPartFormatter {
+    bool (*Matches)(ComponentType);
+    std::string (*Format)(const Circuit &,
+                          const Component &,
+                          const std::vector<int> &,
+                          std::vector<std::string> &,
+                          std::string &);
+};
+
+template <typename Part,
+          std::string (*FormatFn)(const Part &, const std::vector<int> &, std::vector<std::string> &, std::string &)>
+std::string FormatSimpleModeled(const Circuit & /*circuit*/,
+                                const Component &component,
+                                const std::vector<int> &nodes,
+                                std::vector<std::string> &model_names,
+                                std::string &models) {
+    return FormatFn(static_cast<const Part &>(component), nodes, model_names, models);
+}
+
+template <
+    typename Part,
+    std::string (
+        *FormatFn)(const Circuit &, const Part &, const std::vector<int> &, std::vector<std::string> &, std::string &)>
+std::string FormatCircuitModeled(const Circuit &circuit,
+                                 const Component &component,
+                                 const std::vector<int> &nodes,
+                                 std::vector<std::string> &model_names,
+                                 std::string &models) {
+    return FormatFn(circuit, static_cast<const Part &>(component), nodes, model_names, models);
+}
+
+constexpr auto MODELED_PART_FORMATTERS = std::to_array<ModeledPartFormatter>({
+    {&IsDiode, &FormatCircuitModeled<Diode, &FormatDiodePart>},
+    {&IsBJT, &FormatCircuitModeled<BJT, &FormatBJTPart>},
+    {&IsIGBT, &FormatSimpleModeled<IGBT, &FormatIGBT>},
+    {&IsTriode, &FormatSimpleModeled<Triode, &FormatTriode>},
+    {&IsPentode, &FormatSimpleModeled<Pentode, &FormatPentode>},
+    {&IsBbd, &FormatSimpleModeled<Bbd, &FormatBbd>},
+    {&IsBbdClockDriver, &FormatSimpleModeled<BbdClockDriver, &FormatBbdClockDriver>},
+    {&IsCompander, &FormatSimpleModeled<Compander, &FormatCompander>},
+    {&IsOta, &FormatSimpleModeled<Ota, &FormatOta>},
+    {&IsOtaBuffer, &FormatSimpleModeled<OtaBuffer, &FormatOtaBuffer>},
+    {&IsComparator, &FormatSimpleModeled<Comparator, &FormatComparator>},
+    {&IsLinearRegulator, &FormatSimpleModeled<LinearRegulator, &FormatLinearRegulator>},
+    {&IsChargePump, &FormatSimpleModeled<ChargePump, &FormatChargePump>},
+    {&IsDualRailChargePump, &FormatSimpleModeled<DualRailChargePump, &FormatDualRailChargePump>},
+    {&IsJFET, &FormatCircuitModeled<JFET, &FormatJFETPart>},
+});
+
 /**
  * @brief   The line of a diode, a transistor or an IGBT, with the line of its model added to models the first time it
  * comes up.
@@ -615,50 +665,10 @@ std::string FormatModeledPart(const Circuit &circuit,
                               std::vector<std::string> &model_names,
                               std::string &models) {
     const ComponentType type = component.GetType();
-    if (IsDiode(type)) {
-        return FormatDiodePart(circuit, static_cast<const Diode &>(component), nodes, model_names, models);
-    }
-    if (IsBJT(type)) {
-        return FormatBJTPart(circuit, static_cast<const BJT &>(component), nodes, model_names, models);
-    }
-    if (IsIGBT(type)) {
-        return FormatIGBT(static_cast<const IGBT &>(component), nodes, model_names, models);
-    }
-    if (IsTriode(type)) {
-        return FormatTriode(static_cast<const Triode &>(component), nodes, model_names, models);
-    }
-    if (IsPentode(type)) {
-        return FormatPentode(static_cast<const Pentode &>(component), nodes, model_names, models);
-    }
-    if (IsBbd(type)) {
-        return FormatBbd(static_cast<const Bbd &>(component), nodes, model_names, models);
-    }
-    if (IsBbdClockDriver(type)) {
-        return FormatBbdClockDriver(static_cast<const BbdClockDriver &>(component), nodes, model_names, models);
-    }
-    if (IsCompander(type)) {
-        return FormatCompander(static_cast<const Compander &>(component), nodes, model_names, models);
-    }
-    if (IsOta(type)) {
-        return FormatOta(static_cast<const Ota &>(component), nodes, model_names, models);
-    }
-    if (IsOtaBuffer(type)) {
-        return FormatOtaBuffer(static_cast<const OtaBuffer &>(component), nodes, model_names, models);
-    }
-    if (IsComparator(type)) {
-        return FormatComparator(static_cast<const Comparator &>(component), nodes, model_names, models);
-    }
-    if (IsLinearRegulator(type)) {
-        return FormatLinearRegulator(static_cast<const LinearRegulator &>(component), nodes, model_names, models);
-    }
-    if (IsChargePump(type)) {
-        return FormatChargePump(static_cast<const ChargePump &>(component), nodes, model_names, models);
-    }
-    if (IsDualRailChargePump(type)) {
-        return FormatDualRailChargePump(static_cast<const DualRailChargePump &>(component), nodes, model_names, models);
-    }
-    if (IsJFET(type)) {
-        return FormatJFETPart(circuit, static_cast<const JFET &>(component), nodes, model_names, models);
+    const auto found = std::ranges::find_if(MODELED_PART_FORMATTERS,
+                                            [type](const ModeledPartFormatter &entry) { return entry.Matches(type); });
+    if (found != MODELED_PART_FORMATTERS.end()) {
+        return found->Format(circuit, component, nodes, model_names, models);
     }
     return FormatMOSFETPart(circuit, static_cast<const MOSFET &>(component), nodes, model_names, models);
 }
