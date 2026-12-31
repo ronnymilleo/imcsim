@@ -548,7 +548,7 @@ std::string FormatMOSFETPart(const Circuit &circuit,
             const MOSFETParameters ideal = MakeIdealMOSFETParameters(*resolved);
             const std::string model_name = std::format("MIDEAL_{}", mosfet.GetName());
             AddModelLine(model_name, FormatMOSFETModel(mosfet.GetType(), model_name, ideal), model_names, models);
-            return std::format("{} {} {} {} {} {} W={:.6g} L={:.6g}\n",
+            return std::format("{} {} {} {} {} {} W={} L={}\n",
                                mosfet.GetName(),
                                nodes[0],
                                nodes[1],
@@ -572,7 +572,7 @@ std::string FormatMOSFETPart(const Circuit &circuit,
     }
     const MOSFETParameters &parameters = mosfet.GetParameters();
     AddModelLine(model_name, FormatMOSFETModel(mosfet.GetType(), model_name, parameters), model_names, models);
-    return std::format("{} {} {} {} {} {} W={:.6g} L={:.6g}\n",
+    return std::format("{} {} {} {} {} {} W={} L={}\n",
                        mosfet.GetName(),
                        nodes[0],
                        nodes[1],
@@ -1102,7 +1102,7 @@ std::string FormatTransferFunctionBlock(const Component &component, const std::v
                            nodes[3],
                            nodes[0],
                            nodes[1],
-                           block.FormatLaplaceExpression());
+                           block.FormatLaplaceExpression(CoefficientFormat::SPICE));
     }
     const auto &block = static_cast<const ZDomainBlock &>(component);
     return std::format("E-{} {} {} {} {} ZDOMAIN FS={} NUM=({}) DEN=({})\n",
@@ -1112,8 +1112,8 @@ std::string FormatTransferFunctionBlock(const Component &component, const std::v
                        nodes[0],
                        nodes[1],
                        FormatSpiceValue(block.GetSampleRateHz()),
-                       FormatCoefficientList(block.GetNumerator()),
-                       FormatCoefficientList(block.GetDenominator()));
+                       FormatCoefficientList(block.GetNumerator(), CoefficientFormat::SPICE),
+                       FormatCoefficientList(block.GetDenominator(), CoefficientFormat::SPICE));
 }
 
 /**

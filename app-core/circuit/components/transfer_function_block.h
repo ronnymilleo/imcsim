@@ -19,6 +19,15 @@ namespace Core {
 constexpr double DEFAULT_Z_DOMAIN_SAMPLE_RATE_HZ = 1e3;
 
 /**
+ * @enum    CoefficientFormat
+ * @brief   Selects compact display or full-precision SPICE output for coefficients.
+ */
+enum class CoefficientFormat {
+    DISPLAY,
+    SPICE
+};
+
+/**
  * @class   LaplaceBlock
  * @brief   Four-terminal block realizing a proper rational transfer function
  *          \f$H(s) = \frac{\sum_{k=0}^{m} b_k s^k}{\sum_{k=0}^{n} a_k s^k}\f$ (\f$m \le n\f$) across `IN+`, `IN-`,
@@ -36,7 +45,7 @@ public:
     const std::vector<double> &GetDenominator() const;
     void SetNumerator(std::vector<double> numerator);
     void SetDenominator(std::vector<double> denominator);
-    std::string FormatLaplaceExpression() const;
+    std::string FormatLaplaceExpression(CoefficientFormat format = CoefficientFormat::DISPLAY) const;
     static bool IsValidTransferFunction(const std::vector<double> &numerator, const std::vector<double> &denominator);
 
 private:
@@ -76,7 +85,8 @@ private:
 
 // Helpers
 bool IsTransferFunctionBlock(ComponentType type);
-std::string FormatCoefficientList(const std::vector<double> &coefficients);
+std::string FormatCoefficientList(const std::vector<double> &coefficients,
+                                  CoefficientFormat format = CoefficientFormat::DISPLAY);
 std::expected<std::vector<double>, std::string> ParseCoefficientListText(std::string_view text);
 
 } // namespace Core

@@ -27,8 +27,8 @@ bool IsNonNegative(const double value) {
 
 std::string
 FormatDarlingtonModel(const std::string_view model_name, const OtaBufferParameters &parameters, const double area) {
-    std::string card = std::format(".model {} NPN(IS={:.6g} BF={:.6g} BR=1 RB={:.6g} RC={:.6g} RE={:.6g} "
-                                   "CJE={:.6g} CJC={:.6g} TF={:.6g}",
+    std::string card = std::format(".model {} NPN(IS={} BF={} BR=1 RB={} RC={} RE={} "
+                                   "CJE={} CJC={} TF={}",
                                    model_name,
                                    parameters.SaturationCurrent * area,
                                    parameters.ForwardBeta,
@@ -39,10 +39,10 @@ FormatDarlingtonModel(const std::string_view model_name, const OtaBufferParamete
                                    parameters.CollectorCapacitance * area,
                                    parameters.TransitTime);
     if (parameters.EarlyVoltage > 0.0) {
-        card += std::format(" VAF={:.6g}", parameters.EarlyVoltage);
+        card += std::format(" VAF={}", parameters.EarlyVoltage);
     }
     if (parameters.ForwardKneeCurrent > 0.0) {
-        card += std::format(" IKF={:.6g}", parameters.ForwardKneeCurrent * area);
+        card += std::format(" IKF={}", parameters.ForwardKneeCurrent * area);
     }
     card += ")\n";
     return card;

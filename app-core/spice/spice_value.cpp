@@ -166,17 +166,26 @@ std::string FormatValue(const double value) {
 /**
  * @brief   Formats a value for a SPICE netlist.
  * @param[in] value  Value to format.
- * @return  Like FormatValue(), but mega is written "Meg" because SPICE reads "M" as milli.
+ * @return  A round-tripping number with an engineering suffix when scaling is lossless.
+ * @note    SPICE reads "M" as milli, so mega is written "Meg".
  */
 std::string FormatSpiceValue(const double value) {
-    if (value == 0.0) {
-        return "0";
+    const ScaleSuffix &suffix = ChooseSuffix(value);
+    const std::string plain = std::format("{}", value);
+    if (suffix.SpiceText.empty() || IsBelowSuffixes(value)) {
+        return plain;
     }
-    if (IsBelowSuffixes(value)) {
-        return std::format("{:.4g}", value);
+    // Scaling can lose a bit even when every digit of the mantissa is written
+    const double scaled = value / suffix.Factor;
+    if (std::abs(scaled) >= 1e3 || scaled * suffix.Factor != value) {
+        return plain;
     }
-    const ScaleSuffix &suffix = ChooseSuffix(RoundToSignificant(value));
-    return std::format("{:.4g}{}", value / suffix.Factor, suffix.SpiceText);
+    std::string mantissa = std::format("{}", scaled);
+    if (mantissa.size() > plain.size()) {
+        return plain;
+    }
+    mantissa += suffix.SpiceText;
+    return mantissa;
 }
 
 /**

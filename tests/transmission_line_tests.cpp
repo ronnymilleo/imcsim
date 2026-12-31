@@ -133,7 +133,7 @@ TEST_CASE("Netlist writing, current probes and schematic current arrows cover al
     CHECK_THAT(netlist, ContainsSubstring("TL1 2 0 3 0 Z0=50 TD=2n"));
     CHECK_THAT(netlist, ContainsSubstring("RDC=1.5"));
     CHECK_THAT(netlist, ContainsSubstring("RSKIN=4"));
-    CHECK_THAT(netlist, ContainsSubstring("GDC=10u"));
+    CHECK_THAT(netlist, ContainsSubstring("GDC=1e-05"));
     CHECK_THAT(netlist, ContainsSubstring("TAND=10m"));
     CHECK_THAT(netlist, ContainsSubstring("FREF=2G"));
 

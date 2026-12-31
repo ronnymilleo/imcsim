@@ -374,7 +374,7 @@ const MOSFETModel *FindMOSFETModel(const ComponentType type, const std::string_v
  * @param[in] type        ComponentType::NMOS or PMOS, which sets the model kind.
  * @param[in] spice_name  Name the MOSFET lines refer to.
  * @param[in] parameters  Model parameters; W and L go on the MOSFET line instead, since SPICE sets them per part.
- * @return  The line, newline included, with values in exponent notation and six significant digits.
+ * @return  The line, newline included, with round-tripping model parameters.
  * @details The body diode is the drain junction of level 1, with the body on the source: IS is its saturation
  *          current, CBD its zero-bias capacitance, PB its potential and MJ its grading coefficient, each the same
  *          figure, in the same unit, as IS, CJO, VJ and M of the part. N, RB and TT have no level 1 parameter, so
@@ -391,8 +391,8 @@ FormatMOSFETModel(const ComponentType type, const std::string_view spice_name, c
     const double cgdo = parameters.IsVdmos && parameters.GateDrainOverlap == 0.0
                           ? parameters.GateDrainMinCapacitance / parameters.Width
                           : parameters.GateDrainOverlap;
-    std::string card = std::format(".model {} {}(LEVEL=1 VTO={:.6g} KP={:.6g} LAMBDA={:.6g} RD={:.6g} RS={:.6g} "
-                                   "CGSO={:.6g} CGDO={:.6g} IS={:.6g} CBD={:.6g} PB={:.6g} MJ={:.6g}",
+    std::string card = std::format(".model {} {}(LEVEL=1 VTO={} KP={} LAMBDA={} RD={} RS={} "
+                                   "CGSO={} CGDO={} IS={} CBD={} PB={} MJ={}",
                                    spice_name,
                                    type == ComponentType::PMOS ? "PMOS" : "NMOS",
                                    parameters.ThresholdVoltage,
@@ -409,16 +409,16 @@ FormatMOSFETModel(const ComponentType type, const std::string_view spice_name, c
     // The body diode figures level 1 has no parameter for, written only when set away from the default it keeps
     const MOSFETParameters defaults;
     if (parameters.BodyEmissionCoefficient != defaults.BodyEmissionCoefficient) {
-        card += std::format(" N={:.6g}", parameters.BodyEmissionCoefficient);
+        card += std::format(" N={}", parameters.BodyEmissionCoefficient);
     }
     if (parameters.BodySeriesResistance != defaults.BodySeriesResistance) {
-        card += std::format(" RB={:.6g}", parameters.BodySeriesResistance);
+        card += std::format(" RB={}", parameters.BodySeriesResistance);
     }
     if (parameters.BodyTransitTime != defaults.BodyTransitTime) {
-        card += std::format(" TT={:.6g}", parameters.BodyTransitTime);
+        card += std::format(" TT={}", parameters.BodyTransitTime);
     }
     if (parameters.IsVdmos) {
-        card += std::format(" RG={:.6g} CGS={:.6g} CGDMIN={:.6g} CGDMAX={:.6g} A={:.6g}",
+        card += std::format(" RG={} CGS={} CGDMIN={} CGDMAX={} A={}",
                             parameters.GateResistance,
                             parameters.GateSourceCapacitance,
                             parameters.GateDrainMinCapacitance,

@@ -69,7 +69,7 @@ TEST_CASE("ToSpiceNetlist writes one line per component and leaves ground out", 
           == "* imcsim netlist\n"
              "V1 1 0 DC 5\n"
              "R1 1 2 2.2Meg\n"
-             "C1 2 0 100n\n"
+             "C1 2 0 1e-07\n"
              "L1 2 0 1m\n"
              ".end\n");
 }
@@ -89,7 +89,7 @@ TEST_CASE("ToSpiceNetlist writes the initial condition of a capacitor and an ind
 
     CHECK(circuit.ToSpiceNetlist()
           == "* imcsim netlist\n"
-             "C1 2 0 100n IC=5\n"
+             "C1 2 0 1e-07 IC=5\n"
              "L1 2 0 1m IC=2m\n"
              ".end\n");
 }
@@ -155,7 +155,7 @@ TEST_CASE("ToSpiceNetlist writes a pulse source starting at its low level", "[ci
 
     CHECK(circuit.ToSpiceNetlist()
           == "* imcsim netlist\n"
-             "Vin1 1 0 DC -1 PULSE(-1 3.3 1m 10n 20n 500u 2m)\n"
+             "Vin1 1 0 DC -1 PULSE(-1 3.3 1m 10n 20n 5e-04 2m)\n"
              ".end\n");
 }
 
@@ -175,7 +175,7 @@ TEST_CASE("ToSpiceNetlist writes an exponential source starting from its first v
 
     CHECK(circuit.ToSpiceNetlist()
           == "* imcsim netlist\n"
-             "Vin1 1 0 DC -1 EXP(-1 3.3 1m 10u 5m 20u)\n"
+             "Vin1 1 0 DC -1 EXP(-1 3.3 1m 1e-05 5m 2e-05)\n"
              ".end\n");
 }
 
@@ -245,7 +245,7 @@ TEST_CASE("ToSpiceNetlist writes a noise with its offset and every part that is 
 
     CHECK(circuit.ToSpiceNetlist()
           == "* imcsim netlist\n"
-             "Vn1 1 0 DC 2 TRNOISE(1m 10u 1 2m 5m 1m 3m)\n"
+             "Vn1 1 0 DC 2 TRNOISE(1m 1e-05 1 2m 5m 1m 3m)\n"
              ".end\n");
 }
 
@@ -295,7 +295,7 @@ TEST_CASE("ToSpiceNetlist writes random values with the type number of the distr
     circuit.Add(source, {1, 0});
     CHECK(circuit.ToSpiceNetlist()
           == "* imcsim netlist\n"
-             "Vr1 1 0 DC 2 TRRANDOM(1 100u 1m 500m 0)\n"
+             "Vr1 1 0 DC 2 TRRANDOM(1 1e-04 1m 500m 0)\n"
              ".end\n");
 
     for (const auto &[distribution, number] : {std::pair{Core::RandomDistribution::GAUSSIAN, 2},
@@ -429,7 +429,7 @@ TEST_CASE("ToSpiceNetlist writes diodes from anode to cathode and each model onc
              "D1 1 2 D1N4148\n"
              "D2 2 0 D1N4148\n"
              "D3 1 0 DLEDRED\n"
-             ".model D1N4148 D(IS=2.52e-09 N=1.752 RS=0.568 BV=100 IBV=0.0001 "
+             ".model D1N4148 D(IS=2.52e-09 N=1.752 RS=0.568 BV=100 IBV=1e-04 "
              "CJO=4e-12 VJ=1 M=0.4 TT=2e-08)\n"
              ".model DLEDRED D(IS=1.255e-17 N=2 RS=2 BV=5 IBV=1e-05 CJO=4e-11 VJ=1 M=0.5 "
              "TT=0)\n"
@@ -491,7 +491,7 @@ TEST_CASE("ToSpiceNetlist writes transistors in SPICE terminal order with the MO
     CHECK(circuit.ToSpiceNetlist()
           == "* imcsim netlist\n"
              "Q1 1 2 0 Q2N3904\n"
-             "M1 3 2 0 0 M2N7000 W=0.0001 L=0.0001\n"
+             "M1 3 2 0 0 M2N7000 W=1e-04 L=1e-04\n"
              ".model Q2N3904 NPN(IS=6.734e-15 BF=416.4 BR=0.7371 VAF=74.03 IKF=0.06678 ISE=6.734e-15 NE=1.259 RB=10 "
              "RC=1 RE=0 CJE=4.493e-12 CJC=3.638e-12 TF=3.012e-10)\n"
              ".model M2N7000 NMOS(LEVEL=1 VTO=2.1 KP=0.0703 LAMBDA=0.01 RD=0 RS=0 CGSO=2e-07 CGDO=5e-08 IS=1e-14 "
@@ -528,7 +528,7 @@ TEST_CASE("ToSpiceNetlist probes every transistor terminal, with the current flo
     circuit.Add(pmos, {1, 2, 0});
     const std::string netlist = circuit.ToSpiceNetlist("", true);
     CHECK(netlist.contains("Q1 3 4 5 Q2N3906\nVprobe-Q1-C 1 3 DC 0\nVprobe-Q1-B 2 4 DC 0\nVprobe-Q1-E 0 5 DC 0\n"));
-    CHECK(netlist.contains("M1 6 7 8 8 MBS250 W=0.0001 L=0.0001\nVprobe-M1-D 1 6 DC 0\nVprobe-M1-G 2 7 DC 0\n"
+    CHECK(netlist.contains("M1 6 7 8 8 MBS250 W=1e-04 L=1e-04\nVprobe-M1-D 1 6 DC 0\nVprobe-M1-G 2 7 DC 0\n"
                            "Vprobe-M1-S 0 8 DC 0\n"));
     CHECK(netlist.contains(".model Q2N3906 PNP("));
     CHECK(netlist.contains(".model MBS250 PMOS(LEVEL=1 VTO=-2 "));
@@ -610,9 +610,9 @@ TEST_CASE("ToSpiceNetlist writes an ideal op-amp as a gain stage with a pole, cl
     circuit.Add(second, {1, 0, 1, 4, 0});
     const std::string netlist = circuit.ToSpiceNetlist();
     // The gain stage takes the first node after the circuit's; 1 MHz over 100 dB puts the pole at 10 Hz
-    CHECK(netlist.contains("G-U1 0 6 1 2 0.001\nR-U1 6 0 1e+08 noisy=0\nC-U1 6 0 1.59155e-10\n"
+    CHECK(netlist.contains("G-U1 0 6 1 2 0.001\nR-U1 6 0 1e+08 noisy=0\nC-U1 6 0 1.5915494309189535e-10\n"
                            "D-U1-P 6 4 imcsim_opamp_clamp\nD-U1-N 5 6 imcsim_opamp_clamp\nE-U1 3 0 6 0 1\n"));
-    CHECK(netlist.contains("C-U2 7 0 1.59155e-11\n"));
+    CHECK(netlist.contains("C-U2 7 0 1.5915494309189536e-11\n"));
     // Both share one model
     CHECK(netlist.find(".model imcsim_opamp_clamp D(IS=1e-15 N=0.01)\n") == netlist.rfind(".model imcsim_opamp"));
 }
@@ -663,7 +663,7 @@ TEST_CASE("A wiper at an end keeps a tiny resistor there, since SPICE rejects 0 
     pot.SetWiper(0.0);
     CHECK(circuit.ToSpiceNetlist().find("R-RV1a 1 3 1m\n") != std::string::npos);
     pot.SetWiper(1.0);
-    CHECK(circuit.ToSpiceNetlist().find("R-RV1b 3 2 1m\n") != std::string::npos);
+    CHECK(circuit.ToSpiceNetlist().find("R-RV1b 3 2 1.0000000002037268m\n") != std::string::npos);
 }
 
 TEST_CASE("A potentiometer probes its three terminals, and the probes carry its currents", "[circuit]") {
@@ -724,14 +724,14 @@ TEST_CASE("A switch has one current probe, on its first terminal, named after th
 TEST_CASE("ToSpiceNetlist writes a voltage-controlled switch with a model of its own", "[circuit]") {
     Core::VoltageControlledSwitch controlled;
     controlled.SetName("S1");
-    controlled.SetParameters({.Threshold = 1.5, .Hysteresis = 0.25, .OnResistance = 0.5, .OffResistance = 1e6});
+    controlled.SetParameters({.Threshold = 1.500000123, .Hysteresis = 0.25, .OnResistance = 0.5, .OffResistance = 1e6});
     Core::Circuit circuit;
     // Switch between nodes 1 and 2, controlled by node 3 against node 0
     circuit.Add(controlled, {1, 2, 3, 0});
 
     const std::string netlist = circuit.ToSpiceNetlist();
     CHECK(netlist.find("S1 1 2 3 0 SW-S1\n") != std::string::npos);
-    CHECK(netlist.find(".model SW-S1 SW(VT=1.5 VH=0.25 RON=0.5 ROFF=1e+06)\n") != std::string::npos);
+    CHECK(netlist.find(".model SW-S1 SW(VT=1.500000123 VH=0.25 RON=0.5 ROFF=1e+06)\n") != std::string::npos);
 }
 
 TEST_CASE("ToSpiceNetlist writes a relay as a coil of a resistor and an inductor and a switch on the resistor",
@@ -869,7 +869,8 @@ TEST_CASE("ToSpiceNetlist gives a single-input gate scalar ports and follows the
 
     const std::string netlist = circuit.ToSpiceNetlist();
     CHECK(netlist.find("A-U1 3 4 LOGIC-U1\n") != std::string::npos);
-    CHECK(netlist.find(".model ADC-U1 adc_bridge(in_low=990m in_high=2.31)\n") != std::string::npos);
+    CHECK(netlist.find(".model ADC-U1 adc_bridge(in_low=989.9999999999999m in_high=2.3099999999999996)\n")
+          != std::string::npos);
     CHECK(netlist.find(".model DAC-U1 dac_bridge(out_low=0 out_high=3.3 out_undef=1.65)\n") != std::string::npos);
     CHECK(netlist.find(".model LOGIC-U1 d_inverter(rise_delay=2n fall_delay=2n)\n") != std::string::npos);
 }

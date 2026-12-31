@@ -30,7 +30,17 @@ std::size_t EffectiveDegreePlusOne(const std::vector<double> &values) {
     return size;
 }
 
-std::string FormatPolynomial(const std::vector<double> &coefficients) {
+std::string FormatDisplayPolynomialCoefficient(const double value) {
+    std::string text = FormatValue(value);
+    if (text.ends_with('M')) {
+        text += "eg";
+    }
+    return text;
+}
+
+std::string FormatPolynomial(const std::vector<double> &coefficients, const CoefficientFormat format) {
+    const auto format_coefficient =
+        format == CoefficientFormat::SPICE ? FormatSpiceValue : FormatDisplayPolynomialCoefficient;
     std::string result;
     for (std::size_t power = 0; power < coefficients.size(); ++power) {
         const double coeff = coefficients[power];
@@ -45,10 +55,10 @@ std::string FormatPolynomial(const std::vector<double> &coefficients) {
             result += "-";
         }
         if (power == 0) {
-            result += FormatSpiceValue(magnitude);
+            result += format_coefficient(magnitude);
         } else {
             if (magnitude != 1.0) {
-                result += FormatSpiceValue(magnitude) + "*";
+                result += format_coefficient(magnitude) + "*";
             }
             result += power == 1 ? "s" : std::format("s^{}", power);
         }
@@ -102,10 +112,11 @@ void LaplaceBlock::SetDenominator(std::vector<double> denominator) {
 
 /**
  * @brief   Formats the transfer function as a SPICE-compatible rational expression in \f$s\f$.
+ * @param[in] format  Compact display or lossless SPICE coefficients.
  * @return  Expression such as `(1) / (1 + 1m*s)`.
  */
-std::string LaplaceBlock::FormatLaplaceExpression() const {
-    return std::format("({}) / ({})", FormatPolynomial(m_Numerator), FormatPolynomial(m_Denominator));
+std::string LaplaceBlock::FormatLaplaceExpression(const CoefficientFormat format) const {
+    return std::format("({}) / ({})", FormatPolynomial(m_Numerator, format), FormatPolynomial(m_Denominator, format));
 }
 
 /**
@@ -213,15 +224,16 @@ bool IsTransferFunctionBlock(const ComponentType type) {
 /**
  * @brief   Formats a polynomial coefficient vector as a comma-separated list using SPICE scale suffixes.
  * @param[in] coefficients  Polynomial coefficients to format.
+ * @param[in] format  Compact display or lossless SPICE coefficients.
  * @return  Comma-separated string such as `1, 1m`.
  */
-std::string FormatCoefficientList(const std::vector<double> &coefficients) {
+std::string FormatCoefficientList(const std::vector<double> &coefficients, const CoefficientFormat format) {
     std::string out;
     for (std::size_t i = 0; i < coefficients.size(); ++i) {
         if (i > 0) {
             out += ", ";
         }
-        out += FormatValue(coefficients[i]);
+        out += format == CoefficientFormat::SPICE ? FormatSpiceValue(coefficients[i]) : FormatValue(coefficients[i]);
     }
     return out;
 }
