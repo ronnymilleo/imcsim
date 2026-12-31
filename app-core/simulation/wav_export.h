@@ -59,7 +59,8 @@ struct WavExportOptions {
     int SampleRateHz = 44'100;
     WavBitDepth BitDepth = WavBitDepth::PCM_16;
     WavInterpolation Interpolation = WavInterpolation::LINEAR;
-    bool RemoveDcOffset = true; ///< Subtracts the mean of the resampled signal before scaling.
+    bool RemoveDcOffset = true;   ///< Subtracts the mean of the resampled signal before scaling.
+    bool AntiAliasFilter = false; ///< Enables 8x oversampled FIR decimation filtering before scaling.
     WavScalingMode ScalingMode = WavScalingMode::PEAK_NORMALIZE;
     double TargetHeadroomDb = -1.0; ///< Target peak level in dBFS for peak normalization; must be finite and <= 0.
     double FullScaleVoltage = 1.0;  ///< Reference full-scale magnitude for fixed scaling; must be finite and > 0.

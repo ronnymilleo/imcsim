@@ -64,11 +64,13 @@ const char *GetInterpolationLabel(const Core::WavInterpolation interpolation) {
 
 /**
  * @brief   Schedules the WAV export modal popup to open on the next DrawPopup() call in the caller's ID stack.
- * @param[in] apply_ir_default  Initial state of the "Apply cabinet IR" checkbox when the modal opens.
+ * @param[in] apply_ir_default    Initial state of the "Apply cabinet IR" checkbox when the modal opens.
+ * @param[in] anti_alias_default  Initial state of the "Anti-alias filter (8x)" checkbox when the modal opens.
  */
-void WavExportControl::OpenPopup(const bool apply_ir_default) {
+void WavExportControl::OpenPopup(const bool apply_ir_default, const bool anti_alias_default) {
     m_ShouldOpen = true;
     m_ApplyIr = apply_ir_default;
+    m_Options.AntiAliasFilter = anti_alias_default;
     m_Error.clear();
     m_PreviewKey.reset();
 }
@@ -213,6 +215,12 @@ void WavExportControl::DrawAudioOptions(const CabinetIrState &cabinet_ir) {
     if (ImGui::Checkbox("Remove DC offset", &m_Options.RemoveDcOffset)) {
         m_Error.clear();
     }
+
+    if (ImGui::Checkbox("Anti-alias filter (8x)", &m_Options.AntiAliasFilter)) {
+        m_Error.clear();
+    }
+    ImGui::SetItemTooltip("Oversample 8x and apply a 257-tap Blackman-Harris FIR low-pass filter before decimating "
+                          "to suppress folded high-frequency harmonics");
 
     const bool has_ir = cabinet_ir.HasIr();
     bool apply_ir = has_ir && m_ApplyIr;
