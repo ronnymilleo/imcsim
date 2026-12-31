@@ -212,6 +212,8 @@ constexpr auto OTA_FIELDS = std::to_array<ParameterField<Core::OtaParameters>>({
     {"Headroom", &Core::OtaParameters::Headroom, "V"},
     {"Supply current", &Core::OtaParameters::SupplyCurrent, "A"},
     {"Bias drop TC", &Core::OtaParameters::BiasPinDropTempco, "V/K"},
+    {"Cin", &Core::OtaParameters::InputCapacitance, "F"},
+    {"Cout", &Core::OtaParameters::OutputCapacitance, "F"},
 });
 
 constexpr auto OTA_BUFFER_FIELDS = std::to_array<ParameterField<Core::OtaBufferParameters>>({

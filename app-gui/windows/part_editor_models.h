@@ -47,7 +47,7 @@ struct ModelFields {
     ValueField BbdStageCount;
     std::array<ValueField, 12> BbdClockDriver;
     std::array<ValueField, 8> Compander;
-    std::array<ValueField, 9> Ota;
+    std::array<ValueField, 11> Ota;
     std::array<ValueField, 12> OtaBuffer;
     std::array<ValueField, 10> Comparator;
     std::array<ValueField, 6> LinearRegulator;

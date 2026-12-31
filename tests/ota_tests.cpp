@@ -349,3 +349,38 @@ TEST_CASE("OTA BiasPinDropTempco validates, converts, round-trips in JSON, and p
     const auto &legacy_ota = static_cast<const Core::Ota &>(legacy_loaded.Elements[0]->GetComponent());
     CHECK_THAT(legacy_ota.GetParameters().BiasPinDropTempco, WithinAbs(-4.0e-3, 1.0e-12));
 }
+
+TEST_CASE("OTA parasitic capacitances default to zero, validate, convert, and round-trip in JSON",
+          "[ota][bandwidth][parasitics]") {
+    Core::OtaParameters params = Core::FindOtaModel(Core::ComponentType::OTA, "LM13700")->Parameters;
+    CHECK(params.InputCapacitance == 0.0);
+    CHECK(params.OutputCapacitance == 0.0);
+    CHECK(Core::Ota::IsValidParameters(params));
+
+    params.InputCapacitance = -1.0e-12;
+    CHECK_FALSE(Core::Ota::IsValidParameters(params));
+    params.InputCapacitance = 4.0e-12;
+    params.OutputCapacitance = std::numeric_limits<double>::quiet_NaN();
+    CHECK_FALSE(Core::Ota::IsValidParameters(params));
+
+    params.OutputCapacitance = 5.0e-12;
+    CHECK(Core::Ota::IsValidParameters(params));
+    const Nodalys::OtaParameters nodalys_params = Core::ToNodalysOtaParameters(params);
+    CHECK_THAT(nodalys_params.InputCapacitance, WithinAbs(4.0e-12, 1.0e-20));
+    CHECK_THAT(nodalys_params.OutputCapacitance, WithinAbs(5.0e-12, 1.0e-20));
+
+    std::vector<std::unique_ptr<GUI::UIElement>> elements;
+    elements.push_back(GUI::CreateElement(Core::ComponentType::OTA, {0, 0}, GUI::Rotation::R0));
+    elements.back()->GetComponent().SetName("U1");
+    auto &ota = static_cast<Core::Ota &>(elements.back()->GetComponent());
+    ota.SetCustomParameters(params);
+    const std::string saved = GUI::SaveSchematic(elements, {}, {}, {});
+    CHECK(saved.find("\"cin\"") != std::string::npos);
+    CHECK(saved.find("\"cout\"") != std::string::npos);
+
+    const GUI::LoadedSchematic loaded = LoadOrFail(saved);
+    REQUIRE(loaded.Elements.size() == 1);
+    const auto &reloaded = static_cast<const Core::Ota &>(loaded.Elements[0]->GetComponent());
+    CHECK_THAT(reloaded.GetParameters().InputCapacitance, WithinAbs(4.0e-12, 1.0e-20));
+    CHECK_THAT(reloaded.GetParameters().OutputCapacitance, WithinAbs(5.0e-12, 1.0e-20));
+}

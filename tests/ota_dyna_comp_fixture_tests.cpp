@@ -177,3 +177,43 @@ TEST_CASE("Synthetic 9 V OTA compressor 250 ms CA3080 vs LM13700 comparison", "[
     CHECK(lm_report.OtaOp.Viabc > ca_report.OtaOp.Viabc);
     CHECK(ca_report.IabcCurrent.WindowMean > lm_report.IabcCurrent.WindowMean);
 }
+
+TEST_CASE("Dyna Comp fixture matches audio band with CA3080 parasitic capacitances enabled",
+          "[ota][bandwidth][parasitics]") {
+    const TestSupport::NodalysInUse nodalys_in_use;
+    TestSupport::DynaCompFixtureConfig config{};
+    config.OtaModel = "CA3080";
+    const TestSupport::DynaCompFixtureCircuit base = TestSupport::BuildDynaCompFixture(config);
+    const TestSupport::DynaCompFixtureCircuit cap = TestSupport::BuildDynaCompFixture(config);
+
+    for (const std::unique_ptr<Core::Component> &part : cap.Components) {
+        if (part->GetName() == "U1") {
+            auto &ota = static_cast<Core::Ota &>(*part);
+            Core::OtaParameters params = ota.GetParameters();
+            params.InputCapacitance = 3.6e-12;
+            params.OutputCapacitance = 5.6e-12;
+            ota.SetCustomParameters(params);
+            break;
+        }
+    }
+
+    const Core::OperatingPointRun op_base = Core::RunOperatingPoint(base.Circuit);
+    const Core::OperatingPointRun op_cap = Core::RunOperatingPoint(cap.Circuit);
+    REQUIRE(op_base.Result.has_value());
+    REQUIRE(op_cap.Result.has_value());
+    const double base_out = op_base.Result->NodeVoltages[TestSupport::DynaCompNodes::OTA_OUT];
+    const double cap_out = op_cap.Result->NodeVoltages[TestSupport::DynaCompNodes::OTA_OUT];
+    CHECK_THAT(cap_out, WithinAbs(base_out, 1.0e-9));
+
+    const Core::ACSweepSettings ac_settings{.StartFrequency = 20.0, .StopFrequency = 20.0e3, .PointsPerDecade = 10};
+    const Core::ACSweepRun ac_base = Core::RunACSweep(base.Circuit, ac_settings);
+    const Core::ACSweepRun ac_cap = Core::RunACSweep(cap.Circuit, ac_settings);
+    REQUIRE(ac_base.Result.has_value());
+    REQUIRE(ac_cap.Result.has_value());
+    const auto &base_mag = ac_base.Result->NodeMagnitudesDecibels[TestSupport::DynaCompNodes::FX_OUT];
+    const auto &cap_mag = ac_cap.Result->NodeMagnitudesDecibels[TestSupport::DynaCompNodes::FX_OUT];
+    REQUIRE(base_mag.size() == cap_mag.size());
+    for (std::size_t i = 0; i < base_mag.size(); ++i) {
+        CHECK_THAT(cap_mag[i] - base_mag[i], WithinAbs(0.0, 0.05));
+    }
+}

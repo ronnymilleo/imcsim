@@ -129,6 +129,8 @@ bool Ota::IsValidParameters(const OtaParameters &parameters) {
         parameters.BiasPinDrop,
         parameters.Headroom,
         parameters.SupplyCurrent,
+        parameters.InputCapacitance,
+        parameters.OutputCapacitance,
     };
     return std::ranges::all_of(positive_fields, IsPositive) && std::ranges::all_of(non_negative_fields, IsNonNegative)
         && std::isfinite(parameters.BiasPinDropTempco);
@@ -176,7 +178,7 @@ const char *GetOtaSubcircuitName() {
  */
 std::string FormatOtaSubcircuit() {
     return ".subckt imcsim_ota inp inn iabc vdd vee out params: GMK=19.2 VBIAS=1.2 RBIAS=100 IABCMAX=2m "
-           "RIN=100k ROUT=50Meg VHR=1.2 IQ=1.3m VBIASTC=0 LINDIODES=0\n"
+           "RIN=100k ROUT=50Meg VHR=1.2 IQ=1.3m VBIASTC=0 CIN=0 COUT=0 LINDIODES=0\n"
            "* Descriptive placeholder; simulated natively by Nodalys only.\n"
            "Rin inp inn {RIN}\n"
            "Rout1 out vdd {2*ROUT}\n"

@@ -24,6 +24,8 @@ Nodalys::OtaParameters ToNodalysOtaParameters(const OtaParameters &parameters) {
         .Headroom = parameters.Headroom,
         .SupplyCurrent = parameters.SupplyCurrent,
         .BiasPinDropTempco = parameters.BiasPinDropTempco,
+        .InputCapacitance = parameters.InputCapacitance,
+        .OutputCapacitance = parameters.OutputCapacitance,
         .LinearizingDiodes = parameters.LinearizingDiodes,
     };
 }

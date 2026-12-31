@@ -30,7 +30,19 @@ I_{\text{gm}} = I_{\text{abc,act}}\,\tanh\!\left(k_{\text{gm}}\,v_d\right)
 - **Rail Headroom Clamping & Split Branches:** $I_{\text{gm}}$ splits smoothly into non-negative sourcing (`VDD` to `OUT`) and sinking (`OUT` to `VEE`) branches satisfying $`I_{\text{src}} - I_{\text{snk}} = I_{\text{gm}}`$ identically. Smooth `tanh` clamps (offset `0.10 V`, width `0.03 V`) throttle sourcing above `VDD - Headroom` and sinking below `VEE + Headroom`.
 - **Newton Step Limiting:** Custom `Limit()` clamping limits upward steps on `I_ABC` to `0.2 V` per iteration above its turn-on region and pulls large `OUT` jumps back inside the headroom clamp knee.
 - **Supported Analyses:** Operating Point, DC Sweep, AC Sweep, Transient, Noise (noiseless default), Harmonic Balance, and Pole-Zero.
-- **Omitted:** Input offset voltage/current, slew-rate capacitance, self-heating, supply-noise/offset/quiescent-current thermal drift, and broadband semiconductor noise.
+- **Omitted:** Input offset voltage/current, intrinsic high-frequency pole / slew-rate capacitance, self-heating, supply-noise/offset/quiescent-current thermal drift, and broadband semiconductor noise.
+
+## Bandwidth & Parasitic Capacitances
+
+Optional pin capacitances default to `0 F` on every built-in preset so legacy schematics remain bit-for-bit unchanged:
+
+- **`InputCapacitance` (`Cin`, units `F`):** Differential capacitor connected between `IN+` and `IN-`.
+- **`OutputCapacitance` (`Cout`, units `F`):** Split symmetrically as `Cout / 2` from `OUT` to `VDD` and `Cout / 2` from `OUT` to `VEE`, preserving exact six-terminal KCL and presenting total `Cout` to AC ground. External load capacitors combine directly with `Cout` without double-fitting the same pole.
+- **Datasheet provenance (`±15 V`, `I_ABC = 500 uA`, `1 MHz`):**
+  - `CA3080` (Renesas/Intersil `FN475`): `Cin ≈ 3.6 pF`, `Cout ≈ 5.6 pF`, open-loop `-3 dB` BW `~2 MHz`, slew rate `~50 V/us`.
+  - `LM13700` (TI `SNOSBW2`): `Cin ≈ 4 pF`, `Cout ≈ 5 pF`, open-loop `-3 dB` BW `~2 MHz`, slew rate `~50 V/us`.
+- **Calibration gaps & deferred effects:** Neither datasheet publishes open-loop frequency-response curves below `I_ABC = 10 uA` or at a single `9 V` supply. The uncalibrated intrinsic HF pole and slew-rate capacitance therefore remain disabled; typical pedal loads (such as `150 kOhm || 1 nF`) dominate by more than two orders of magnitude.
+- **Supported analyses with parasitic capacitances:** Operating Point, DC Sweep, AC Sweep, Pole-Zero, Transient (BE, Trapezoidal, Gear-2), Noise, and Harmonic Balance.
 
 ## Temperature Dependence
 
