@@ -360,6 +360,132 @@ def _dump_shard_failure(console_log: Path, extra_output: list[str], lock: thread
             print("\n".join(chunks), file=sys.stderr, flush=True)
 
 
+@dataclass(frozen=True)
+class _ShardRunContext:
+    """Shared state and settings passed to parallel shard workers."""
+
+    label: str
+    binary: Path
+    shard_count: int
+    suppressions_file: Path | None
+    filename_stems: frozenset[str] | None
+    gcov_tmp: Path
+    collect_gcov: bool
+    slow_threshold_s: float
+    states: list[ShardProgress]
+    lock: threading.Lock
+
+
+def _start_heartbeat(
+    label: str,
+    shard_count: int,
+    states: list[ShardProgress],
+    lock: threading.Lock,
+    start_all: float,
+    heartbeat_s: float,
+) -> tuple[threading.Event, threading.Thread | None]:
+    stop_heartbeat = threading.Event()
+    if heartbeat_s <= 0.0:
+        return stop_heartbeat, None
+
+    def heartbeat_loop() -> None:
+        while not stop_heartbeat.wait(heartbeat_s):
+            with lock:
+                for line in format_heartbeat_lines(label, shard_count, states, time.monotonic(), start_all):
+                    print(line, flush=True)
+
+    thread = threading.Thread(target=heartbeat_loop, daemon=True)
+    thread.start()
+    return stop_heartbeat, thread
+
+
+def _record_teamcity_line(ctx: _ShardRunContext, shard_index: int, line: str) -> None:
+    state = ctx.states[shard_index]
+    event = parse_teamcity_event(line)
+    if event is None:
+        if not line.lstrip().startswith(TEAMCITY_PREFIX):
+            with ctx.lock:
+                state.extra_output.append(line)
+        return
+    if event.kind == "started":
+        now = time.monotonic()
+        with ctx.lock:
+            state.current_test = event.name
+            state.current_test_started_at = now
+        return
+    duration_s = event.duration_s or 0.0
+    with ctx.lock:
+        state.completed_count += 1
+        state.current_test = None
+        state.timings.append(TestTiming(duration_s=duration_s, shard_index=shard_index, name=event.name))
+        if ctx.slow_threshold_s > 0.0 and duration_s >= ctx.slow_threshold_s:
+            print(
+                f"    [{ctx.label} shard {shard_index + 1}/{ctx.shard_count}] SLOW {duration_s:.2f}s: {event.name}",
+                flush=True,
+            )
+
+
+def _run_shard_worker(ctx: _ShardRunContext, shard_index: int) -> tuple[int, int, Path, float]:
+    worker_dir = ctx.gcov_tmp / f"worker_{shard_index}"
+    worker_dir.mkdir(parents=True, exist_ok=True)
+    worker_gcov_dir = worker_dir if ctx.collect_gcov else None
+    console_log = ctx.gcov_tmp / f"shard_{shard_index}_console.log"
+    cmd = build_catch2_command(
+        ctx.binary,
+        shard_index,
+        ctx.shard_count,
+        filename_stems=ctx.filename_stems,
+        console_log=console_log,
+        stream_events=True,
+    )
+    env = build_worker_env(os.environ, suppressions_file=ctx.suppressions_file, gcov_prefix=worker_gcov_dir)
+    t0 = time.monotonic()
+    proc = subprocess.Popen(
+        cmd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        bufsize=1,
+        env=env,
+    )
+    assert proc.stdout is not None
+    for line in proc.stdout:
+        _record_teamcity_line(ctx, shard_index, line)
+    returncode = proc.wait()
+    elapsed = time.monotonic() - t0
+    state = ctx.states[shard_index]
+    with ctx.lock:
+        state.finished = True
+        state.elapsed_s = elapsed
+        state.returncode = returncode
+        status = "PASS" if returncode == 0 else f"FAIL (rc={returncode})"
+        print(
+            f"    [{ctx.label} shard {shard_index + 1}/{ctx.shard_count}] "
+            f"{status} in {elapsed:.2f}s ({state.completed_count} tests)",
+            flush=True,
+        )
+    if returncode != 0:
+        _dump_shard_failure(console_log, state.extra_output, ctx.lock)
+    return shard_index, returncode, console_log, elapsed
+
+
+def _collect_suite_gcov(
+    gcov_tmp: Path,
+    shard_count: int,
+    gcov_build_dir: Path | None,
+    gcov_out: Path,
+) -> None:
+    if gcov_build_dir is None:
+        raise ValueError("--gcov-build-dir is required when --gcov-out is specified.")
+    worker_roots = []
+    for shard_index in range(shard_count):
+        gcda_root = _find_worker_gcda_root(gcov_tmp / f"worker_{shard_index}", gcov_build_dir)
+        if gcda_root is not None:
+            worker_roots.append(gcda_root)
+    copied = merge_gcda_trees(worker_roots, gcov_out)
+    print(f"    Collected {copied} merged .gcda files into {gcov_out}", flush=True)
+
+
 def _run_sharded_binary(
     label: str,
     binary: Path,
@@ -382,93 +508,24 @@ def _run_sharded_binary(
 
     lock = threading.Lock()
     states = [ShardProgress() for _ in range(shard_count)]
-    stop_heartbeat = threading.Event()
-
-    def heartbeat_loop() -> None:
-        while not stop_heartbeat.wait(heartbeat_s):
-            with lock:
-                lines = format_heartbeat_lines(label, shard_count, states, time.monotonic(), start_all)
-                for line in lines:
-                    print(line, flush=True)
-
-    heartbeat_thread: threading.Thread | None = None
-    if heartbeat_s > 0.0:
-        heartbeat_thread = threading.Thread(target=heartbeat_loop, daemon=True)
-        heartbeat_thread.start()
+    stop_heartbeat, heartbeat_thread = _start_heartbeat(label, shard_count, states, lock, start_all, heartbeat_s)
 
     try:
         with tempfile.TemporaryDirectory(prefix=f"imcsim_gcov_{label}_") as gcov_tmp_name:
-            gcov_tmp = Path(gcov_tmp_name)
-
-            def run_one(shard_index: int) -> tuple[int, int, Path, float]:
-                worker_dir = gcov_tmp / f"worker_{shard_index}"
-                worker_dir.mkdir(parents=True, exist_ok=True)
-                worker_gcov_dir = worker_dir if gcov_out is not None else None
-                console_log = gcov_tmp / f"shard_{shard_index}_console.log"
-                cmd = build_catch2_command(
-                    binary,
-                    shard_index,
-                    shard_count,
-                    filename_stems=filename_stems,
-                    console_log=console_log,
-                    stream_events=True,
-                )
-                env = build_worker_env(os.environ, suppressions_file=suppressions_file, gcov_prefix=worker_gcov_dir)
-                t0 = time.monotonic()
-                proc = subprocess.Popen(
-                    cmd,
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.STDOUT,
-                    text=True,
-                    bufsize=1,
-                    env=env,
-                )
-                state = states[shard_index]
-                assert proc.stdout is not None
-                for line in proc.stdout:
-                    event = parse_teamcity_event(line)
-                    if event is None:
-                        if not line.lstrip().startswith(TEAMCITY_PREFIX):
-                            with lock:
-                                state.extra_output.append(line)
-                        continue
-                    now = time.monotonic()
-                    if event.kind == "started":
-                        with lock:
-                            state.current_test = event.name
-                            state.current_test_started_at = now
-                    else:
-                        duration_s = event.duration_s or 0.0
-                        with lock:
-                            state.completed_count += 1
-                            state.current_test = None
-                            state.timings.append(
-                                TestTiming(duration_s=duration_s, shard_index=shard_index, name=event.name)
-                            )
-                            if slow_threshold_s > 0.0 and duration_s >= slow_threshold_s:
-                                print(
-                                    f"    [{label} shard {shard_index + 1}/{shard_count}] "
-                                    f"SLOW {duration_s:.2f}s: {event.name}",
-                                    flush=True,
-                                )
-                returncode = proc.wait()
-                elapsed = time.monotonic() - t0
-                with lock:
-                    state.finished = True
-                    state.elapsed_s = elapsed
-                    state.returncode = returncode
-                    status = "PASS" if returncode == 0 else f"FAIL (rc={returncode})"
-                    print(
-                        f"    [{label} shard {shard_index + 1}/{shard_count}] "
-                        f"{status} in {elapsed:.2f}s ({state.completed_count} tests)",
-                        flush=True,
-                    )
-                if returncode != 0:
-                    _dump_shard_failure(console_log, state.extra_output, lock)
-                return shard_index, returncode, console_log, elapsed
-
+            ctx = _ShardRunContext(
+                label=label,
+                binary=binary,
+                shard_count=shard_count,
+                suppressions_file=suppressions_file,
+                filename_stems=filename_stems,
+                gcov_tmp=Path(gcov_tmp_name),
+                collect_gcov=gcov_out is not None,
+                slow_threshold_s=slow_threshold_s,
+                states=states,
+                lock=lock,
+            )
             with ThreadPoolExecutor(max_workers=shard_count) as pool:
-                results = list(pool.map(run_one, range(shard_count)))
+                results = list(pool.map(lambda idx: _run_shard_worker(ctx, idx), range(shard_count)))
 
             stop_heartbeat.set()
             if heartbeat_thread is not None:
@@ -484,15 +541,7 @@ def _run_sharded_binary(
                 raise RuntimeError(f"Suite '{label}' failed in {len(failed)}/{shard_count} shards.")
 
             if gcov_out is not None:
-                if gcov_build_dir is None:
-                    raise ValueError("--gcov-build-dir is required when --gcov-out is specified.")
-                worker_roots = []
-                for shard_index in range(shard_count):
-                    gcda_root = _find_worker_gcda_root(gcov_tmp / f"worker_{shard_index}", gcov_build_dir)
-                    if gcda_root is not None:
-                        worker_roots.append(gcda_root)
-                copied = merge_gcda_trees(worker_roots, gcov_out)
-                print(f"    Collected {copied} merged .gcda files into {gcov_out}", flush=True)
+                _collect_suite_gcov(ctx.gcov_tmp, shard_count, gcov_build_dir, gcov_out)
     finally:
         stop_heartbeat.set()
         if heartbeat_thread is not None:

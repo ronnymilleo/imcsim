@@ -104,7 +104,7 @@ class RunTestSuiteTests(unittest.TestCase):
             Path("/bin/imcsim-tests"),
             shard_index=0,
             shard_count=2,
-            console_log=Path("/tmp/shard_0.log"),
+            console_log=Path("shard_0.log"),
             stream_events=True,
         )
         self.assertEqual(
@@ -112,7 +112,7 @@ class RunTestSuiteTests(unittest.TestCase):
             [
                 "/bin/imcsim-tests",
                 "--reporter",
-                "console::out=/tmp/shard_0.log",
+                "console::out=shard_0.log",
                 "--reporter",
                 "TeamCity::out=-",
                 "--order",
