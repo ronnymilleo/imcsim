@@ -31,6 +31,7 @@
 #include "circuit/components/mosfet.h"
 #include "circuit/components/op_amp.h"
 #include "circuit/components/ota.h"
+#include "circuit/components/ota_buffer.h"
 #include "circuit/components/pentode.h"
 #include "circuit/components/potentiometer.h"
 #include "circuit/components/relay.h"
@@ -360,6 +361,15 @@ FormatOta(const Ota &ota, const std::vector<int> &nodes, std::vector<std::string
                        f.LinearizingDiodes ? 1 : 0);
 }
 
+std::string FormatOtaBuffer(const OtaBuffer &buffer,
+                            const std::vector<int> &nodes,
+                            std::vector<std::string> &model_names,
+                            std::string &models) {
+    const std::string model_name = buffer.GetSpiceModelName();
+    AddModelLine(model_name, FormatOtaBufferSubcircuit(model_name, buffer.GetParameters()), model_names, models);
+    return std::format("X-{} {} {} {} {}\n", buffer.GetName(), nodes[0], nodes[1], nodes[2], model_name);
+}
+
 std::string FormatComparator(const Comparator &comparator,
                              const std::vector<int> &nodes,
                              std::vector<std::string> &model_names,
@@ -631,6 +641,9 @@ std::string FormatModeledPart(const Circuit &circuit,
     }
     if (IsOta(type)) {
         return FormatOta(static_cast<const Ota &>(component), nodes, model_names, models);
+    }
+    if (IsOtaBuffer(type)) {
+        return FormatOtaBuffer(static_cast<const OtaBuffer &>(component), nodes, model_names, models);
     }
     if (IsComparator(type)) {
         return FormatComparator(static_cast<const Comparator &>(component), nodes, model_names, models);

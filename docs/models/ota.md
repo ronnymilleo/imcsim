@@ -30,7 +30,7 @@ I_{\text{gm}} = I_{\text{abc,act}}\,\tanh\!\left(k_{\text{gm}}\,v_d\right)
 - **Rail Headroom Clamping & Split Branches:** $I_{\text{gm}}$ splits smoothly into non-negative sourcing (`VDD` to `OUT`) and sinking (`OUT` to `VEE`) branches satisfying $`I_{\text{src}} - I_{\text{snk}} = I_{\text{gm}}`$ identically. Smooth `tanh` clamps (offset `0.10 V`, width `0.03 V`) throttle sourcing above `VDD - Headroom` and sinking below `VEE + Headroom`.
 - **Newton Step Limiting:** Custom `Limit()` clamping limits upward steps on `I_ABC` to `0.2 V` per iteration above its turn-on region and pulls large `OUT` jumps back inside the headroom clamp knee.
 - **Supported Analyses:** Operating Point, DC Sweep, AC Sweep, Transient, Noise (noiseless default), Harmonic Balance, and Pole-Zero.
-- **Omitted:** Output Darlington buffers (`LM13700` pins 7–8 / 9–10; add an external BJT or op-amp buffer), input offset voltage/current, slew-rate capacitance, supply-noise/thermal drift, and broadband semiconductor noise.
+- **Omitted:** Input offset voltage/current, slew-rate capacitance, supply-noise/thermal drift, and broadband semiconductor noise.
 
 ## Built-In Models
 
@@ -42,12 +42,36 @@ I_{\text{gm}} = I_{\text{abc,act}}\,\tanh\!\left(k_{\text{gm}}\,v_d\right)
 
 All built-in presets default to `LinearizingDiodes = false`. Toggling **Linearizing diodes** in properties preserves the selected preset instead of switching to `Custom`, and serializes `"linearizing_diodes": true` in `.imcsim` files. Select **`Custom`** in the part editor to override any parameter.
 
+## `LM13700` Darlington Output Buffer (`OTA_BUFFER`)
+
+Place **OTA Darlington buffer** (`ComponentType::OTA_BUFFER`, grouped under the **OTA** rail button) to model the uncommitted NPN Darlington emitter-follower stages inside an `LM13700` (TI `SNOSBW2`).
+
+### TI `LM13700` 16-Pin DIP / SOIC Pinout & Package Accounting
+
+| Pin | Channel A | Pin | Channel B |
+| ---: | :--- | ---: | :--- |
+| `1` | `AMP BIAS INPUT A` (`I_ABC A`) | `16` | `AMP BIAS INPUT B` (`I_ABC B`) |
+| `2` | `DIODE BIAS A` (`D A`) | `15` | `DIODE BIAS B` (`D B`) |
+| `3` | `IN+ A` | `14` | `IN+ B` |
+| `4` | `IN- A` | `13` | `IN- B` |
+| `5` | `OUT A` | `12` | `OUT B` |
+| `6` | `V-` (shared, OTAs only) | `11` | `V+` (shared, OTAs + buffers) |
+| `7` | `BUF IN A` | `10` | `BUF IN B` |
+| `8` | `BUF OUT A` | `9` | `BUF OUT B` |
+
+- **Package accounting:** One physical `LM13700` DIP-16/SOIC-16 holds two `OTA` cores (`U1A`, `U1B`) and two independent `OTA_BUFFER` stages. The Bill of Materials lists one row per placed schematic unit (matching how dual/quad op-amps and companders are counted).
+- **Terminals & probes:** Three pins in order: **`IN`**, **`VDD`**, and **`OUT`**. There is **no `VEE` pin** because the silicon connects both Darlington collectors strictly to `V+` (pin 11), with no internal connection to `V-` or `I_ABC`. Current probes report `IN`, `VDD`, and `OUT`, and terminal currents sum identically to zero.
+- **Bias & external load:** Unlike the older `LM13600`, `LM13700` buffer bias is independent of `I_ABC`. An unconnected buffer draws `0 A` idle current. Because the open-emitter Darlington can only source current, connect an external pull-down resistor (such as `5 kOhm` to `V-` in the datasheet or `10 kOhm` to ground) or current sink to `OUT`.
+- **Model & engines:** Both **Nodalys** (compiler macromodel reusing two Gummel-Poon `BjtDevice` NPNs) and **ngspice** (self-contained 2-NPN `.subckt` with explicit numeric `.model` cards) simulate `OTA_BUFFER` natively. The output NPN (`Q2`) is area-scaled by `OutputAreaScale` (`5.0` by default) relative to `Q1` (`IS = 1e-15 A`, `BF = 75`, `VAF = 80 V`, `IKF = 5 mA`, `RB = 50 Ohm`, `RC = 20 Ohm`, `RE = 10 Ohm`, `CJE = 2 pF`, `CJC = 1 pF`, `TF = 0.5 ns`), reproducing `~1.2–1.4 V` (`2 V_BE`) level shift and `~0.5 uA` input bias current at `±15 V` with `5 kOhm` to `V-`.
+- **Ratings:** Operating Point and Transient runs emit a rating warning when peak `|I(OUT)|` exceeds `MaxOutputCurrent` (`20 mA` by default, per `SNOSBW2`).
+- **Direct OTA output:** `OTA.OUT` remains independently accessible; wire `OTA.OUT -> OTA_BUFFER.IN` directly, insert an R/C network between them, or leave the buffer omitted (`CA3080` and `CA3094` have no uncommitted Darlington buffer and remain unchanged).
+
 ## Ross / Dyna Comp Compressor Example Workflow
 
 Open **File > Examples > Audio > Guitar OTA compressor pedal (Ross/Dyna Comp)** (`guitar_ota_compressor_pedal.imcsim`) to explore a 9 V single-supply closed-loop OTA compressor on Nodalys:
 
 1. **Power & Input Buffer:** A `1N5817` Schottky diode (`D1`) and RC filter (`R1`, `C1`, `C2`) generate `VDD`, split by `R2`/`R3` and `C3` into the mid-rail reference `VREF`. `Q1` (`2N5089`) buffers `IN` to `DRY_BUF`.
-2. **OTA Core:** `R8`/`R9` (`10 kOhm` / `220 Ohm`) attenuate the signal into `U1` (`LM13700`) so the differential swing stays in the linear region of `tanh`. `R11` (`150 kOhm`) and `C6` (`47 pF`) convert output current to voltage around `VREF`, buffered by `Q2` (`2N5089`) to `COMP_RAW`.
+2. **OTA Core & Darlington Buffer:** `R8`/`R9` (`10 kOhm` / `220 Ohm`) attenuate the signal into `U1` (`LM13700`) so the differential swing stays in the linear region of `tanh`. `R11` (`150 kOhm`) and `C6` (`47 pF`) convert output current to voltage around `VREF`, AC-coupled via `C7`/`R12` into the uncommitted `LM13700` Darlington output buffer (`U1B`) with external pull-down resistor `R13` (`10 kOhm`) driving `COMP_RAW`.
 3. **Closed-Loop Sidechain:** `C8`, **Sustain** (`RV1`), clamp/rectifier diodes (`D2`/`D3`, `1N4148`), **Attack** (`RV3`), envelope capacitor `C9`, and release resistor `R14` drive `Q3` (`2N5089`). Stronger signals raise `ENV`, steering current away from `U1`'s `I_ABC` pin while trickle resistor `R17` guarantees a nonzero bias floor.
 4. **Output & Blend:** **Level** (`RV2`, logarithmic) sets wet gain, **Blend** (`RV4`, linear, `0` = dry to `1` = wet) mixes `DRY_BUF` with compressed signal into `U2` (`TL072`), and `C12`/`R21`/`R22` AC-couple `OUT` near `0 V` DC.
 5. **Inspecting Compression:** Run **Transient** to plot `IN`, `VREF`, `I_ABC`, and `OUT`, export audio via **Export > Save WAV...**, or audition with **Listen**.

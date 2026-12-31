@@ -48,6 +48,15 @@ struct CompanderSpec {
     CompanderParameters Params;
 };
 
+/// Specification for an uncommitted LM13700 NPN Darlington output buffer.
+struct OtaBufferSpec {
+    std::string Name;
+    NodeId In = 0;
+    NodeId Vdd = 0;
+    NodeId Out = 0;
+    OtaBufferParameters Params;
+};
+
 /// Specification for an operational transconductance amplifier (LM13700 / CA3080 / CA3094) device.
 struct OtaSpec {
     std::string Name;

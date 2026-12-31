@@ -275,6 +275,8 @@ public:
                            NodeId vee,
                            NodeId out,
                            const OtaParameters &params = {});
+    CircuitBuilder &
+    AddOtaBuffer(std::string name, NodeId in, NodeId vdd, NodeId out, const OtaBufferParameters &params = {});
 
     // Analog Voltage Comparators
     CircuitBuilder &AddComparator(std::string name,

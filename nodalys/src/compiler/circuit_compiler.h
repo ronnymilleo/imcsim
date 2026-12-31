@@ -128,6 +128,7 @@ private:
     void Lower(const MosfetSpec &spec);
     void Lower(const MutualInductanceSpec &spec);
     void Lower(const NodesetSpec &spec);
+    void Lower(const OtaBufferSpec &spec);
     void Lower(const OtaSpec &spec);
     void Lower(const ComparatorSpec &spec);
     void Lower(const PentodeSpec &spec);

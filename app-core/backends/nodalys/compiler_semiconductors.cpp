@@ -20,6 +20,7 @@
 #include "circuit/components/linear_regulator.h"
 #include "circuit/components/mosfet.h"
 #include "circuit/components/ota.h"
+#include "circuit/components/ota_buffer.h"
 #include "circuit/components/pentode.h"
 #include "circuit/components/triode.h"
 #include <expected>
@@ -180,6 +181,16 @@ std::expected<void, std::string> AddOtaPart(Nodalys::CircuitBuilder &builder, co
     return {};
 }
 
+std::expected<void, std::string> AddOtaBufferPart(Nodalys::CircuitBuilder &builder, const EntryContext &entry) {
+    const std::vector<int> &nodes = entry.Nodes;
+    builder.AddOtaBuffer(entry.Name,
+                         nodes[0],
+                         nodes[1],
+                         nodes[2],
+                         ToNodalysOtaBufferParameters(static_cast<const OtaBuffer &>(entry.Part).GetParameters()));
+    return {};
+}
+
 std::expected<void, std::string> AddComparatorPart(Nodalys::CircuitBuilder &builder, const EntryContext &entry) {
     const std::vector<int> &nodes = entry.Nodes;
     builder.AddComparator(
@@ -203,6 +214,8 @@ std::expected<void, std::string> AddAudioPart(Nodalys::CircuitBuilder &builder, 
         return AddCompanderPart(builder, entry);
     case ComponentType::OTA:
         return AddOtaPart(builder, entry);
+    case ComponentType::OTA_BUFFER:
+        return AddOtaBufferPart(builder, entry);
     default:
         return std::unexpected(NoDeviceMessage(entry));
     }
@@ -280,6 +293,7 @@ AddSemiconductor(Nodalys::CircuitBuilder &builder, const Circuit &top_circuit, c
     case ComponentType::BBD_CLOCK_DRIVER:
     case ComponentType::COMPANDER:
     case ComponentType::OTA:
+    case ComponentType::OTA_BUFFER:
         return AddAudioPart(builder, entry);
     case ComponentType::COMPARATOR:
         return AddComparatorPart(builder, entry);

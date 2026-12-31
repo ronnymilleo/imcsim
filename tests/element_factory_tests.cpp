@@ -49,7 +49,7 @@ TEST_CASE("FindParts ignores case, spaces and punctuation", "[element_factory]")
     CHECK(GUI::FindParts("thyristor") == std::vector{ComponentType::THYRISTOR});
     CHECK(GUI::FindParts("scr") == std::vector{ComponentType::THYRISTOR});
     CHECK(GUI::FindParts("triac") == std::vector{ComponentType::TRIAC});
-    CHECK(GUI::FindParts("gto") == std::vector{ComponentType::GTO});
+    CHECK(GUI::FindParts("gto") == std::vector{ComponentType::OTA_BUFFER, ComponentType::GTO});
     CHECK(GUI::FindParts("igbt") == std::vector{ComponentType::IGBT});
     CHECK(GUI::FindParts("triode") == std::vector{ComponentType::TRIODE});
     CHECK(GUI::FindParts("12ax7") == std::vector{ComponentType::TRIODE});
@@ -78,8 +78,10 @@ TEST_CASE("FindParts ignores case, spaces and punctuation", "[element_factory]")
     CHECK(GUI::FindParts("clock") == std::vector{ComponentType::BBD_CLOCK_DRIVER, ComponentType::CLOCK});
     CHECK(GUI::FindParts("compander") == std::vector{ComponentType::COMPANDER});
     CHECK(GUI::FindParts("ne570") == std::vector{ComponentType::COMPANDER});
-    CHECK(GUI::FindParts("ota") == std::vector{ComponentType::OTA});
-    CHECK(GUI::FindParts("lm13700") == std::vector{ComponentType::OTA});
+    CHECK(GUI::FindParts("ota") == std::vector{ComponentType::OTA, ComponentType::OTA_BUFFER});
+    CHECK(GUI::FindParts("ota buffer") == std::vector{ComponentType::OTA_BUFFER});
+    CHECK(GUI::FindParts("darlington") == std::vector{ComponentType::OTA_BUFFER});
+    CHECK(GUI::FindParts("lm13700") == std::vector{ComponentType::OTA, ComponentType::OTA_BUFFER});
     CHECK(GUI::FindParts("ca3080") == std::vector{ComponentType::OTA});
     CHECK(GUI::FindParts("ca3094") == std::vector{ComponentType::OTA});
     CHECK(GUI::FindParts("comparator") == std::vector{ComponentType::COMPARATOR});
@@ -110,13 +112,14 @@ TEST_CASE("FindParts ignores case, spaces and punctuation", "[element_factory]")
     }
     SECTION("an empty query lists every part") {
         const std::vector<ComponentType> all = GUI::FindParts("");
-        CHECK(all.size() == 78);
+        CHECK(all.size() == 79);
         CHECK(std::ranges::contains(all, ComponentType::COMPARATOR));
         CHECK(std::ranges::contains(all, ComponentType::DUAL_POTENTIOMETER));
         CHECK(std::ranges::contains(all, ComponentType::BBD));
         CHECK(std::ranges::contains(all, ComponentType::BBD_CLOCK_DRIVER));
         CHECK(std::ranges::contains(all, ComponentType::COMPANDER));
         CHECK(std::ranges::contains(all, ComponentType::OTA));
+        CHECK(std::ranges::contains(all, ComponentType::OTA_BUFFER));
         CHECK(std::ranges::contains(all, ComponentType::LINEAR_REGULATOR));
         CHECK(std::ranges::contains(all, ComponentType::CHARGE_PUMP));
         CHECK(std::ranges::contains(all, ComponentType::DUAL_RAIL_CHARGE_PUMP));

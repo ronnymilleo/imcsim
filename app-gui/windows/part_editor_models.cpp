@@ -211,6 +211,21 @@ constexpr auto OTA_FIELDS = std::to_array<ParameterField<Core::OtaParameters>>({
     {"Supply current", &Core::OtaParameters::SupplyCurrent, "A"},
 });
 
+constexpr auto OTA_BUFFER_FIELDS = std::to_array<ParameterField<Core::OtaBufferParameters>>({
+    {"IS", &Core::OtaBufferParameters::SaturationCurrent, "A"},
+    {"BF", &Core::OtaBufferParameters::ForwardBeta, ""},
+    {"VAF", &Core::OtaBufferParameters::EarlyVoltage, "V"},
+    {"IKF", &Core::OtaBufferParameters::ForwardKneeCurrent, "A"},
+    {"RB", &Core::OtaBufferParameters::BaseResistance, "Ohm"},
+    {"RC", &Core::OtaBufferParameters::CollectorResistance, "Ohm"},
+    {"RE", &Core::OtaBufferParameters::EmitterResistance, "Ohm"},
+    {"CJE", &Core::OtaBufferParameters::EmitterCapacitance, "F"},
+    {"CJC", &Core::OtaBufferParameters::CollectorCapacitance, "F"},
+    {"TF", &Core::OtaBufferParameters::TransitTime, "s"},
+    {"Area scale", &Core::OtaBufferParameters::OutputAreaScale, ""},
+    {"IO max", &Core::OtaBufferParameters::MaxOutputCurrent, "A"},
+});
+
 constexpr auto COMPARATOR_FIELDS = std::to_array<ParameterField<Core::ComparatorParameters>>({
     {"Avol", &Core::ComparatorParameters::OpenLoopGain, "V/V"},
     {"Rin", &Core::ComparatorParameters::InputResistance, "Ohm"},
@@ -594,6 +609,10 @@ void LoadModelFields(ModelFields &fields, const Core::Component &component, Valu
         LoadParameterFields(COMPANDER_FIELDS,
                             fields.Compander,
                             static_cast<const Core::Compander &>(component).GetParameters());
+    } else if (Core::IsOtaBuffer(type)) {
+        LoadParameterFields(OTA_BUFFER_FIELDS,
+                            fields.OtaBuffer,
+                            static_cast<const Core::OtaBuffer &>(component).GetParameters());
     } else if (Core::IsLinearRegulator(type)) {
         LoadParameterFields(LINEAR_REGULATOR_FIELDS,
                             fields.LinearRegulator,
@@ -878,6 +897,23 @@ void DrawOta(Core::Ota &ota, ModelFields &fields, Schematic &schematic) {
     }
     ImGui::TextDisabled("gm = %.1f * Iabc (or /3 with linearizing diodes); Nodalys only",
                         ota.GetParameters().TransconductancePerAmp);
+}
+
+/**
+ * @brief   An OTA Darlington buffer runs on Nodalys and ngspice; lets the user pick a preset or edit custom NPN fields.
+ * @param[in,out] buffer     OTA Darlington buffer component being edited.
+ * @param[in,out] fields     Custom parameter fields for the buffer.
+ * @param[in,out] schematic  Marked modified when model or parameters change.
+ */
+void DrawOtaBuffer(Core::OtaBuffer &buffer, ModelFields &fields, Schematic &schematic) {
+    if (DrawModelChoice(buffer,
+                        Core::GetOtaBufferModels(),
+                        Core::CUSTOM_OTA_BUFFER_MODEL_NAME,
+                        OTA_BUFFER_FIELDS,
+                        fields.OtaBuffer)) {
+        schematic.MarkModified();
+    }
+    ImGui::TextDisabled("Open-emitter NPN Darlington (V+ only); add external pull-down or sink");
 }
 
 /**

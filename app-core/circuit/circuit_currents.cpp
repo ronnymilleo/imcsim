@@ -68,6 +68,7 @@ constexpr auto FIXED_PROBES = std::to_array<FixedProbes>({
     {.Type = ComponentType::OTA,
      .Probes = {{{0, "INP"}, {1, "INN"}, {2, "IABC"}, {3, "VDD"}, {4, "VEE"}, {5, "OUT"}}},
      .Count = 6},
+    {.Type = ComponentType::OTA_BUFFER, .Probes = {{{0, "IN"}, {1, "VDD"}, {2, "OUT"}}}, .Count = 3},
     {.Type = ComponentType::COMPARATOR,
      .Probes = {{{0, "INP"}, {1, "INN"}, {2, "VDD"}, {3, "VEE"}, {4, "OUT"}}},
      .Count = 5},
