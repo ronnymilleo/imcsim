@@ -219,6 +219,7 @@ constexpr auto OTA_KEYS = std::to_array<ParameterKey<Core::OtaParameters>>({
     {"rout", &Core::OtaParameters::OutputResistance},
     {"headroom", &Core::OtaParameters::Headroom},
     {"supply_current", &Core::OtaParameters::SupplyCurrent},
+    {"vbias_tc", &Core::OtaParameters::BiasPinDropTempco},
 });
 
 constexpr auto OTA_BUFFER_KEYS = std::to_array<ParameterKey<Core::OtaBufferParameters>>({

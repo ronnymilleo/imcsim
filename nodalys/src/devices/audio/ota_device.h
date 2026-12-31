@@ -36,6 +36,7 @@ public:
                                            const std::vector<double> &x_dc,
                                            const std::vector<std::complex<double>> &x_ac,
                                            double omega) const override;
+    void SetTemperature(const ThermalConditions &thermal) override;
 
     // NonlinearDevice role
     bool Limit(std::vector<double> &x_new, const std::vector<double> &x_old) const override;
@@ -76,6 +77,8 @@ private:
     double m_InputConductance = 0.0;
     double m_HalfOutputConductance = 0.0;
     double m_BiasPinConductance = 0.0;
+    double m_BiasPinDrop = 0.0;
+    double m_BiasKneeVolts = 0.0;
     double m_EffectiveTransconductance = 0.0;
 
     [[nodiscard]] Evaluation Evaluate(const std::vector<double> &x) const;

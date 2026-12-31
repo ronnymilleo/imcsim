@@ -114,6 +114,9 @@ std::optional<std::string> CheckOta(const OtaSpec &spec) {
         return std::format("{}: OTA bias pin drop, headroom, and supply current must be finite and non-negative",
                            spec.Name);
     }
+    if (!std::isfinite(p.BiasPinDropTempco)) {
+        return std::format("{}: OTA bias pin drop temperature coefficient must be finite", spec.Name);
+    }
     return std::nullopt;
 }
 

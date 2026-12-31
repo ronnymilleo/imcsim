@@ -37,6 +37,7 @@ constexpr auto OTA_MODELS = std::to_array<OtaModel>({
       .OutputResistance = 50.0e6,
       .Headroom = 1.2,
       .SupplyCurrent = 1.3e-3,
+      .BiasPinDropTempco = -4.0e-3,
       .LinearizingDiodes = false},
      ComponentType::OTA},
     {"CA3080",
@@ -50,6 +51,7 @@ constexpr auto OTA_MODELS = std::to_array<OtaModel>({
       .OutputResistance = 50.0e6,
       .Headroom = 1.0,
       .SupplyCurrent = 0.8e-3,
+      .BiasPinDropTempco = -2.0e-3,
       .LinearizingDiodes = false},
      ComponentType::OTA},
     {"CA3094",
@@ -63,6 +65,7 @@ constexpr auto OTA_MODELS = std::to_array<OtaModel>({
       .OutputResistance = 5.0e6,
       .Headroom = 1.2,
       .SupplyCurrent = 1.0e-3,
+      .BiasPinDropTempco = -4.0e-3,
       .LinearizingDiodes = false},
      ComponentType::OTA},
 });
@@ -127,7 +130,8 @@ bool Ota::IsValidParameters(const OtaParameters &parameters) {
         parameters.Headroom,
         parameters.SupplyCurrent,
     };
-    return std::ranges::all_of(positive_fields, IsPositive) && std::ranges::all_of(non_negative_fields, IsNonNegative);
+    return std::ranges::all_of(positive_fields, IsPositive) && std::ranges::all_of(non_negative_fields, IsNonNegative)
+        && std::isfinite(parameters.BiasPinDropTempco);
 }
 
 /**
@@ -172,7 +176,7 @@ const char *GetOtaSubcircuitName() {
  */
 std::string FormatOtaSubcircuit() {
     return ".subckt imcsim_ota inp inn iabc vdd vee out params: GMK=19.2 VBIAS=1.2 RBIAS=100 IABCMAX=2m "
-           "RIN=100k ROUT=50Meg VHR=1.2 IQ=1.3m LINDIODES=0\n"
+           "RIN=100k ROUT=50Meg VHR=1.2 IQ=1.3m VBIASTC=0 LINDIODES=0\n"
            "* Descriptive placeholder; simulated natively by Nodalys only.\n"
            "Rin inp inn {RIN}\n"
            "Rout1 out vdd {2*ROUT}\n"

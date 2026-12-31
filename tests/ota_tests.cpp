@@ -297,3 +297,55 @@ TEST_CASE("PartEditor renders preset and custom OTA controls", "[ota][part_edito
     ImGui::Render();
     gui.FinishFrame();
 }
+
+TEST_CASE("OTA BiasPinDropTempco validates, converts, round-trips in JSON, and preserves legacy files",
+          "[ota][temperature]") {
+    Core::OtaParameters params = Core::FindOtaModel(Core::ComponentType::OTA, "CA3080")->Parameters;
+    CHECK_THAT(params.BiasPinDropTempco, WithinAbs(-2.0e-3, 1.0e-12));
+    CHECK(Core::Ota::IsValidParameters(params));
+
+    params.BiasPinDropTempco = 0.0;
+    CHECK(Core::Ota::IsValidParameters(params));
+    params.BiasPinDropTempco = 1.5e-3;
+    CHECK(Core::Ota::IsValidParameters(params));
+    params.BiasPinDropTempco = std::numeric_limits<double>::quiet_NaN();
+    CHECK_FALSE(Core::Ota::IsValidParameters(params));
+    params.BiasPinDropTempco = -std::numeric_limits<double>::infinity();
+    CHECK_FALSE(Core::Ota::IsValidParameters(params));
+
+    params.BiasPinDropTempco = -3.5e-3;
+    const Nodalys::OtaParameters nodalys_params = Core::ToNodalysOtaParameters(params);
+    CHECK_THAT(nodalys_params.BiasPinDropTempco, WithinAbs(-3.5e-3, 1.0e-12));
+
+    std::vector<std::unique_ptr<GUI::UIElement>> elements;
+    elements.push_back(GUI::CreateElement(Core::ComponentType::OTA, {0, 0}, GUI::Rotation::R0));
+    elements.back()->GetComponent().SetName("U1");
+    auto &ota = static_cast<Core::Ota &>(elements.back()->GetComponent());
+    ota.SetCustomParameters(params);
+    const std::string saved = GUI::SaveSchematic(elements, {}, {}, {});
+    CHECK(saved.find("\"vbias_tc\"") != std::string::npos);
+
+    const GUI::LoadedSchematic loaded = LoadOrFail(saved);
+    REQUIRE(loaded.Elements.size() == 1);
+    const auto &reloaded = static_cast<const Core::Ota &>(loaded.Elements[0]->GetComponent());
+    CHECK_THAT(reloaded.GetParameters().BiasPinDropTempco, WithinAbs(-3.5e-3, 1.0e-12));
+
+    // Legacy JSON omitting vbias_tc must stay loadable and inherit the default LM13700 value (-4 mV/K).
+    std::string legacy = saved;
+    const std::size_t key_pos = legacy.find("\"vbias_tc\"");
+    REQUIRE(key_pos != std::string::npos);
+    const std::size_t comma_pos = legacy.find(',', key_pos);
+    const std::size_t brace_pos = legacy.find('}', key_pos);
+    REQUIRE(brace_pos != std::string::npos);
+    if (comma_pos != std::string::npos && comma_pos < brace_pos) {
+        legacy.erase(key_pos, comma_pos - key_pos + 1);
+    } else {
+        const std::size_t prev_comma = legacy.rfind(',', key_pos);
+        REQUIRE(prev_comma != std::string::npos);
+        legacy.erase(prev_comma, brace_pos - prev_comma);
+    }
+    const GUI::LoadedSchematic legacy_loaded = LoadOrFail(legacy);
+    REQUIRE(legacy_loaded.Elements.size() == 1);
+    const auto &legacy_ota = static_cast<const Core::Ota &>(legacy_loaded.Elements[0]->GetComponent());
+    CHECK_THAT(legacy_ota.GetParameters().BiasPinDropTempco, WithinAbs(-4.0e-3, 1.0e-12));
+}

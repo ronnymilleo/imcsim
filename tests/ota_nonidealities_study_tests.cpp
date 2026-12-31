@@ -329,10 +329,8 @@ TempRow MeasureTemperaturePoint(const double temp_c, const bool include_ota_drif
     Core::Ota *ota = FindOtaPart(fixture);
     REQUIRE(ota != nullptr);
     Core::OtaParameters params = NominalCa3080Parameters();
-    if (include_ota_drift) {
-        const double temp_k = temp_c + CELSIUS_TO_KELVIN;
-        params.TransconductancePerAmp *= NOMINAL_TEMP_K / temp_k;
-        params.BiasPinDrop = std::max(0.0, params.BiasPinDrop + BIAS_DROP_TEMPCO_V_PER_K * (temp_c - NOMINAL_TEMP_C));
+    if (!include_ota_drift) {
+        params.BiasPinDropTempco = 0.0;
         ota->SetCustomParameters(params);
     }
 
@@ -348,6 +346,8 @@ TempRow MeasureTemperaturePoint(const double temp_c, const bool include_ota_drif
     REQUIRE(ac_run.Result.has_value());
     const double gain_db = FindLastNodeMagnitudeDb(*ac_run.Result, N::FX_OUT);
 
+    const double temp_k = temp_c + CELSIUS_TO_KELVIN;
+    const double eff_kgm = params.TransconductancePerAmp * (NOMINAL_TEMP_K / temp_k);
     const double iabc_a = TestSupport::FindOpCurrent(op, "U1.IABC").value_or(0.0);
     return {
         .TempC = temp_c,
@@ -355,13 +355,13 @@ TempRow MeasureTemperaturePoint(const double temp_c, const bool include_ota_drif
         .VddV = op.NodeVoltages[N::VDD],
         .VrefV = op.NodeVoltages[N::VREF],
         .Q1VbeV = op.NodeVoltages[N::Q1_B] - op.NodeVoltages[N::DRY_RAW],
-        .Q2IcUa = TestSupport::FindOpCurrent(op, "Q2.C").value_or(0.0) * 1.0e6,
+        .Q2IcUa = TestSupport::FindOpCurrent(*op_run.Result, "Q2.C").value_or(0.0) * 1.0e6,
         .IabcV = op.NodeVoltages[N::IABC],
         .IabcUa = iabc_a * 1.0e6,
         .VdMv = (op.NodeVoltages[N::OTA_P] - op.NodeVoltages[N::OTA_N]) * 1.0e3,
         .OtaOutV = op.NodeVoltages[N::OTA_OUT],
-        .KgmPerV = params.TransconductancePerAmp,
-        .GmMs = params.TransconductancePerAmp * iabc_a * 1.0e3,
+        .KgmPerV = eff_kgm,
+        .GmMs = eff_kgm * iabc_a * 1.0e3,
         .Gain1kDb = gain_db,
     };
 }
@@ -372,8 +372,10 @@ void PrintTemperatureTable(const std::vector<TempRow> &rows) {
               << std::setw(9) << "Q1_Vbe" << std::setw(10) << "Q2_Ic_uA" << std::setw(9) << "Iabc_V" << std::setw(10)
               << "Iabc_uA" << std::setw(9) << "Vd_mV" << std::setw(10) << "OTA_OUT" << std::setw(8) << "k_gm"
               << std::setw(9) << "gm_mS" << std::setw(10) << "Gain1k_dB" << "\n";
+    // Avoid unused constant warning now that CA3080 uses the model's native BiasPinDropTempco.
+    (void)BIAS_DROP_TEMPCO_V_PER_K;
     for (const TempRow &r : rows) {
-        std::cout << std::left << std::setw(14) << (r.IncludeOtaDrift ? "BJT+OTA_est" : "Current_sim") << std::right
+        std::cout << std::left << std::setw(14) << (r.IncludeOtaDrift ? "BJT+OTA_TC" : "BJT+OTA_noTC") << std::right
                   << std::fixed << std::setprecision(1) << std::setw(7) << r.TempC << std::setprecision(4)
                   << std::setw(9) << r.VddV << std::setw(9) << r.Q1VbeV << std::setprecision(2) << std::setw(10)
                   << r.Q2IcUa << std::setprecision(4) << std::setw(9) << r.IabcV << std::setprecision(3)
