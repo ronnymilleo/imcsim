@@ -362,6 +362,118 @@ PhasorResponse RunSettledTransient(const Nodalys::OtaParameters &params,
     return FitSettledSinusoid(*tran, CircuitNodes::OUT, v_mid, freq_hz, fit_start_time, SMALL_SIGNAL_AMP_VOLTS);
 }
 
+void CheckSettledTransientPoint(const Nodalys::OtaParameters &params,
+                                const SupplyConfig &supply,
+                                const LoadConfig &load,
+                                const double i_bias,
+                                const double freq_hz,
+                                const Nodalys::Circuit &ac_circuit,
+                                const Nodalys::ConvergenceOptions &ac_options) {
+    constexpr int FINE_STEPS_PER_PERIOD = 128;
+    // Reduce steps/period at high RC oversampling ratios so even Debug runs finish in < 2 s.
+    const bool is_fast_rc = load.CapacitanceFarads > 0.0 && freq_hz >= 100.0e3;
+    const double settle_tc = is_fast_rc ? 10.0 : TRAN_SETTLE_TIME_CONSTANTS;
+    int steps_per_period = FINE_STEPS_PER_PERIOD;
+    if (is_fast_rc) {
+        steps_per_period = 32;
+    } else if (load.CapacitanceFarads > 0.0 && freq_hz >= 20.0e3) {
+        steps_per_period = 64;
+    }
+
+    const Nodalys::AcSweepResult ac = RunAcSweep(ac_circuit, freq_hz, freq_hz, 1, ac_options);
+    const double ac_gain_db = ac.NodeMagnitudesDecibels[CircuitNodes::OUT][0];
+    const double ac_phase_deg = ac.NodePhasesDegrees[CircuitNodes::OUT][0];
+    const PhasorResponse tran = RunSettledTransient(params, supply, load, i_bias, freq_hz, steps_per_period, settle_tc);
+
+    const double gain_diff = tran.GainDb - ac_gain_db;
+    const double phase_diff = WrapPhaseDiffDeg(tran.PhaseDeg, ac_phase_deg);
+
+    CAPTURE(load.Label, i_bias, freq_hz, ac_gain_db, tran.GainDb, ac_phase_deg, tran.PhaseDeg);
+    if (load.CapacitanceFarads == 0.0) {
+        CHECK(std::abs(gain_diff) < 5.0e-4);
+        CHECK(std::abs(phase_diff) < 5.0e-4);
+    } else if (freq_hz <= 20.0e3) {
+        CHECK(std::abs(gain_diff) < 0.01);
+        CHECK(std::abs(phase_diff) < 0.05);
+    } else {
+        // At 100 kHz on 150k||1nF, f/fc ≈ 94 and residual reflects 10*tau settling plus trapezoidal dt.
+        CHECK(std::abs(gain_diff) < 0.05);
+        CHECK(std::abs(phase_diff) < 0.5);
+    }
+
+    std::cout << std::left << std::setw(11) << load.Label << std::setw(8)
+              << (std::to_string(static_cast<int>(i_bias * 1.0e6)) + " uA") << std::right << std::fixed
+              << std::setprecision(0) << std::setw(9) << freq_hz << std::setw(6) << steps_per_period
+              << std::setprecision(3) << std::setw(10) << ac_gain_db << std::setw(10) << tran.GainDb
+              << std::setprecision(5) << std::setw(10) << gain_diff << std::setprecision(3) << std::setw(10)
+              << ac_phase_deg << std::setw(10) << tran.PhaseDeg << std::setprecision(5) << std::setw(10) << phase_diff
+              << "\n";
+}
+
+void CheckRefinementCase(const Nodalys::OtaParameters &params,
+                         const SupplyConfig &supply,
+                         const RefinementCase &ref_case,
+                         const Nodalys::ConvergenceOptions &ac_options) {
+    const Nodalys::Circuit ac_circuit = BuildOtaBenchCircuit(params, supply, ref_case.Load, 100.0e-6);
+    const Nodalys::AcSweepResult ac = RunAcSweep(ac_circuit, ref_case.FreqHz, ref_case.FreqHz, 1, ac_options);
+    const double ac_gain_db = ac.NodeMagnitudesDecibels[CircuitNodes::OUT][0];
+    const double ac_phase_deg = ac.NodePhasesDegrees[CircuitNodes::OUT][0];
+
+    double prev_gain_err = 0.0;
+    double prev_phase_err = 0.0;
+    for (const int n_steps : REFINEMENT_STEPS_PER_PERIOD) {
+        const double period = 1.0 / ref_case.FreqHz;
+        const double r_eff = ComputeEffectiveLoadOhms(ref_case.Load, params);
+        const double settle_cycles = std::ceil((12.0 * r_eff * ref_case.Load.CapacitanceFarads) / period);
+        const double total_cycles = settle_cycles + TRAN_FIT_CYCLES;
+        const double dt = period / static_cast<double>(n_steps);
+        const double dt_ns = dt * 1.0e9;
+
+        const Nodalys::Circuit tran_circuit =
+            BuildOtaBenchCircuit(params, supply, ref_case.Load, 100.0e-6, true, ref_case.FreqHz);
+        const Nodalys::ConvergenceOptions tran_options{
+            .RelTol = 1.0e-7,
+            .VoltageAbsTol = 1.0e-10,
+            .CurrentAbsTol = 1.0e-15,
+        };
+        const auto tran_res = Nodalys::ComputeTransient(tran_circuit,
+                                                        {.StopTime = total_cycles * period,
+                                                         .TimeStep = dt,
+                                                         .MaxStep = dt,
+                                                         .UseInitialConditions = false,
+                                                         .Method = Nodalys::IntegrationMethod::TRAPEZOIDAL},
+                                                        false,
+                                                        {},
+                                                        tran_options);
+        REQUIRE(tran_res.has_value());
+        const PhasorResponse tran = FitSettledSinusoid(*tran_res,
+                                                       CircuitNodes::OUT,
+                                                       0.5 * (supply.Vdd + supply.Vee),
+                                                       ref_case.FreqHz,
+                                                       settle_cycles * period,
+                                                       SMALL_SIGNAL_AMP_VOLTS);
+        const double gain_err = std::abs(tran.GainDb - ac_gain_db);
+        const double phase_err = std::abs(WrapPhaseDiffDeg(tran.PhaseDeg, ac_phase_deg));
+
+        CAPTURE(ref_case.Load.Label, ref_case.FreqHz, n_steps, tran_res->Times.size(), gain_err, phase_err);
+        // At N >= 64, MaxStep dominates over LTE cutbacks and TRAPEZOIDAL shows strict O(dt^2) reduction.
+        if (n_steps >= 64 && phase_err > 1.0e-3) {
+            CHECK(phase_err < prev_phase_err);
+        }
+        if (n_steps >= 64 && gain_err > 1.0e-4) {
+            CHECK(gain_err < prev_gain_err);
+        }
+        prev_gain_err = gain_err;
+        prev_phase_err = phase_err;
+
+        std::cout << std::left << std::setw(11) << ref_case.Load.Label << std::right << std::fixed
+                  << std::setprecision(0) << std::setw(10) << ref_case.FreqHz << std::setw(7) << n_steps
+                  << std::setprecision(2) << std::setw(12) << dt_ns << std::setw(9) << tran_res->Times.size()
+                  << std::scientific << std::setprecision(2) << std::setw(13) << gain_err << std::setw(13) << phase_err
+                  << "\n";
+    }
+}
+
 } // namespace
 
 TEST_CASE("OTA resistive-load AC response is flat from 20 Hz to 10 MHz across models, supplies, and bias currents",
@@ -493,8 +605,7 @@ TEST_CASE("OTA external RC load separates intrinsic flat response from first-ord
     std::cout << std::defaultfloat;
 }
 
-TEST_CASE("OTA settled transient matches AC sweep and quantifies TRAPEZOIDAL step error",
-          "[ota][bandwidth][transient]") {
+TEST_CASE("OTA settled transient matches AC sweep across loads and bias currents", "[ota][bandwidth][transient]") {
     const SupplyConfig supply{
         .Label = "9 V",
         .Vdd = SINGLE_SUPPLY_VDD_VOLTS,
@@ -507,7 +618,6 @@ TEST_CASE("OTA settled transient matches AC sweep and quantifies TRAPEZOIDAL ste
         LoadConfig{.Label = "10 kOhm", .ResistanceOhms = 10.0e3, .CapacitanceFarads = 0.0},
         LoadConfig{.Label = "150k||1nF", .ResistanceOhms = 150.0e3, .CapacitanceFarads = 1.0e-9},
     };
-    constexpr int FINE_STEPS_PER_PERIOD = 128;
 
     std::cout << "\n=== Settled Transient vs AC Sweep (LM13700 raw, 9 V, TRAPEZOIDAL) ===\n"
               << std::left << std::setw(11) << "Load" << std::setw(8) << "I_ABC" << std::right << std::setw(9)
@@ -520,45 +630,7 @@ TEST_CASE("OTA settled transient matches AC sweep and quantifies TRAPEZOIDAL ste
         for (const double i_bias : BIAS_CURRENTS_AMPS) {
             const Nodalys::Circuit ac_circuit = BuildOtaBenchCircuit(lm13700, supply, load, i_bias);
             for (const double freq_hz : TRAN_FREQUENCIES_HZ) {
-                // Reduce steps/period at high RC oversampling ratios so even Debug runs finish in < 2 s.
-                const double settle_tc =
-                    (load.CapacitanceFarads > 0.0 && freq_hz >= 100.0e3) ? 10.0 : TRAN_SETTLE_TIME_CONSTANTS;
-                int steps_per_period = FINE_STEPS_PER_PERIOD;
-                if (load.CapacitanceFarads > 0.0 && freq_hz >= 100.0e3) {
-                    steps_per_period = 32;
-                } else if (load.CapacitanceFarads > 0.0 && freq_hz >= 20.0e3) {
-                    steps_per_period = 64;
-                }
-
-                const Nodalys::AcSweepResult ac = RunAcSweep(ac_circuit, freq_hz, freq_hz, 1, ac_options);
-                const double ac_gain_db = ac.NodeMagnitudesDecibels[CircuitNodes::OUT][0];
-                const double ac_phase_deg = ac.NodePhasesDegrees[CircuitNodes::OUT][0];
-                const PhasorResponse tran =
-                    RunSettledTransient(lm13700, supply, load, i_bias, freq_hz, steps_per_period, settle_tc);
-
-                const double gain_diff = tran.GainDb - ac_gain_db;
-                const double phase_diff = WrapPhaseDiffDeg(tran.PhaseDeg, ac_phase_deg);
-
-                CAPTURE(load.Label, i_bias, freq_hz, ac_gain_db, tran.GainDb, ac_phase_deg, tran.PhaseDeg);
-                if (load.CapacitanceFarads == 0.0) {
-                    CHECK(std::abs(gain_diff) < 5.0e-4);
-                    CHECK(std::abs(phase_diff) < 5.0e-4);
-                } else if (freq_hz <= 20.0e3) {
-                    CHECK(std::abs(gain_diff) < 0.01);
-                    CHECK(std::abs(phase_diff) < 0.05);
-                } else {
-                    // At 100 kHz on 150k||1nF, f/fc ≈ 94 and residual reflects 10*tau settling plus trapezoidal dt.
-                    CHECK(std::abs(gain_diff) < 0.05);
-                    CHECK(std::abs(phase_diff) < 0.5);
-                }
-
-                std::cout << std::left << std::setw(11) << load.Label << std::setw(8)
-                          << (std::to_string(static_cast<int>(i_bias * 1.0e6)) + " uA") << std::right << std::fixed
-                          << std::setprecision(0) << std::setw(9) << freq_hz << std::setw(6) << steps_per_period
-                          << std::setprecision(3) << std::setw(10) << ac_gain_db << std::setw(10) << tran.GainDb
-                          << std::setprecision(5) << std::setw(10) << gain_diff << std::setprecision(3) << std::setw(10)
-                          << ac_phase_deg << std::setw(10) << tran.PhaseDeg << std::setprecision(5) << std::setw(10)
-                          << phase_diff << "\n";
+                CheckSettledTransientPoint(lm13700, supply, load, i_bias, freq_hz, ac_circuit, ac_options);
             }
         }
     }
@@ -569,8 +641,18 @@ TEST_CASE("OTA settled transient matches AC sweep and quantifies TRAPEZOIDAL ste
     const PhasorResponse tran_ca = RunSettledTransient(ca3080, supply, pedal_load, 100.0e-6, 1.0e3, 128);
     CHECK_THAT(tran_ca.GainDb, WithinAbs(tran_lm.GainDb, MATCH_TOL_DB));
     CHECK_THAT(WrapPhaseDiffDeg(tran_ca.PhaseDeg, tran_lm.PhaseDeg), WithinAbs(0.0, MATCH_TOL_DEG));
+    std::cout << std::defaultfloat;
+}
 
-    // Step-refinement table quantifying TRAPEZOIDAL numerical error vs dt near each RC corner frequency.
+TEST_CASE("OTA transient TRAPEZOIDAL error scales quadratically with step refinement", "[ota][bandwidth][transient]") {
+    const SupplyConfig supply{
+        .Label = "9 V",
+        .Vdd = SINGLE_SUPPLY_VDD_VOLTS,
+        .Vee = SINGLE_SUPPLY_VEE_VOLTS,
+    };
+    const Nodalys::OtaParameters lm13700 = MakeLm13700Parameters(false);
+    const Nodalys::ConvergenceOptions ac_options{.RelTol = 1.0e-7, .VoltageAbsTol = 1.0e-9};
+    const LoadConfig pedal_load{.Label = "150k||1nF", .ResistanceOhms = 150.0e3, .CapacitanceFarads = 1.0e-9};
     const std::array refinement_cases = {
         RefinementCase{.Load = pedal_load, .FreqHz = 1.0e3},
         RefinementCase{.Load = pedal_load, .FreqHz = 10.0e3},
@@ -585,65 +667,7 @@ TEST_CASE("OTA settled transient matches AC sweep and quantifies TRAPEZOIDAL ste
               << std::string(75, '-') << "\n";
 
     for (const RefinementCase &ref_case : refinement_cases) {
-        const Nodalys::Circuit ac_circuit = BuildOtaBenchCircuit(lm13700, supply, ref_case.Load, 100.0e-6);
-        const Nodalys::AcSweepResult ac = RunAcSweep(ac_circuit, ref_case.FreqHz, ref_case.FreqHz, 1, ac_options);
-        const double ac_gain_db = ac.NodeMagnitudesDecibels[CircuitNodes::OUT][0];
-        const double ac_phase_deg = ac.NodePhasesDegrees[CircuitNodes::OUT][0];
-
-        double prev_gain_err = 0.0;
-        double prev_phase_err = 0.0;
-        for (std::size_t idx = 0; idx < REFINEMENT_STEPS_PER_PERIOD.size(); ++idx) {
-            const int n_steps = REFINEMENT_STEPS_PER_PERIOD[idx];
-            const double period = 1.0 / ref_case.FreqHz;
-            const double r_eff = ComputeEffectiveLoadOhms(ref_case.Load, lm13700);
-            const double settle_cycles = std::ceil((12.0 * r_eff * ref_case.Load.CapacitanceFarads) / period);
-            const double total_cycles = settle_cycles + TRAN_FIT_CYCLES;
-            const double dt = period / static_cast<double>(n_steps);
-            const double dt_ns = dt * 1.0e9;
-
-            const Nodalys::Circuit tran_circuit =
-                BuildOtaBenchCircuit(lm13700, supply, ref_case.Load, 100.0e-6, true, ref_case.FreqHz);
-            const Nodalys::ConvergenceOptions tran_options{
-                .RelTol = 1.0e-7,
-                .VoltageAbsTol = 1.0e-10,
-                .CurrentAbsTol = 1.0e-15,
-            };
-            const auto tran_res = Nodalys::ComputeTransient(tran_circuit,
-                                                            {.StopTime = total_cycles * period,
-                                                             .TimeStep = dt,
-                                                             .MaxStep = dt,
-                                                             .UseInitialConditions = false,
-                                                             .Method = Nodalys::IntegrationMethod::TRAPEZOIDAL},
-                                                            false,
-                                                            {},
-                                                            tran_options);
-            REQUIRE(tran_res.has_value());
-            const PhasorResponse tran = FitSettledSinusoid(*tran_res,
-                                                           CircuitNodes::OUT,
-                                                           0.5 * (supply.Vdd + supply.Vee),
-                                                           ref_case.FreqHz,
-                                                           settle_cycles * period,
-                                                           SMALL_SIGNAL_AMP_VOLTS);
-            const double gain_err = std::abs(tran.GainDb - ac_gain_db);
-            const double phase_err = std::abs(WrapPhaseDiffDeg(tran.PhaseDeg, ac_phase_deg));
-
-            CAPTURE(ref_case.Load.Label, ref_case.FreqHz, n_steps, tran_res->Times.size(), gain_err, phase_err);
-            // At N >= 64, MaxStep dominates over LTE cutbacks and TRAPEZOIDAL shows strict O(dt^2) reduction.
-            if (n_steps >= 64 && phase_err > 1.0e-3) {
-                CHECK(phase_err < prev_phase_err);
-            }
-            if (n_steps >= 64 && gain_err > 1.0e-4) {
-                CHECK(gain_err < prev_gain_err);
-            }
-            prev_gain_err = gain_err;
-            prev_phase_err = phase_err;
-
-            std::cout << std::left << std::setw(11) << ref_case.Load.Label << std::right << std::fixed
-                      << std::setprecision(0) << std::setw(10) << ref_case.FreqHz << std::setw(7) << n_steps
-                      << std::setprecision(2) << std::setw(12) << dt_ns << std::setw(9) << tran_res->Times.size()
-                      << std::scientific << std::setprecision(2) << std::setw(13) << gain_err << std::setw(13)
-                      << phase_err << "\n";
-        }
+        CheckRefinementCase(lm13700, supply, ref_case, ac_options);
     }
     std::cout << std::defaultfloat;
 }
