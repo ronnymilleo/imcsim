@@ -11,6 +11,7 @@ This hub indexes all guides, device model references, build instructions and eng
 | [Tutorial](tutorial.md) | Step-by-step walkthrough that builds, simulates and exports a half-wave rectifier in ~10 minutes |
 | [Audio WAV Tutorial](audio_tutorial.md) | Step-by-step guide to importing WAV clips, auditioning with cabinet IRs and exporting processed audio |
 | [Audio Render Report](audio_render_report.md) | Optional sidecar JSON report for reproducible WAV export settings, provenance and pre-IR electrical levels |
+| [Local ABX Listening Test](abx_listening_test.md) | Standalone local HTML ABX blind listening test generator with ITU-R BS.1770-4 loudness matching and exact binomial scoring |
 | [Building from Source & Packaging](building.md) | Dependencies, CMake/Ninja builds on Linux, macOS and Windows, AUR, tests and settings paths |
 | [Themes](themes.md) | Side-by-side comparison of all 9 built-in themes (7 dark and 2 light) |
 
