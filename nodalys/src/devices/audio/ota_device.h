@@ -65,6 +65,11 @@ private:
         double InputConductance = 0.0;
         double InputGmSup = 0.0;
 
+        double BiasPosCurrent = 0.0;
+        double BiasPosGmSup = 0.0;
+        double BiasNegCurrent = 0.0;
+        double BiasNegGmSup = 0.0;
+
         OutputBranch Src;
         OutputBranch Snk;
     };

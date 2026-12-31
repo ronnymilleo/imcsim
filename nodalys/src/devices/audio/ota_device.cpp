@@ -71,6 +71,35 @@ void StampOutputBranch(MnaSystem &sys, const OtaBranchNodes &nodes, const OtaBra
     StampCurrentSource(sys, nodes.OutPos, nodes.OutNeg, i_eq);
 }
 
+void StampInputBias(MnaSystem &sys,
+                    const int pin_node,
+                    const OtaBranchNodes &nodes,
+                    const double current,
+                    const double gm_sup) {
+    if (gm_sup != 0.0) {
+        StampControlledCurrent(sys, pin_node, nodes.Vee, nodes.Vdd, nodes.Vee, gm_sup);
+    }
+    const double i_eq = current - gm_sup * nodes.VSup;
+    if (i_eq != 0.0) {
+        StampCurrentSource(sys, pin_node, nodes.Vee, i_eq);
+    }
+}
+
+void StampDifferentialInput(MnaSystem &sys,
+                            const OtaBranchNodes &nodes,
+                            const double current,
+                            const double g_in,
+                            const double gm_sup) {
+    StampConductance(sys, nodes.InPos, nodes.InNeg, g_in);
+    if (gm_sup != 0.0) {
+        StampControlledCurrent(sys, nodes.InPos, nodes.InNeg, nodes.Vdd, nodes.Vee, gm_sup);
+    }
+    const double i_in_eq = current - g_in * nodes.Vd - gm_sup * nodes.VSup;
+    if (i_in_eq != 0.0) {
+        StampCurrentSource(sys, nodes.InPos, nodes.InNeg, i_in_eq);
+    }
+}
+
 OtaBranchLinearization
 BuildOutputBranch(const OtaGmDeriv &gm, const double part, const double part_deriv, const OtaScalarDeriv &clamp) {
     return {.Current = clamp.Value * part,
@@ -184,34 +213,27 @@ void OtaDevice::Stamp(MnaSystem &sys, const std::vector<double> &x, const TimeCo
     StampConductance(sys, m_VddNode, m_VeeNode, eval.SupplyConductance);
     StampCurrentSource(sys, m_VddNode, m_VeeNode, eval.SupplyCurrent - eval.SupplyConductance * v_sup);
 
-    // Bias current control pin (I_ABC to VEE)
+    // Bias current control pin (I_ABC to VEE) and output resistance
     StampConductance(sys, m_IabcNode, m_VeeNode, eval.BiasPinConductance);
     StampCurrentSource(sys, m_IabcNode, m_VeeNode, eval.BiasPinCurrent - eval.BiasPinConductance * v_bias);
-
-    // Differential input network (linear R_in plus optional explicit diode bridge) and output resistance
-    StampConductance(sys, m_InPosNode, m_InNegNode, eval.InputConductance);
-    if (eval.InputGmSup != 0.0) {
-        StampControlledCurrent(sys, m_InPosNode, m_InNegNode, m_VddNode, m_VeeNode, eval.InputGmSup);
-    }
-    const double i_in_eq = eval.InputCurrent - eval.InputConductance * v_d - eval.InputGmSup * v_sup;
-    if (i_in_eq != 0.0) {
-        StampCurrentSource(sys, m_InPosNode, m_InNegNode, i_in_eq);
-    }
     StampConductance(sys, m_OutNode, m_VddNode, m_HalfOutputConductance);
     StampConductance(sys, m_OutNode, m_VeeNode, m_HalfOutputConductance);
 
-    // Sourcing (VDD -> OUT) and sinking (OUT -> VEE) branches
-    OtaBranchNodes nodes{m_VddNode,
-                         m_OutNode,
-                         m_InPosNode,
-                         m_InNegNode,
-                         m_IabcNode,
-                         m_VddNode,
-                         m_VeeNode,
-                         v_d,
-                         v_bias,
-                         v_sup,
-                         v_vdd_out};
+    // Differential input network, input bias currents to VEE, and sourcing/sinking branches
+    OtaBranchNodes nodes{.OutPos = m_VddNode,
+                         .OutNeg = m_OutNode,
+                         .InPos = m_InPosNode,
+                         .InNeg = m_InNegNode,
+                         .Bias = m_IabcNode,
+                         .Vdd = m_VddNode,
+                         .Vee = m_VeeNode,
+                         .Vd = v_d,
+                         .VBias = v_bias,
+                         .VSup = v_sup,
+                         .VClamp = v_vdd_out};
+    StampDifferentialInput(sys, nodes, eval.InputCurrent, eval.InputConductance, eval.InputGmSup);
+    StampInputBias(sys, m_InPosNode, nodes, eval.BiasPosCurrent, eval.BiasPosGmSup);
+    StampInputBias(sys, m_InNegNode, nodes, eval.BiasNegCurrent, eval.BiasNegGmSup);
     StampOutputBranch(sys, nodes, {eval.Src.Current, eval.Src.GmIn, eval.Src.GmBias, eval.Src.GmSup, eval.Src.GClamp});
     nodes.OutPos = m_OutNode;
     nodes.OutNeg = m_VeeNode;
@@ -230,14 +252,15 @@ double OtaDevice::TerminalCurrent(const int terminal, const std::vector<double> 
     const double i_ro_pos = m_HalfOutputConductance * BranchVoltage(x, m_OutNode, m_VddNode);
     const double i_ro_neg = m_HalfOutputConductance * BranchVoltage(x, m_OutNode, m_VeeNode);
     const double i_vdd = eval.SupplyCurrent + eval.Src.Current - i_ro_pos;
-    const double i_vee = -eval.SupplyCurrent - eval.BiasPinCurrent - eval.Snk.Current - i_ro_neg;
+    const double i_vee = -eval.SupplyCurrent - eval.BiasPinCurrent - eval.Snk.Current - i_ro_neg - eval.BiasPosCurrent
+                       - eval.BiasNegCurrent;
     const double i_out = -eval.Src.Current + eval.Snk.Current + i_ro_pos + i_ro_neg;
 
     switch (terminal) {
     case 0:
-        return eval.InputCurrent;
+        return eval.InputCurrent + eval.BiasPosCurrent;
     case 1:
-        return -eval.InputCurrent;
+        return -eval.InputCurrent + eval.BiasNegCurrent;
     case 2:
         return eval.BiasPinCurrent;
     case 3:
@@ -271,6 +294,8 @@ std::complex<double> OtaDevice::AcTerminalCurrent(const int terminal,
     const std::complex<double> v_out_vee = AcBranchVoltage(x_ac, m_OutNode, m_VeeNode);
 
     const std::complex<double> i_in = eval.InputConductance * v_d + eval.InputGmSup * v_sup;
+    const std::complex<double> i_b_pos = eval.BiasPosGmSup * v_sup;
+    const std::complex<double> i_b_neg = eval.BiasNegGmSup * v_sup;
     const std::complex<double> i_q = eval.SupplyConductance * v_sup;
     const std::complex<double> i_pin = eval.BiasPinConductance * v_bias;
     const std::complex<double> i_ro_pos = -m_HalfOutputConductance * v_vdd_out;
@@ -282,15 +307,15 @@ std::complex<double> OtaDevice::AcTerminalCurrent(const int terminal,
 
     switch (terminal) {
     case 0:
-        return i_in;
+        return i_in + i_b_pos;
     case 1:
-        return -i_in;
+        return -i_in + i_b_neg;
     case 2:
         return i_pin;
     case 3:
         return i_q + i_src - i_ro_pos;
     case 4:
-        return -i_q - i_pin - i_snk - i_ro_neg;
+        return -i_q - i_pin - i_snk - i_ro_neg - i_b_pos - i_b_neg;
     case 5:
         return -i_src + i_snk + i_ro_pos + i_ro_neg;
     default:
@@ -357,18 +382,17 @@ OtaDevice::Evaluation OtaDevice::Evaluate(const std::vector<double> &x) const {
 
     const OtaScalarDeriv supply_gate = EvaluateOtaSupplyGate(v_sup);
     const double total_supply = m_Params.SupplyCurrent + 2.0 * m_Params.DiodeBiasCurrent;
-    const OtaBiasResult bias = EvaluateOtaBias(v_bias,
-                                               supply_gate,
-                                               {.PinConductance = m_BiasPinConductance,
-                                                .PinDrop = m_BiasPinDrop,
-                                                .KneeVolts = m_BiasKneeVolts,
-                                                .MaxCurrent = m_Params.MaxBiasCurrent});
-    const OtaGmDeriv gm = EvaluateOtaTransconductance(v_d, m_EffectiveTransconductance, bias);
+    const OtaBiasParams bias_params{m_BiasPinConductance, m_BiasPinDrop, m_BiasKneeVolts, m_Params.MaxBiasCurrent};
+    const OtaBiasResult bias = EvaluateOtaBias(v_bias, supply_gate, bias_params);
+    const OtaGmDeriv gm =
+        EvaluateOtaTransconductance(v_d + m_Params.InputOffsetVoltage, m_EffectiveTransconductance, bias);
     const OtaInputBridgeResult input = EvaluateOtaInputBridge(v_d,
                                                               m_EffectiveTransconductance,
                                                               m_InputConductance,
                                                               m_Params.DiodeBiasCurrent,
                                                               supply_gate);
+    const double i_b_pos = m_Params.InputBiasCurrent + 0.5 * m_Params.InputOffsetCurrent;
+    const double i_b_neg = m_Params.InputBiasCurrent - 0.5 * m_Params.InputOffsetCurrent;
     const OtaSplitCurrent split = SplitOtaSignedCurrent(gm.Current);
     const OtaScalarDeriv clamp_pos = EvaluateOtaClamp(v_vdd_out - m_Params.Headroom);
     const OtaScalarDeriv clamp_neg = EvaluateOtaClamp(v_out_vee - m_Params.Headroom);
@@ -382,6 +406,10 @@ OtaDevice::Evaluation OtaDevice::Evaluate(const std::vector<double> &x) const {
             .InputCurrent = input.Current,
             .InputConductance = input.GIn,
             .InputGmSup = input.GSup,
+            .BiasPosCurrent = i_b_pos * supply_gate.Value,
+            .BiasPosGmSup = i_b_pos * supply_gate.Deriv,
+            .BiasNegCurrent = i_b_neg * supply_gate.Value,
+            .BiasNegGmSup = i_b_neg * supply_gate.Deriv,
             .Src = {src.Current, src.GmIn, src.GmBias, src.GmSup, src.GClamp},
             .Snk = {snk.Current, snk.GmIn, snk.GmBias, snk.GmSup, snk.GClamp}};
 }

@@ -111,6 +111,25 @@ Device *AddDarlingtonBjt(CircuitCompiler &compiler,
         std::make_unique<BjtDevice>(collector, base, emitter, int_c, int_b, int_e, params, false));
 }
 
+std::optional<std::string> CheckOtaInputErrors(const OtaSpec &spec) {
+    const OtaParameters &p = spec.Params;
+    if (!std::isfinite(p.BiasPinDropTempco)) {
+        return std::format("{}: OTA bias pin drop temperature coefficient must be finite", spec.Name);
+    }
+    const std::array finite_inputs = {p.InputOffsetVoltage, p.InputBiasCurrent, p.InputOffsetCurrent};
+    if (!std::ranges::all_of(finite_inputs, [](const double value) { return std::isfinite(value); })) {
+        return std::format("{}: OTA input offset voltage and input bias/offset currents must be finite", spec.Name);
+    }
+    if (!IsFiniteNonNegative(p.DiodeBiasCurrent) || p.DiodeBiasCurrent > OTA_MAX_DIODE_BIAS_CURRENT_AMPS) {
+        return std::format("{}: OTA diode bias current must be finite and between 0 and 1 mA per diode", spec.Name);
+    }
+    if (p.DiodeBiasCurrent > 0.0 && p.LinearizingDiodes) {
+        return std::format("{}: cannot combine legacy LinearizingDiodes approximation with explicit DiodeBiasCurrent",
+                           spec.Name);
+    }
+    return std::nullopt;
+}
+
 std::optional<std::string> CheckOta(const OtaSpec &spec) {
     const OtaParameters &p = spec.Params;
     const std::array positive_fields = {
@@ -137,17 +156,7 @@ std::optional<std::string> CheckOta(const OtaSpec &spec) {
             "{}: OTA bias pin drop, headroom, supply current, and capacitances must be finite and non-negative",
             spec.Name);
     }
-    if (!std::isfinite(p.BiasPinDropTempco)) {
-        return std::format("{}: OTA bias pin drop temperature coefficient must be finite", spec.Name);
-    }
-    if (!IsFiniteNonNegative(p.DiodeBiasCurrent) || p.DiodeBiasCurrent > OTA_MAX_DIODE_BIAS_CURRENT_AMPS) {
-        return std::format("{}: OTA diode bias current must be finite and between 0 and 1 mA per diode", spec.Name);
-    }
-    if (p.DiodeBiasCurrent > 0.0 && p.LinearizingDiodes) {
-        return std::format("{}: cannot combine legacy LinearizingDiodes approximation with explicit DiodeBiasCurrent",
-                           spec.Name);
-    }
-    return std::nullopt;
+    return CheckOtaInputErrors(spec);
 }
 
 void AddOtaParasiticCapacitors(CircuitCompiler &compiler,

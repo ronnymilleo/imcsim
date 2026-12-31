@@ -32,6 +32,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -423,4 +424,83 @@ TEST_CASE("OTA DiodeBiasCurrent validates, excludes legacy flag, converts, expor
     circuit.Add(gnd, {0});
     const std::string netlist = circuit.ToSpiceNetlist();
     CHECK(netlist.find("IDIODE=500u") != std::string::npos);
+}
+
+TEST_CASE("OTA input offset and bias currents validate, convert, export netlist, and round-trip JSON",
+          "[ota][offset][bias]") {
+    Core::OtaParameters params = Core::FindOtaModel(Core::ComponentType::OTA, "CA3080")->Parameters;
+    CHECK(params.InputOffsetVoltage == 0.0);
+    CHECK(params.InputBiasCurrent == 0.0);
+    CHECK(params.InputOffsetCurrent == 0.0);
+    CHECK(Core::Ota::IsValidParameters(params));
+
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double inf = std::numeric_limits<double>::infinity();
+    params.InputOffsetVoltage = nan;
+    CHECK_FALSE(Core::Ota::IsValidParameters(params));
+    params.InputOffsetVoltage = 0.0;
+    params.InputBiasCurrent = inf;
+    CHECK_FALSE(Core::Ota::IsValidParameters(params));
+    params.InputBiasCurrent = 0.0;
+    params.InputOffsetCurrent = -inf;
+    CHECK_FALSE(Core::Ota::IsValidParameters(params));
+
+    params.InputOffsetVoltage = 0.4e-3;
+    params.InputBiasCurrent = 2.0e-6;
+    params.InputOffsetCurrent = 0.1e-6;
+    CHECK(Core::Ota::IsValidParameters(params));
+
+    const Nodalys::OtaParameters nodalys_params = Core::ToNodalysOtaParameters(params);
+    CHECK_THAT(nodalys_params.InputOffsetVoltage, WithinAbs(0.4e-3, 1.0e-12));
+    CHECK_THAT(nodalys_params.InputBiasCurrent, WithinAbs(2.0e-6, 1.0e-12));
+    CHECK_THAT(nodalys_params.InputOffsetCurrent, WithinAbs(0.1e-6, 1.0e-12));
+
+    std::vector<std::unique_ptr<GUI::UIElement>> elements;
+    elements.push_back(GUI::CreateElement(Core::ComponentType::OTA, {0, 0}, GUI::Rotation::R0));
+    elements.back()->GetComponent().SetName("U1");
+    auto &ota = static_cast<Core::Ota &>(elements.back()->GetComponent());
+    ota.SetCustomParameters(params);
+    const std::string saved = GUI::SaveSchematic(elements, {}, {}, {});
+    CHECK(saved.find("\"vos\"") != std::string::npos);
+    CHECK(saved.find("\"ib\"") != std::string::npos);
+    CHECK(saved.find("\"ios\"") != std::string::npos);
+
+    const GUI::LoadedSchematic loaded = LoadOrFail(saved);
+    REQUIRE(loaded.Elements.size() == 1);
+    const auto &reloaded = static_cast<const Core::Ota &>(loaded.Elements[0]->GetComponent());
+    CHECK_THAT(reloaded.GetParameters().InputOffsetVoltage, WithinAbs(0.4e-3, 1.0e-12));
+    CHECK_THAT(reloaded.GetParameters().InputBiasCurrent, WithinAbs(2.0e-6, 1.0e-12));
+    CHECK_THAT(reloaded.GetParameters().InputOffsetCurrent, WithinAbs(0.1e-6, 1.0e-12));
+
+    // Legacy JSON omitting vos/ib/ios must default all three to 0.0.
+    std::string legacy = saved;
+    for (const char *key : {"\"vos\"", "\"ib\"", "\"ios\""}) {
+        const std::size_t pos = legacy.find(key);
+        REQUIRE(pos != std::string::npos);
+        const std::size_t line_start = legacy.rfind('\n', pos);
+        const std::size_t line_end = legacy.find('\n', pos);
+        REQUIRE(line_start != std::string::npos);
+        REQUIRE(line_end != std::string::npos);
+        legacy.erase(line_start, line_end - line_start);
+    }
+    // Strip any trailing comma left before the closing brace.
+    const std::size_t last_comma = legacy.rfind(",\n      }");
+    if (last_comma != std::string::npos) {
+        legacy.erase(last_comma, 1);
+    }
+    const GUI::LoadedSchematic loaded_legacy = LoadOrFail(legacy);
+    REQUIRE(loaded_legacy.Elements.size() == 1);
+    const auto &reloaded_legacy = static_cast<const Core::Ota &>(loaded_legacy.Elements[0]->GetComponent());
+    CHECK(reloaded_legacy.GetParameters().InputOffsetVoltage == 0.0);
+    CHECK(reloaded_legacy.GetParameters().InputBiasCurrent == 0.0);
+    CHECK(reloaded_legacy.GetParameters().InputOffsetCurrent == 0.0);
+
+    Core::Circuit circuit;
+    Core::Ground gnd;
+    circuit.Add(ota, {1, 2, 3, 4, 5, 6});
+    circuit.Add(gnd, {0});
+    const std::string netlist = circuit.ToSpiceNetlist();
+    CHECK(netlist.find("VOS=400u") != std::string::npos);
+    CHECK(netlist.find("IB=2u") != std::string::npos);
+    CHECK(netlist.find("IOS=100n") != std::string::npos);
 }
