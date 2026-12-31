@@ -60,15 +60,33 @@ const char *GetInterpolationLabel(const Core::WavInterpolation interpolation) {
     }
 }
 
+template <typename T, std::size_t N>
+bool DrawOptionCombo(const char *label, T &current, const std::array<T, N> &choices, const char *(*label_fn)(T)) {
+    bool changed = false;
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * FIELD_WIDTH);
+    if (ImGui::BeginCombo(label, label_fn(current))) {
+        for (const T choice : choices) {
+            if (ImGui::Selectable(label_fn(choice), choice == current)) {
+                current = choice;
+                changed = true;
+            }
+        }
+        ImGui::EndCombo();
+    }
+    return changed;
+}
+
 } // namespace
 
 /**
  * @brief   Schedules the WAV export modal popup to open on the next DrawPopup() call in the caller's ID stack.
- * @param[in] apply_ir_default  Initial state of the "Apply cabinet IR" checkbox when the modal opens.
+ * @param[in] apply_ir_default    Initial state of the "Apply cabinet IR" checkbox when the modal opens.
+ * @param[in] anti_alias_default  Initial state of the "Anti-alias filter (8x)" checkbox when the modal opens.
  */
-void WavExportControl::OpenPopup(const bool apply_ir_default) {
+void WavExportControl::OpenPopup(const bool apply_ir_default, const bool anti_alias_default) {
     m_ShouldOpen = true;
     m_ApplyIr = apply_ir_default;
+    m_Options.AntiAliasFilter = anti_alias_default;
     m_Error.clear();
     m_PreviewKey.reset();
 }
@@ -177,49 +195,21 @@ void WavExportControl::DrawTraceAndSpan(const std::span<const WavTraceRef> trace
 }
 
 void WavExportControl::DrawAudioOptions(const CabinetIrState &cabinet_ir) {
-    ImGui::SetNextItemWidth(ImGui::GetFontSize() * FIELD_WIDTH);
-    if (ImGui::BeginCombo("Sample rate", GetSampleRateLabel(m_Options.SampleRateHz))) {
-        for (const int rate : Core::WAV_SAMPLE_RATES) {
-            if (ImGui::Selectable(GetSampleRateLabel(rate), rate == m_Options.SampleRateHz)) {
-                m_Options.SampleRateHz = rate;
-                m_Error.clear();
-            }
-        }
-        ImGui::EndCombo();
-    }
-
-    ImGui::SetNextItemWidth(ImGui::GetFontSize() * FIELD_WIDTH);
-    if (ImGui::BeginCombo("Bit depth", GetBitDepthLabel(m_Options.BitDepth))) {
-        for (const Core::WavBitDepth depth : BIT_DEPTHS) {
-            if (ImGui::Selectable(GetBitDepthLabel(depth), depth == m_Options.BitDepth)) {
-                m_Options.BitDepth = depth;
-                m_Error.clear();
-            }
-        }
-        ImGui::EndCombo();
-    }
-
-    ImGui::SetNextItemWidth(ImGui::GetFontSize() * FIELD_WIDTH);
-    if (ImGui::BeginCombo("Interpolation", GetInterpolationLabel(m_Options.Interpolation))) {
-        for (const Core::WavInterpolation interpolation : INTERPOLATIONS) {
-            if (ImGui::Selectable(GetInterpolationLabel(interpolation), interpolation == m_Options.Interpolation)) {
-                m_Options.Interpolation = interpolation;
-                m_Error.clear();
-            }
-        }
-        ImGui::EndCombo();
-    }
-
-    if (ImGui::Checkbox("Remove DC offset", &m_Options.RemoveDcOffset)) {
-        m_Error.clear();
-    }
+    bool changed = false;
+    changed |= DrawOptionCombo("Sample rate", m_Options.SampleRateHz, Core::WAV_SAMPLE_RATES, GetSampleRateLabel);
+    changed |= DrawOptionCombo("Bit depth", m_Options.BitDepth, BIT_DEPTHS, GetBitDepthLabel);
+    changed |= DrawOptionCombo("Interpolation", m_Options.Interpolation, INTERPOLATIONS, GetInterpolationLabel);
+    changed |= ImGui::Checkbox("Remove DC offset", &m_Options.RemoveDcOffset);
+    changed |= ImGui::Checkbox("Anti-alias filter (8x)", &m_Options.AntiAliasFilter);
+    ImGui::SetItemTooltip("Oversample 8x and apply a 257-tap Blackman-Harris FIR low-pass filter before decimating "
+                          "to suppress folded high-frequency harmonics");
 
     const bool has_ir = cabinet_ir.HasIr();
     bool apply_ir = has_ir && m_ApplyIr;
     ImGui::BeginDisabled(!has_ir);
     if (ImGui::Checkbox("Apply cabinet IR", &apply_ir)) {
         m_ApplyIr = apply_ir;
-        m_Error.clear();
+        changed = true;
     }
     ImGui::EndDisabled();
     if (has_ir) {
@@ -231,10 +221,11 @@ void WavExportControl::DrawAudioOptions(const CabinetIrState &cabinet_ir) {
         ImGui::TextDisabled("No IR loaded");
     }
 
-    if (ImGui::Checkbox("Save render report (.json)", &m_SaveRenderReport)) {
+    changed |= ImGui::Checkbox("Save render report (.json)", &m_SaveRenderReport);
+    ImGui::SetItemTooltip("Write a sidecar JSON report with render settings, provenance, and pre-IR electrical levels");
+    if (changed) {
         m_Error.clear();
     }
-    ImGui::SetItemTooltip("Write a sidecar JSON report with render settings, provenance, and pre-IR electrical levels");
 }
 
 void WavExportControl::DrawScalingOptions(const std::string &unit) {

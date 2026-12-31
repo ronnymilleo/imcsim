@@ -191,11 +191,20 @@ TEST_CASE("Audio render report sanitizes Unix and Windows absolute paths and esc
     CHECK(parsed["trace"]["node_index"] == 3);
     CHECK(parsed["simulation"]["backend"] == "nodalys");
     CHECK(parsed["simulation"]["transient_settings"]["seed"] == 42);
+    CHECK(parsed["export_settings"]["remove_dc_offset"] == true);
+    CHECK(parsed["export_settings"]["anti_alias_filter"] == false);
     CHECK(parsed["export_settings"]["ir"]["applied"] == true);
     CHECK(parsed["export_settings"]["ir"]["name"] == "my\"cab\t1.wav");
     CHECK(parsed["export_settings"]["ir"]["is_built_in"] == false);
     CHECK(parsed["export_settings"]["ir"]["tap_count"] == 1);
     CHECK(parsed["unavailable_provenance"].empty());
+
+    // Explicit anti-alias filter flag is preserved in serialized JSON
+    Core::AudioRenderReportInput filtered_input = input;
+    filtered_input.ExportOptions.AntiAliasFilter = true;
+    const Core::AudioRenderReport filtered_report = Core::BuildAudioRenderReport(filtered_input, *exported, &ir);
+    const nlohmann::json filtered_json = nlohmann::json::parse(Core::FormatAudioRenderReportJson(filtered_report));
+    CHECK(filtered_json["export_settings"]["anti_alias_filter"] == true);
 }
 
 TEST_CASE("Audio render report explicitly lists unavailable provenance fields", "[audio_render_report]") {
@@ -227,6 +236,7 @@ TEST_CASE("Audio render report explicitly lists unavailable provenance fields", 
     CHECK(parsed["simulation"]["source_effective_rate_hz"].is_null());
     CHECK(parsed["pwl_sources"][0]["import_peak_scale"].is_null());
     CHECK(parsed["pwl_sources"][0]["import_sample_rate_hz"].is_null());
+    CHECK(parsed["export_settings"]["anti_alias_filter"] == false);
     CHECK(parsed["export_settings"]["ir"]["name"].is_null());
 
     const auto &unavailable = parsed["unavailable_provenance"];
