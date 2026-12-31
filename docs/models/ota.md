@@ -32,7 +32,28 @@ I_{\text{gm}} = I_{\text{abc,act}}\,\tanh\!\left(k_{\text{gm}}\,v_d\right)
 - **Rail Headroom Clamping & Split Branches:** $I_{\text{gm}}$ splits smoothly into non-negative sourcing (`VDD` to `OUT`) and sinking (`OUT` to `VEE`) branches satisfying $`I_{\text{src}} - I_{\text{snk}} = I_{\text{gm}}`$ identically. Smooth `tanh` clamps (offset `0.10 V`, width `0.03 V`) throttle sourcing above `VDD - Headroom` and sinking below `VEE + Headroom`.
 - **Newton Step Limiting:** Custom `Limit()` clamping limits upward steps on `I_ABC` to `0.2 V` per iteration above its turn-on region and pulls large `OUT` jumps back inside the headroom clamp knee.
 - **Supported Analyses:** Operating Point, DC Sweep, AC Sweep, Transient, Noise (noiseless default), Harmonic Balance, and Pole-Zero.
-- **Omitted:** Input offset voltage/current, intrinsic high-frequency pole / slew-rate capacitance, self-heating, supply-noise/offset/quiescent-current thermal drift, and broadband semiconductor noise.
+- **Omitted:** Intrinsic high-frequency pole / slew-rate capacitance, self-heating, supply-noise/offset/quiescent-current thermal drift, and broadband semiconductor noise.
+
+## Input Offset & Bias Currents
+
+Optional DC input error parameters default to `0` on every built-in preset so legacy schematics and deterministic reference runs remain bit-for-bit unchanged:
+
+- **`InputOffsetVoltage` (`VOS`, JSON `"vos"`, units `V`):** Signed differential offset applied strictly to the transconductance stage as $`v_{d,\text{eff}} = v_d + V_{\text{OS}}`$. It is not applied across `InputResistance` or the linearizing diode bridge, so an unloaded input with `IB = IOS = 0` draws zero spurious DC current. Positive `VOS` drives the output current positive when `IN+ = IN-`; an external $`v_d = -V_{\text{OS}}`$ nulls the output.
+- **`InputBiasCurrent` (`IB`, JSON `"ib"`, units `A`) and `InputOffsetCurrent` (`IOS`, JSON `"ios"`, units `A`):** Signed per-pin currents entering `IN+` and `IN-` and returning to `VEE` (matching NPN differential input stages), scaled by the supply turn-on gate $g_{\text{sup}}$ so exact six-terminal KCL holds across all rails:
+
+```math
+I_{B+} = g_{\text{sup}}\left(I_B + \tfrac{1}{2} I_{\text{OS}}\right), \qquad I_{B-} = g_{\text{sup}}\left(I_B - \tfrac{1}{2} I_{\text{OS}}\right)
+```
+
+- **Typical, bounded, and measured values:** Built-in presets stay at `0`. To study worst-case or measured units, switch to **`Custom`** and enter datasheet or bench values:
+
+| Reference | `VOS` (`V`) | `IB` (`A`) | `IOS` (`A`) |
+| :--- | ---: | ---: | ---: |
+| Built-in presets (default) | `0` | `0` | `0` |
+| `CA3080` typical (`FN475`) | `0.4 mV` | `2 uA` | `0.1 uA` |
+| `CA3080` max bound (`FN475`) | `5 mV` | `5 uA` | `0.6 uA` |
+| `LM13700` typical (`SNOSBW2`) | `0.4 mV` | `0.4 uA` | `0.1 uA` |
+| `LM13700` max bound (`SNOSBW2`) | `4 mV` | `5 uA` | `0.5 uA` |
 
 ## Bandwidth & Parasitic Capacitances
 

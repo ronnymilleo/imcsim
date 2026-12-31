@@ -31,6 +31,9 @@ struct OtaParameters {
     double InputCapacitance = 0.0;        ///< Optional differential input capacitance (`IN+` to `IN-`), in F.
     double OutputCapacitance = 0.0;       ///< Optional output capacitance (split to `VDD` and `VEE`), in F.
     double DiodeBiasCurrent = 0.0;        ///< Optional per-diode linearizing bias `I_D` (LM13700), in A (0 disables).
+    double InputOffsetVoltage = 0.0;      ///< Differential input offset voltage `V_OS` (`v_d_eff = v_d + V_OS`), in V.
+    double InputBiasCurrent = 0.0;        ///< Common-mode input bias current `I_B` entering `IN+`/`IN-` to `VEE`, in A.
+    double InputOffsetCurrent = 0.0;      ///< Differential input offset current `I_OS = I_B+ - I_B-`, in A.
     bool LinearizingDiodes = false;       ///< True when input linearizing diodes are enabled (~3x wider linear range).
 
     /**

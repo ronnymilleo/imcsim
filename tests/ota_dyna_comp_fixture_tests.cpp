@@ -244,3 +244,51 @@ TEST_CASE("Dyna Comp fixture converges with explicit LM13700 diode bias current"
         CHECK(std::isfinite(mag));
     }
 }
+
+TEST_CASE("Dyna Comp balance trim responds to native OTA input offset and bias currents", "[ota][offset][bias]") {
+    const TestSupport::NodalysInUse nodalys_in_use;
+    auto run_with = [](const double trim_wiper, const double v_os, const double i_b, const double i_os) {
+        TestSupport::DynaCompFixtureConfig config{};
+        config.OtaModel = "CA3080";
+        config.TrimWiper = trim_wiper;
+        const TestSupport::DynaCompFixtureCircuit fixture = TestSupport::BuildDynaCompFixture(config);
+        for (const std::unique_ptr<Core::Component> &part : fixture.Components) {
+            if (part->GetName() == "U1") {
+                auto &ota = static_cast<Core::Ota &>(*part);
+                Core::OtaParameters params = ota.GetParameters();
+                params.InputOffsetVoltage = v_os;
+                params.InputBiasCurrent = i_b;
+                params.InputOffsetCurrent = i_os;
+                ota.SetCustomParameters(params);
+                break;
+            }
+        }
+        const Core::OperatingPointRun op = Core::RunOperatingPoint(fixture.Circuit);
+        REQUIRE(op.Result.has_value());
+        const double kcl = TestSupport::FindOpCurrent(*op.Result, "U1.INP").value_or(1.0)
+                         + TestSupport::FindOpCurrent(*op.Result, "U1.INN").value_or(1.0)
+                         + TestSupport::FindOpCurrent(*op.Result, "U1.IABC").value_or(1.0)
+                         + TestSupport::FindOpCurrent(*op.Result, "U1.VDD").value_or(1.0)
+                         + TestSupport::FindOpCurrent(*op.Result, "U1.VEE").value_or(1.0)
+                         + TestSupport::FindOpCurrent(*op.Result, "U1.OUT").value_or(1.0);
+        CHECK_THAT(kcl, WithinAbs(0.0, 1.0e-12));
+        return op.Result->NodeVoltages[TestSupport::DynaCompNodes::OTA_OUT];
+    };
+
+    const double out_nom = run_with(0.5, 0.0, 0.0, 0.0);
+    // CA3080 typical (0.4 mV, 2 uA, 0.1 uA) and max bound (5 mV, 5 uA, 0.6 uA) shift OTA_OUT cleanly.
+    const double out_typ_pos = run_with(0.5, +0.4e-3, 2.0e-6, +0.1e-6);
+    const double out_typ_neg = run_with(0.5, -0.4e-3, 2.0e-6, -0.1e-6);
+    const double out_max_pos = run_with(0.5, +5.0e-3, 5.0e-6, +0.6e-6);
+    const double out_max_neg = run_with(0.5, -5.0e-3, 5.0e-6, -0.6e-6);
+    CHECK(out_typ_pos > out_nom);
+    CHECK(out_typ_neg < out_nom);
+    CHECK(out_max_pos > out_typ_pos);
+    CHECK(out_max_neg < out_typ_neg);
+
+    // RV3 trim spans above and below nominal even under worst-case +/-5 mV offset.
+    const double out_trim_low = run_with(0.0, +5.0e-3, 5.0e-6, +0.6e-6);
+    const double out_trim_high = run_with(1.0, -5.0e-3, 5.0e-6, -0.6e-6);
+    CHECK(out_trim_low < out_nom);
+    CHECK(out_trim_high > out_nom);
+}

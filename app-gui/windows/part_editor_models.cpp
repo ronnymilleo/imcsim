@@ -215,6 +215,9 @@ constexpr auto OTA_FIELDS = std::to_array<ParameterField<Core::OtaParameters>>({
     {"Cin", &Core::OtaParameters::InputCapacitance, "F"},
     {"Cout", &Core::OtaParameters::OutputCapacitance, "F"},
     {"Diode bias (ID)", &Core::OtaParameters::DiodeBiasCurrent, "A"},
+    {"VOS", &Core::OtaParameters::InputOffsetVoltage, "V"},
+    {"IB", &Core::OtaParameters::InputBiasCurrent, "A"},
+    {"IOS", &Core::OtaParameters::InputOffsetCurrent, "A"},
 });
 
 constexpr auto OTA_BUFFER_FIELDS = std::to_array<ParameterField<Core::OtaBufferParameters>>({
