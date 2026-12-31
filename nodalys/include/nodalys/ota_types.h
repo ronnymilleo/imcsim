@@ -36,6 +36,33 @@ struct OtaParameters {
     bool operator==(const OtaParameters &) const = default;
 };
 
+/**
+ * @struct  OtaBufferParameters
+ * @brief   Electrical parameters for an uncommitted LM13700 NPN Darlington output buffer.
+ * @details Lowered into two Gummel-Poon NPN transistors (`Q1` driving `Q2` with collectors tied to `VDD`), with `Q2`
+ *          area-scaled by `OutputAreaScale` so the output transistor carries up to 20 mA while preserving the input
+ *          transistor's low base current (~0.5 uA typical at +/-15 V with a 5 kOhm pull-down to `V-`).
+ */
+struct OtaBufferParameters {
+    double SaturationCurrent = 1.0e-15;    ///< Input NPN `IS`, in Amperes.
+    double ForwardBeta = 75.0;             ///< Forward current gain `BF` of each NPN stage.
+    double EarlyVoltage = 80.0;            ///< Forward Early voltage `VAF`, in Volts (0 disables).
+    double ForwardKneeCurrent = 5.0e-3;    ///< Input NPN high-injection knee `IKF`, in Amperes (0 disables).
+    double BaseResistance = 50.0;          ///< Input NPN base series resistance `RB`, in Ohms.
+    double CollectorResistance = 20.0;     ///< Input NPN collector series resistance `RC`, in Ohms.
+    double EmitterResistance = 10.0;       ///< Input NPN emitter series resistance `RE`, in Ohms.
+    double EmitterCapacitance = 2.0e-12;   ///< Input NPN zero-bias BE depletion capacitance `CJE`, in Farads.
+    double CollectorCapacitance = 1.0e-12; ///< Input NPN zero-bias BC depletion capacitance `CJC`, in Farads.
+    double TransitTime = 0.5e-9;           ///< Forward transit time `TF` of each NPN stage, in seconds.
+    double OutputAreaScale = 5.0;          ///< Area ratio of output NPN `Q2` relative to input NPN `Q1`.
+
+    /**
+     * @brief   Compares two OtaBufferParameters values for equality.
+     * @return  True when all fields match.
+     */
+    bool operator==(const OtaBufferParameters &) const = default;
+};
+
 } // namespace Nodalys
 
 #endif // NODALYS_OTA_TYPES_H

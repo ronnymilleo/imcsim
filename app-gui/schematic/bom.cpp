@@ -27,6 +27,7 @@
 #include "circuit/components/mosfet.h"
 #include "circuit/components/op_amp.h"
 #include "circuit/components/ota.h"
+#include "circuit/components/ota_buffer.h"
 #include "circuit/components/pentode.h"
 #include "circuit/components/potentiometer.h"
 #include "circuit/components/relay.h"
@@ -142,6 +143,7 @@ bool IsBomComponent(const Core::ComponentType type) {
     case Core::ComponentType::BBD_CLOCK_DRIVER:
     case Core::ComponentType::COMPANDER:
     case Core::ComponentType::OTA:
+    case Core::ComponentType::OTA_BUFFER:
     case Core::ComponentType::COMPARATOR:
     case Core::ComponentType::LINEAR_REGULATOR:
     case Core::ComponentType::CHARGE_PUMP:
@@ -236,6 +238,8 @@ std::string FormatValueOrModel(const Core::Component &component) {
         return FormatModeledPart<Core::Compander>(component);
     case Core::ComponentType::OTA:
         return FormatModeledPart<Core::Ota>(component);
+    case Core::ComponentType::OTA_BUFFER:
+        return FormatModeledPart<Core::OtaBuffer>(component);
     case Core::ComponentType::COMPARATOR:
         return FormatModeledPart<Core::Comparator>(component);
     case Core::ComponentType::LINEAR_REGULATOR:

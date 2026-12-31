@@ -19,6 +19,7 @@
 #include "circuit/components/mosfet.h"
 #include "circuit/components/op_amp.h"
 #include "circuit/components/ota.h"
+#include "circuit/components/ota_buffer.h"
 #include "circuit/components/pentode.h"
 #include "circuit/components/triode.h"
 #include "nlohmann/json.hpp"
@@ -220,6 +221,21 @@ constexpr auto OTA_KEYS = std::to_array<ParameterKey<Core::OtaParameters>>({
     {"supply_current", &Core::OtaParameters::SupplyCurrent},
 });
 
+constexpr auto OTA_BUFFER_KEYS = std::to_array<ParameterKey<Core::OtaBufferParameters>>({
+    {"is", &Core::OtaBufferParameters::SaturationCurrent},
+    {"bf", &Core::OtaBufferParameters::ForwardBeta},
+    {"vaf", &Core::OtaBufferParameters::EarlyVoltage},
+    {"ikf", &Core::OtaBufferParameters::ForwardKneeCurrent},
+    {"rb", &Core::OtaBufferParameters::BaseResistance},
+    {"rc", &Core::OtaBufferParameters::CollectorResistance},
+    {"re", &Core::OtaBufferParameters::EmitterResistance},
+    {"cje", &Core::OtaBufferParameters::EmitterCapacitance},
+    {"cjc", &Core::OtaBufferParameters::CollectorCapacitance},
+    {"tf", &Core::OtaBufferParameters::TransitTime},
+    {"area_scale", &Core::OtaBufferParameters::OutputAreaScale},
+    {"imax", &Core::OtaBufferParameters::MaxOutputCurrent},
+});
+
 constexpr auto COMPARATOR_KEYS = std::to_array<ParameterKey<Core::ComparatorParameters>>({
     {"open_loop_gain", &Core::ComparatorParameters::OpenLoopGain},
     {"input_resistance", &Core::ComparatorParameters::InputResistance},
@@ -320,6 +336,8 @@ constexpr auto BBD_CLOCK_MODELS = MakeModelCodec<Core::BbdClockDriver>(BBD_CLOCK
 constexpr auto COMPANDER_MODELS =
     MakeModelCodec<Core::Compander>(COMPANDER_KEYS, Core::CUSTOM_COMPANDER_MODEL_NAME, &Core::FindCompanderModel);
 constexpr auto OTA_MODELS = MakeModelCodec<Core::Ota>(OTA_KEYS, Core::CUSTOM_OTA_MODEL_NAME, &Core::FindOtaModel);
+constexpr auto OTA_BUFFER_MODELS =
+    MakeModelCodec<Core::OtaBuffer>(OTA_BUFFER_KEYS, Core::CUSTOM_OTA_BUFFER_MODEL_NAME, &Core::FindOtaBufferModel);
 constexpr auto COMPARATOR_MODELS =
     MakeModelCodec<Core::Comparator>(COMPARATOR_KEYS, Core::CUSTOM_COMPARATOR_MODEL_NAME, &Core::FindComparatorModel);
 constexpr auto LINEAR_REGULATOR_MODELS = MakeModelCodec<Core::LinearRegulator>(LINEAR_REGULATOR_KEYS,
@@ -898,6 +916,7 @@ constexpr auto MODEL_CODECS = std::to_array<ModelFieldCodec>({
     {&Core::IsBbdClockDriver, &WriteBbdClockDriverModel, &ReadBbdClockDriverModel},
     {&Core::IsCompander, &WriteCompanderModel, &ReadCompanderModel},
     {&Core::IsOta, &WriteOtaModel, &ReadOtaModel},
+    {&Core::IsOtaBuffer, &WriteModel<OTA_BUFFER_MODELS>, &ReadModel<OTA_BUFFER_MODELS>},
     {&Core::IsComparator, &WriteComparatorModel, &ReadComparatorModel},
     {&Core::IsLinearRegulator, &WriteLinearRegulatorModel, &ReadLinearRegulatorModel},
     {&Core::IsChargePump, &WriteChargePumpModel, &ReadChargePumpModel},

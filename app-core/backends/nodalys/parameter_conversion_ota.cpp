@@ -27,4 +27,25 @@ Nodalys::OtaParameters ToNodalysOtaParameters(const OtaParameters &parameters) {
     };
 }
 
+/**
+ * @brief   Turns an OTA Darlington buffer's parameters into those Nodalys's AddOtaBuffer() takes, dropping ratings.
+ * @param[in] parameters  Buffer NPN Gummel-Poon, area scale, and output current rating parameters.
+ * @return  Equivalent Nodalys OTA buffer parameters.
+ */
+Nodalys::OtaBufferParameters ToNodalysOtaBufferParameters(const OtaBufferParameters &parameters) {
+    return {
+        .SaturationCurrent = parameters.SaturationCurrent,
+        .ForwardBeta = parameters.ForwardBeta,
+        .EarlyVoltage = parameters.EarlyVoltage,
+        .ForwardKneeCurrent = parameters.ForwardKneeCurrent,
+        .BaseResistance = parameters.BaseResistance,
+        .CollectorResistance = parameters.CollectorResistance,
+        .EmitterResistance = parameters.EmitterResistance,
+        .EmitterCapacitance = parameters.EmitterCapacitance,
+        .CollectorCapacitance = parameters.CollectorCapacitance,
+        .TransitTime = parameters.TransitTime,
+        .OutputAreaScale = parameters.OutputAreaScale,
+    };
+}
+
 } // namespace Core

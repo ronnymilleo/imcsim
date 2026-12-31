@@ -75,6 +75,7 @@ constexpr DcEdgePattern DC_COMPANDER_PATHS{.MinNodes = 6,
 constexpr DcEdgePattern DC_OTA_PATHS{.MinNodes = 6,
                                      .PairCount = 5,
                                      .Pairs = {{{0, 1}, {2, 4}, {3, 4}, {5, 3}, {5, 4}}}};
+constexpr DcEdgePattern DC_OTA_BUFFER_PATHS{.MinNodes = 3, .PairCount = 2, .Pairs = {{{0, 2}, {1, 2}}}};
 constexpr DcEdgePattern DC_COMPARATOR_PATHS{.MinNodes = 5, .PairCount = 3, .Pairs = {{{0, 1}, {2, 3}, {4, 3}}}};
 constexpr DcEdgePattern DC_LINEAR_REGULATOR_PATHS{.MinNodes = 3, .PairCount = 2, .Pairs = {{{0, 1}, {2, 1}}}};
 constexpr DcEdgePattern DC_CHARGE_PUMP_PATHS{.MinNodes = 5,
@@ -134,6 +135,8 @@ constexpr auto DC_EDGE_RULES = std::to_array<DcEdgeRule>({
     {.Type = ComponentType::COMPANDER, .Pattern = DC_COMPANDER_PATHS},
     // OTA conducts DC between IN+/IN-, from I_ABC and VDD to VEE, and symmetrically from OUT to VDD and VEE
     {.Type = ComponentType::OTA, .Pattern = DC_OTA_PATHS},
+    // OTA Darlington buffer conducts DC from IN and VDD to OUT through the NPN Darlington pair
+    {.Type = ComponentType::OTA_BUFFER, .Pattern = DC_OTA_BUFFER_PATHS},
     // Comparator conducts DC between IN+/IN-, from VDD to VEE, and via pull-up leakage from OUT to VEE
     {.Type = ComponentType::COMPARATOR, .Pattern = DC_COMPARATOR_PATHS},
     // Linear regulator conducts DC between IN, OUT, and REF (GND or ADJ)

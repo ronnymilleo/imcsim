@@ -26,7 +26,7 @@ struct ModeledPartDrawer {
     void (*Draw)(Core::Component &, ModelFields &, Schematic &);
 };
 
-constexpr std::array<ModeledPartDrawer, 15> MODELED_PART_DRAWERS = {{
+constexpr std::array<ModeledPartDrawer, 16> MODELED_PART_DRAWERS = {{
     {Core::IsDiode,
      [](Core::Component &component, ModelFields &fields, Schematic &schematic) {
          DrawDiode(static_cast<Core::Diode &>(component), fields, schematic);
@@ -70,6 +70,10 @@ constexpr std::array<ModeledPartDrawer, 15> MODELED_PART_DRAWERS = {{
     {Core::IsOta,
      [](Core::Component &component, ModelFields &fields, Schematic &schematic) {
          DrawOta(static_cast<Core::Ota &>(component), fields, schematic);
+     }},
+    {Core::IsOtaBuffer,
+     [](Core::Component &component, ModelFields &fields, Schematic &schematic) {
+         DrawOtaBuffer(static_cast<Core::OtaBuffer &>(component), fields, schematic);
      }},
     {Core::IsComparator,
      [](Core::Component &component, ModelFields &fields, Schematic &schematic) {

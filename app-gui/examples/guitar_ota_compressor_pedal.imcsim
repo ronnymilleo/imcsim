@@ -353,10 +353,10 @@
       "rotation": 180
     },
     {
-      "type": "NPN",
-      "name": "Q2",
-      "model": "2N5089",
-      "x": 112,
+      "type": "OTA_BUFFER",
+      "name": "U1B",
+      "model": "LM13700",
+      "x": 113,
       "y": 10,
       "rotation": 0
     },
@@ -371,21 +371,21 @@
       "type": "Resistor",
       "name": "R13",
       "value": 10000.0,
-      "x": 113,
+      "x": 116,
       "y": 15,
       "rotation": 90
     },
     {
       "type": "Ground",
-      "x": 113,
+      "x": 116,
       "y": 17,
       "rotation": 0
     },
     {
       "type": "NetLabel",
       "net": "COMP_RAW",
-      "x": 117,
-      "y": 12,
+      "x": 119,
+      "y": 10,
       "rotation": 90
     },
     {
@@ -1130,22 +1130,22 @@
     },
     {
       "start": [
-        113,
-        12
+        116,
+        10
       ],
       "end": [
-        113,
+        116,
         13
       ]
     },
     {
       "start": [
-        113,
-        12
+        116,
+        10
       ],
       "end": [
-        117,
-        12
+        119,
+        10
       ]
     },
     {

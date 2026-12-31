@@ -22,6 +22,7 @@
 #include "circuit/components/mosfet.h"
 #include "circuit/components/op_amp.h"
 #include "circuit/components/ota.h"
+#include "circuit/components/ota_buffer.h"
 #include "circuit/components/pentode.h"
 #include "circuit/components/triode.h"
 #include "schematic/schematic.h"
@@ -47,6 +48,7 @@ struct ModelFields {
     std::array<ValueField, 12> BbdClockDriver;
     std::array<ValueField, 8> Compander;
     std::array<ValueField, 8> Ota;
+    std::array<ValueField, 12> OtaBuffer;
     std::array<ValueField, 10> Comparator;
     std::array<ValueField, 6> LinearRegulator;
     std::array<ValueField, 6> ChargePump;
@@ -69,6 +71,7 @@ void DrawBbd(Core::Bbd &bbd, ModelFields &fields, Schematic &schematic);
 void DrawBbdClockDriver(Core::BbdClockDriver &driver, ModelFields &fields, Schematic &schematic);
 void DrawCompander(Core::Compander &compander, ModelFields &fields, Schematic &schematic);
 void DrawOta(Core::Ota &ota, ModelFields &fields, Schematic &schematic);
+void DrawOtaBuffer(Core::OtaBuffer &buffer, ModelFields &fields, Schematic &schematic);
 void DrawComparator(Core::Comparator &comparator, ModelFields &fields, Schematic &schematic);
 void DrawLinearRegulator(Core::LinearRegulator &regulator, ModelFields &fields, Schematic &schematic);
 void DrawChargePump(Core::ChargePump &pump, ModelFields &fields, Schematic &schematic);

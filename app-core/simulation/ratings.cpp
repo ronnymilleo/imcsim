@@ -11,6 +11,7 @@
 #include "circuit/components/igbt.h"
 #include "circuit/components/jfet.h"
 #include "circuit/components/mosfet.h"
+#include "circuit/components/ota_buffer.h"
 #include "circuit/components/pentode.h"
 #include "circuit/components/thyristor.h"
 #include "circuit/components/triode.h"
@@ -33,7 +34,7 @@ constexpr double I2T_WINDOW_SECONDS = 10e-3;
  */
 bool IsRatedSwitch(const ComponentType type) {
     return IsBJT(type) || IsMOSFET(type) || IsJFET(type) || IsIGBT(type) || IsTriode(type) || IsPentode(type)
-        || IsThyristor(type);
+        || IsThyristor(type) || IsOtaBuffer(type);
 }
 
 /**
@@ -398,6 +399,17 @@ JFETRatingWarnings(const JFET &jfet, const std::vector<double> &times, const Ter
 }
 
 /**
+ * @brief   Checks an OTA Darlington output buffer on its peak output current.
+ */
+std::vector<std::string> OtaBufferRatingWarnings(const OtaBuffer &buffer, const TerminalWaveforms &terminals) {
+    std::vector<std::string> warnings;
+    const OtaBufferParameters &ratings = buffer.GetParameters();
+    const std::string label = DescribeRatedPart(buffer, buffer.GetModelName());
+    AddRatingWarning(label, "IO", PeakMagnitude(terminals.Currents[2]), ratings.MaxOutputCurrent, "A", warnings);
+    return warnings;
+}
+
+/**
  * @brief   Checks a thyristor (SCR), TRIAC or GTO on the ratings it sets: the peak off-state voltage, the on-state
  *          current (the average forward current of an SCR or a GTO, the RMS current of a TRIAC), the peak surge current
  *          and the I2t over a mains half-cycle, all read from the main current, the one into the anode or MT2.
@@ -470,6 +482,9 @@ RatingWarnings(const Component &part, const std::vector<double> &times, const Te
     }
     if (IsThyristor(type)) {
         return ThyristorRatingWarnings(static_cast<const Thyristor &>(part), times, terminals);
+    }
+    if (IsOtaBuffer(type)) {
+        return OtaBufferRatingWarnings(static_cast<const OtaBuffer &>(part), terminals);
     }
     return {};
 }

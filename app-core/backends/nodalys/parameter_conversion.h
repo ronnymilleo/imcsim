@@ -25,6 +25,7 @@
 #include "circuit/components/mosfet.h"
 #include "circuit/components/op_amp.h"
 #include "circuit/components/ota.h"
+#include "circuit/components/ota_buffer.h"
 #include "circuit/components/pentode.h"
 #include "circuit/components/rf_block.h"
 #include "circuit/components/source.h"
@@ -87,6 +88,7 @@ Nodalys::CompanderParameters ToNodalysCompanderParameters(const CompanderParamet
 
 // Operational transconductance amplifiers
 Nodalys::OtaParameters ToNodalysOtaParameters(const OtaParameters &parameters);
+Nodalys::OtaBufferParameters ToNodalysOtaBufferParameters(const OtaBufferParameters &parameters);
 
 // Analog voltage comparators
 Nodalys::ComparatorParameters ToNodalysComparatorParameters(const ComparatorParameters &parameters);
