@@ -108,6 +108,34 @@ void EvaluateDenseOutput(const InterpolationWeights &weights, const DensePoints 
 }
 
 /**
+ * @brief   Limits the first steps until there is enough history to estimate winding current error.
+ * @param[in] quantities  Tolerance scale of each unknown.
+ * @param[in] initial     Initial solution in MNA order.
+ * @param[in] options     Relative and absolute error tolerances.
+ * @return  Fraction of the initial step, or one for circuits without windings.
+ */
+double WindingStartupFraction(const std::vector<DynamicQuantity> &quantities,
+                              const std::vector<double> &initial,
+                              const ConvergenceOptions &options) {
+    double peak_current = 0.0;
+    bool has_winding = false;
+    for (std::size_t i = 0; i < quantities.size(); ++i) {
+        if (quantities[i] == DynamicQuantity::CURRENT) {
+            has_winding = true;
+            peak_current = std::max(peak_current, std::abs(initial[i]));
+        }
+    }
+    if (!has_winding) {
+        return 1.0;
+    }
+    // An unenergized winding has no scale yet, so use one ampere to normalize the absolute tolerance
+    constexpr double REFERENCE_CURRENT = 1.0;
+    const double scale = peak_current > 0.0 ? peak_current : REFERENCE_CURRENT;
+    // Backward Euler starts with quadratic local error. A zero relative tolerance still allows absolute error
+    return std::min(1.0, std::sqrt(std::max(options.RelTol, options.CurrentAbsTol / scale)));
+}
+
+/**
  * @brief   Estimates the local truncation error of a step as a share of what the tolerances allow.
  * @param[in] quantities    Tolerance scale of each dynamic unknown.
  * @param[in] grid          Step time span and lengths of the prior two smooth steps.

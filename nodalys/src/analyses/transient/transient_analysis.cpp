@@ -370,11 +370,9 @@ StepState InitStepState(CompiledCircuit &compiled,
     collector.Append(0.0, x_start, state.CurrentsNow);
     state.Now = std::move(x_start);
     state.Step = std::min(max_step, stop_time);
-    // The first two steps have no LTE estimate, and Backward Euler starts with a quadratic local error
-    if (std::ranges::contains(compiled.DynamicUnknowns, DynamicQuantity::CURRENT)) {
-        state.StartupStepLimit = std::max(MIN_STEP, state.Step * std::sqrt(options.RelTol));
-        state.Step = std::min(state.Step, state.StartupStepLimit);
-    }
+    const double fraction = WindingStartupFraction(compiled.DynamicUnknowns, state.Now, options);
+    state.StartupStepLimit = std::max(MIN_STEP, state.Step * fraction);
+    state.Step = std::min(state.Step, state.StartupStepLimit);
     ResetAfterDiscontinuity(state);
     NoteDeviceCorners(compiled, 0.0, max_step);
     state.NextCorner = FindNextCorner(compiled, state.Time);

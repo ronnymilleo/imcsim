@@ -46,6 +46,7 @@ Nodalys::TransientResult RunTransient(const Nodalys::Circuit &circuit,
                                           .UseInitialConditions = uses_initial_conditions,
                                           .Method = method};
     auto result = Nodalys::ComputeTransient(circuit, config, uses_initial_conditions, {}, options);
+    INFO((result ? "" : result.error()));
     REQUIRE(result.has_value());
     return std::move(*result);
 }
@@ -230,24 +231,26 @@ TEST_CASE("Both integration methods follow an RC discharge and an RL decay of th
 TEST_CASE("RL decay converges as the current error tolerance tightens", "[nodalys][transient][gear]") {
     constexpr double STOP_TIME = 2e-3;
     constexpr double MAX_STEP = 0.5e-3;
-    constexpr double RESISTANCE = 10.0;
+    constexpr double TIME_CONSTANT = 1e-3;
+    const double resistance = GENERATE(1.0, 10.0, 22.0);
+    CAPTURE(resistance);
     const Nodalys::IntegrationMethod method =
         GENERATE(Nodalys::IntegrationMethod::TRAPEZOIDAL, Nodalys::IntegrationMethod::GEAR2);
     Nodalys::CircuitBuilder builder;
-    builder.AddResistor("R1", 1, 0, RESISTANCE);
-    builder.AddInductor("L1", 1, 0, 10e-3, 1.0);
+    builder.AddResistor("R1", 1, 0, resistance);
+    builder.AddInductor("L1", 1, 0, resistance * TIME_CONSTANT, 1.0);
     const auto circuit = builder.Build();
     REQUIRE(circuit.has_value());
 
-    const double expected = std::exp(-2.0);
+    const double expected = std::exp(-STOP_TIME / TIME_CONSTANT);
     double previous_error = 1e-2;
     for (const double relative_tolerance : {1e-3, 1e-5, 1e-8, 0.0}) {
         CAPTURE(method, relative_tolerance);
         const Nodalys::TransientResult result =
             RunTransient(*circuit, STOP_TIME, MAX_STEP, method, true, {.RelTol = relative_tolerance});
-        CHECK_THAT(result.NodeVoltages[1].front(), WithinAbs(-RESISTANCE, 1e-6));
+        CHECK_THAT(result.NodeVoltages[1].front(), WithinAbs(-resistance, 1e-6));
         REQUIRE(result.Times.back() == STOP_TIME);
-        const double error = std::fabs(-result.NodeVoltages[1].back() / RESISTANCE - expected);
+        const double error = std::fabs(-result.NodeVoltages[1].back() / resistance - expected);
         CHECK(error < previous_error);
         previous_error = error;
     }

@@ -61,6 +61,9 @@ struct InterpolationWeights {
 // Polynomial interpolation & truncation error
 [[nodiscard]] InterpolationWeights ComputeDenseOutputWeights(double target_time, const DenseTimeGrid &grid);
 void EvaluateDenseOutput(const InterpolationWeights &weights, const DensePoints &points, std::vector<double> &out);
+[[nodiscard]] double WindingStartupFraction(const std::vector<DynamicQuantity> &quantities,
+                                            const std::vector<double> &initial,
+                                            const ConvergenceOptions &options);
 [[nodiscard]] double EstimateTruncationRatio(const std::vector<DynamicQuantity> &quantities,
                                              const DenseTimeGrid &grid,
                                              const DensePoints &x_points,
