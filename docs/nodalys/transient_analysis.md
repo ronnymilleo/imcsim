@@ -74,8 +74,10 @@ which is $`\tfrac{2}{9} h^3 |y^{(3)}|`$ at a constant step. Both are $`\mathcal{
 The compiler marks capacitor-related voltages and inductor winding currents for LTE control. Each estimate is divided
 by the sum of its relative allowance and the absolute tolerance for its quantity, `VoltageAbsTol` for voltages and
 `CurrentAbsTol` for currents, with the existing LTE tolerance multiplier. The largest ratio guides the next step.
-For circuits with inductors, the solver caps the initial steps at the initial step limit times the square root of
-`RelTol`, with a floor at the minimum step, while building the first smooth history. Backward Euler's first-step
+For inductive circuits the initial step fraction is the square root of the larger of `RelTol` and
+`CurrentAbsTol` divided by the largest absolute initial winding current. If all windings start at zero, the
+reference current is 1 A. This lets absolute-only tolerances avoid a numerically ill-conditioned first step.
+The fraction cannot exceed one. Backward Euler's first-step
 local error is quadratic, and the divided difference needs two accepted steps before it can estimate the error.
 
 ### 1.4 Breakpoints, Exact Event Root Finding, and Cubic Dense Output
