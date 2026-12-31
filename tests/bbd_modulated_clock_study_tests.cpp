@@ -3,6 +3,7 @@
  * @brief   Synthetic study extending BBD characterization to modulated clock rates up to 400 and 600 kHz (CE-2, BF-2,
  *          Electric Mistress regimes) across time-step refinement, residual clock leakage, feedback stability, and
  *          direct vs filtered WAV export decimation.
+ * @details The study is hidden from the default and CI runs; run it with imcsim-tests "[.study]".
  */
 
 #include "circuit/circuit.h"
@@ -302,7 +303,7 @@ double ComputeMidpointCrossCorrelationDelayMs(const Core::BbdParameters &params,
 } // namespace
 
 TEST_CASE("BBD study measures static and modulated clock leakage at 400 and 600 kHz across step refinement",
-          "[bbd][clock][study]") {
+          "[bbd][clock][.study]") {
     const TestSupport::NodalysInUse guard;
     constexpr std::array<BbdRegime, 3> REGIMES = {{
         {"CE-2", "MN3007", 40.0e3, 100.0e3, 0.0},
@@ -340,7 +341,7 @@ TEST_CASE("BBD study measures static and modulated clock leakage at 400 and 600 
 }
 
 TEST_CASE("BBD study tracks modulated notch trajectories, Doppler sidebands, and step convergence",
-          "[bbd][clock][study]") {
+          "[bbd][clock][.study]") {
     const TestSupport::NodalysInUse guard;
     constexpr std::array<BbdRegime, 3> REGIMES = {{
         {"CE-2", "MN3007", 40.0e3, 100.0e3, 0.0},
@@ -389,7 +390,7 @@ TEST_CASE("BBD study tracks modulated notch trajectories, Doppler sidebands, and
     }
 }
 
-TEST_CASE("BBD study evaluates feedback stability and direct vs filtered WAV export aliasing", "[bbd][clock][study]") {
+TEST_CASE("BBD study evaluates feedback stability and direct vs filtered WAV export aliasing", "[bbd][clock][.study]") {
     const TestSupport::NodalysInUse guard;
     constexpr std::array<BbdRegime, 2> FLANGERS = {{
         {"BF-2", "MN3207", 40.0e3, 400.0e3, 0.0},

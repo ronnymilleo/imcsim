@@ -1,4 +1,4 @@
-"""Tests for run_test_suite.py: Catch2 JSON parsing, thematic partitioning, and command building."""
+"""Tests for run_test_suite.py: Catch2 JSON parsing, thematic partitioning, command building, and live logging."""
 
 import json
 from pathlib import Path
@@ -87,7 +87,7 @@ class RunTestSuiteTests(unittest.TestCase):
             [
                 "/bin/imcsim-tests",
                 "-#",
-                "[#a_tests],[#b_tests]",
+                "[#a_tests]~[.],[#b_tests]~[.]",
                 "--order",
                 "rand",
                 "--rng-seed",
@@ -98,6 +98,84 @@ class RunTestSuiteTests(unittest.TestCase):
                 "1",
             ],
         )
+
+    def test_build_catch2_command_supports_dual_console_and_teamcity_reporters(self):
+        cmd = rts.build_catch2_command(
+            Path("/bin/imcsim-tests"),
+            shard_index=0,
+            shard_count=2,
+            console_log=Path("shard_0.log"),
+            stream_events=True,
+        )
+        self.assertEqual(
+            cmd,
+            [
+                "/bin/imcsim-tests",
+                "--reporter",
+                "console::out=shard_0.log",
+                "--reporter",
+                "TeamCity::out=-",
+                "--order",
+                "rand",
+                "--rng-seed",
+                "1",
+                "--shard-count",
+                "2",
+                "--shard-index",
+                "0",
+            ],
+        )
+
+    def test_unescapes_and_parses_teamcity_start_and_finish_events(self):
+        self.assertEqual(rts.unescape_teamcity_value("a|'b|[c|]||d|n"), "a'b[c]|d\n")
+
+        started = rts.parse_teamcity_event(
+            "##teamcity[testStarted name='OpAmp|'s |[gain|] check']"
+        )
+        self.assertEqual(started, rts.TestEvent(kind="started", name="OpAmp's [gain] check"))
+
+        finished = rts.parse_teamcity_event(
+            "##teamcity[testFinished name='Slow run' duration='12345']"
+        )
+        self.assertEqual(finished, rts.TestEvent(kind="finished", name="Slow run", duration_s=12.345))
+
+        finished_no_dur = rts.parse_teamcity_event("##teamcity[testFinished name='Quick']")
+        self.assertEqual(finished_no_dur, rts.TestEvent(kind="finished", name="Quick", duration_s=0.0))
+
+        self.assertIsNone(rts.parse_teamcity_event("##teamcity[testSuiteStarted name='imcsim-tests']"))
+        self.assertIsNone(rts.parse_teamcity_event("##teamcity[testStdOut name='x' out='hello']"))
+        self.assertIsNone(rts.parse_teamcity_event("ERROR: AddressSanitizer: heap-use-after-free"))
+
+    def test_formats_heartbeat_and_top_slowest_summaries(self):
+        states = [
+            rts.ShardProgress(completed_count=12, current_test="Heavy transient", current_test_started_at=10.0),
+            rts.ShardProgress(completed_count=30, finished=True),
+            rts.ShardProgress(completed_count=5, current_test=None),
+        ]
+        hb = rts.format_heartbeat_lines("core-backends", 3, states, now=40.0, suite_started_at=0.0)
+        self.assertEqual(
+            hb,
+            [
+                "    [core-backends heartbeat 40s] shard 1/3: 12 done, running 30s: Heavy transient",
+                "    [core-backends heartbeat 40s] shard 3/3: 5 done, starting next test",
+            ],
+        )
+
+        timings = [
+            rts.TestTiming(duration_s=1.5, shard_index=2, name="Small"),
+            rts.TestTiming(duration_s=42.25, shard_index=0, name="Huge"),
+            rts.TestTiming(duration_s=9.0, shard_index=1, name="Medium"),
+        ]
+        summary = rts.format_top_slowest("core-backends", 4, timings, limit=2)
+        self.assertEqual(
+            summary,
+            [
+                "    Top 2 slowest test(s) in 'core-backends':",
+                "        42.25s  [shard 1/4]  Huge",
+                "         9.00s  [shard 2/4]  Medium",
+            ],
+        )
+        self.assertEqual(rts.format_top_slowest("core-backends", 4, timings, limit=0), [])
 
     def test_worker_env_preserves_lsan_options_and_sets_gcov_prefix(self):
         with tempfile.TemporaryDirectory() as tmp:

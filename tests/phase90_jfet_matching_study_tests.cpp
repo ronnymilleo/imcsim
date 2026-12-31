@@ -2,6 +2,7 @@
  * @file    phase90_jfet_matching_study_tests.cpp
  * @brief   Synthetic four-stage Phase 90 study comparing matched and mismatched 2N5952 JFET quads across VTO/BETA
  *          spread, bias trim width, notch depth, and LFO phase tracking.
+ * @details The study is hidden from the default and CI runs; run it with imcsim-tests "[.study]".
  */
 
 #include "circuit/circuit.h"
@@ -189,7 +190,7 @@ constexpr std::array<JfetQuad, 4> QUADS = {{
 
 } // namespace
 
-TEST_CASE("Phase 90 study compares bias trim range and notch depth across 2N5952 quads", "[jfet][phase90][study]") {
+TEST_CASE("Phase 90 study compares bias trim range and notch depth across 2N5952 quads", "[jfet][phase90][.study]") {
     const TestSupport::NodalysInUse guard;
     std::cout << "\n=== Phase 90 Bias Trim Summary (V_GS sweep -2.20..-1.40 V, 0.05 V steps) ===\n"
               << std::left << std::setw(16) << "Quad" << std::right << std::setw(10) << "BestVgs" << std::setw(10)
@@ -234,7 +235,7 @@ TEST_CASE("Phase 90 study compares bias trim range and notch depth across 2N5952
 }
 
 TEST_CASE("Phase 90 study tracks notch frequencies across LFO excursion and transient smoke check",
-          "[jfet][phase90][study]") {
+          "[jfet][phase90][.study]") {
     const TestSupport::NodalysInUse guard;
     constexpr double CENTER_VGS = -1.90;
     constexpr double LFO_SWING_V = 0.15;

@@ -2,6 +2,7 @@
  * @file    ota_nonidealities_study_tests.cpp
  * @brief   Synthetic feasibility study tests for OTA input offset, noise floor, temperature drift, and part-to-part
  *          variation on the 9 V CA3080 Dyna Comp fixture.
+ * @details The study is hidden from the default and CI runs; run it with imcsim-tests "[.study]".
  */
 
 #include "circuit/components/ota.h"
@@ -450,7 +451,7 @@ void CheckOffsetRowFinite(const OffsetRow &r) {
 
 } // namespace
 
-TEST_CASE("OTA study assesses input offset voltage and RV3 trim authority", "[ota][nonidealities]") {
+TEST_CASE("OTA study assesses input offset voltage and RV3 trim authority", "[ota][nonidealities][.study]") {
     const TestSupport::NodalysInUse nodalys_in_use;
     constexpr std::array<double, 3> WIPERS = {0.0, 0.5, 1.0};
     constexpr std::array<double, 5> OFFSETS_V = {-5.0e-3, -0.4e-3, 0.0, 0.4e-3, 5.0e-3};
@@ -482,7 +483,7 @@ TEST_CASE("OTA study assesses input offset voltage and RV3 trim authority", "[ot
     CHECK(rows[8].OtaOutV > rows[6].OtaOutV);
 }
 
-TEST_CASE("OTA study compares existing AC noise floor against analytical OTA noise", "[ota][nonidealities]") {
+TEST_CASE("OTA study compares existing AC noise floor against analytical OTA noise", "[ota][nonidealities][.study]") {
     using N = TestSupport::DynaCompNodes;
     const TestSupport::NodalysInUse nodalys_in_use;
     TestSupport::DynaCompFixtureConfig config{};
@@ -557,7 +558,8 @@ TEST_CASE("OTA study compares existing AC noise floor against analytical OTA noi
     CHECK(estimates.back().AddedOutUvRms > 0.0);
 }
 
-TEST_CASE("OTA study separates BJT thermal drift from unmodeled OTA temperature coefficients", "[ota][nonidealities]") {
+TEST_CASE("OTA study separates BJT thermal drift from unmodeled OTA temperature coefficients",
+          "[ota][nonidealities][.study]") {
     const TestSupport::NodalysInUse nodalys_in_use;
     constexpr std::array<double, 3> TEMPS_C = {0.0, 27.0, 50.0};
 
@@ -585,7 +587,8 @@ TEST_CASE("OTA study separates BJT thermal drift from unmodeled OTA temperature 
     CHECK(rows[5].KgmPerV < rows[3].KgmPerV);
 }
 
-TEST_CASE("OTA study sweeps CA3080 parameter spread across quiescent and compressed regimes", "[ota][nonidealities]") {
+TEST_CASE("OTA study sweeps CA3080 parameter spread across quiescent and compressed regimes",
+          "[ota][nonidealities][.study]") {
     const TestSupport::NodalysInUse nodalys_in_use;
     constexpr std::array<SpreadCorner, 7> CORNERS = {{
         {"Nominal", 1.0, 0.0, 50.0e6},
