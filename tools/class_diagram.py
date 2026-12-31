@@ -734,7 +734,7 @@ def scan_long_functions(files: list[SourceFile], threshold: int = 40) -> list[di
 
 DYN_CAST_RE = re.compile(r"dynamic_cast\s*<\s*(?:const\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*[*&]")
 NODISCARD_RE = re.compile(
-    r"^[ \t]*(?:virtual\s+|static\s+)?(std::(?:expected|optional)<(?:[^<>]+|<[^<>]+>)+>)\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(",
+    r"^[ \t]*(?:virtual\s+|static\s+)?(std::(?:expected|optional)<[^<>\n]*(?:<[^<>\n]*>[^<>\n]*)*>)\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(",
     re.MULTILINE,
 )
 VOID_PARAM_RE = re.compile(r"^\s*\(void\)\s*([a-z_][a-z0-9_]*)\s*;\s*$")
