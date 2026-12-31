@@ -37,9 +37,18 @@ When comparing two audio exports (for example, **fixed full-scale** vs **peak-no
 | `trace` | `label`, `unit`, `node_index` | Exported trace label, electrical unit (`V`, `A`, etc.), and schematic node index for voltage traces. |
 | `simulation` | `backend`, `transient_settings`, `export_from_time_seconds`, `export_to_time_seconds`, `source_sample_count`, `source_effective_rate_hz` | Simulation engine, solver stop time / max step / seed, export time span, and raw transient knot count and mean effective rate in that span. |
 | `pwl_sources` | `source_name`, `point_count`, `duration_seconds`, `measured_peak`, `measured_rms`, `import_peak_scale`, `import_sample_rate_hz` | Summary of each PWL source in the schematic. `import_peak_scale` and `import_sample_rate_hz` are populated only for sources imported from WAV in the current session. |
-| `export_settings` | `output_sample_rate_hz`, `bit_depth`, `interpolation`, `remove_dc_offset`, `scaling_mode`, `target_headroom_db`, `full_scale_voltage`, `ir` | Exact audio export configuration and impulse-response metadata (`applied`, `name`, `is_built_in`, `native_sample_rate_hz`, `tap_count`). |
+| `export_settings` | `output_sample_rate_hz`, `bit_depth`, `interpolation`, `remove_dc_offset`, `anti_alias_filter`, `scaling_mode`, `target_headroom_db`, `full_scale_voltage`, `ir` | Exact audio export configuration and impulse-response metadata (`applied`, `name`, `is_built_in`, `native_sample_rate_hz`, `tap_count`). |
 | `electrical_levels` | `raw_pre_ir_peak`, `raw_pre_ir_rms`, `pre_ir_ac_peak`, `pre_ir_ac_rms`, `dc_offset_removed`, `scale_factor`, `output_sample_count`, `clipped_samples` | Electrical levels measured before DC removal (`raw_pre_ir_*`), after optional DC removal and before IR convolution (`pre_ir_ac_*`), the gain applied to reach audio range, output sample count, and clipped sample count under fixed scaling. |
 | `unavailable_provenance` | String array | Explicit list of unavailable provenance keys (such as `"circuit_identity"`, `"backend"`, `"transient_settings"`, `"source_effective_rate"`, `"pwl_import_scaling"`, or `"ir_identity"`). |
+
+## Anti-Alias Filter Option
+
+The `export_settings.anti_alias_filter` boolean records whether the opt-in decimation filter was enabled during resampling:
+
+- **`false` (default):** Legacy direct uniform resampling, kept bit-for-bit identical to prior exports.
+- **`true`:** Oversamples `8x` in bounded chunks (`4096` output samples per chunk, constant `260 KiB` scratch memory including filter taps), applies a symmetric 257-tap 4-term Blackman-Harris windowed-sinc low-pass FIR (`fc = 0.374 * fs_out`, `~16.5 kHz` at `44.1 kHz` and `~18.0 kHz` at `48 kHz`), and decimates with zero group-delay shift.
+
+Measured on a converged `1.25 us` antiparallel `1N4148` clipper (`3.5 kHz`, `2.5 V` peak, `44.1 kHz` output) with the bundled CC0 4x12 British cabinet IR, enabling `anti_alias_filter` suppresses `H11` (`5.6 kHz` fold) from `-41.0 dBc` to `-171.5 dBc` and `H13` (`1.4 kHz` fold) from `-43.4 dBc` to `-178.5 dBc` (and rejects a jittered `7 kHz + 35 kHz` probe's `9.1 kHz` fold to `-139.6 dBc` with `< 0.02 dB` passband error). In a Debug build at `44.1 kHz`, filtering takes `~51 ms` for a `1 s` clip and `~257 ms` for a `5 s` clip with constant `260 KiB` scratch memory.
 
 ## What Cannot Be Inferred from a WAV File Alone
 

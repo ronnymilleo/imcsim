@@ -141,6 +141,8 @@ void AudioListenControl::Draw(const Core::Transient &transient,
     ImGui::SameLine();
     DrawStatusText();
 
+    const bool anti_alias_changed = DrawAntiAliasCheckbox();
+    ImGui::SameLine();
     const bool ir_changed = DrawIrControls(schematic);
 
     if (should_toggle) {
@@ -153,7 +155,7 @@ void AudioListenControl::Draw(const Core::Transient &transient,
         return;
     }
 
-    if (m_Player.IsPlaying() && (trace_changed || span_changed || ir_changed) && !is_disabled) {
+    if (m_Player.IsPlaying() && (trace_changed || span_changed || anti_alias_changed || ir_changed) && !is_disabled) {
         const PlotSpan span = ResolveWavSpan(transient, measured_span, m_IsWholeRun);
         StartTrace(transient, traces[m_SelectedTrace], span, transient_version, transient_data_version, playback);
     }
@@ -174,6 +176,14 @@ void AudioListenControl::Stop() {
  */
 bool AudioListenControl::IsPlaying() const {
     return m_Player.IsPlaying();
+}
+
+/**
+ * @brief   Reports whether the opt-in 8x oversampled FIR anti-alias filter is enabled for audition playback.
+ * @return  True when anti-alias filtering is enabled.
+ */
+bool AudioListenControl::IsAntiAliasFilterEnabled() const {
+    return m_AntiAliasFilter;
 }
 
 /**
@@ -288,6 +298,13 @@ void AudioListenControl::DrawStatusText() const {
     }
 }
 
+bool AudioListenControl::DrawAntiAliasCheckbox() {
+    const bool changed = ImGui::Checkbox("Anti-alias##audio_anti_alias", &m_AntiAliasFilter);
+    ImGui::SetItemTooltip("Oversample 8x and apply a 257-tap Blackman-Harris FIR low-pass filter before decimating "
+                          "to suppress folded high-frequency harmonics");
+    return changed;
+}
+
 bool AudioListenControl::DrawIrControls(const Schematic &schematic) {
     bool changed = false;
     if (const auto result = m_IrDialog.TakeResult(); result && *result) {
@@ -364,6 +381,7 @@ void AudioListenControl::StartTrace(const Core::Transient &transient,
         .BitDepth = Core::WavBitDepth::FLOAT_32,
         .Interpolation = Core::WavInterpolation::LINEAR,
         .RemoveDcOffset = true,
+        .AntiAliasFilter = m_AntiAliasFilter,
         .ScalingMode = Core::WavScalingMode::PEAK_NORMALIZE,
         .TargetHeadroomDb = AUDIO_TARGET_HEADROOM_DB,
     };

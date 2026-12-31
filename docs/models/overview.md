@@ -62,6 +62,8 @@ Configure tolerances, integration method, and nominal extraction temperature in 
 - [Semiconductors & Op-Amps](semiconductors_and_opamps.md)
 - [Vacuum Tubes](vacuum_tubes.md)
 - [Operational Transconductance Amplifiers (OTA)](ota.md)
+- [OTA Nonidealities Study](ota_nonidealities_study.md)
+- [LM13700 Linearizing Diodes Study](ota_linearizing_diodes.md)
 - [Power ICs (Linear Regulators & Charge Pumps)](power_ics.md)
 - [Bucket-Brigade Delay Lines, Clock Drivers & Companders](bbd.md)
 - [RF & Digital](rf_and_digital.md)

@@ -699,7 +699,7 @@ void OutputWindow::DrawExportButton(const ImVec2 tab_row,
     if (const std::optional<ExportChoice> choice =
             m_Exporter.DrawPopup(GetTabTitle(m_ShownTab), CanExport(frame), HasLongerRun(), offers_wav)) {
         if (choice->Format == ExportFormat::WAV) {
-            m_WavExport.OpenPopup(m_TransientTab.GetCabinetIr().IsEnabled());
+            m_WavExport.OpenPopup(m_TransientTab.GetCabinetIr().IsEnabled(), m_TransientTab.IsAntiAliasFilterEnabled());
         } else {
             const std::string suffix =
                 std::format("{}{}", GetTabFileSuffix(m_ShownTab), choice->IsWholeRun ? "-whole-run" : "");

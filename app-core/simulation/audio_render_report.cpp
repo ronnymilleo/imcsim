@@ -290,6 +290,7 @@ AudioRenderReport BuildAudioRenderReport(const AudioRenderReportInput &input,
     report.BitDepth = input.ExportOptions.BitDepth;
     report.Interpolation = input.ExportOptions.Interpolation;
     report.RemoveDcOffset = input.ExportOptions.RemoveDcOffset;
+    report.AntiAliasFilter = input.ExportOptions.AntiAliasFilter;
     report.ScalingMode = input.ExportOptions.ScalingMode;
     report.TargetHeadroomDb = input.ExportOptions.TargetHeadroomDb;
     report.FullScaleVoltage = input.ExportOptions.FullScaleVoltage;
@@ -364,6 +365,7 @@ std::string FormatAudioRenderReportJson(const AudioRenderReport &report) {
     out += std::format("    \"bit_depth\": {},\n", EscapeJsonString(GetBitDepthName(report.BitDepth)));
     out += std::format("    \"interpolation\": {},\n", EscapeJsonString(GetInterpolationName(report.Interpolation)));
     out += std::format("    \"remove_dc_offset\": {},\n", report.RemoveDcOffset ? "true" : "false");
+    out += std::format("    \"anti_alias_filter\": {},\n", report.AntiAliasFilter ? "true" : "false");
     out += std::format("    \"scaling_mode\": {},\n", EscapeJsonString(GetScalingModeName(report.ScalingMode)));
     out += std::format("    \"target_headroom_db\": {},\n", FormatJsonDouble(report.TargetHeadroomDb));
     out += std::format("    \"full_scale_voltage\": {},\n", FormatJsonDouble(report.FullScaleVoltage));
