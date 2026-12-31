@@ -48,6 +48,20 @@ struct SplitCurrent {
     double NegDeriv = 0.0;
 };
 
+struct BiasParams {
+    double PinConductance = 0.0;
+    double PinDrop = 0.0;
+    double KneeVolts = 0.0;
+    double MaxCurrent = 0.0;
+};
+
+struct GmDeriv {
+    double Current = 0.0;
+    double GmIn = 0.0;
+    double GmBias = 0.0;
+    double GmSup = 0.0;
+};
+
 struct BiasResult {
     double PinCurrent = 0.0;
     double PinConductance = 0.0;
@@ -55,6 +69,16 @@ struct BiasResult {
     double ActiveBiasDeriv = 0.0;
     double ActiveSupDeriv = 0.0;
 };
+
+GmDeriv EvaluateTransconductance(const double v_d, const double effective_gm, const BiasResult &bias) {
+    const double tanh_d = std::tanh(effective_gm * v_d);
+    return {
+        .Current = bias.ActiveCurrent * tanh_d,
+        .GmIn = bias.ActiveCurrent * effective_gm * (1.0 - tanh_d * tanh_d),
+        .GmBias = tanh_d * bias.ActiveBiasDeriv,
+        .GmSup = tanh_d * bias.ActiveSupDeriv,
+    };
+}
 
 void StampControlledCurrent(MnaSystem &sys,
                             const int out_pos,
@@ -99,14 +123,11 @@ ScalarDeriv EvaluateBiasSaturation(const double i_pin, const double i_max) {
     return {.Value = knee + span * t, .Deriv = 1.0 - t * t};
 }
 
-BiasResult EvaluateBias(const double v_bias,
-                        const ScalarDeriv supply_gate,
-                        const double bias_pin_conductance,
-                        const OtaParameters &params) {
-    const ScalarDeriv soft = SmoothPositive(v_bias - params.BiasPinDrop, BIAS_KNEE_VOLTS);
-    const double i_pin_pos = soft.Value * bias_pin_conductance;
-    const double g_pin_pos = soft.Deriv * bias_pin_conductance;
-    const ScalarDeriv sat = EvaluateBiasSaturation(i_pin_pos, params.MaxBiasCurrent);
+BiasResult EvaluateBias(const double v_bias, const ScalarDeriv supply_gate, const BiasParams &bias_params) {
+    const ScalarDeriv soft = SmoothPositive(v_bias - bias_params.PinDrop, bias_params.KneeVolts);
+    const double i_pin_pos = soft.Value * bias_params.PinConductance;
+    const double g_pin_pos = soft.Deriv * bias_params.PinConductance;
+    const ScalarDeriv sat = EvaluateBiasSaturation(i_pin_pos, bias_params.MaxCurrent);
     return {
         .PinCurrent = i_pin_pos + BIAS_LEAK_CONDUCTANCE * v_bias,
         .PinConductance = g_pin_pos + BIAS_LEAK_CONDUCTANCE,
@@ -225,6 +246,7 @@ OtaDevice::OtaDevice(const int in_pos_node,
     : m_InPosNode(in_pos_node), m_InNegNode(in_neg_node), m_IabcNode(i_abc_node), m_VddNode(vdd_node),
       m_VeeNode(vee_node), m_OutNode(out_node), m_Params(params), m_InputConductance(1.0 / params.InputResistance),
       m_HalfOutputConductance(0.5 / params.OutputResistance), m_BiasPinConductance(1.0 / params.BiasPinResistance),
+      m_BiasPinDrop(params.BiasPinDrop), m_BiasKneeVolts(BIAS_KNEE_VOLTS),
       m_EffectiveTransconductance(params.LinearizingDiodes ? params.TransconductancePerAmp / LINEARIZING_DIODE_FACTOR
                                                            : params.TransconductancePerAmp) {
 }
@@ -355,13 +377,35 @@ std::complex<double> OtaDevice::AcTerminalCurrent(const int terminal,
 }
 
 /**
+ * @brief   Moves the OTA's transconductance factor and `I_ABC` bias mirror drop to the run temperature.
+ * @details Recomputes from the immutable nominal parameters on every call so repeated temperature sweeps never
+ *          compound scaling. At nominal temperature (`IsNominal(thermal)`), exact baseline values are restored.
+ * @param[in] thermal  Run temperature and nominal parameter temperature in kelvin.
+ */
+void OtaDevice::SetTemperature(const ThermalConditions &thermal) {
+    const double base_gm = m_Params.LinearizingDiodes ? m_Params.TransconductancePerAmp / LINEARIZING_DIODE_FACTOR
+                                                      : m_Params.TransconductancePerAmp;
+    if (IsNominal(thermal)) {
+        m_EffectiveTransconductance = base_gm;
+        m_BiasPinDrop = m_Params.BiasPinDrop;
+        m_BiasKneeVolts = BIAS_KNEE_VOLTS;
+        return;
+    }
+    const double temp_k = std::max(thermal.TemperatureKelvin, 1.0);
+    const double nom_k = std::max(thermal.NominalKelvin, 1.0);
+    m_EffectiveTransconductance = base_gm * (nom_k / temp_k);
+    m_BiasPinDrop = std::max(0.0, m_Params.BiasPinDrop + m_Params.BiasPinDropTempco * (temp_k - nom_k));
+    m_BiasKneeVolts = BIAS_KNEE_VOLTS * (temp_k / nom_k);
+}
+
+/**
  * @brief   Limits Newton steps across the `I_ABC` exponential knee and output rail clamp boundaries.
  * @param[in,out] x_new  Candidate solution vector of the current Newton iteration.
  * @param[in]     x_old  Previous Newton iterate vector.
  * @return  True when any node voltage was clamped to aid convergence.
  */
 bool OtaDevice::Limit(std::vector<double> &x_new, const std::vector<double> &x_old) const {
-    const bool bias_limited = LimitBiasStep(x_new, x_old, m_IabcNode, m_VeeNode, m_Params.BiasPinDrop);
+    const bool bias_limited = LimitBiasStep(x_new, x_old, m_IabcNode, m_VeeNode, m_BiasPinDrop);
     const bool out_limited = LimitOutputStep(x_new, x_old, m_OutNode, m_VddNode, m_VeeNode, m_Params.Headroom);
     return bias_limited || out_limited;
 }
@@ -390,15 +434,14 @@ OtaDevice::Evaluation OtaDevice::Evaluate(const std::vector<double> &x) const {
     const double v_out_vee = BranchVoltage(x, m_OutNode, m_VeeNode);
 
     const ScalarDeriv supply_gate = EvaluateSupplyGate(v_sup);
-    const BiasResult bias = EvaluateBias(v_bias, supply_gate, m_BiasPinConductance, m_Params);
-
-    const double tanh_d = std::tanh(m_EffectiveTransconductance * v_d);
-    const double i_gm = bias.ActiveCurrent * tanh_d;
-    const double d_gm_in = bias.ActiveCurrent * m_EffectiveTransconductance * (1.0 - tanh_d * tanh_d);
-    const double d_gm_bias = tanh_d * bias.ActiveBiasDeriv;
-    const double d_gm_sup = tanh_d * bias.ActiveSupDeriv;
-
-    const SplitCurrent split = SplitSignedCurrent(i_gm);
+    const BiasResult bias = EvaluateBias(v_bias,
+                                         supply_gate,
+                                         {.PinConductance = m_BiasPinConductance,
+                                          .PinDrop = m_BiasPinDrop,
+                                          .KneeVolts = m_BiasKneeVolts,
+                                          .MaxCurrent = m_Params.MaxBiasCurrent});
+    const GmDeriv gm = EvaluateTransconductance(v_d, m_EffectiveTransconductance, bias);
+    const SplitCurrent split = SplitSignedCurrent(gm.Current);
     const ScalarDeriv clamp_pos = EvaluateClamp(v_vdd_out - m_Params.Headroom);
     const ScalarDeriv clamp_neg = EvaluateClamp(v_out_vee - m_Params.Headroom);
 
@@ -409,14 +452,14 @@ OtaDevice::Evaluation OtaDevice::Evaluate(const std::vector<double> &x) const {
         .BiasPinConductance = bias.PinConductance,
         .InputCurrent = m_InputConductance * v_d,
         .SrcCurrent = clamp_pos.Value * split.Pos,
-        .SrcGmIn = clamp_pos.Value * split.PosDeriv * d_gm_in,
-        .SrcGmBias = clamp_pos.Value * split.PosDeriv * d_gm_bias,
-        .SrcGmSup = clamp_pos.Value * split.PosDeriv * d_gm_sup,
+        .SrcGmIn = clamp_pos.Value * split.PosDeriv * gm.GmIn,
+        .SrcGmBias = clamp_pos.Value * split.PosDeriv * gm.GmBias,
+        .SrcGmSup = clamp_pos.Value * split.PosDeriv * gm.GmSup,
         .SrcGClamp = clamp_pos.Deriv * split.Pos,
         .SnkCurrent = clamp_neg.Value * split.Neg,
-        .SnkGmIn = clamp_neg.Value * split.NegDeriv * d_gm_in,
-        .SnkGmBias = clamp_neg.Value * split.NegDeriv * d_gm_bias,
-        .SnkGmSup = clamp_neg.Value * split.NegDeriv * d_gm_sup,
+        .SnkGmIn = clamp_neg.Value * split.NegDeriv * gm.GmIn,
+        .SnkGmBias = clamp_neg.Value * split.NegDeriv * gm.GmBias,
+        .SnkGmSup = clamp_neg.Value * split.NegDeriv * gm.GmSup,
         .SnkGClamp = clamp_neg.Deriv * split.Neg,
     };
 }

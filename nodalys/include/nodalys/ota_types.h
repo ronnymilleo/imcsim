@@ -27,6 +27,7 @@ struct OtaParameters {
     double OutputResistance = 50.0e6;     ///< Output resistance (split symmetrically to `VDD` and `VEE`), in Ohms.
     double Headroom = 1.2;                ///< Output voltage headroom from `VDD` and `VEE`, in Volts.
     double SupplyCurrent = 1.3e-3;        ///< Quiescent supply current from `VDD` to `VEE`, in Amperes.
+    double BiasPinDropTempco = 0.0;       ///< Linear temperature coefficient of `BiasPinDrop`, in V/K (0 disables).
     bool LinearizingDiodes = false;       ///< True when input linearizing diodes are enabled (~3x wider linear range).
 
     /**

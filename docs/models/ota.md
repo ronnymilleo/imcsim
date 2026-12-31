@@ -30,15 +30,25 @@ I_{\text{gm}} = I_{\text{abc,act}}\,\tanh\!\left(k_{\text{gm}}\,v_d\right)
 - **Rail Headroom Clamping & Split Branches:** $I_{\text{gm}}$ splits smoothly into non-negative sourcing (`VDD` to `OUT`) and sinking (`OUT` to `VEE`) branches satisfying $`I_{\text{src}} - I_{\text{snk}} = I_{\text{gm}}`$ identically. Smooth `tanh` clamps (offset `0.10 V`, width `0.03 V`) throttle sourcing above `VDD - Headroom` and sinking below `VEE + Headroom`.
 - **Newton Step Limiting:** Custom `Limit()` clamping limits upward steps on `I_ABC` to `0.2 V` per iteration above its turn-on region and pulls large `OUT` jumps back inside the headroom clamp knee.
 - **Supported Analyses:** Operating Point, DC Sweep, AC Sweep, Transient, Noise (noiseless default), Harmonic Balance, and Pole-Zero.
-- **Omitted:** Input offset voltage/current, slew-rate capacitance, supply-noise/thermal drift, and broadband semiconductor noise.
+- **Omitted:** Input offset voltage/current, slew-rate capacitance, self-heating, supply-noise/offset/quiescent-current thermal drift, and broadband semiconductor noise.
+
+## Temperature Dependence
+
+`OtaDevice::SetTemperature()` follows the analysis temperature relative to `TNOM` (default `27 °C = 300.15 K`). Supported ambient operating range is `-55 °C` to `+125 °C`; every call recomputes from immutable nominal parameters so repeated temperature sweeps never compound scaling:
+
+- **Transconductance factor (`1/T`):** Matches the thermal-voltage scaling of the differential input pair, $`k_{\text{gm}}(T) = k_{\text{gm,nom}}\,(T_{\text{nom}} / T)`$.
+- **Bias mirror drop (`BiasPinDropTempco`, units `V/K`):** Linear diode shift clamped non-negative, $`V_{\text{bias}}(T) = \max\left(0,\; V_{\text{bias,nom}} + \alpha\,(T - T_{\text{nom}})\right)`$. Built-in presets use `-2 mV/K` for `CA3080` (one $V_{BE}$ junction) and `-4 mV/K` for `LM13700` / `CA3094` (two diode drops). The `OtaParameters` struct defaults to `0 V/K`; legacy saved custom OTAs that omit `vbias_tc` inherit the default `LM13700` preset value (`-4 mV/K`).
+- **Bias mirror knee:** The `I_ABC` softplus knee scales proportionally with absolute temperature as $`V_{T,\text{knee}}(T) = 25.85\text{ mV}\cdot(T / T_{\text{nom}})`$.
+- **Nominal identity:** At $T = T_{\text{nom}}$ (`IsNominal(thermal)`), exact nominal values are restored bit-for-bit.
+- **Unsupported thermal effects:** Self-heating (electrothermal feedback), input offset voltage/bias current drift, quiescent supply current drift, and `InputResistance`/`OutputResistance` temperature coefficients are not modeled.
 
 ## Built-In Models
 
-| Model | $`k_{\text{gm}}`$ (1/V) | $`V_{\text{bias}}`$ (V) | $`R_{\text{bias}}`$ ($\Omega$) | $`I_{\text{abc,max}}`$ (mA) | $`R_{\text{in}}`$ ($`\text{k}\Omega`$) | $`R_{\text{out}}`$ ($`\text{M}\Omega`$) | Headroom (V) | $`I_q`$ (mA) |
-| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `LM13700` | `19.2` | `1.20` | `100` | `2.0` | `100` | `50` | `1.2` | `1.3` |
-| `CA3080` | `19.2` | `0.65` | `100` | `2.0` | `100` | `50` | `1.0` | `0.8` |
-| `CA3094` | `19.2` | `1.20` | `100` | `2.0` | `100` | `5` | `1.2` | `1.0` |
+| Model | $`k_{\text{gm}}`$ (1/V) | $`V_{\text{bias}}`$ (V) | $`V_{\text{bias}}\text{ TC}`$ (mV/K) | $`R_{\text{bias}}`$ ($\Omega$) | $`I_{\text{abc,max}}`$ (mA) | $`R_{\text{in}}`$ ($`\text{k}\Omega`$) | $`R_{\text{out}}`$ ($`\text{M}\Omega`$) | Headroom (V) | $`I_q`$ (mA) |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `LM13700` | `19.2` | `1.20` | `-4.0` | `100` | `2.0` | `100` | `50` | `1.2` | `1.3` |
+| `CA3080` | `19.2` | `0.65` | `-2.0` | `100` | `2.0` | `100` | `50` | `1.0` | `0.8` |
+| `CA3094` | `19.2` | `1.20` | `-4.0` | `100` | `2.0` | `100` | `5` | `1.2` | `1.0` |
 
 All built-in presets default to `LinearizingDiodes = false`. Toggling **Linearizing diodes** in properties preserves the selected preset instead of switching to `Custom`, and serializes `"linearizing_diodes": true` in `.imcsim` files. Select **`Custom`** in the part editor to override any parameter.
 
