@@ -5,6 +5,7 @@
 
 #include "simulation/wav_export.h"
 
+#include "simulation/wav_antialias.h"
 #include <algorithm>
 #include <bit>
 #include <cmath>
@@ -259,39 +260,11 @@ std::vector<double> ComputePchipSlopes(const std::span<const double> times, cons
     return slopes;
 }
 
-double EvaluateLinear(const std::span<const double> times,
-                      const std::span<const double> values,
-                      const std::size_t segment,
-                      const double time) {
-    const double width = times[segment + 1] - times[segment];
-    const double fraction = (time - times[segment]) / width;
-    return values[segment] + fraction * (values[segment + 1] - values[segment]);
-}
-
-double EvaluateCubic(const std::span<const double> times,
-                     const std::span<const double> values,
-                     const std::span<const double> slopes,
-                     const std::size_t segment,
-                     const double time) {
-    const double width = times[segment + 1] - times[segment];
-    const double u = (time - times[segment]) / width;
-    const double u2 = u * u;
-    const double u3 = u2 * u;
-    const double h00 = 2.0 * u3 - 3.0 * u2 + 1.0;
-    const double h10 = u3 - 2.0 * u2 + u;
-    const double h01 = -2.0 * u3 + 3.0 * u2;
-    const double h11 = u3 - u2;
-    return h00 * values[segment] + h10 * width * slopes[segment] + h01 * values[segment + 1]
-         + h11 * width * slopes[segment + 1];
-}
-
 std::vector<double> ResampleUniform(const KnotSeries &knots,
+                                    const std::span<const double> slopes,
                                     const double from_time,
                                     const std::size_t sample_count,
                                     const WavExportOptions &options) {
-    const std::vector<double> slopes = options.Interpolation == WavInterpolation::CUBIC
-                                         ? ComputePchipSlopes(knots.Times, knots.Values)
-                                         : std::vector<double>{};
     std::vector<double> output;
     output.reserve(sample_count);
     const std::size_t last_segment = knots.Times.size() - 2;
@@ -304,10 +277,8 @@ std::vector<double> ResampleUniform(const KnotSeries &knots,
         while (segment < last_segment && knots.Times[segment + 1] < target) {
             ++segment;
         }
-        const double value = options.Interpolation == WavInterpolation::CUBIC
-                               ? EvaluateCubic(knots.Times, knots.Values, slopes, segment, target)
-                               : EvaluateLinear(knots.Times, knots.Values, segment, target);
-        output.push_back(value);
+        output.push_back(
+            EvaluateTraceSegment(knots.Times, knots.Values, slopes, segment, target, options.Interpolation));
     }
     return output;
 }
@@ -436,7 +407,18 @@ std::expected<AudioBuffer, std::string> ResampleTraceToAudio(const std::span<con
 
     const SourceSpanStats source_stats = MeasureSourceSpan(times, from_time, to_time);
     const KnotSeries knots = BuildKnotSeries(times, values);
-    std::vector<double> resampled = ResampleUniform(knots, from_time, *sample_count, options);
+    const std::vector<double> slopes = options.Interpolation == WavInterpolation::CUBIC
+                                         ? ComputePchipSlopes(knots.Times, knots.Values)
+                                         : std::vector<double>{};
+    std::vector<double> resampled = options.AntiAliasFilter
+                                      ? ResampleTraceFilteredDecimate(knots.Times,
+                                                                      knots.Values,
+                                                                      slopes,
+                                                                      from_time,
+                                                                      *sample_count,
+                                                                      options.SampleRateHz,
+                                                                      options.Interpolation)
+                                      : ResampleUniform(knots, slopes, from_time, *sample_count, options);
     const SignalLevels raw_pre_ir = MeasureSignalLevels(resampled);
     const double dc_removed = options.RemoveDcOffset ? RemoveMean(resampled) : 0.0;
     const SignalLevels pre_ir_ac = options.RemoveDcOffset ? MeasureSignalLevels(resampled) : raw_pre_ir;

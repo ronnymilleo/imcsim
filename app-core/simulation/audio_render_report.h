@@ -87,6 +87,7 @@ struct AudioRenderReport {
     WavBitDepth BitDepth = WavBitDepth::PCM_16;
     WavInterpolation Interpolation = WavInterpolation::LINEAR;
     bool RemoveDcOffset = true;
+    bool AntiAliasFilter = false;
     WavScalingMode ScalingMode = WavScalingMode::PEAK_NORMALIZE;
     double TargetHeadroomDb = -1.0;
     double FullScaleVoltage = 1.0;

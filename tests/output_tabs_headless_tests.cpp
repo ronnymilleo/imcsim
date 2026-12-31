@@ -435,6 +435,7 @@ TEST_CASE("AudioListenControl and WavExportControl render cabinet IR controls ac
     REQUIRE(audio.GetCabinetIr().HasIr());
     CHECK(audio.GetCabinetIr().IsBuiltIn());
     CHECK_FALSE(audio.GetCabinetIr().IsEnabled());
+    CHECK_FALSE(audio.IsAntiAliasFilterEnabled());
 
     // Default IR bypassed
     RunFrame(gui, [&] { audio.Draw(tone, 1, 1, no_math, span, false, schematic, playback); });
@@ -447,6 +448,7 @@ TEST_CASE("AudioListenControl and WavExportControl render cabinet IR controls ac
         .BitDepth = Core::WavBitDepth::FLOAT_32,
         .Interpolation = Core::WavInterpolation::LINEAR,
         .RemoveDcOffset = true,
+        .AntiAliasFilter = true,
         .ScalingMode = Core::WavScalingMode::PEAK_NORMALIZE,
         .TargetHeadroomDb = -1.0,
     };
@@ -471,7 +473,7 @@ TEST_CASE("AudioListenControl and WavExportControl render cabinet IR controls ac
         .BackendName = "nodalys",
         .Transient = Core::TransientSettings{.StopTime = tone.Times.back(), .TimeStep = 10e-6, .Seed = 7},
     };
-    wav_export.OpenPopup(audio.GetCabinetIr().IsEnabled());
+    wav_export.OpenPopup(audio.GetCabinetIr().IsEnabled(), audio.IsAntiAliasFilterEnabled());
     RunFrame(gui, [&] {
         wav_export.DrawPopup(tone,
                              1,
