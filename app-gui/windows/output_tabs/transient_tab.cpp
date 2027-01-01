@@ -312,7 +312,7 @@ void TransientTab::StopAudio() {
 
 /**
  * @brief   Reports whether the Transient tab's audio audition anti-alias filter is enabled.
- * @return  True when 8x oversampled FIR decimation filtering is enabled.
+ * @return  True when anti-alias filtering is enabled.
  */
 bool TransientTab::IsAntiAliasFilterEnabled() const {
     return m_Audio.IsAntiAliasFilterEnabled();
