@@ -160,25 +160,18 @@ std::expected<void, std::string> ReadNoise(DeckContext &context, const DeckLine 
 }
 
 /**
- * @brief   .sp [DEC|OCT|LIN] <np> <fstart> <fstop>; a number that cannot be read takes the default of the analysis.
+ * @brief   .sp [DEC|OCT|LIN] <np> <fstart> <fstop>.
  */
 std::expected<void, std::string> ReadSParameters(DeckContext &context, const DeckLine &line) {
-    constexpr double DEFAULT_POINTS = 10.0;
-    constexpr double DEFAULT_START = 1e6;
-    constexpr double DEFAULT_STOP = 1e9;
-    const std::vector<std::string> &tokens = line.Tokens;
-    if (tokens.size() < 4) {
-        return std::unexpected(std::format("Malformed .sp directive: '{}'", line.Text));
+    const auto sweep = ReadFrequencySweep(line.Tokens, 1, false, ".sp", line.Text);
+    if (!sweep) {
+        return std::unexpected(sweep.error());
     }
     SParameterConfig config;
-    std::size_t first_number = 1;
-    if (const std::optional<FrequencySweepType> type = FindSweepType(tokens[1])) {
-        config.SweepType = *type;
-        first_number = 2;
-    }
-    config.Points = static_cast<int>(ParseSpiceNumber(tokens[first_number]).value_or(DEFAULT_POINTS));
-    config.StartFrequency = ParseSpiceNumber(tokens[first_number + 1]).value_or(DEFAULT_START);
-    config.StopFrequency = ParseSpiceNumber(tokens[first_number + 2]).value_or(DEFAULT_STOP);
+    config.SweepType = sweep->Type;
+    config.Points = sweep->Points;
+    config.StartFrequency = sweep->StartFrequency;
+    config.StopFrequency = sweep->StopFrequency;
     context.Result.Analyses.push_back({AnalysisKind::S_PARAMETERS, config});
     return {};
 }

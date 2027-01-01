@@ -17,6 +17,7 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <cmath>
 #include <complex>
+#include <limits>
 #include <memory>
 #include <numbers>
 #include <optional>
@@ -358,5 +359,24 @@ TEST_CASE("Two ports on Nodalys give the noise parameters of the two-port", "[s_
         RequireClose(noise->OptimumReflection, 1.0);
         CHECK_THAT(std::pow(10.0, noise->NoiseFigureDecibels / 10.0),
                    WithinAbs(1.0 + noise->NoiseResistanceOhms / 50.0, 1e-9));
+    }
+}
+
+TEST_CASE("The application rejects non-finite S-parameter endpoints for either sweep spacing",
+          "[s_parameters][ports]") {
+    Resistive setup(50.0, 0);
+    setup.Circuit.AddPort({.Number = 1, .Node = 1, .ReferenceOhms = 50.0});
+    constexpr double INFINITY_HZ = std::numeric_limits<double>::infinity();
+    constexpr double NAN_HZ = std::numeric_limits<double>::quiet_NaN();
+    for (const bool is_logarithmic : {false, true}) {
+        for (const double endpoint : {NAN_HZ, INFINITY_HZ, -INFINITY_HZ}) {
+            CAPTURE(is_logarithmic, endpoint);
+            const Core::SParameterSettings invalid_start{.StartFrequency = endpoint, .IsLogarithmic = is_logarithmic};
+            const Core::SParameterSettings invalid_stop{.StopFrequency = endpoint, .IsLogarithmic = is_logarithmic};
+            CHECK(CheckOnNodalys(setup.Circuit, invalid_start) == "The start frequency must be finite");
+            CHECK(CheckOnNodalys(setup.Circuit, invalid_stop) == "The stop frequency must be finite");
+            CHECK(EngineError(setup.Circuit, invalid_start) == "The start frequency must be finite");
+            CHECK(EngineError(setup.Circuit, invalid_stop) == "The stop frequency must be finite");
+        }
     }
 }

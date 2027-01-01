@@ -38,11 +38,9 @@ struct PortDrives {
 };
 
 std::expected<std::vector<double>, std::string> GenerateFrequencyPoints(const SParameterConfig &settings) {
-    if (settings.StartFrequency <= 0.0) {
-        return std::unexpected("The start frequency must be positive");
-    }
-    if (settings.StopFrequency < settings.StartFrequency) {
-        return std::unexpected("The stop frequency must be higher than the start frequency");
+    if (const std::optional<std::string_view> error =
+            CheckSweepEndpoints(settings.StartFrequency, settings.StopFrequency)) {
+        return std::unexpected(std::string(*error));
     }
     if (settings.Points <= 0) {
         return std::unexpected(settings.SweepType == FrequencySweepType::LINEAR
