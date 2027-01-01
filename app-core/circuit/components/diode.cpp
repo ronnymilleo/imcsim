@@ -355,12 +355,12 @@ const DiodeModel *FindDiodeModel(const ComponentType type, const std::string_vie
  * @brief   Writes the ".model" line of a diode model.
  * @param[in] spice_name  Name the diode lines refer to.
  * @param[in] parameters  Model parameters.
- * @return  The line, newline included. Values use plain exponent notation with six significant digits, since
+ * @return  The line, newline included. Values may use exponent notation because
  *          saturation currents go far below the smallest SPICE suffix.
  */
 std::string FormatDiodeModel(const std::string_view spice_name, const DiodeParameters &parameters) {
-    return std::format(".model {} D(IS={:.6g} N={:.6g} RS={:.6g} BV={:.6g} IBV={:.6g} CJO={:.6g} VJ={:.6g} M={:.6g} "
-                       "TT={:.6g})\n",
+    return std::format(".model {} D(IS={} N={} RS={} BV={} IBV={} CJO={} VJ={} M={} "
+                       "TT={})\n",
                        spice_name,
                        parameters.SaturationCurrent,
                        parameters.EmissionCoefficient,

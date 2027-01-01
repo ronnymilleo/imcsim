@@ -423,7 +423,7 @@ TEST_CASE("OTA DiodeBiasCurrent validates, excludes legacy flag, converts, expor
     circuit.Add(ota, {1, 2, 3, 4, 5, 6});
     circuit.Add(gnd, {0});
     const std::string netlist = circuit.ToSpiceNetlist();
-    CHECK(netlist.find("IDIODE=500u") != std::string::npos);
+    CHECK(netlist.find("IDIODE=5e-04") != std::string::npos);
 }
 
 TEST_CASE("OTA input offset and bias currents validate, convert, export netlist, and round-trip JSON",
@@ -500,9 +500,9 @@ TEST_CASE("OTA input offset and bias currents validate, convert, export netlist,
     circuit.Add(ota, {1, 2, 3, 4, 5, 6});
     circuit.Add(gnd, {0});
     const std::string netlist = circuit.ToSpiceNetlist();
-    CHECK(netlist.find("VOS=400u") != std::string::npos);
+    CHECK(netlist.find("VOS=4e-04") != std::string::npos);
     CHECK(netlist.find("IB=2u") != std::string::npos);
-    CHECK(netlist.find("IOS=100n") != std::string::npos);
+    CHECK(netlist.find("IOS=1e-07") != std::string::npos);
 }
 
 TEST_CASE("OTA noise density validates, converts, exports netlist, and round-trips JSON", "[ota][noise]") {

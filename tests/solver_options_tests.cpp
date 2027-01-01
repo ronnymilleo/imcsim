@@ -196,7 +196,7 @@ TEST_CASE("The netlist writes the options that are not the default on one .optio
                                         .Method = Core::IntegrationMethod::GEAR,
                                         .NominalTemperatureCelsius = 50.0});
         CHECK_THAT(setup.Circuit.ToSpiceNetlist(),
-                   ContainsSubstring(".options reltol=100u abstol=100f vntol=100n tnom=50 method=gear\n"));
+                   ContainsSubstring(".options reltol=1e-04 abstol=100f vntol=1e-07 tnom=50 method=gear\n"));
     }
     SECTION("Only what changed") {
         setup.Circuit.SetSolverOptions({.Method = Core::IntegrationMethod::TRAPEZOIDAL});
@@ -218,7 +218,7 @@ TEST_CASE("A fuse asks for Gear unless the user picked a method, and the method 
         setup.Circuit.SetSolverOptions({.RelativeTolerance = 1e-4});
         const std::string netlist = setup.Circuit.ToSpiceNetlist();
         CHECK_THAT(netlist, ContainsSubstring(".options method=gear\n"));
-        CHECK_THAT(netlist, ContainsSubstring(".options reltol=100u\n"));
+        CHECK_THAT(netlist, ContainsSubstring(".options reltol=1e-04\n"));
         CHECK(method_lines() == 1);
     }
     SECTION("Trapezoidal wins over the fuse") {
@@ -258,7 +258,7 @@ TEST_CASE("A fuse inside a block does not write the method inside the block, and
     circuit.SetSolverOptions({.RelativeTolerance = 1e-4});
     const std::string netlist = circuit.ToSpiceNetlist();
     CHECK(CountOccurrences(netlist, ".options method=gear\n") == 1);
-    CHECK(CountOccurrences(netlist, ".options reltol=100u\n") == 1);
+    CHECK(CountOccurrences(netlist, ".options reltol=1e-04\n") == 1);
 }
 
 TEST_CASE("The options must lie in a range both engines take, and the message names the option", "[solver_options]") {

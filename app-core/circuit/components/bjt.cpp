@@ -436,12 +436,12 @@ const BJTModel *FindBJTModel(const ComponentType type, const std::string_view na
  * @param[in] type        ComponentType::NPN or PNP, which sets the model kind.
  * @param[in] spice_name  Name the transistor lines refer to.
  * @param[in] parameters  Model parameters.
- * @return  The line, newline included, with values in exponent notation and six significant digits.
+ * @return  The line, newline included, with round-tripping model parameters.
  */
 std::string
 FormatBJTModel(const ComponentType type, const std::string_view spice_name, const BJTParameters &parameters) {
-    return std::format(".model {} {}(IS={:.6g} BF={:.6g} BR={:.6g} VAF={:.6g} IKF={:.6g} ISE={:.6g} NE={:.6g} "
-                       "RB={:.6g} RC={:.6g} RE={:.6g} CJE={:.6g} CJC={:.6g} TF={:.6g})\n",
+    return std::format(".model {} {}(IS={} BF={} BR={} VAF={} IKF={} ISE={} NE={} "
+                       "RB={} RC={} RE={} CJE={} CJC={} TF={})\n",
                        spice_name,
                        type == ComponentType::PNP ? "PNP" : "NPN",
                        parameters.SaturationCurrent,

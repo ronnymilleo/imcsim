@@ -225,12 +225,12 @@ const JFETModel *FindJFETModel(const ComponentType type, const std::string_view 
  * @param[in] type        ComponentType::NJF or PJF, which sets the model kind.
  * @param[in] spice_name  Name the JFET lines refer to.
  * @param[in] parameters  Model parameters.
- * @return  The line, newline included, with every compile-relevant parameter in six significant digits.
+ * @return  The line, newline included, with round-tripping model parameters.
  */
 std::string
 FormatJFETModel(const ComponentType type, const std::string_view spice_name, const JFETParameters &parameters) {
-    return std::format(".model {} {}(VTO={:.6g} BETA={:.6g} LAMBDA={:.6g} RD={:.6g} RS={:.6g} "
-                       "IS={:.6g} CGS={:.6g} CGD={:.6g} PB={:.6g})\n",
+    return std::format(".model {} {}(VTO={} BETA={} LAMBDA={} RD={} RS={} "
+                       "IS={} CGS={} CGD={} PB={})\n",
                        spice_name,
                        type == ComponentType::PJF ? "PJF" : "NJF",
                        parameters.ThresholdVoltage,

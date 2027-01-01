@@ -48,6 +48,13 @@ TEST_CASE("LaplaceBlock and ZDomainBlock validate coefficients and format expres
     CHECK_FALSE(Core::LaplaceBlock::IsValidTransferFunction({std::numeric_limits<double>::quiet_NaN()}, {1.0}));
     CHECK(laplace.FormatLaplaceExpression() == "(1) / (1 + 1m*s)");
 
+    laplace.SetNumerator({1.234567891});
+    CHECK(laplace.FormatLaplaceExpression() == "(1.235) / (1 + 1m*s)");
+    CHECK(laplace.FormatLaplaceExpression(Core::CoefficientFormat::SPICE) == "(1.234567891) / (1 + 1m*s)");
+    CHECK(Core::FormatCoefficientList({2.2e6, 1.234567891}, Core::CoefficientFormat::SPICE) == "2.2Meg, 1.234567891");
+    laplace.SetNumerator({2.2e6});
+    CHECK(laplace.FormatLaplaceExpression() == "(2.2Meg) / (1 + 1m*s)");
+
     Core::ZDomainBlock zdomain;
     CHECK(std::string(zdomain.GetTypeName()) == "ZDomainBlock");
     CHECK(std::string(zdomain.GetNamePrefix()) == "HZ");

@@ -4,9 +4,12 @@
  */
 
 #include "spice/spice_value.h"
+
+#include "circuit/spice_library.h"
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
+#include <limits>
 
 namespace {
 
@@ -98,6 +101,22 @@ TEST_CASE("FormatSpiceValue writes mega as Meg because SPICE reads M as milli", 
     CHECK(Core::FormatSpiceValue(1e3) == "1k");
 }
 
+TEST_CASE("SPICE serialization round-trips values beyond display precision", "[spice_value]") {
+    const double value = GENERATE(0.0,
+                                  999999.0,
+                                  1000.4,
+                                  -3.141592653589793,
+                                  100e-9,
+                                  -1.55e-9,
+                                  1.234567890123456e-20,
+                                  2.2e6,
+                                  9.876543210987654e23,
+                                  std::numeric_limits<double>::max(),
+                                  std::numeric_limits<double>::min());
+    CAPTURE(value);
+    CHECK(Core::ParseSpiceNumber(Core::FormatSpiceValue(value)) == value);
+}
+
 TEST_CASE("FormatValue output parses back to the same value", "[spice_value]") {
     const double value = GENERATE(1e3, 4.7e-6, 2.2e6, 5.0, 100e-9, 2.2e-12, 0.5, 470.0, 1.5e-3, -12.0, 9.9e-20);
     CAPTURE(value);
@@ -108,7 +127,7 @@ TEST_CASE("A value that rounds up to the next suffix takes that suffix", "[spice
     // 0.99999 is 999.99m, which four digits would write as 1000m
     CHECK(Core::FormatValue(0.99999) == "1");
     CHECK(Core::FormatValue(999.96) == "1k");
-    CHECK(Core::FormatSpiceValue(999999.0) == "1Meg");
+    CHECK(Core::FormatValue(999999.0) == "1M");
 }
 
 TEST_CASE("FormatMeasurement always writes four significant digits", "[spice_value]") {
