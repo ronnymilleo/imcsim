@@ -265,9 +265,14 @@ TransientRun RunTransient(const Circuit &circuit,
     if (!applied) {
         return {std::unexpected(applied.error()), {}};
     }
-    return AttachStructuralDiagnostics(
-        GetBackend().RunTransient(applied->Simulated, settings, applied->Temperature, monitor, allow_warm_restart),
-        applied->Simulated);
+    TransientRun run =
+        GetBackend().RunTransient(applied->Simulated, settings, applied->Temperature, monitor, allow_warm_restart);
+    if (run.Result) {
+        if (const std::optional<std::string> warning = FindBbdClockResolutionWarning(applied->Simulated, settings)) {
+            run.Result->Warnings.push_back(*warning);
+        }
+    }
+    return AttachStructuralDiagnostics(std::move(run), applied->Simulated);
 }
 
 /**

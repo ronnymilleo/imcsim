@@ -37,6 +37,19 @@ V_{\text{clip}}(v) = V_{\text{bias}} + V_{\text{hr}} \tanh\!\left(\frac{G_{\text
 - **Dual Outputs & Clock Feedthrough:** `OUT1` and `OUT2` update on alternating half-clock phases behind `OutputResistance` (`2 kOhm`) and add opposite-phase square-wave clock bleed (`±ClockFeedthroughVolts`). Summing `OUT1` and `OUT2` with a trimpot (as in analog chorus and delay pedals) cancels the clock feedthrough.
 - **Noise (`.noise`):** Each output tap injects uncorrelated broadband thermal-equivalent current noise of voltage density `NoiseDensityVPerSqrtHz` behind `OutputResistance`.
 
+### Transient Clock Resolution
+
+For an internal VCO with clock feedthrough enabled, a transient reports a warning when the requested maximum time
+step is at least half a period at the top of the configured clock range. The warning uses the fastest eligible BBD
+in the circuit. The solver records voltages at accepted time points, so two consecutive points can land on the same
+clock phase even when the model advanced through several bucket transfers. The warning describes that risk. The
+actual control voltage, adaptive step sizes and tap mix determine what appears in the trace.
+
+For bleed measurements, start with a maximum step of one quarter of the shortest clock period (2.5 µs at 100 kHz,
+625 ns at 400 kHz) and compare with a finer run if you need more detail. Coarser steps can still capture audio
+modulation, and an equally weighted tap mix can cancel the opposite-phase bleed. WAV export filtering can reduce
+out-of-band content present in the trace, but it cannot reconstruct transitions the transient missed.
+
 ## Small-Signal AC Response & Comb Filtering
 
 Linearized around the DC operating point (with $f_{\text{clk}}$ set by the DC control voltage in `INTERNAL_VCO` mode, or the midpoint of `[MinClockHz, MaxClockHz]` in `EXTERNAL_CLOCK` mode), the two output taps follow:

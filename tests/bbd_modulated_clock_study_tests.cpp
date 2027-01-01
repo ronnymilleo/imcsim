@@ -3,7 +3,7 @@
  * @brief   Synthetic study extending BBD characterization to modulated clock rates up to 400 and 600 kHz (CE-2, BF-2,
  *          Electric Mistress regimes) across time-step refinement, residual clock leakage, feedback stability, and
  *          direct vs filtered WAV export decimation.
- * @details The study is hidden from the default and CI runs; run it with imcsim-tests "[.study]".
+ * @details Exploratory cases are hidden from the default and CI runs; run them with imcsim-tests "[.study]".
  */
 
 #include "circuit/circuit.h"
@@ -13,6 +13,7 @@
 #include "circuit/components/resistor.h"
 #include "circuit/components/voltage_source.h"
 #include "nodalys_in_use.h"
+#include "results/result_store.h"
 #include "simulation/simulator.h"
 #include "simulation/wav_export.h"
 #include <algorithm>
@@ -23,6 +24,7 @@
 #include <iomanip>
 #include <iostream>
 #include <numbers>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -198,6 +200,7 @@ struct BbdRunData {
     std::vector<double> Out2;
     std::vector<double> SumBalanced;
     std::vector<double> SumMismatch5;
+    std::vector<std::string> Warnings;
 };
 
 BbdRunData RunModulatedBbd(const Core::BbdParameters &params,
@@ -206,7 +209,8 @@ BbdRunData RunModulatedBbd(const Core::BbdParameters &params,
                            const double lfo_hz,
                            const double stop_time_s,
                            const double time_step_s,
-                           const double feedback_gain) {
+                           const double feedback_gain,
+                           const Core::RunMonitor &monitor = {}) {
     const double v_bias = params.BiasRatio * BBD_VDD_VOLTS;
     Core::Circuit circuit;
     Core::VoltageSource vdd;
@@ -276,7 +280,7 @@ BbdRunData RunModulatedBbd(const Core::BbdParameters &params,
     }
 
     const Core::TransientSettings settings{.StopTime = stop_time_s, .TimeStep = time_step_s};
-    const Core::TransientRun run = Core::RunTransient(circuit, settings);
+    const Core::TransientRun run = Core::RunTransient(circuit, settings, std::nullopt, monitor);
     if (!run.Result.has_value()) {
         FAIL("BBD transient failed: " << run.Result.error());
     }
@@ -285,6 +289,7 @@ BbdRunData RunModulatedBbd(const Core::BbdParameters &params,
     data.Times = tr.Times;
     data.Out1 = tr.NodeVoltages[4];
     data.Out2 = tr.NodeVoltages[5];
+    data.Warnings = tr.Warnings;
     data.SumBalanced.resize(data.Times.size());
     data.SumMismatch5.resize(data.Times.size());
     for (std::size_t i = 0; i < data.Times.size(); ++i) {
@@ -301,6 +306,62 @@ double ComputeMidpointCrossCorrelationDelayMs(const Core::BbdParameters &params,
 }
 
 } // namespace
+
+TEST_CASE("An internal BBD clock can disappear from coarse transient points while its bleed resolves at finer steps",
+          "[bbd][clock]") {
+    const TestSupport::NodalysInUse guard;
+    constexpr double CLOCK_BLEED_VOLTS = 6e-3;
+    constexpr double COARSE_STEP_SECONDS = 10e-6;
+    constexpr double STOP_SECONDS = 0.5e-3;
+    constexpr double MEASURE_FROM_SECONDS = 0.1e-3;
+    constexpr double TOLERANCE_VOLTS = 1e-9;
+    for (const double max_clock_hz : {100e3, 400e3}) {
+        CAPTURE(max_clock_hz);
+        const Core::BbdParameters parameters = MakeBbdParams("MN3207", 40e3, max_clock_hz, CLOCK_BLEED_VOLTS);
+        const BbdRunData coarse = RunModulatedBbd(parameters, 1e3, 0, 0, STOP_SECONDS, COARSE_STEP_SECONDS, 0);
+        REQUIRE(coarse.Warnings.size() == 1);
+        CHECK(coarse.Warnings.front().contains("may miss"));
+        CHECK(coarse.Warnings.front().contains("Export filtering cannot recover"));
+
+        const double fine_step_seconds = 0.2 / max_clock_hz;
+        const BbdRunData fine = RunModulatedBbd(parameters, 1e3, 0, 0, STOP_SECONDS, fine_step_seconds, 0);
+        CHECK(fine.Warnings.empty());
+        const auto peak_to_peak = [](const BbdRunData &data, const std::vector<double> &trace) {
+            return ComputeWindowStats(data.Times, trace, MEASURE_FROM_SECONDS, STOP_SECONDS).PeakToPeak;
+        };
+        CHECK(peak_to_peak(coarse, coarse.Out1) < TOLERANCE_VOLTS);
+        CHECK(peak_to_peak(coarse, coarse.SumBalanced) < TOLERANCE_VOLTS);
+        CHECK(peak_to_peak(coarse, coarse.SumMismatch5) < TOLERANCE_VOLTS);
+        CHECK(std::abs(peak_to_peak(fine, fine.Out1) - 2 * CLOCK_BLEED_VOLTS) < TOLERANCE_VOLTS);
+        CHECK(peak_to_peak(fine, fine.SumBalanced) < TOLERANCE_VOLTS);
+        CHECK(std::abs(peak_to_peak(fine, fine.SumMismatch5) - 0.05 * 2 * CLOCK_BLEED_VOLTS) < TOLERANCE_VOLTS);
+    }
+}
+
+TEST_CASE("A chunked transient with changing BBD control reports one clock bleed advisory on completion",
+          "[bbd][clock]") {
+    const TestSupport::NodalysInUse guard;
+    const Core::BbdParameters parameters = MakeBbdParams("MN3207", 40e3, 400e3, 6e-3);
+    GUI::ResultStore results;
+    std::size_t chunk_count = 0;
+    Core::RunMonitor monitor;
+    monitor.FixedChunkSeconds = 1e-3;
+    monitor.OnChunk = [&](Core::Transient chunk) {
+        ++chunk_count;
+        results.AppendTransient(std::move(chunk));
+        CHECK(results.GetWarnings(GUI::Analysis::TRANSIENT).empty());
+    };
+    const BbdRunData data = RunModulatedBbd(parameters, 1e3, 0.5, 50, 20e-3, 10e-6, 0, monitor);
+    CHECK(chunk_count > 1);
+    REQUIRE(data.Warnings.size() == 1);
+    CHECK(data.Warnings.front().contains("40kHz to 400kHz"));
+    const WindowStats balanced = ComputeWindowStats(data.Times, data.SumBalanced, 10e-3, 20e-3);
+    CHECK(balanced.Rms > 0.1);
+    Core::Transient finished;
+    finished.Warnings = data.Warnings;
+    results.SetTransient(std::move(finished));
+    CHECK(results.GetWarnings(GUI::Analysis::TRANSIENT) == data.Warnings);
+}
 
 TEST_CASE("BBD study measures static and modulated clock leakage at 400 and 600 kHz across step refinement",
           "[bbd][clock][.study]") {

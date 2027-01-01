@@ -51,6 +51,8 @@ std::optional<double> FindFinestSignalStep(const Circuit &circuit);
 std::optional<std::string> CheckSourceSteps(const Circuit &circuit,
                                             const TransientSettings &settings,
                                             std::size_t memory_budget_bytes = GetTransientMemoryBudgetBytes());
+[[nodiscard]] std::optional<std::string> FindBbdClockResolutionWarning(const Circuit &circuit,
+                                                                       const TransientSettings &settings);
 
 } // namespace Core
 
