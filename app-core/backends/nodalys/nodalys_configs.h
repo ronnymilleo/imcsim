@@ -12,6 +12,10 @@
 #include <nodalys/analyses.h>
 #include <vector>
 
+namespace Nodalys {
+class CircuitBuilder;
+} // namespace Nodalys
+
 namespace Core {
 
 // Ports
@@ -19,6 +23,9 @@ namespace Core {
 
 // Temperature
 void ApplyRunTemperature(Nodalys::Circuit &compiled,
+                         const Circuit &circuit,
+                         const std::optional<double> &temperature_celsius);
+void ApplyRunTemperature(Nodalys::CircuitBuilder &inputs,
                          const Circuit &circuit,
                          const std::optional<double> &temperature_celsius);
 

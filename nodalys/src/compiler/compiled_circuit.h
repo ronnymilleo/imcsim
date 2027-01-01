@@ -80,6 +80,7 @@ struct CompiledCircuit {
     std::vector<DynamicQuantity> DynamicUnknowns;
     DevicesByName SourcesByName;
     DevicesByName ElementsByName;
+    bool HasAmbiguousElementNames = false;
     std::vector<CircuitPort> Ports;
     /// Node voltages clamped during the operating point that starts a transient (`.ic`).
     std::vector<NodeVoltageDirective> InitialConditions;

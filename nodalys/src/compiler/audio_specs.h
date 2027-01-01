@@ -22,6 +22,9 @@ struct BbdClockDriverSpec {
     NodeId Cp2 = 0;
     NodeId Vgg = 0;
     BbdClockDriverParameters Params;
+
+    /** @return True when both specifications have the same compiler inputs. */
+    bool operator==(const BbdClockDriverSpec &) const = default;
 };
 
 /// Specification for a dual-output bucket-brigade delay line (BBD) device.
@@ -34,6 +37,9 @@ struct BbdSpec {
     NodeId Out1 = 0;
     NodeId Out2 = 0;
     BbdParameters Params;
+
+    /** @return True when both specifications have the same compiler inputs. */
+    bool operator==(const BbdSpec &) const = default;
 };
 
 /// Specification for a single-section dual compander (NE570 / SA571 / V571) device.
@@ -46,6 +52,9 @@ struct CompanderSpec {
     NodeId Out = 0;
     NodeId Vref = 0;
     CompanderParameters Params;
+
+    /** @return True when both specifications have the same compiler inputs. */
+    bool operator==(const CompanderSpec &) const = default;
 };
 
 /// Specification for an uncommitted LM13700 NPN Darlington output buffer.
@@ -55,6 +64,9 @@ struct OtaBufferSpec {
     NodeId Vdd = 0;
     NodeId Out = 0;
     OtaBufferParameters Params;
+
+    /** @return True when both specifications have the same compiler inputs. */
+    bool operator==(const OtaBufferSpec &) const = default;
 };
 
 /// Specification for an operational transconductance amplifier (LM13700 / CA3080 / CA3094) device.
@@ -67,6 +79,9 @@ struct OtaSpec {
     NodeId Vee = 0;
     NodeId Out = 0;
     OtaParameters Params;
+
+    /** @return True when both specifications have the same compiler inputs. */
+    bool operator==(const OtaSpec &) const = default;
 };
 
 } // namespace Nodalys

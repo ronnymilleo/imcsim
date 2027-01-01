@@ -711,3 +711,48 @@ TEST_CASE("The transfer function, noise, S-parameters and poles and zeros match 
         PrintBenchmarkRow("Twin-T Notch Filter", "Pole-Zero", 4, ngspice_ms, nodalys_ms);
     }
 }
+
+TEST_CASE("Repeated cold operating points with a long PWL source reuse the session, timed",
+          "[.benchmark][session_cache]") {
+    constexpr std::size_t PWL_POINTS = 50'000;
+    constexpr int REPEATS = 100;
+    constexpr double POINT_INTERVAL = 100e-6;
+
+    OwnedCircuit circuit;
+    auto &source = circuit.AddPart<Core::VoltageSource>({1, 0});
+    source.SetName("Vpwl_benchmark");
+    source.SetSourceType(Core::Source::SourceType::PWL);
+    Core::PWLParameters waveform;
+    waveform.Points.clear();
+    waveform.Points.reserve(PWL_POINTS);
+    for (std::size_t index = 0; index < PWL_POINTS; ++index) {
+        waveform.Points.push_back({static_cast<double>(index) * POINT_INTERVAL, index % 2 == 0 ? 10.0 : 9.0});
+    }
+    source.SetPWL(waveform);
+
+    auto &top = circuit.AddPart<Core::Resistor>({1, 2});
+    top.SetName("R1");
+    top.SetValue(1e3);
+    auto &bottom = circuit.AddPart<Core::Resistor>({2, 0});
+    bottom.SetName("R2");
+    bottom.SetValue(3e3);
+    circuit.AddPart<Core::Ground>({0});
+
+    Core::NodalysBackend backend;
+    const std::size_t rebuilds_before = backend.GetColdRebuildCount();
+    const std::size_t reuses_before = backend.GetColdReuseCount();
+    const double milliseconds = MeasureMs(
+        [&]() {
+            top.SetValue(top.GetValue() == 1e3 ? 1.1e3 : 1e3);
+            const Core::OperatingPointRun result = backend.RunOperatingPoint(circuit.Instance, std::nullopt, false);
+            REQUIRE(result.Result.has_value());
+            CHECK(Close(result.Result->NodeVoltages[2], 30000.0 / (3000.0 + top.GetValue())));
+        },
+        REPEATS);
+    CHECK(backend.GetColdRebuildCount() - rebuilds_before == 1);
+    CHECK(backend.GetColdReuseCount() - reuses_before == REPEATS);
+    std::cout << std::format("  {} PWL points, {} kept-session runs, {:.3f} ms/run\n",
+                             PWL_POINTS,
+                             REPEATS,
+                             milliseconds);
+}

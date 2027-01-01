@@ -68,7 +68,7 @@ void CircuitCompiler::Lower(const BjtSpec &spec) {
         MarkDynamic(int_e >= 0 ? int_e : ue);
     }
     Device *dev = AddDevice(std::make_unique<BjtDevice>(uc, ub, ue, int_c, int_b, int_e, params, !spec.IsNpn));
-    m_Compiled.ElementsByName[spec.Name] = dev;
+    RegisterElementAlias(spec.Name, dev);
     RegisterTerminalCurrents(spec.Name, dev, {"C", "B", "E"});
     m_Compiled.NoiseGroups.push_back({spec.Name, {dev}});
 }
@@ -104,7 +104,7 @@ void CircuitCompiler::Lower(const JfetSpec &spec) {
         MarkDynamic(int_s >= 0 ? int_s : us);
     }
     Device *dev = AddDevice(std::make_unique<JfetDevice>(ud, ug, us, int_d, int_s, params, spec.IsPjf));
-    m_Compiled.ElementsByName[spec.Name] = dev;
+    RegisterElementAlias(spec.Name, dev);
     RegisterTerminalCurrents(spec.Name, dev, {"D", "G", "S"});
     m_Compiled.NoiseGroups.push_back({spec.Name, {dev}});
 }
@@ -122,7 +122,7 @@ void CircuitCompiler::Lower(const MesfetSpec &spec) {
         MarkDynamic(int_s >= 0 ? int_s : us);
     }
     Device *dev = AddDevice(std::make_unique<MesfetDevice>(ud, ug, us, int_d, int_s, params, spec.IsPmf));
-    m_Compiled.ElementsByName[spec.Name] = dev;
+    RegisterElementAlias(spec.Name, dev);
     RegisterTerminalCurrents(spec.Name, dev, {"D", "G", "S"});
     m_Compiled.NoiseGroups.push_back({spec.Name, {dev}});
 }
@@ -143,7 +143,7 @@ void CircuitCompiler::Lower(const MosfetSpec &spec) {
     const int int_body = PrepareDiodeNodes(body.Anode, body.Cathode, spec.Params.BodyDiode);
     Device *dev =
         AddDevice(std::make_unique<MosfetDevice>(ud, ug, us, int_d, int_s, int_body, spec.Params, !spec.IsNmos));
-    m_Compiled.ElementsByName[spec.Name] = dev;
+    RegisterElementAlias(spec.Name, dev);
     RegisterTerminalCurrents(spec.Name, dev, {"D", "G", "S"});
     m_Compiled.NoiseGroups.push_back({spec.Name, {dev}});
 }
@@ -157,7 +157,7 @@ void CircuitCompiler::Lower(const ThyristorSpec &spec) {
         RegisterElement(spec.Name, dev);
         return;
     }
-    m_Compiled.ElementsByName[spec.Name] = dev;
+    RegisterElementAlias(spec.Name, dev);
     if (spec.Params.IsBidirectional) {
         RegisterTerminalCurrents(spec.Name, dev, {"MT2", "MT1", "G"});
     } else {
@@ -183,7 +183,7 @@ void CircuitCompiler::Lower(const VdmosSpec &spec) {
     const int int_body = PrepareDiodeNodes(body.Anode, body.Cathode, spec.Params.BodyDiode);
     Device *dev = AddDevice(
         std::make_unique<VdmosDevice>(ud, ug, us, int_d, int_g, int_s, int_body, spec.Params, spec.IsPChannel));
-    m_Compiled.ElementsByName[spec.Name] = dev;
+    RegisterElementAlias(spec.Name, dev);
     RegisterTerminalCurrents(spec.Name, dev, {"D", "G", "S"});
     m_Compiled.NoiseGroups.push_back({spec.Name, {dev}});
 }

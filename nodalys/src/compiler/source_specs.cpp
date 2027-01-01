@@ -21,13 +21,24 @@ constexpr SourcePeriodicity NON_PERIODIC{.Kind = SourceWaveformKind::NON_PERIODI
 } // namespace
 
 /**
+ * @brief   Compares source inputs; waveform callbacks are generated from these parameters.
+ * @param[in] other  The source specification to compare with this one.
+ * @return  True when the two specifications describe the same source.
+ */
+bool SourceSpec::operator==(const SourceSpec &other) const {
+    return Parameters == other.Parameters && Dc == other.Dc && AcMagnitude == other.AcMagnitude
+        && Periodicity == other.Periodicity;
+}
+
+/**
  * @brief   Describes an amplitude-modulated source.
  * @param[in] params        AM waveform parameters.
  * @param[in] ac_magnitude  AC small-signal excitation magnitude.
  * @return  Configured SourceSpec.
  */
 SourceSpec MakeAmSpec(const AmParameters &params, const double ac_magnitude) {
-    return {.Dc = params.Offset,
+    return {.Parameters = params,
+            .Dc = params.Offset,
             .Waveform = MakeAmWaveform(params.Offset, params),
             .AcMagnitude = ac_magnitude,
             .Periodicity = NON_PERIODIC,
@@ -41,7 +52,8 @@ SourceSpec MakeAmSpec(const AmParameters &params, const double ac_magnitude) {
  */
 SourceSpec MakeClockSpec(const ClockParameters &params) {
     const double period = params.Frequency > 0.0 ? 1.0 / params.Frequency : 0.0;
-    return {.Dc = 0.0,
+    return {.Parameters = params,
+            .Dc = 0.0,
             .Waveform = MakeClockWaveform(params),
             .AcMagnitude = 0.0,
             .Periodicity = {.Kind = SourceWaveformKind::CLOCK,
@@ -68,7 +80,8 @@ SourceSpec MakeDcSpec(const double dc, const double ac_magnitude) {
  * @return  Configured SourceSpec.
  */
 SourceSpec MakeExpSpec(const ExpParameters &params, const double ac_magnitude) {
-    return {.Dc = params.InitialValue,
+    return {.Parameters = params,
+            .Dc = params.InitialValue,
             .Waveform = MakeExpWaveform(params.InitialValue, params),
             .AcMagnitude = ac_magnitude,
             .Periodicity = NON_PERIODIC,
@@ -83,7 +96,8 @@ SourceSpec MakeExpSpec(const ExpParameters &params, const double ac_magnitude) {
  */
 SourceSpec MakeNoiseSpec(const NoiseParameters &params, const double ac_magnitude) {
     TransientNoiseSource noise = MakeNoiseSource(params);
-    return {.Dc = params.Offset,
+    return {.Parameters = params,
+            .Dc = params.Offset,
             .Waveform = std::move(noise.Evaluate),
             .AcMagnitude = ac_magnitude,
             .Periodicity = NON_PERIODIC,
@@ -104,7 +118,8 @@ SourceSpec MakeNoiseSpec(const NoiseParameters &params, const double ac_magnitud
  * @return  Configured SourceSpec.
  */
 SourceSpec MakePulseSpec(const PulseParameters &params, const double ac_magnitude) {
-    return {.Dc = params.Low,
+    return {.Parameters = params,
+            .Dc = params.Low,
             .Waveform = MakePulseWaveform(params.Low, params),
             .AcMagnitude = ac_magnitude,
             .Periodicity = {.Kind = SourceWaveformKind::PULSE,
@@ -122,7 +137,8 @@ SourceSpec MakePulseSpec(const PulseParameters &params, const double ac_magnitud
  */
 SourceSpec MakePwlSpec(const PwlParameters &params, const double ac_magnitude) {
     const double dc = params.Points.empty() ? 0.0 : params.Points.front().Value;
-    return {.Dc = dc,
+    return {.Parameters = params,
+            .Dc = dc,
             .Waveform = MakePwlWaveform(dc, params),
             .AcMagnitude = ac_magnitude,
             .Periodicity = NON_PERIODIC,
@@ -137,7 +153,8 @@ SourceSpec MakePwlSpec(const PwlParameters &params, const double ac_magnitude) {
  */
 SourceSpec MakeRandomSpec(const RandomParameters &params, const double ac_magnitude) {
     TransientNoiseSource random = MakeRandomSource(params);
-    return {.Dc = params.Second,
+    return {.Parameters = params,
+            .Dc = params.Second,
             .Waveform = std::move(random.Evaluate),
             .AcMagnitude = ac_magnitude,
             .Periodicity = NON_PERIODIC,
@@ -158,7 +175,8 @@ SourceSpec MakeRandomSpec(const RandomParameters &params, const double ac_magnit
  * @return  Configured SourceSpec.
  */
 SourceSpec MakeSffmSpec(const SffmParameters &params, const double ac_magnitude) {
-    return {.Dc = params.Offset,
+    return {.Parameters = params,
+            .Dc = params.Offset,
             .Waveform = MakeSffmWaveform(params.Offset, params),
             .AcMagnitude = ac_magnitude,
             .Periodicity = NON_PERIODIC};
@@ -172,7 +190,8 @@ SourceSpec MakeSffmSpec(const SffmParameters &params, const double ac_magnitude)
  * @return  Configured SourceSpec.
  */
 SourceSpec MakeSineSpec(const SineParameters &params, const double ac_magnitude, const bool is_damped) {
-    return {.Dc = params.Offset,
+    return {.Parameters = params,
+            .Dc = params.Offset,
             .Waveform = MakeSineWaveform(params.Offset, params),
             .AcMagnitude = ac_magnitude,
             .Periodicity = {.Kind = SourceWaveformKind::SINE,

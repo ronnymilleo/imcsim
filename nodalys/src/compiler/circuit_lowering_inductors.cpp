@@ -317,7 +317,7 @@ void CircuitCompiler::EmitStandaloneInductor(const PendingInductor &inductor) {
                                                              inductor.Spec.Inductance,
                                                              inductor.Spec.InitialCurrent,
                                                              has_ic));
-    m_Compiled.ElementsByName[inductor.Spec.Name] = dev;
+    RegisterElementAlias(inductor.Spec.Name, dev);
     m_Compiled.Currents[inductor.CurrentIndex].Contributions = {{dev, 0}};
 }
 
@@ -341,7 +341,7 @@ void CircuitCompiler::EmitCoupledInductor(const std::vector<std::size_t> &compon
     Device *dev = AddDevice(std::make_unique<MutualInductorDevice>(std::move(windings), std::move(inductance_matrix)));
     for (std::size_t row = 0; row < component.size(); ++row) {
         const PendingInductor &ind = m_Inductors[component[row]];
-        m_Compiled.ElementsByName[ind.Spec.Name] = dev;
+        RegisterElementAlias(ind.Spec.Name, dev);
         m_Compiled.Currents[ind.CurrentIndex].Contributions = {{dev, static_cast<int>(row)}};
     }
 }

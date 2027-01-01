@@ -23,6 +23,9 @@ struct DigitalDFlipFlopSpec {
     DigitalGateParameters Params;
     std::optional<NodeId> Set;
     std::optional<NodeId> Reset;
+
+    /** @return True when both specifications have the same compiler inputs. */
+    bool operator==(const DigitalDFlipFlopSpec &) const = default;
 };
 
 /// Specification for an event-driven combinational digital logic gate.
@@ -32,6 +35,9 @@ struct DigitalGateSpec {
     NodeId Out = 0;
     std::vector<NodeId> Inputs;
     DigitalGateParameters Params;
+
+    /** @return True when both specifications have the same compiler inputs. */
+    bool operator==(const DigitalGateSpec &) const = default;
 };
 
 /// Specification for an event-driven SR latch.
@@ -42,6 +48,9 @@ struct DigitalSRLatchSpec {
     NodeId Set = 0;
     NodeId Reset = 0;
     DigitalGateParameters Params;
+
+    /** @return True when both specifications have the same compiler inputs. */
+    bool operator==(const DigitalSRLatchSpec &) const = default;
 };
 
 /// Specification for a native event-driven 8-bit latched SIPO shift register (`74HC595` / `TPIC6B595`).
@@ -49,6 +58,9 @@ struct DigitalShiftRegister8Spec {
     std::string Name;
     DigitalShiftRegister8Pins Pins;
     DigitalShiftRegisterParameters Params;
+
+    /** @return True when both specifications have the same compiler inputs. */
+    bool operator==(const DigitalShiftRegister8Spec &) const = default;
 };
 
 /// Specification for a tri-state event-driven digital buffer with active-high or active-low enable.
@@ -59,6 +71,9 @@ struct DigitalTriStateSpec {
     NodeId Enable = 0;
     bool ActiveLowEnable = false;
     DigitalGateParameters Params;
+
+    /** @return True when both specifications have the same compiler inputs. */
+    bool operator==(const DigitalTriStateSpec &) const = default;
 };
 
 } // namespace Nodalys

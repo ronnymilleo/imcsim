@@ -16,24 +16,27 @@
 
 namespace Nodalys {
 
+namespace {
+
+constexpr double MIN_POTENTIOMETER_WIPER = 1e-6;
+
+} // namespace
+
 /**
  * @brief   Compiles a potentiometer macromodel as two series resistors meeting at the wiper node.
  * @param[in,out] compiler  Circuit compiler receiving the generated devices and readouts.
  * @param[in]     spec      Potentiometer terminals, total resistance, and wiper position.
  */
 void CompilePotentiometer(CircuitCompiler &compiler, const PotentiometerSpec &spec) {
-    const double frac = std::clamp(spec.WiperFraction, 1e-6, 1.0 - 1e-6);
-    const double r1 = spec.TotalResistance * frac;
-    const double r2 = spec.TotalResistance * (1.0 - frac);
-    const int ua = compiler.MapNode(spec.TerminalA);
-    const int uw = compiler.MapNode(spec.Wiper);
-    const int ub = compiler.MapNode(spec.TerminalB);
-    Device *dev1 = compiler.AddDevice(std::make_unique<ResistorDevice>(ua, uw, r1));
-    Device *dev2 = compiler.AddDevice(std::make_unique<ResistorDevice>(uw, ub, r2));
+    const auto [first, second] = GetPotentiometerResistors(spec);
+    Device *dev1 = compiler.AddDevice(
+        std::make_unique<ResistorDevice>(compiler.MapNode(first.N1), compiler.MapNode(first.N2), first.Resistance));
+    Device *dev2 = compiler.AddDevice(
+        std::make_unique<ResistorDevice>(compiler.MapNode(second.N1), compiler.MapNode(second.N2), second.Resistance));
     compiler.RegisterElementAlias(spec.Name + "-R1", dev1);
     compiler.RegisterElementAlias(spec.Name + "-R2", dev2);
-    compiler.RegisterElementAlias(std::format("R-{}a", spec.Name), dev1);
-    compiler.RegisterElementAlias(std::format("R-{}b", spec.Name), dev2);
+    compiler.RegisterElementAlias(first.Name, dev1);
+    compiler.RegisterElementAlias(second.Name, dev2);
     compiler.AddCurrentReadout(spec.Name + ".A", {{dev1, 0}});
     compiler.AddCurrentReadout(spec.Name + ".W", {{dev1, 1}, {dev2, 0}});
     compiler.AddCurrentReadout(spec.Name + ".B", {{dev2, 1}});
@@ -90,6 +93,23 @@ void CompileTransformer(CircuitCompiler &compiler, const TransformerSpec &spec) 
     compiler.AddDevice(std::make_unique<MutualInductorDevice>(std::move(windings), std::move(inductance_matrix)));
     compiler.AddCurrentReadout(spec.Name + ".P", {{primary, 0}});
     compiler.AddCurrentReadout(spec.Name + ".S", {{secondary, 0}});
+}
+
+/**
+ * @brief   Calculates the two resistor tracks and the names used by live changes.
+ * @param[in] spec  Potentiometer terminals, total resistance, and wiper position.
+ * @return  The branches from A to the wiper and from the wiper to B.
+ */
+std::array<ResistorSpec, 2> GetPotentiometerResistors(const PotentiometerSpec &spec) {
+    const double fraction = std::clamp(spec.WiperFraction, MIN_POTENTIOMETER_WIPER, 1.0 - MIN_POTENTIOMETER_WIPER);
+    return {ResistorSpec{.Name = std::format("R-{}a", spec.Name),
+                         .N1 = spec.TerminalA,
+                         .N2 = spec.Wiper,
+                         .Resistance = spec.TotalResistance * fraction},
+            ResistorSpec{.Name = std::format("R-{}b", spec.Name),
+                         .N1 = spec.Wiper,
+                         .N2 = spec.TerminalB,
+                         .Resistance = spec.TotalResistance * (1.0 - fraction)}};
 }
 
 } // namespace Nodalys

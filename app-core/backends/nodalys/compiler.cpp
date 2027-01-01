@@ -246,7 +246,7 @@ class CircuitCompiler {
 public:
     explicit CircuitCompiler(const Circuit &circuit) : m_Circuit(circuit) {}
 
-    std::expected<Nodalys::Circuit, std::string> Compile() {
+    std::expected<Nodalys::CircuitBuilder, std::string> CollectInputs() {
         const int circuit_nodes = m_Circuit.GetNodeCount();
         m_Builder = std::make_unique<Nodalys::CircuitBuilder>(circuit_nodes);
 
@@ -264,7 +264,7 @@ public:
         }
         AddNodeVoltages(m_Circuit, top_node_map);
 
-        return m_Builder->Build();
+        return std::move(*m_Builder);
     }
 
     std::vector<std::string> TakeWarnings() { return std::move(m_Warnings); }
@@ -421,6 +421,22 @@ private:
 } // namespace
 
 /**
+ * @brief   Collects the lowered Nodalys inputs of a circuit.
+ * @param[in]  circuit   Circuit to translate.
+ * @param[out] warnings  Receives diagnostics from parsing SPICE blocks, or null to ignore them.
+ * @return  The inputs for MNA compilation, or why the circuit cannot be translated.
+ */
+std::expected<Nodalys::CircuitBuilder, std::string> CollectCircuitInputs(const Circuit &circuit,
+                                                                         std::vector<std::string> *warnings) {
+    CircuitCompiler compiler(circuit);
+    auto inputs = compiler.CollectInputs();
+    if (warnings != nullptr) {
+        *warnings = compiler.TakeWarnings();
+    }
+    return inputs;
+}
+
+/**
  * @brief   Compiles a circuit for Nodalys.
  * @param[in]  circuit    Circuit to compile.
  * @param[out] warnings   Receives what the engine says about the blocks kept as SPICE text it read, or null to
@@ -429,12 +445,11 @@ private:
  */
 std::expected<Nodalys::Circuit, std::string> CompileCircuit(const Circuit &circuit,
                                                             std::vector<std::string> *warnings) {
-    CircuitCompiler compiler(circuit);
-    auto compiled = compiler.Compile();
-    if (warnings != nullptr) {
-        *warnings = compiler.TakeWarnings();
+    std::expected<Nodalys::CircuitBuilder, std::string> inputs = CollectCircuitInputs(circuit, warnings);
+    if (!inputs) {
+        return std::unexpected(std::move(inputs.error()));
     }
-    return compiled;
+    return inputs->Build();
 }
 
 /**

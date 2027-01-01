@@ -5,6 +5,7 @@
 
 #include "simulation/monte_carlo.h"
 
+#include "backends/nodalys/nodalys_backend.h"
 #include "circuit/components/capacitor.h"
 #include "circuit/components/ground.h"
 #include "circuit/components/resistor.h"
@@ -12,6 +13,7 @@
 #include "circuit/components/voltage_source.h"
 #include "circuit/subcircuit.h"
 #include <algorithm>
+#include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <cmath>
@@ -382,4 +384,34 @@ TEST_CASE("A Latin hypercube run repeats alone, and a group still draws together
     const double r_offset = (once.Values[0] / 1e3 - 1.0) / 0.05;
     const double c_offset = (once.Values[1] / 100e-9 - 1.0) / 0.10;
     CHECK_THAT(r_offset, Catch::Matchers::WithinAbs(c_offset, 1e-12));
+}
+
+TEST_CASE("Seeded Nodalys Monte Carlo transients repeat when the draw order changes", "[monte_carlo][session_cache]") {
+    Filter filter;
+    filter.Supply.SetName("Vseeded_batch");
+    filter.Supply.SetSourceType(Core::Source::SourceType::RANDOM);
+    Core::NodalysBackend backend;
+    const auto simulate = [&](const int run) {
+        const Core::MonteCarloCircuit draw = Core::BuildMonteCarloCircuit(filter.Circuit, SEEDED, run);
+        const Core::TransientSettings settings{.StopTime = 1e-3, .TimeStep = 50e-6, .Seed = 9876};
+        return backend.RunTransient(draw.Simulated, settings, std::nullopt, {}, false);
+    };
+
+    constexpr std::array<int, 3> RUNS{1, 2, 3};
+    std::array<Core::TransientRun, RUNS.size()> forward;
+    const std::size_t rebuilds_before = backend.GetColdRebuildCount();
+    const std::size_t reuses_before = backend.GetColdReuseCount();
+    for (std::size_t index = 0; index < RUNS.size(); ++index) {
+        forward[index] = simulate(RUNS[index]);
+        REQUIRE(forward[index].Result.has_value());
+    }
+    CHECK(forward.front().Result->NodeVoltages[2] != forward.back().Result->NodeVoltages[2]);
+    for (std::size_t index = RUNS.size(); index > 0; --index) {
+        const Core::TransientRun repeated = simulate(RUNS[index - 1]);
+        REQUIRE(repeated.Result.has_value());
+        CHECK(repeated.Result->Times == forward[index - 1].Result->Times);
+        CHECK(repeated.Result->NodeVoltages == forward[index - 1].Result->NodeVoltages);
+    }
+    CHECK(backend.GetColdRebuildCount() - rebuilds_before == 1);
+    CHECK(backend.GetColdReuseCount() - reuses_before == 2 * RUNS.size() - 1);
 }

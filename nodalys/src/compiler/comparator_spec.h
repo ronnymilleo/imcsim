@@ -20,6 +20,9 @@ struct ComparatorSpec {
     NodeId Vee = 0;
     NodeId Out = 0;
     ComparatorParameters Params;
+
+    /** @return True when both specifications have the same compiler inputs. */
+    bool operator==(const ComparatorSpec &) const = default;
 };
 
 } // namespace Nodalys

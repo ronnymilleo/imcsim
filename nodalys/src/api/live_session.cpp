@@ -10,10 +10,14 @@
 #include "analyses/common/analysis_preamble.h"
 #include "analyses/common/solution_readout.h"
 #include "analyses/transient/transient_devices.h"
+#include "api/circuit_builder_impl.h"
 #include "api/circuit_impl.h"
+#include "compiler/circuit_compiler.h"
 #include "compiler/compiled_circuit.h"
+#include "compiler/live_changes.h"
 #include "devices/device.h"
 #include "devices/sources/independent_sources.h"
+#include "nodalys/circuit_builder.h"
 #include <algorithm>
 #include <optional>
 #include <utility>
@@ -120,6 +124,7 @@ std::vector<SavedSource> SaveSweptSources(CompiledCircuit &compiled, const DcSwe
 struct LiveSession::Impl {
     CompiledCircuit Compiled;
     std::optional<std::vector<double>> LastSolution;
+    std::optional<CircuitDescription> Inputs;
 
     /**
      * @brief   Takes the compiled model the session keeps.
@@ -157,13 +162,32 @@ std::expected<LiveSession, std::string> LiveSession::Create(const Circuit &circu
     return LiveSession(std::make_unique<Impl>(std::move(*run)));
 }
 
+std::expected<LiveSession, std::string> LiveSession::Create(CircuitBuilder &&builder) {
+    if (!builder.m_Impl || builder.m_Impl->HasBuilt) {
+        return std::unexpected("The circuit builder has already been consumed");
+    }
+    CircuitCompiler compiler;
+    std::expected<CompiledCircuit, std::string> compiled = compiler.Compile(builder.m_Impl->Description);
+    if (!compiled) {
+        return std::unexpected(std::move(compiled.error()));
+    }
+    auto impl = std::make_unique<Impl>(std::move(*compiled));
+    impl->Inputs = std::move(builder.m_Impl->Description);
+    builder.m_Impl->HasBuilt = true;
+    return LiveSession(std::move(impl));
+}
+
 /**
  * @brief   Applies value changes to the kept model, as a live transient does between its chunks.
- * @param[in] changes  Element names and the new values, as the netlist names them (a switch is "R-" plus its name).
+ * @param[in] changes  Compiled element names and their new values.
  * @return  The elements the model cannot change, empty when every change took; a caller that meets one rebuilds the
  *          session, since the kept model no longer matches the circuit.
  */
 std::vector<std::string> LiveSession::ApplyChanges(const std::vector<LiveChange> &changes) {
+    if (!changes.empty()) {
+        // An explicit edit can diverge from the inputs even when only some changes take
+        m_Impl->Inputs.reset();
+    }
     std::vector<std::string> failed;
     for (const LiveChange &change : changes) {
         const auto found = m_Impl->Compiled.ElementsByName.find(change.Element);
@@ -183,6 +207,23 @@ std::vector<std::string> LiveSession::ApplyChanges(const std::vector<LiveChange>
  */
 void LiveSession::ForgetSolution() {
     m_Impl->LastSolution.reset();
+}
+
+bool LiveSession::TryUpdate(CircuitBuilder &&builder) {
+    if (!m_Impl->Inputs || !builder.m_Impl || builder.m_Impl->HasBuilt) {
+        return false;
+    }
+    const std::optional<std::vector<LiveChange>> changes =
+        FindLiveChanges(*m_Impl->Inputs, builder.m_Impl->Description);
+    if (!changes || (!changes->empty() && m_Impl->Compiled.HasAmbiguousElementNames)) {
+        return false;
+    }
+    if (!ApplyChanges(*changes).empty()) {
+        return false;
+    }
+    m_Impl->Inputs = std::move(builder.m_Impl->Description);
+    builder.m_Impl->HasBuilt = true;
+    return true;
 }
 
 /**

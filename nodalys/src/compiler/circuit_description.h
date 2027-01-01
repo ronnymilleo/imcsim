@@ -12,6 +12,7 @@
 #include "compiler/digital_specs.h"
 #include "compiler/linear_regulator_spec.h"
 #include "compiler/rf_specs.h"
+#include "compiler/semiconductor_specs.h"
 #include "compiler/source_specs.h"
 #include "compiler/vacuum_tube_specs.h"
 #include "devices/sources/behavioral_device.h"
@@ -46,17 +47,6 @@ struct BehavioralSpec {
     std::vector<BehavioralCurrentInput> CurrentInputs;
 };
 
-/// Specification for an NPN or PNP bipolar junction transistor (`Q` element).
-struct BjtSpec {
-    std::string Name;
-    NodeId Collector = 0;
-    NodeId Base = 0;
-    NodeId Emitter = 0;
-    bool IsNpn = true;
-    BjtParameters Params;
-    double Area = 1.0;
-};
-
 /// Specification for a Boyle operational amplifier macromodel.
 struct BoyleOpAmpSpec {
     std::string Name;
@@ -66,6 +56,9 @@ struct BoyleOpAmpSpec {
     NodeId VccPos = 0;
     NodeId VccNeg = 0;
     BoyleOpAmpParameters Params;
+
+    /** @return True when both specifications have the same compiler inputs. */
+    bool operator==(const BoyleOpAmpSpec &) const = default;
 };
 
 /// Specification for a linear capacitor (`C` element).
@@ -75,6 +68,9 @@ struct CapacitorSpec {
     NodeId N2 = 0;
     double Capacitance = 0.0;
     double InitialVoltage = 0.0;
+
+    /** @return True when both specifications have the same compiler inputs. */
+    bool operator==(const CapacitorSpec &) const = default;
 };
 
 /// Specification for a linear current-controlled current source (`F` element).
@@ -84,6 +80,9 @@ struct CccsSpec {
     NodeId Neg = 0;
     std::string ControlSource;
     double Gain = 0.0;
+
+    /** @return True when both specifications have the same compiler inputs. */
+    bool operator==(const CccsSpec &) const = default;
 };
 
 /// Specification for a linear current-controlled voltage source (`H` element).
@@ -93,6 +92,9 @@ struct CcvsSpec {
     NodeId Neg = 0;
     std::string ControlSource;
     double Transresistance = 0.0;
+
+    /** @return True when both specifications have the same compiler inputs. */
+    bool operator==(const CcvsSpec &) const = default;
 };
 
 /// Specification for an edge-triggered D flip-flop macromodel.
@@ -105,15 +107,9 @@ struct DFlipFlopSpec {
     SmoothLogicParameters Params;
     std::optional<NodeId> Set;
     std::optional<NodeId> Reset;
-};
 
-/// Specification for a semiconductor diode (`D` element).
-struct DiodeSpec {
-    std::string Name;
-    NodeId Anode = 0;
-    NodeId Cathode = 0;
-    DiodeParameters Params;
-    double Area = 1.0;
+    /** @return True when both specifications have the same compiler inputs. */
+    bool operator==(const DFlipFlopSpec &) const = default;
 };
 
 /// Specification for an \f$I^2 t\f$ thermal fuse.
@@ -122,6 +118,9 @@ struct FuseSpec {
     NodeId NodeA = 0;
     NodeId NodeB = 0;
     FuseParameters Params;
+
+    /** @return True when both specifications have the same compiler inputs. */
+    bool operator==(const FuseSpec &) const = default;
 };
 
 /// Specification for a single-pole rail-clamped ideal operational amplifier macromodel.
@@ -133,6 +132,9 @@ struct IdealOpAmpSpec {
     NodeId VccPos = 0;
     NodeId VccNeg = 0;
     double BandwidthHz = 0.0;
+
+    /** @return True when both specifications have the same compiler inputs. */
+    bool operator==(const IdealOpAmpSpec &) const = default;
 };
 
 /// Specification for an independent voltage or current source (`V` or `I` element).
@@ -142,6 +144,9 @@ struct IndependentSourceSpec {
     NodeId Neg = 0;
     bool IsVoltage = true;
     SourceSpec Spec;
+
+    /** @return True when both specifications have the same compiler inputs. */
+    bool operator==(const IndependentSourceSpec &) const = default;
 };
 
 /// Specification for a linear inductor (`L` element).
@@ -151,23 +156,18 @@ struct InductorSpec {
     NodeId N2 = 0;
     double Inductance = 0.0;
     double InitialCurrent = 0.0;
+
+    /** @return True when both specifications have the same compiler inputs. */
+    bool operator==(const InductorSpec &) const = default;
 };
 
 /// Specification for a `.ic` initial node voltage directive.
 struct InitialVoltageSpec {
     NodeId Node = 0;
     double Voltage = 0.0;
-};
 
-/// Specification for an NJF or PJF JFET (`J` element).
-struct JfetSpec {
-    std::string Name;
-    NodeId Drain = 0;
-    NodeId Gate = 0;
-    NodeId Source = 0;
-    bool IsPjf = false;
-    JfetParameters Params;
-    double Area = 1.0;
+    /** @return True when both specifications have the same compiler inputs. */
+    bool operator==(const InitialVoltageSpec &) const = default;
 };
 
 /// Specification for a continuous-time Laplace transfer-function source (`E`/`G` `LAPLACE`).
@@ -179,6 +179,9 @@ struct LaplaceSourceSpec {
     NodeId CtrlNeg = 0;
     bool IsVoltage = true;
     LaplaceSourceParameters Params;
+
+    /** @return True when both specifications have the same compiler inputs. */
+    bool operator==(const LaplaceSourceSpec &) const = default;
 };
 
 /// Specification for a smooth continuous-time logic gate (`U` element).
@@ -188,27 +191,9 @@ struct LogicGateSpec {
     NodeId Out = 0;
     std::vector<NodeId> Inputs;
     SmoothLogicParameters Params;
-};
 
-/// Specification for an NMF or PMF MESFET (`Z` element).
-struct MesfetSpec {
-    std::string Name;
-    NodeId Drain = 0;
-    NodeId Gate = 0;
-    NodeId Source = 0;
-    bool IsPmf = false;
-    MesfetParameters Params;
-    double Area = 1.0;
-};
-
-/// Specification for an NMOS or PMOS field-effect transistor (`M` element).
-struct MosfetSpec {
-    std::string Name;
-    NodeId Drain = 0;
-    NodeId Gate = 0;
-    NodeId Source = 0;
-    bool IsNmos = true;
-    MosfetParameters Params;
+    /** @return True when both specifications have the same compiler inputs. */
+    bool operator==(const LogicGateSpec &) const = default;
 };
 
 /// Specification for magnetic coupling between two or more inductors (`K` element).
@@ -216,12 +201,18 @@ struct MutualInductanceSpec {
     std::string Name;
     std::vector<std::string> Inductors;
     double CouplingK = 0.0;
+
+    /** @return True when both specifications have the same compiler inputs. */
+    bool operator==(const MutualInductanceSpec &) const = default;
 };
 
 /// Specification for a `.nodeset` DC operating-point hint directive.
 struct NodesetSpec {
     NodeId Node = 0;
     double Voltage = 0.0;
+
+    /** @return True when both specifications have the same compiler inputs. */
+    bool operator==(const NodesetSpec &) const = default;
 };
 
 /// Specification for a three-terminal potentiometer macromodel.
@@ -232,6 +223,9 @@ struct PotentiometerSpec {
     NodeId TerminalB = 0;
     double TotalResistance = 0.0;
     double WiperFraction = 0.5;
+
+    /** @return True when both specifications have the same compiler inputs. */
+    bool operator==(const PotentiometerSpec &) const = default;
 };
 
 /// Specification for an electromechanical relay macromodel.
@@ -244,15 +238,9 @@ struct RelaySpec {
     double CoilResistance = 0.0;
     double CoilInductance = 0.0;
     SwitchParameters ContactParams;
-};
 
-/// Specification for an IGBT, with its capacitances and its optional co-packaged diode.
-struct IgbtSpec {
-    std::string Name;
-    NodeId Collector = 0;
-    NodeId Gate = 0;
-    NodeId Emitter = 0;
-    IgbtParameters Params;
+    /** @return True when both specifications have the same compiler inputs. */
+    bool operator==(const RelaySpec &) const = default;
 };
 
 /// Specification for a linear resistor (`R` element).
@@ -261,6 +249,9 @@ struct ResistorSpec {
     NodeId N1 = 0;
     NodeId N2 = 0;
     double Resistance = 0.0;
+
+    /** @return True when both specifications have the same compiler inputs. */
+    bool operator==(const ResistorSpec &) const = default;
 };
 
 /// Specification for a voltage-controlled hysteretic switch (`S` element).
@@ -271,17 +262,9 @@ struct SwitchSpec {
     NodeId CtrlPos = 0;
     NodeId CtrlNeg = 0;
     SwitchParameters Params;
-};
 
-/// Specification for a latching thyristor (SCR), TRIAC or DIAC.
-struct ThyristorSpec {
-    std::string Name;
-    NodeId Anode = 0;
-    NodeId Cathode = 0;
-    NodeId Gate = 0;
-    ThyristorParameters Params;
-    /// False for a DIAC, whose gate is its MT1 and which reports one current, as a two-terminal part does.
-    bool HasGate = true;
+    /** @return True when both specifications have the same compiler inputs. */
+    bool operator==(const SwitchSpec &) const = default;
 };
 
 /// Specification for a two-winding magnetically coupled transformer macromodel.
@@ -295,6 +278,9 @@ struct TransformerSpec {
     double SecondaryInductance = 1.0;
     double CouplingK = 0.999;
     double WindingResistance = 0.1;
+
+    /** @return True when both specifications have the same compiler inputs. */
+    bool operator==(const TransformerSpec &) const = default;
 };
 
 /// Specification for a uniform two-port TEM transmission line (`T` element).
@@ -305,6 +291,9 @@ struct TransmissionLineSpec {
     NodeId Port2Pos = 0;
     NodeId Port2Neg = 0;
     TransmissionLineParameters Params;
+
+    /** @return True when both specifications have the same compiler inputs. */
+    bool operator==(const TransmissionLineSpec &) const = default;
 };
 
 /// Specification for a linear voltage-controlled current source (`G` element).
@@ -315,6 +304,9 @@ struct VccsSpec {
     NodeId CtrlPos = 0;
     NodeId CtrlNeg = 0;
     double Transconductance = 0.0;
+
+    /** @return True when both specifications have the same compiler inputs. */
+    bool operator==(const VccsSpec &) const = default;
 };
 
 /// Specification for a linear voltage-controlled voltage source (`E` element).
@@ -325,16 +317,9 @@ struct VcvsSpec {
     NodeId CtrlPos = 0;
     NodeId CtrlNeg = 0;
     double Gain = 0.0;
-};
 
-/// Specification for an N-channel or P-channel power VDMOS transistor.
-struct VdmosSpec {
-    std::string Name;
-    NodeId Drain = 0;
-    NodeId Gate = 0;
-    NodeId Source = 0;
-    bool IsPChannel = false;
-    VdmosParameters Params;
+    /** @return True when both specifications have the same compiler inputs. */
+    bool operator==(const VcvsSpec &) const = default;
 };
 
 /// Specification for a discrete-time Z-domain transfer-function source (`E`/`G` `ZDOMAIN`).
@@ -346,6 +331,9 @@ struct ZDomainSourceSpec {
     NodeId CtrlNeg = 0;
     bool IsVoltage = true;
     ZDomainSourceParameters Params;
+
+    /** @return True when both specifications have the same compiler inputs. */
+    bool operator==(const ZDomainSourceSpec &) const = default;
 };
 
 /**

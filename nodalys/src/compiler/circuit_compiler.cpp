@@ -155,7 +155,7 @@ Device *CircuitCompiler::AddDevice(std::unique_ptr<Device> device) {
  * @param[in] device  Non-owning pointer to the compiled device.
  */
 void CircuitCompiler::RegisterElement(const std::string &name, Device *device) {
-    m_Compiled.ElementsByName[name] = device;
+    RegisterElementAlias(name, device);
     m_Compiled.Currents.push_back({name, {{device, 0}}});
 }
 
@@ -165,7 +165,11 @@ void CircuitCompiler::RegisterElement(const std::string &name, Device *device) {
  * @param[in] device  Non-owning pointer to the compiled device.
  */
 void CircuitCompiler::RegisterElementAlias(const std::string &name, Device *device) {
-    m_Compiled.ElementsByName[name] = device;
+    Device *&registered = m_Compiled.ElementsByName[name];
+    if (registered != nullptr && registered != device) {
+        m_Compiled.HasAmbiguousElementNames = true;
+    }
+    registered = device;
 }
 
 /**
@@ -283,7 +287,7 @@ void CircuitCompiler::BuildDigitalEngine() {
         if (has_single_output) {
             const int terminal = engine->FindElementOutputTerminal(i, 0);
             if (terminal >= 0) {
-                m_Compiled.ElementsByName[elem.Name] = engine;
+                RegisterElementAlias(elem.Name, engine);
                 AddCurrentReadout(elem.Name, {{engine, terminal}});
                 continue;
             }

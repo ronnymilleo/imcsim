@@ -17,6 +17,7 @@
 namespace Nodalys {
 
 class CircuitBuilderImpl;
+class LiveSession;
 
 /**
  * @class   CircuitBuilder
@@ -441,6 +442,8 @@ public:
     [[nodiscard]] std::expected<Circuit, std::string> Build();
 
 private:
+    friend class LiveSession;
+
     std::unique_ptr<CircuitBuilderImpl> m_Impl;
 };
 

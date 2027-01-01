@@ -18,6 +18,7 @@
 namespace Nodalys {
 
 class Circuit;
+class CircuitBuilder;
 
 /**
  * @class   LiveSession
@@ -36,6 +37,12 @@ class LiveSession {
 public:
     // Lifecycle
     [[nodiscard]] static std::expected<LiveSession, std::string> Create(const Circuit &circuit);
+    /**
+     * @brief   Builds a live session and retains the builder inputs for subsequent updates.
+     * @param[in,out] builder  Unused builder to consume upon success.
+     * @return  The built session, or the reason the circuit cannot be simulated.
+     */
+    [[nodiscard]] static std::expected<LiveSession, std::string> Create(CircuitBuilder &&builder);
     ~LiveSession();
     LiveSession(LiveSession &&) noexcept;
     LiveSession &operator=(LiveSession &&) noexcept;
@@ -45,6 +52,13 @@ public:
     // Changes
     std::vector<std::string> ApplyChanges(const std::vector<LiveChange> &changes);
     void ForgetSolution();
+
+    /**
+     * @brief   Updates a kept session when the builder changed only live-editable device values.
+     * @param[in,out] builder  Inputs for the requested run, consumed on success.
+     * @return  True when the session matches the requested inputs. False calls for a rebuild.
+     */
+    [[nodiscard]] bool TryUpdate(CircuitBuilder &&builder);
 
     // Analyses
     [[nodiscard]] std::expected<OperatingPointResult, std::string>
