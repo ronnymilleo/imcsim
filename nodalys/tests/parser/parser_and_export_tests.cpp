@@ -864,3 +864,18 @@ TEST_CASE("The .options method line picks the integration method of the transien
           == Nodalys::IntegrationMethod::TRAPEZOIDAL);
     CHECK_FALSE(Nodalys::ParseNetlist(std::format("* t\n.options method=euler\n{}.end\n", body)).has_value());
 }
+
+TEST_CASE("The CLI computes transfer gain and impedance between named output nodes", "[nodalys][tf][cli]") {
+    const std::string deck = "* Differential divider\n"
+                             "V1 in 0 DC 1\n"
+                             "R1 in a 1k\n"
+                             "R2 a b 2k\n"
+                             "R3 b 0 1k\n"
+                             ".tf V(a,b) V1\n"
+                             ".end\n";
+    std::string output;
+    REQUIRE(RunCommandLine({"-b", "-f", "csv", "-"}, deck, output) == EXIT_SUCCESS);
+    CHECK(output.contains("Gain,0.5,V/V"));
+    CHECK(output.contains("InputImpedance,4000,Ohm"));
+    CHECK(output.contains("OutputImpedance,1000,Ohm"));
+}
