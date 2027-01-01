@@ -114,22 +114,6 @@ BuildInputReactiveSystem(const CompiledCircuit &compiled, const std::vector<doub
     return reactive;
 }
 
-/**
- * @brief   The vector that picks the output voltage out of the solution.
- */
-std::vector<Complex> MakeOutputSelector(const MnaSystem &system, const AcSensitivityConfig &settings) {
-    std::vector<Complex> selector(static_cast<std::size_t>(system.GetSize()), Complex{});
-    const int positive = system.NodeIndex(settings.OutputPositiveNode);
-    const int negative = system.NodeIndex(settings.OutputNegativeNode);
-    if (positive >= 0) {
-        selector[static_cast<std::size_t>(positive)] = 1.0;
-    }
-    if (negative >= 0) {
-        selector[static_cast<std::size_t>(negative)] = -1.0;
-    }
-    return selector;
-}
-
 Complex ReadOutput(const std::vector<Complex> &selector, const std::vector<Complex> &x_ac) {
     Complex output{};
     for (std::size_t index = 0; index < selector.size(); ++index) {
@@ -295,7 +279,8 @@ std::expected<AcSensitivityResult, std::string> ComputeAcSensitivity(CompiledCir
     }
 
     const MnaSystem reactive = BuildInputReactiveSystem(compiled, *x_dc, input->Source);
-    const std::vector<Complex> selector = MakeOutputSelector(*compiled.System, settings);
+    const std::vector<Complex> selector =
+        MakeVoltageSelector(*compiled.System, settings.OutputPositiveNode, settings.OutputNegativeNode);
     const std::vector<JacobianDerivative> derivatives = FindJacobianDerivatives(compiled, *x_dc);
     const std::vector<AcSensitivityElement> elements = FindSensitivityElements(compiled);
     const SweepContext context{compiled, reactive, *x_dc, selector, derivatives, elements};

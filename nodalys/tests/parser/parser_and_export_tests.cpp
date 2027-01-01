@@ -879,3 +879,25 @@ TEST_CASE("The CLI computes transfer gain and impedance between named output nod
     CHECK(output.contains("InputImpedance,4000,Ohm"));
     CHECK(output.contains("OutputImpedance,1000,Ohm"));
 }
+
+TEST_CASE("The CLI exports differential noise between named output nodes", "[nodalys][noise][cli]") {
+    const std::string deck = "* Differential noise divider\n"
+                             "V1 in 0 DC 0 AC 1\n"
+                             "R1 in a 1k\n"
+                             "R2 a b 2k\n"
+                             "R3 b 0 1k\n"
+                             ".temp 26.85\n"
+                             ".noise V(a,b) V1 lin 3 10 110\n"
+                             ".end\n";
+    std::string output;
+    REQUIRE(RunCommandLine({"-b", "-f", "json", "-"}, deck, output) == EXIT_SUCCESS);
+    CHECK(output.contains("\"output_positive_node\": 2"));
+    CHECK(output.contains("\"output_negative_node\": 3"));
+    CHECK(output.contains("\"output_total\": 4.0703548e-08"));
+    CHECK(output.contains("\"input_total\": 8.1407096e-08"));
+
+    REQUIRE(RunCommandLine({"-b", "-f", "csv", "-"}, deck, output) == EXIT_SUCCESS);
+    CHECK(output.starts_with("Frequency_Hz,OutputDensity_V_rtHz,InputDensity"));
+    CHECK(output.contains("R2_Density"));
+    CHECK(output.contains("\n10,4.0703548e-09,8.1407096e-09,"));
+}

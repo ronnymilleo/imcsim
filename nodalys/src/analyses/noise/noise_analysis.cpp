@@ -83,11 +83,15 @@ NoiseAccumulator MakeAccumulator(const CompiledCircuit &compiled, const std::siz
 }
 
 /**
- * @brief   Checks the output node, the frequency range and the source, in that order, and returns the source.
+ * @brief   Checks the output terminals, the frequency range and the source, in that order, and returns the source.
  */
 std::expected<InputSource, std::string> ResolveNoiseInput(const CompiledCircuit &compiled,
                                                           const NoiseConfig &settings) {
-    if (const std::optional<std::string> refusal = CheckOutputNode(compiled, settings.OutputPositiveNode)) {
+    const std::optional<std::string> refusal =
+        settings.OutputNegativeNode == 0
+            ? CheckOutputNode(compiled, settings.OutputPositiveNode)
+            : CheckOutputNodes(compiled, settings.OutputPositiveNode, settings.OutputNegativeNode);
+    if (refusal) {
         return std::unexpected(*refusal);
     }
     if (!IsValidSweepRange(settings.StartFrequency, settings.StopFrequency, settings.PointsPerDecade)) {
@@ -186,18 +190,33 @@ std::vector<NoiseContribution> BuildContributions(const CompiledCircuit &compile
     return contributions;
 }
 
+NoiseResult MakeNoiseResult(const NoiseConfig &settings, const InputSource &input) {
+    std::vector<double> frequencies = MakeFrequencySweep(settings.SweepType,
+                                                         settings.StartFrequency,
+                                                         settings.StopFrequency,
+                                                         settings.PointsPerDecade);
+    const std::size_t point_count = frequencies.size();
+    return {.OutputNode = settings.OutputPositiveNode,
+            .InputSource = settings.InputSource,
+            .InputUnit = input.IsVoltage() ? "V" : "A",
+            .Frequencies = std::move(frequencies),
+            .OutputDensities = std::vector<double>(point_count, 0.0),
+            .InputDensities = std::vector<double>(point_count, 0.0),
+            .OutputNegativeNode = settings.OutputNegativeNode};
+}
+
 std::optional<std::string> SweepNoiseFrequencies(const CompiledCircuit &compiled,
                                                  const MnaSystem &reactive,
                                                  const InputSource &input,
                                                  const std::vector<double> &x_dc,
-                                                 const int out_unknown,
+                                                 const std::vector<std::complex<double>> &selector,
                                                  NoiseAccumulator &accumulator,
                                                  NoiseResult &result) {
     std::vector<std::complex<double>> adjoint(static_cast<std::size_t>(compiled.System->GetSize()));
     for (std::size_t k = 0; k < result.Frequencies.size(); ++k) {
         const double frequency = result.Frequencies[k];
         const double omega = 2.0 * std::numbers::pi * frequency;
-        if (!compiled.System->SolveAcTranspose(reactive, omega, out_unknown, adjoint)) {
+        if (!compiled.System->SolveAcTransposeFor(reactive, omega, selector, adjoint)) {
             return std::format("The Nodalys noise solver encountered a singular matrix at f = {} Hz", frequency);
         }
         const std::complex<double> gain = FindSourceGain(input, adjoint);
@@ -214,10 +233,10 @@ std::optional<std::string> SweepNoiseFrequencies(const CompiledCircuit &compiled
 } // namespace
 
 /**
- * @brief   Computes the noise density at an output node and referred to an input source, over a range of
- *          frequencies.
+ * @brief   Computes the noise density across two output terminals and referred to an input source, over a
+ *          range of frequencies.
  * @param[in,out] compiled  Compiled circuit with its matrix and devices.
- * @param[in]     settings  Output node, input source and frequency range.
+ * @param[in]     settings  Output terminals, input source and frequency range.
  * @param[in]     options   Numerical limits of the operating point.
  * @param[out]    messages  Diagnostic messages collected during the analysis; may be null.
  * @return  The densities, their integrals over the range and the contribution of each group of devices, or an error
@@ -239,20 +258,12 @@ std::expected<NoiseResult, std::string> ComputeNoise(CompiledCircuit &compiled,
         return std::unexpected(x_dc.error());
     }
     const MnaSystem reactive = BuildReactiveSystem(compiled, *x_dc);
-    const std::vector<double> frequencies = MakeFrequencySweep(settings.SweepType,
-                                                               settings.StartFrequency,
-                                                               settings.StopFrequency,
-                                                               settings.PointsPerDecade);
-    const std::size_t point_count = frequencies.size();
-    NoiseResult result{.OutputNode = settings.OutputPositiveNode,
-                       .InputSource = settings.InputSource,
-                       .InputUnit = input->IsVoltage() ? "V" : "A",
-                       .Frequencies = frequencies,
-                       .OutputDensities = std::vector<double>(point_count, 0.0),
-                       .InputDensities = std::vector<double>(point_count, 0.0)};
+    NoiseResult result = MakeNoiseResult(settings, *input);
+    const std::size_t point_count = result.Frequencies.size();
     NoiseAccumulator accumulator = MakeAccumulator(compiled, point_count);
-    const int out_unknown = compiled.System->NodeIndex(settings.OutputPositiveNode);
-    if (const auto error = SweepNoiseFrequencies(compiled, reactive, *input, *x_dc, out_unknown, accumulator, result)) {
+    const auto selector =
+        MakeVoltageSelector(*compiled.System, settings.OutputPositiveNode, settings.OutputNegativeNode);
+    if (const auto error = SweepNoiseFrequencies(compiled, reactive, *input, *x_dc, selector, accumulator, result)) {
         return std::unexpected(*error);
     }
     result.OutputTotal = std::sqrt(accumulator.IntegratedOutputVariance);

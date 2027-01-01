@@ -79,6 +79,26 @@ std::optional<std::string> CheckOutputNodes(const CompiledCircuit &compiled, con
 }
 
 /**
+ * @brief   Builds the coefficients of V(positive) - V(negative) in MNA unknown order.
+ * @param[in] system    Matrix with the circuit node indices.
+ * @param[in] positive  Positive terminal, already validated; 0 denotes ground.
+ * @param[in] negative  Negative terminal, already validated; 0 denotes ground.
+ * @return  A selector with ground omitted, suitable as the right-hand side of an adjoint solve.
+ */
+std::vector<std::complex<double>> MakeVoltageSelector(const MnaSystem &system, const int positive, const int negative) {
+    std::vector<std::complex<double>> selector(static_cast<std::size_t>(system.GetSize()));
+    const int positive_index = system.NodeIndex(positive);
+    const int negative_index = system.NodeIndex(negative);
+    if (positive_index >= 0) {
+        selector[static_cast<std::size_t>(positive_index)] += 1.0;
+    }
+    if (negative_index >= 0) {
+        selector[static_cast<std::size_t>(negative_index)] -= 1.0;
+    }
+    return selector;
+}
+
+/**
  * @brief   Finds a source of the circuit by its name, in any case, as SPICE reads names.
  * @param[in] compiled  Compiled circuit with the sources by name.
  * @param[in] name      Name of the source.
