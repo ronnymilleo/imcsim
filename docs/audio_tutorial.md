@@ -17,14 +17,12 @@ The **PWL** importer accepts uncompressed **RIFF/WAVE** files (`.wav`):
 - **Channels**: Mono and multi-channel files are both accepted. Multi-channel recordings are averaged to mono without
   changing overall amplitude.
 - **Amplitude normalization**: PCM samples are decoded into `[-1, 1]` and float samples keep their file-native
-  values (which must be finite). Every sample is then multiplied by the **Peak** field before being stored as PWL
-  points.
-- **Hard limits**: At least `2` frames and at most `10,000,000` frames per file (~`226.8 s` at `44.1 kHz`, or
-  ~`208.3 s` at `48 kHz`).
+  values (which must be finite). The **Peak** field multiplies the reconstructed values.
+- **Hard limits**: At least `2` native frames and at most `10,000,000` PWL points. This allows up to
+  `10,000,000` native frames with **Linear** reconstruction and `2,500,000` with **Band-limited (4x)**.
 
-> **Recommended clip length**: Use a **`0.5`–`3 s`** clip while tweaking circuits. Every audio sample becomes a PWL
-> breakpoint in the simulation and a JSON entry inside the `.imcsim` file, so shorter clips simulate much faster and
-> keep saved schematics small.
+> **Recommended clip length**: Use a **`0.5`–`3 s`** clip while tweaking circuits. Each PWL point occupies a JSON
+> entry inside the `.imcsim` file, and each point after the start can be a simulation breakpoint.
 
 If you do not have a WAV clip handy, the **Load preset...** menu in the **PWL** editor includes three built-in test
 signals scaled by the same **Peak** field:
@@ -58,11 +56,14 @@ To replace the built-in test sine wave with your audio clip:
      starts with a `0.35 V` sine and the tube amp starts with a `0.1 V` sine.
    - **Consumer line level (`-10 dBV`)**: ~`0.45 V` peak.
    - **Professional line level (`+4 dBu`)**: ~`1.74 V` peak.
-4. Click **Import WAV...** and choose your `.wav` file (or click **Load preset...** and select **`Guitar note (A3,
-   3 s)`** or **`Guitar chord (A major)`**).
+4. Choose **WAV reconstruction**. **Linear** uses one point per native WAV frame and is the default. **Band-limited
+   (4x)** uses a windowed-sinc filter and adds three points per interval while keeping the clip duration. It can
+   reduce reconstruction error at high audio frequencies, with larger tables and more work for the solver.
+5. Click **Import WAV...** and choose your `.wav` file, or click **Load preset...** and select **`Guitar note (A3,
+   3 s)`** or **`Guitar chord (A major)`**.
 
-Changing **Peak** does not rescale points that are already loaded; if you want a different input level, change
-**Peak** and import the WAV (or pick the preset) again.
+To apply a different **Peak** or **WAV reconstruction** setting to a loaded file, import the WAV again. **Peak**
+also applies when you load a preset.
 
 ![PWL source properties with Peak scaling, presets, summary readout, and WAV import](images/audio_tutorial_pwl.png)
 
@@ -177,8 +178,9 @@ limit (and the standard 4 GiB RIFF size limit). Click **Save WAV...** to choose 
 ## 7. Practical tips & troubleshooting
 
 - **Long clips and large `.imcsim` files**: Because every PWL point is stored inline as JSON, a 1 s `44.1 kHz` stereo
-  clip averaged to mono creates `44,100` JSON entries (several megabytes). Trim clips to the phrase you need (`0.5`–`3
-  s`) or downsample to `16`–`22.05 kHz` if you are testing bass/midrange circuits and want smaller schematic files.
+  clip averaged to mono creates `44,100` JSON entries with **Linear** and `176,397` with **Band-limited (4x)**.
+  Trim clips to the phrase you need (`0.5`–`3 s`) or downsample to `16`–`22.05 kHz` if you are testing
+  bass/midrange circuits and want smaller schematic files.
 - **DC offset on biased nodes**: Single-supply pedal nodes such as `CLIP` or `PRE_OUT` sit on top of a DC bias (for
   example `4.5 V` or `120+ V`). Keep **Remove DC offset** checked during WAV export (it is always on in **Listen**)
   so bias voltage does not consume all headroom or produce a click at playback start/end.
