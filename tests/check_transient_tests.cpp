@@ -4,6 +4,7 @@
  */
 
 #include "check_fixtures.h"
+#include "circuit/components/bbd.h"
 #include "circuit/components/resistor.h"
 #include "circuit/components/subcircuit.h"
 #include "circuit/components/voltage_source.h"
@@ -13,6 +14,60 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <memory>
+
+TEST_CASE("The clock bleed advisory uses the fastest enabled internal VCO in instantiated blocks",
+          "[check_transient][bbd]") {
+    constexpr Core::TransientSettings SETTINGS{.StopTime = 1e-3, .TimeStep = 10e-6};
+    Core::Bbd slower;
+    slower.SetName("Uslow");
+    Core::Bbd faster;
+    faster.SetName("Ufast");
+    Core::BbdParameters parameters = faster.GetParameters();
+    parameters.MinClockHz = 40e3;
+    parameters.MaxClockHz = 400e3;
+    parameters.ClockFeedthroughVolts = 6e-3;
+    faster.SetCustomParameters(parameters);
+    auto block = std::make_shared<Core::SubcircuitDefinition>();
+    block->Name = "delay";
+    block->Pins = {{"IN", 1}, {"CV", 2}, {"VDD", 3}, {"OUT1", 4}, {"OUT2", 5}};
+    block->Body.Add(faster, {1, 2, 3, 0, 4, 5});
+    Core::SubcircuitInstance instance("delay", {"IN", "CV", "VDD", "OUT1", "OUT2"});
+    instance.SetName("X1");
+    Core::Circuit circuit;
+    circuit.Add(slower, {1, 2, 3, 0, 4, 5});
+    circuit.AddSubcircuit(block);
+
+    CHECK(Core::FindBbdClockResolutionWarning(circuit, SETTINGS).value_or("").contains("Uslow"));
+    circuit.Add(instance, {1, 2, 3, 6, 7});
+    const std::string warning = Core::FindBbdClockResolutionWarning(circuit, SETTINGS).value_or("");
+    CHECK(warning.contains("Ufast"));
+    CHECK(warning.contains("40kHz to 400kHz"));
+    CHECK(warning.contains("6mV"));
+    CHECK(warning.contains("625ns"));
+    CHECK_FALSE(warning.contains("Uslow"));
+    CHECK(Core::FindBbdClockResolutionWarning(circuit, {.StopTime = 1e-3, .TimeStep = 1.25e-6}).has_value());
+    CHECK_FALSE(Core::FindBbdClockResolutionWarning(circuit, {.StopTime = 1e-3, .TimeStep = 1e-6}).has_value());
+}
+
+TEST_CASE("Disabled feedthrough and external clocking skip the internal VCO clock bleed advisory",
+          "[check_transient][bbd]") {
+    constexpr Core::TransientSettings SETTINGS{.StopTime = 1e-3, .TimeStep = 10e-6};
+    Core::Bbd part;
+    part.SetName("U1");
+    Core::Circuit circuit;
+    circuit.Add(part, {1, 2, 3, 0, 4, 5});
+    REQUIRE(Core::FindBbdClockResolutionWarning(circuit, SETTINGS).has_value());
+
+    Core::BbdParameters parameters = part.GetParameters();
+    SECTION("Disabled clock bleed") {
+        parameters.ClockFeedthroughVolts = 0.0;
+    }
+    SECTION("External clock with clock bleed enabled") {
+        parameters.ClockMode = Core::BbdClockMode::EXTERNAL_CLOCK;
+    }
+    part.SetCustomParameters(parameters);
+    CHECK_FALSE(Core::FindBbdClockResolutionWarning(circuit, SETTINGS).has_value());
+}
 
 TEST_CASE("Transient settings need a positive span and step, and not too many points", "[check_transient]") {
     CHECK_FALSE(Core::CheckTransientSettings({.StopTime = 1e-3, .TimeStep = 1e-6}).has_value());

@@ -7,8 +7,10 @@
 
 #include "circuit/circuit.h"
 #include "circuit/circuit_currents.h"
+#include "circuit/components/bbd.h"
 #include "circuit/components/source.h"
 #include "simulation/analysis_settings.h"
+#include "spice/spice_value.h"
 #include <algorithm>
 #include <atomic>
 #include <cstddef>
@@ -20,7 +22,28 @@ namespace Core {
 
 namespace {
 
+constexpr double HALF_PERIOD_IN_CYCLES = 0.5;
+constexpr double RECOMMENDED_STEP_IN_CYCLES = 0.25;
+
 std::atomic<std::size_t> g_transient_memory_budget_bytes{DEFAULT_TRANSIENT_MEMORY_BUDGET_BYTES};
+
+const Bbd *FindFastestBbdWithInternalClockBleed(const Circuit &circuit) {
+    const Bbd *fastest = nullptr;
+    for (const Component *part : CollectParts(circuit)) {
+        if (!IsBbd(part->GetType())) {
+            continue;
+        }
+        const auto &bbd = static_cast<const Bbd &>(*part);
+        const BbdParameters &parameters = bbd.GetParameters();
+        if (parameters.ClockMode != BbdClockMode::INTERNAL_VCO || parameters.ClockFeedthroughVolts <= 0.0) {
+            continue;
+        }
+        if (fastest == nullptr || parameters.MaxClockHz > fastest->GetParameters().MaxClockHz) {
+            fastest = &bbd;
+        }
+    }
+    return fastest;
+}
 
 std::size_t ClampBudgetBytes(const std::size_t bytes) {
     return std::clamp(bytes, MIN_TRANSIENT_MEMORY_BUDGET_BYTES, MAX_TRANSIENT_MEMORY_BUDGET_BYTES);
@@ -175,6 +198,36 @@ CheckSourceSteps(const Circuit &circuit, const TransientSettings &settings, cons
                            FormatBudgetGb(memory_budget_bytes));
     }
     return std::nullopt;
+}
+
+/**
+ * @brief   Advises on a maximum time step that may miss internal BBD clock feedthrough transitions.
+ * @param[in] circuit   Circuit to inspect, including instantiated subcircuits.
+ * @param[in] settings  Requested transient settings.
+ * @return  One advisory based on the fastest internal VCO with enabled feedthrough, or no value when none is at risk.
+ * @note    This uses the configured frequency range. Actual clock rates, accepted solver steps and residual bleed
+ *          at a particular output depend on the run.
+ */
+std::optional<std::string> FindBbdClockResolutionWarning(const Circuit &circuit, const TransientSettings &settings) {
+    const Bbd *bbd = FindFastestBbdWithInternalClockBleed(circuit);
+    if (bbd == nullptr) {
+        return std::nullopt;
+    }
+    const BbdParameters &parameters = bbd->GetParameters();
+    if (settings.TimeStep < HALF_PERIOD_IN_CYCLES / parameters.MaxClockHz) {
+        return std::nullopt;
+    }
+    return std::format(
+        "The maximum time step of {}s may miss BBD clock feedthrough transitions ({}: {}Hz to {}Hz, {}V per tap). "
+        "To inspect the bleed, rerun with a maximum time step of {}s or less. Audio modulation can still be captured "
+        "at coarser steps, and a balanced tap mix can cancel the bleed. Export filtering cannot recover transitions "
+        "missed by the solver.",
+        FormatValue(settings.TimeStep),
+        bbd->GetName(),
+        FormatValue(parameters.MinClockHz),
+        FormatValue(parameters.MaxClockHz),
+        FormatValue(parameters.ClockFeedthroughVolts),
+        FormatValue(RECOMMENDED_STEP_IN_CYCLES / parameters.MaxClockHz));
 }
 
 } // namespace Core
