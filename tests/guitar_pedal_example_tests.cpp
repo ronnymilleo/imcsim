@@ -256,6 +256,28 @@ TEST_CASE("Guitar distortion pedal example matches pedal behavior on both Nodaly
     VerifyPedalBehaviorOnActiveBackend("ngspice");
 }
 
+TEST_CASE("The packaged distortion pedal's Level control increases loaded gain from mute to full",
+          "[examples][guitar_pedal]") {
+    const TestSupport::NodalysInUse nodalys;
+    GUI::Schematic schematic;
+    OpenPedalExample(schematic);
+    const PedalNodes nodes = GetPedalNodes(schematic);
+    const Core::Circuit &circuit = schematic.GetCircuit();
+    const auto measure_level = [&](const double position) {
+        const Core::ParameterValue level{.Part = "RV3", .Value = position};
+        const Core::ACSweepRun run = Core::RunACSweep(circuit, schematic.GetSimulationSettings().ACSweep, level);
+        REQUIRE(run.Result);
+        return MagnitudeAtClosestFrequency(*run.Result, nodes.Output, MIDBAND_TEST_HZ);
+    };
+
+    const double muted_decibels = measure_level(0.0);
+    const double mid_decibels = measure_level(0.5);
+    const double full_decibels = measure_level(1.0);
+    // The grounded end mutes, while the log taper is below half voltage at half travel
+    CHECK(muted_decibels < full_decibels - 80.0);
+    CHECK_THAT(full_decibels - mid_decibels, Catch::Matchers::WithinAbs(20.5, 1.0));
+}
+
 TEST_CASE("Both backends agree on the operating point of the guitar distortion pedal with a TL072", "[examples]") {
     GUI::Schematic schematic;
     OpenPedalExample(schematic);
