@@ -12,15 +12,21 @@
 #include "circuit/components/resistor.h"
 #include "circuit/components/voltage_source.h"
 #include "circuit/pwl_import.h"
+#include "circuit/wav_pwl.h"
+#include "schematic/element_factory.h"
+#include "schematic/schematic_file.h"
+#include "schematic_loading.h"
 #include "simulation/simulation_backend.h"
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <iostream>
 #include <numbers>
 #include <string>
 #include <vector>
@@ -241,6 +247,164 @@ TEST_CASE("LoadPWLFile dispatches CSV and WAV files from disk", "[pwl_import]") 
     CHECK_THAT(wav_points->at(1).Value, WithinAbs(2.5, 1e-9));
 
     CHECK_FALSE(Core::LoadPWLFile("does_not_exist_12345.csv", 1.0).has_value());
+}
+
+TEST_CASE("Band-limited WAV import keeps native timing and unity DC for every phase", "[pwl_import]") {
+    const std::vector<std::byte> dc = {std::byte{160}, std::byte{160}};
+    for (const std::uint32_t rate_hz : {44'100U, 48'000U, 96'000U, 192'000U}) {
+        const auto wav = BuildWav(1, 1, rate_hz, 8, dc);
+        const auto raw = Core::ParsePWLWAV(wav, 2.0);
+        const auto reconstructed = Core::ParsePWLWAV(wav, 2.0, Core::WavReconstruction::BAND_LIMITED_4X);
+        REQUIRE(raw.has_value());
+        REQUIRE(reconstructed.has_value());
+        REQUIRE(reconstructed->size() == 5);
+        CHECK(reconstructed->front().Time == raw->front().Time);
+        CHECK(reconstructed->back().Time == raw->back().Time);
+        for (std::size_t point = 0; point < reconstructed->size(); ++point) {
+            CHECK_THAT(reconstructed->at(point).Time,
+                       WithinAbs(static_cast<double>(point) / (4.0 * static_cast<double>(rate_hz)), 1e-18));
+            CHECK_THAT(reconstructed->at(point).Value, WithinAbs(0.5, 1e-14));
+        }
+    }
+}
+
+TEST_CASE("Band-limited WAV import centers an impulse and holds the clip edges for reconstruction", "[pwl_import]") {
+    constexpr std::size_t IMPULSE_FRAME = 16;
+    constexpr std::size_t EXPECTED_CENTER = 4 * IMPULSE_FRAME;
+    std::vector<std::byte> pcm(2 * IMPULSE_FRAME + 1, std::byte{128});
+    pcm[IMPULSE_FRAME] = std::byte{192};
+    const auto impulse =
+        Core::ParsePWLWAV(BuildWav(1, 1, 44'100, 8, pcm), 2.0, Core::WavReconstruction::BAND_LIMITED_4X);
+    REQUIRE(impulse.has_value());
+    REQUIRE(impulse->size() == 2 * EXPECTED_CENTER + 1);
+    const auto peak = std::ranges::max_element(*impulse, {}, &Core::PWLPoint::Value);
+    CHECK(peak == impulse->begin() + EXPECTED_CENTER);
+    CHECK(peak->Value > 0.8);
+    CHECK(impulse->front().Value == 0.0);
+    CHECK(impulse->back().Value == 0.0);
+    for (std::size_t offset = 1; offset <= EXPECTED_CENTER; ++offset) {
+        CHECK_THAT(impulse->at(EXPECTED_CENTER - offset).Value,
+                   WithinAbs(impulse->at(EXPECTED_CENTER + offset).Value, 1e-14));
+    }
+
+    const std::vector<std::byte> step = {std::byte{128}, std::byte{192}};
+    const auto short_clip =
+        Core::ParsePWLWAV(BuildWav(1, 1, 44'100, 8, step), 2.0, Core::WavReconstruction::BAND_LIMITED_4X);
+    REQUIRE(short_clip.has_value());
+    REQUIRE(short_clip->size() == 5);
+    CHECK(short_clip->front().Value > 0.0);
+    CHECK(short_clip->back().Value < 1.0);
+    CHECK_THAT(short_clip->front().Value + short_clip->back().Value, WithinAbs(1.0, 1e-14));
+    CHECK_THAT(short_clip->at(2).Value, WithinAbs(0.5, 1e-14));
+
+    const auto single = BuildWav(1, 1, 44'100, 8, {std::byte{128}});
+    CHECK_FALSE(Core::ParsePWLWAV(single, 1.0, Core::WavReconstruction::BAND_LIMITED_4X).has_value());
+}
+
+TEST_CASE("The band-limited frame limit bounds reconstructed WAV points before decoding", "[pwl_import]") {
+    const std::size_t limit = Core::GetWavPWLFrameLimit(Core::WAV_BAND_LIMITED_FACTOR);
+    CHECK(limit == 2'500'000);
+    CHECK(4 * (limit - 1) + 1 <= Core::MAX_WAV_SAMPLES);
+    CHECK(4 * limit + 1 > Core::MAX_WAV_SAMPLES);
+    CHECK(Core::GetWavPWLFrameLimit(1) == Core::MAX_WAV_SAMPLES);
+    const auto wav = BuildWav(1, 1, 44'100, 8, std::vector<std::byte>(limit + 1, std::byte{128}));
+    const auto rejected = Core::ParsePWLWAV(wav, 1.0, Core::WavReconstruction::BAND_LIMITED_4X);
+    REQUIRE_FALSE(rejected.has_value());
+    CHECK(rejected.error().find("2500000 sample limit") != std::string::npos);
+}
+
+TEST_CASE("WAV reconstruction preserves its import metadata and saves the resulting points", "[pwl_import]") {
+    const auto wav = BuildWav(1, 1, 96'000, 8, {std::byte{128}, std::byte{160}, std::byte{96}});
+    const TempFile wav_file("imcsim_test_pwl_reconstruction.wav");
+    {
+        std::ofstream out(wav_file.Path(), std::ios::binary);
+        out.write(reinterpret_cast<const char *>(wav.data()), static_cast<std::streamsize>(wav.size()));
+        REQUIRE(out.good());
+    }
+
+    const auto raw = Core::LoadPWLWAVFileWithMetadata(wav_file.Path(), 3.0);
+    REQUIRE(raw.has_value());
+    CHECK(raw->Reconstruction == Core::WavReconstruction::LINEAR);
+    CHECK(raw->SampleRateHz == 96'000);
+    CHECK(raw->PeakAmplitude == 3.0);
+    REQUIRE(raw->Points.size() == 3);
+    CHECK(raw->Points.at(1).Value == 0.75);
+
+    auto reconstructed =
+        Core::LoadPWLWAVFileWithMetadata(wav_file.Path(), 3.0, Core::WavReconstruction::BAND_LIMITED_4X);
+    REQUIRE(reconstructed.has_value());
+    CHECK(reconstructed->Reconstruction == Core::WavReconstruction::BAND_LIMITED_4X);
+    CHECK(reconstructed->SampleRateHz == raw->SampleRateHz);
+    CHECK(reconstructed->PeakAmplitude == raw->PeakAmplitude);
+    REQUIRE(reconstructed->Points.size() == 9);
+    CHECK(reconstructed->Points.back().Time == raw->Points.back().Time);
+
+    std::vector<std::unique_ptr<GUI::UIElement>> elements;
+    elements.push_back(GUI::CreateElement(Core::ComponentType::VOLTAGE_SOURCE, {0, 0}, GUI::Rotation::R0));
+    auto &source = static_cast<Core::VoltageSource &>(elements.front()->GetComponent());
+    source.SetName("Vin1");
+    source.SetSourceType(Core::Source::SourceType::PWL);
+    source.SetPWL({
+        .Points = std::move(reconstructed->Points),
+        .Provenance =
+            Core::PwlProvenance{
+                .WavPeakScale = reconstructed->PeakAmplitude,
+                .WavSampleRateHz = reconstructed->SampleRateHz,
+                .WavReconstructionMode = reconstructed->Reconstruction,
+            },
+    });
+    const GUI::LoadedSchematic loaded = LoadOrFail(GUI::SaveSchematic(elements, {}, {}, {}));
+    INFO(Catch::Detail::stringify(loaded.Warnings));
+    REQUIRE(loaded.Warnings.empty());
+    REQUIRE(loaded.Elements.size() == 1);
+    const auto &saved_source = static_cast<const Core::VoltageSource &>(loaded.Elements.front()->GetComponent());
+    CHECK(saved_source.GetSourceType() == Core::Source::SourceType::PWL);
+    CHECK_FALSE(saved_source.GetPWL().Provenance.has_value());
+    REQUIRE(saved_source.GetPWL().Points.size() == source.GetPWL().Points.size());
+    for (std::size_t point = 0; point < saved_source.GetPWL().Points.size(); ++point) {
+        CHECK(saved_source.GetPWL().Points[point].Time == source.GetPWL().Points[point].Time);
+        CHECK(saved_source.GetPWL().Points[point].Value == source.GetPWL().Points[point].Value);
+    }
+}
+
+TEST_CASE("WAV reconstruction reports storage costs for a one-second clip", "[pwl_import][.study]") {
+    constexpr std::uint32_t SAMPLE_RATE_HZ = 44'100;
+    constexpr double TONE_HZ = 7'000.0;
+    std::vector<std::byte> pcm;
+    for (std::uint32_t frame = 0; frame < SAMPLE_RATE_HZ; ++frame) {
+        const double angle = 2.0 * std::numbers::pi * TONE_HZ * static_cast<double>(frame) / SAMPLE_RATE_HZ;
+        const auto sample = static_cast<std::int16_t>(std::lround(16'384.0 * std::sin(angle)));
+        PushU16LE(pcm, static_cast<std::uint16_t>(sample));
+    }
+    const TempFile wav_file("imcsim_test_pwl_reconstruction_cost.wav");
+    {
+        const auto wav = BuildWav(1, 1, SAMPLE_RATE_HZ, 16, pcm);
+        std::ofstream out(wav_file.Path(), std::ios::binary);
+        out.write(reinterpret_cast<const char *>(wav.data()), static_cast<std::streamsize>(wav.size()));
+        REQUIRE(out.good());
+    }
+    for (const Core::WavReconstruction mode :
+         {Core::WavReconstruction::LINEAR, Core::WavReconstruction::BAND_LIMITED_4X}) {
+        const auto start = std::chrono::steady_clock::now();
+        auto imported = Core::LoadPWLWAVFileWithMetadata(wav_file.Path(), 1.0, mode);
+        const double wall_ms =
+            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+        REQUIRE(imported.has_value());
+        const std::size_t point_bytes = imported->Points.capacity() * sizeof(Core::PWLPoint);
+        const std::size_t point_count = imported->Points.size();
+        std::vector<std::unique_ptr<GUI::UIElement>> elements;
+        elements.push_back(GUI::CreateElement(Core::ComponentType::VOLTAGE_SOURCE, {0, 0}, GUI::Rotation::R0));
+        auto &source = static_cast<Core::VoltageSource &>(elements.front()->GetComponent());
+        source.SetName("Vin1");
+        source.SetSourceType(Core::Source::SourceType::PWL);
+        source.SetPWL({.Points = std::move(imported->Points)});
+        const std::size_t saved_bytes = GUI::SaveSchematic(elements, {}, {}, {}).size();
+        std::cout << "\n"
+                  << (mode == Core::WavReconstruction::LINEAR ? "Linear" : "Band-limited 4x") << ": " << point_count
+                  << " points, " << point_bytes << " point bytes, " << saved_bytes << " saved bytes, " << wall_ms
+                  << " ms import wall time\n";
+        CHECK(point_count == (mode == Core::WavReconstruction::LINEAR ? SAMPLE_RATE_HZ : 4 * (SAMPLE_RATE_HZ - 1) + 1));
+    }
 }
 
 TEST_CASE("Nodalys transient simulates a circuit driven by a decoded WAV source", "[pwl_import][nodalys]") {

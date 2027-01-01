@@ -20,25 +20,33 @@ namespace Core {
 
 /**
  * @struct  PwlWavImport
- * @brief   PWL points decoded from a WAV file together with the import scaling and native sample rate.
+ * @brief   PWL points decoded from a WAV file together with the import scaling, native sample rate, and reconstruction
+ * mode.
  */
 struct PwlWavImport {
     std::vector<PWLPoint> Points;
     int SampleRateHz = 0;
     double PeakAmplitude = 1.0;
+    WavReconstruction Reconstruction = WavReconstruction::LINEAR;
 };
 
 // Parsing from memory
 [[nodiscard]] std::expected<std::vector<PWLPoint>, std::string> ParsePWLCSV(std::string_view text);
-[[nodiscard]] std::expected<std::vector<PWLPoint>, std::string> ParsePWLWAV(std::span<const std::byte> bytes,
-                                                                            double peak_amplitude = 1.0);
+[[nodiscard]] std::expected<std::vector<PWLPoint>, std::string>
+ParsePWLWAV(std::span<const std::byte> bytes,
+            double peak_amplitude = 1.0,
+            WavReconstruction reconstruction = WavReconstruction::LINEAR);
 
 // Loading from disk
 [[nodiscard]] std::expected<std::vector<PWLPoint>, std::string> LoadPWLCSVFile(const std::filesystem::path &path);
-[[nodiscard]] std::expected<std::vector<PWLPoint>, std::string> LoadPWLWAVFile(const std::filesystem::path &path,
-                                                                               double peak_amplitude = 1.0);
-[[nodiscard]] std::expected<PwlWavImport, std::string> LoadPWLWAVFileWithMetadata(const std::filesystem::path &path,
-                                                                                  double peak_amplitude = 1.0);
+[[nodiscard]] std::expected<std::vector<PWLPoint>, std::string>
+LoadPWLWAVFile(const std::filesystem::path &path,
+               double peak_amplitude = 1.0,
+               WavReconstruction reconstruction = WavReconstruction::LINEAR);
+[[nodiscard]] std::expected<PwlWavImport, std::string>
+LoadPWLWAVFileWithMetadata(const std::filesystem::path &path,
+                           double peak_amplitude = 1.0,
+                           WavReconstruction reconstruction = WavReconstruction::LINEAR);
 [[nodiscard]] std::expected<std::vector<PWLPoint>, std::string> LoadPWLFile(const std::filesystem::path &path,
                                                                             double wav_peak_amplitude = 1.0);
 

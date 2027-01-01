@@ -5,21 +5,14 @@
 
 #include "simulation/wav_antialias.h"
 
+#include "circuit/wav_filter_taps.h"
 #include <algorithm>
 #include <array>
-#include <cmath>
 #include <limits>
-#include <numbers>
 
 namespace Core {
 
 namespace {
-
-constexpr double SINC_ZERO_THRESHOLD = 1e-12;
-constexpr double BLACKMAN_HARRIS_A0 = 0.35875;
-constexpr double BLACKMAN_HARRIS_A1 = 0.48829;
-constexpr double BLACKMAN_HARRIS_A2 = 0.14128;
-constexpr double BLACKMAN_HARRIS_A3 = 0.01168;
 
 constexpr std::array<double, 4> GAUSS_POINTS = {0.06943184420297371,
                                                 0.33000947820757187,
@@ -48,23 +41,6 @@ struct GridInterval {
     double Left;
     double Right;
 };
-
-double ComputeSinc(const double x) {
-    if (std::abs(x) < SINC_ZERO_THRESHOLD) {
-        return 1.0;
-    }
-    const double pi_x = std::numbers::pi * x;
-    return std::sin(pi_x) / pi_x;
-}
-
-double ComputeBlackmanHarrisWindow(const std::size_t index, const std::size_t tap_count) {
-    if (tap_count <= 1) {
-        return 1.0;
-    }
-    const double phase = 2.0 * std::numbers::pi * static_cast<double>(index) / static_cast<double>(tap_count - 1);
-    return BLACKMAN_HARRIS_A0 - BLACKMAN_HARRIS_A1 * std::cos(phase) + BLACKMAN_HARRIS_A2 * std::cos(2.0 * phase)
-         - BLACKMAN_HARRIS_A3 * std::cos(3.0 * phase);
-}
 
 double EvaluateHermite(const double left,
                        const double right,
@@ -202,32 +178,7 @@ std::vector<double> BuildCompensatedFilterTaps() {
  */
 std::vector<double>
 BuildAntiAliasFilterTaps(const std::size_t tap_count, const double cutoff_ratio, const int oversample_factor) {
-    if (tap_count == 0) {
-        return {};
-    }
-    if (tap_count == 1 || oversample_factor <= 0 || cutoff_ratio <= 0.0) {
-        std::vector<double> identity(tap_count, 0.0);
-        identity[(tap_count - 1) / 2] = 1.0;
-        return identity;
-    }
-
-    std::vector<double> taps(tap_count, 0.0);
-    const double half = static_cast<double>(tap_count - 1) * 0.5;
-    const double normalized_cutoff = cutoff_ratio / static_cast<double>(oversample_factor);
-    double sum = 0.0;
-    for (std::size_t index = 0; index < tap_count; ++index) {
-        const double offset = static_cast<double>(index) - half;
-        const double coeff = 2.0 * normalized_cutoff * ComputeSinc(2.0 * normalized_cutoff * offset)
-                           * ComputeBlackmanHarrisWindow(index, tap_count);
-        taps[index] = coeff;
-        sum += coeff;
-    }
-    if (sum != 0.0) {
-        for (double &coeff : taps) {
-            coeff /= sum;
-        }
-    }
-    return taps;
+    return BuildBlackmanHarrisSincTaps(tap_count, cutoff_ratio, oversample_factor);
 }
 
 /**

@@ -9,6 +9,7 @@
 #include "spice/spice_value.h"
 #include <cstddef>
 #include <format>
+#include <utility>
 
 namespace Core {
 
@@ -230,8 +231,8 @@ const PWLParameters &Source::GetPWL() const {
  * @brief   Changes the piecewise linear points.
  * @param[in] pwl  New points; check them with IsValidPWL() first.
  */
-void Source::SetPWL(const PWLParameters &pwl) {
-    m_PWL = pwl;
+void Source::SetPWL(PWLParameters pwl) {
+    m_PWL = std::move(pwl);
 }
 
 /**
