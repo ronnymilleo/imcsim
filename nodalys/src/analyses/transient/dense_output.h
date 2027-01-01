@@ -12,6 +12,8 @@
 
 namespace Nodalys {
 
+enum class DynamicQuantity : unsigned char;
+
 /**
  * @struct  DenseTimeGrid
  * @brief   Time span of the current step and lengths of up to two prior smooth steps.
@@ -59,7 +61,10 @@ struct InterpolationWeights {
 // Polynomial interpolation & truncation error
 [[nodiscard]] InterpolationWeights ComputeDenseOutputWeights(double target_time, const DenseTimeGrid &grid);
 void EvaluateDenseOutput(const InterpolationWeights &weights, const DensePoints &points, std::vector<double> &out);
-[[nodiscard]] double EstimateTruncationRatio(const std::vector<bool> &dynamic_node,
+[[nodiscard]] double WindingStartupFraction(const std::vector<DynamicQuantity> &quantities,
+                                            const std::vector<double> &initial,
+                                            const ConvergenceOptions &options);
+[[nodiscard]] double EstimateTruncationRatio(const std::vector<DynamicQuantity> &quantities,
                                              const DenseTimeGrid &grid,
                                              const DensePoints &x_points,
                                              IntegrationMethod method,

@@ -313,7 +313,7 @@ void CircuitCompiler::EmitStandaloneInductor(const PendingInductor &inductor) {
     }
     Device *dev = AddDevice(std::make_unique<InductorDevice>(MapNode(inductor.Spec.N1),
                                                              MapNode(inductor.Spec.N2),
-                                                             AllocateBranch(),
+                                                             AllocateInductorBranch(),
                                                              inductor.Spec.Inductance,
                                                              inductor.Spec.InitialCurrent,
                                                              has_ic));
@@ -333,7 +333,7 @@ void CircuitCompiler::EmitCoupledInductor(const std::vector<std::size_t> &compon
         }
         windings.push_back({.NodeA = MapNode(spec.N1),
                             .NodeB = MapNode(spec.N2),
-                            .Branch = AllocateBranch(),
+                            .Branch = AllocateInductorBranch(),
                             .InitialCurrent = spec.InitialCurrent,
                             .HasInitial = has_ic});
     }

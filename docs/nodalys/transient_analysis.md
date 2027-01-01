@@ -52,7 +52,7 @@ To advance from $t_n$ to $t_{n+1} = t_n + h$, `Nodalys` discretizes each time de
 
 > [!TIP]
 > **Trapezoidal Rule vs. BDF-2 / Gear-2:**
-> - The **Trapezoidal Rule** is lossless on the imaginary axis (mapping $j\omega$ onto the unit circle $|z|=1$), preserving amplitude in high-$`Q`$ LC oscillators, but very stiff modes ($\tau \ll h$) exhibit *trapezoidal ringing* ($z \to -1$): an inductor whose current is cut by a switch has its voltage flip between $+2LI/h$ and $-2LI/h$ on every step, for ever.
+> - The **Trapezoidal Rule** is lossless on the imaginary axis (mapping $j\omega$ onto the unit circle $|z|=1$), preserving amplitude in high-$`Q`$ LC oscillators, but very stiff modes ($\tau \ll h$) exhibit *trapezoidal ringing* ($z \to -1$): the inductor voltage can alternate between roughly $+2LI/h$ and $-2LI/h$ after a switch cuts its current at a fixed step.
 > - **BDF-2 / Gear-2** is **L-stable** ($\lim_{h/\tau \to \infty} z = 0$), so it suppresses numerical ringing in stiff switching circuits, at the cost of numerical damping of a lightly damped resonance: with 20 steps per period the principal root has modulus $0.99805$, which leaves 70 % of the amplitude after nine periods.
 > - **When Nodalys uses Gear-2:** only when asked. The netlist parser reads `.options method=gear` (and `method=trap` or `method=trapezoidal`, wherever the line stands relative to `.tran`) into every transient it parses. In `imcsim`, the Nodalys backend selects `GEAR2` when `Circuit::HasFuse() || Circuit::HasThyristor()` and the solver Integration setting is Default. Picking Gear asks for Gear-2 on any circuit, and picking Trapezoidal keeps the trapezoidal rule.
 
@@ -70,6 +70,15 @@ For variable-step BDF-2, the error of the derivative of the parabola at $t_{n+1}
 ```
 
 which is $`\tfrac{2}{9} h^3 |y^{(3)}|`$ at a constant step. Both are $`\mathcal{O}(h^3)`$, so step scaling follows $h_{\text{new}} = h \cdot \text{ratio}^{-1/3}$, bounded above by `TransientConfig::MaxStep` (defaulting to `TimeStep` when non-positive, further clamped by `FindMaxDeviceStep`). If Newton-Raphson fails to converge, `Nodalys` restores device states (`RejectDeviceStep`), cuts $h \leftarrow h/10$, and retries down to $10^{-15}\text{ s}$.
+
+The compiler marks capacitor-related voltages and inductor winding currents for LTE control. Each estimate is divided
+by the sum of its relative allowance and the absolute tolerance for its quantity, `VoltageAbsTol` for voltages and
+`CurrentAbsTol` for currents, with the existing LTE tolerance multiplier. The largest ratio guides the next step.
+For inductive circuits the initial step fraction is the square root of the larger of `RelTol` and
+`CurrentAbsTol` divided by the largest absolute initial winding current. If all windings start at zero, the
+reference current is 1 A. This lets absolute-only tolerances avoid a numerically ill-conditioned first step.
+The fraction cannot exceed one. Backward Euler's first-step
+local error is quadratic, and the divided difference needs two accepted steps before it can estimate the error.
 
 ### 1.4 Breakpoints, Exact Event Root Finding, and Cubic Dense Output
 - **Waveform & State-Dependent Breakpoints:** sources report upcoming corners via `NextBreakpoint` (edges of `PULSE`/clock, `PWL` vertices, `EXP`/`AM` delays), and stateful devices (such as [`fuse_device.md`](./fuse_device.md) and [`thyristor_device.md`](./thyristor_device.md)) predict threshold instants dynamically and report missed crossings (`FindMissedBreakpoint`). Each corner is landed on, recorded, and left with Backward Euler and a fresh history.
@@ -130,7 +139,12 @@ The transient starts from one of two solves at $t = 0$, as in SPICE:
 
 ### 2.2 Order of Accuracy and Damping of the Two Methods ([`transient_analysis_tests.cpp`](../../nodalys/tests/analyses/transient_analysis_tests.cpp))
 
-With the step held at the output step, halving it divides the error of the RC discharge ($\tau = 1\text{ ms}$, steps of 100 and 50 $`\mu`$s, error at 2 ms) by 3.87 with the trapezoidal rule and 4.22 with Gear-2, as a second-order method does. On a lossless LC ($L = 1\text{ mH}$, $`C = 1\,\mu\text{F}`$, 20 steps per period), the trapezoidal rule keeps the amplitude of the ninth period at 0.95 and more (the samples at worst reach $\cos 18^\circ$ of the peak), where Gear-2 leaves 0.70, as its root of modulus $0.99805$ predicts. With a switch of $1\text{ G}\Omega$ cutting a 1 A inductor current ($L = 1\text{ mH}$, $`h = 1\,\mu`$s), the inductor voltage keeps flipping near $\pm 260\text{ V}$ for ever with the trapezoidal rule (twice that, and $\pm 2000\text{ V}$, before a switch that flips restarts Backward Euler), and falls to zero within two steps with Gear-2.
+With the step held at the output step, halving it divides the error of the RC discharge by about four for both
+methods. On a lossless LC ($L = 1\text{ mH}$, $`C = 1\,\mu\text{F}`$), the trapezoidal rule preserves the amplitude.
+Gear-2 damps it, leaving about 70 % after nine periods with a step of one twentieth of a period. The adaptive default
+takes smaller steps and damps it less. With a switch of $1\text{ G}\Omega$ cutting a 1 A inductor current
+($L = 1\text{ mH}$, $`h_{\max} = 1\,\mu`$s), both methods settle the inductor voltage below 1 mV after the switching
+transient.
 
 ---
 

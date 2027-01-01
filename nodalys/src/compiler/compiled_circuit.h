@@ -21,6 +21,16 @@ namespace Nodalys {
 using DevicesByName = std::map<std::string, Device *, CaseInsensitiveLess>;
 
 /**
+ * @enum   DynamicQuantity
+ * @brief  Absolute tolerance scale for transient error control, independent of MNA row allocation.
+ */
+enum class DynamicQuantity : unsigned char {
+    NONE,
+    VOLTAGE,
+    CURRENT
+};
+
+/**
  * @struct  CurrentContribution
  * @brief   One device terminal whose entering current adds to a reported component current.
  */
@@ -67,7 +77,7 @@ struct CompiledCircuit {
     int CircuitNodeCount = 0;
     std::vector<CurrentRef> Currents;
     std::vector<NoiseGroup> NoiseGroups;
-    std::vector<bool> DynamicNode;
+    std::vector<DynamicQuantity> DynamicUnknowns;
     DevicesByName SourcesByName;
     DevicesByName ElementsByName;
     std::vector<CircuitPort> Ports;

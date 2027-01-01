@@ -5,6 +5,7 @@
  */
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
@@ -121,6 +122,40 @@ TEST_CASE("Two-winding mutual inductance matches AddTransformer across AC and tr
     for (std::size_t idx = 0; idx < xfmr_tran->Times.size(); ++idx) {
         CHECK_THAT(mutual_tran->NodeVoltages[2][idx], WithinAbs(xfmr_tran->NodeVoltages[2][idx], 1e-9));
     }
+}
+
+TEST_CASE("Coupled winding currents follow both decay modes with either polarity", "[nodalys][mutual]") {
+    constexpr double RESISTANCE = 10.0;
+    constexpr double INDUCTANCE = 10e-3;
+    constexpr double STOP_TIME = 2e-3;
+    constexpr double MAX_STEP = 0.5e-3;
+    const double coupling = GENERATE(-0.5, 0.5);
+    const Nodalys::IntegrationMethod method =
+        GENERATE(Nodalys::IntegrationMethod::TRAPEZOIDAL, Nodalys::IntegrationMethod::GEAR2);
+    Nodalys::CircuitBuilder builder;
+    builder.AddResistor("R1", 1, 0, RESISTANCE);
+    builder.AddResistor("R2", 2, 0, RESISTANCE);
+    builder.AddInductor("L1", 1, 0, INDUCTANCE, 1.0);
+    builder.AddInductor("L2", 2, 0, INDUCTANCE, 0.0);
+    builder.AddMutualInductance("K1", "L1", "L2", coupling);
+    const auto circuit = builder.Build();
+    REQUIRE(circuit.has_value());
+
+    const auto result = Nodalys::ComputeTransient(*circuit,
+                                                  {.StopTime = STOP_TIME,
+                                                   .TimeStep = MAX_STEP,
+                                                   .MaxStep = MAX_STEP,
+                                                   .UseInitialConditions = true,
+                                                   .Method = method},
+                                                  true,
+                                                  {},
+                                                  {.RelTol = 1e-8});
+    REQUIRE(result.has_value());
+    // The sum and difference currents see L + M and L - M with the same resistance
+    const double sum_current = std::exp(-STOP_TIME * RESISTANCE / (INDUCTANCE * (1.0 + coupling)));
+    const double difference_current = std::exp(-STOP_TIME * RESISTANCE / (INDUCTANCE * (1.0 - coupling)));
+    CHECK_THAT(TransientCurrent(*result, "L1").back(), WithinAbs((sum_current + difference_current) / 2.0, 5e-6));
+    CHECK_THAT(TransientCurrent(*result, "L2").back(), WithinAbs((sum_current - difference_current) / 2.0, 5e-6));
 }
 
 TEST_CASE("Negative coupling inverts secondary polarity and phase by 180 degrees", "[nodalys][mutual]") {

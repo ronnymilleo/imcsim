@@ -39,7 +39,7 @@ std::expected<CompiledCircuit, std::string> CircuitCompiler::Compile(CircuitDesc
     const int circuit_node_count = std::max(total_top_nodes, 1);
     const int top_node_unknowns = std::max(0, circuit_node_count - 1);
     m_IsNodeUnknown.assign(static_cast<std::size_t>(top_node_unknowns), true);
-    m_DynamicUnknown.assign(static_cast<std::size_t>(top_node_unknowns), false);
+    m_Compiled.DynamicUnknowns.resize(m_IsNodeUnknown.size(), DynamicQuantity::NONE);
 
     m_Compiled.Thermal = description.Thermal;
     m_Compiled.Ports = std::move(description.Ports);
@@ -62,7 +62,6 @@ std::expected<CompiledCircuit, std::string> CircuitCompiler::Compile(CircuitDesc
     m_Compiled.CircuitNodeCount = circuit_node_count;
     m_Compiled.CompiledNodeCount = static_cast<int>(std::ranges::count(m_IsNodeUnknown, true)) + 1;
     m_Compiled.System = std::make_unique<MnaSystem>(std::move(m_IsNodeUnknown));
-    m_Compiled.DynamicNode = std::move(m_DynamicUnknown);
     for (const auto &device : m_Compiled.Devices) {
         device->SetTemperature(m_Compiled.Thermal);
     }
@@ -85,7 +84,7 @@ int CircuitCompiler::MapNode(const NodeId node) const {
 int CircuitCompiler::AllocateInternalNode() {
     const int index = static_cast<int>(m_IsNodeUnknown.size());
     m_IsNodeUnknown.push_back(true);
-    m_DynamicUnknown.push_back(false);
+    m_Compiled.DynamicUnknowns.push_back(DynamicQuantity::NONE);
     return index;
 }
 
@@ -96,17 +95,27 @@ int CircuitCompiler::AllocateInternalNode() {
 int CircuitCompiler::AllocateBranch() {
     const int index = static_cast<int>(m_IsNodeUnknown.size());
     m_IsNodeUnknown.push_back(false);
-    m_DynamicUnknown.push_back(false);
+    m_Compiled.DynamicUnknowns.push_back(DynamicQuantity::NONE);
     return index;
 }
 
 /**
- * @brief   Marks an unknown as connected to a dynamic energy-storage element for transient LTE monitoring.
+ * @brief   Allocates a winding current monitored by the transient solver in amperes.
+ * @return  Zero-based branch index.
+ */
+int CircuitCompiler::AllocateInductorBranch() {
+    const int branch = AllocateBranch();
+    m_Compiled.DynamicUnknowns.back() = DynamicQuantity::CURRENT;
+    return branch;
+}
+
+/**
+ * @brief   Monitors an unknown on the voltage scale, including Laplace states allocated as branches.
  * @param[in] unknown  Zero-based MNA unknown index (negative indices are ignored).
  */
 void CircuitCompiler::MarkDynamic(const int unknown) {
-    if (unknown >= 0 && static_cast<std::size_t>(unknown) < m_DynamicUnknown.size()) {
-        m_DynamicUnknown[static_cast<std::size_t>(unknown)] = true;
+    if (unknown >= 0 && static_cast<std::size_t>(unknown) < m_Compiled.DynamicUnknowns.size()) {
+        m_Compiled.DynamicUnknowns[static_cast<std::size_t>(unknown)] = DynamicQuantity::VOLTAGE;
     }
 }
 
