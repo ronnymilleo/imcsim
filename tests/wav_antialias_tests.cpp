@@ -207,11 +207,60 @@ std::vector<double> ConvolveSameLength(const std::span<const double> signal, con
     return *convolved;
 }
 
+/**
+ * @brief   Point-samples the linear interpolant on a finer grid and filters before audio-rate decimation.
+ * @details The FIR has the same width in seconds and cutoff at each grid rate, so doubling the factor
+ *          checks convergence of the reference as the first sampling rate increases.
+ */
+std::vector<double> ResampleLinearReference(const Trace &trace,
+                                            const double from_time,
+                                            const std::size_t sample_count,
+                                            const int grid_factor) {
+    const auto factor = static_cast<std::size_t>(grid_factor);
+    const std::size_t tap_count =
+        (Core::ANTI_ALIAS_FIR_TAPS - 1) * factor / static_cast<std::size_t>(Core::ANTI_ALIAS_OVERSAMPLE_FACTOR) + 1;
+    const std::vector<double> taps =
+        Core::BuildAntiAliasFilterTaps(tap_count, Core::ANTI_ALIAS_CUTOFF_RATIO, grid_factor);
+    const std::size_t grid_count = (sample_count - 1) * factor + tap_count;
+    const double rate_hz = static_cast<double>(RATE_44K) * grid_factor;
+    const double half = static_cast<double>((tap_count - 1) / 2);
+    std::vector<double> samples(grid_count);
+    std::size_t segment = 0;
+    for (std::size_t index = 0; index < grid_count; ++index) {
+        const double time = from_time + (static_cast<double>(index) - half) / rate_hz;
+        while (segment + 2 < trace.Times.size() && trace.Times[segment + 1] < time) {
+            ++segment;
+        }
+        samples[index] =
+            Core::EvaluateTraceSegment(trace.Times, trace.Values, {}, segment, time, Core::WavInterpolation::LINEAR);
+    }
+    std::vector<double> output(sample_count);
+    for (std::size_t index = 0; index < sample_count; ++index) {
+        for (std::size_t tap = 0; tap < tap_count; ++tap) {
+            output[index] += taps[tap] * samples[index * factor + tap];
+        }
+    }
+    return output;
+}
+
+Core::WavExportOptions FixedScaleAntiAliasOptions(const int rate_hz, const Core::WavInterpolation interpolation) {
+    return {
+        .SampleRateHz = rate_hz,
+        .BitDepth = Core::WavBitDepth::FLOAT_32,
+        .Interpolation = interpolation,
+        .RemoveDcOffset = false,
+        .AntiAliasFilter = true,
+        .ScalingMode = Core::WavScalingMode::FIXED_FULL_SCALE,
+        .FullScaleVoltage = 1.0,
+    };
+}
+
 std::size_t ExpectedScratchBytes(const std::size_t sample_count) {
     const std::size_t max_chunk_out = std::min(sample_count, Core::ANTI_ALIAS_CHUNK_OUTPUT_SAMPLES);
+    const std::size_t tap_count = Core::ANTI_ALIAS_FIR_TAPS + Core::ANTI_ALIAS_SPLINE_COMPENSATION_EXTRA_TAPS;
     const std::size_t chunk_os_samples =
-        (max_chunk_out - 1) * static_cast<std::size_t>(Core::ANTI_ALIAS_OVERSAMPLE_FACTOR) + Core::ANTI_ALIAS_FIR_TAPS;
-    return (chunk_os_samples + Core::ANTI_ALIAS_FIR_TAPS) * sizeof(double);
+        (max_chunk_out - 1) * static_cast<std::size_t>(Core::ANTI_ALIAS_OVERSAMPLE_FACTOR) + tap_count;
+    return (chunk_os_samples + 2 * Core::ANTI_ALIAS_SPLINE_PADDING + tap_count) * sizeof(double);
 }
 
 } // namespace
@@ -347,6 +396,127 @@ TEST_CASE("Anti-alias filter rejects 35 kHz folded tone by over 100 dB on jitter
         CHECK(std::abs(pass_gain_db) < 0.05);
         CHECK(direct_fold_dbc > -10.0);
         CHECK(filtered_fold_dbc < -100.0);
+    }
+}
+
+TEST_CASE("A 350 kHz trace stays near the high-rate reference instead of folding before FIR decimation",
+          "[wav_antialias]") {
+    constexpr double START_S = 0.005;
+    constexpr double END_S = 0.105;
+    constexpr std::size_t INTERIOR_SAMPLES = 4410;
+    constexpr double HIGH_HZ = 350'000.0;
+    constexpr double FOLD_HZ = 2'800.0;
+    const Trace trace = MakeAnalyticTrace(0.110, 0.5e-6, false, HIGH_HZ, 1.0);
+
+    const std::vector<double> legacy =
+        ResampleLinearReference(trace, START_S, INTERIOR_SAMPLES, Core::ANTI_ALIAS_OVERSAMPLE_FACTOR);
+    CHECK(MeasureToneAmplitude(legacy, 0, INTERIOR_SAMPLES, RATE_44K, FOLD_HZ) == Approx(0.90322).margin(1e-5));
+
+    const std::vector<double> reference = ResampleLinearReference(trace, START_S, INTERIOR_SAMPLES, 128);
+    const std::vector<double> finer_reference = ResampleLinearReference(trace, START_S, INTERIOR_SAMPLES, 256);
+    const auto fold = [](const std::span<const double> samples) {
+        return MeasureTonePhasor(samples, 0, INTERIOR_SAMPLES, RATE_44K, FOLD_HZ);
+    };
+    const std::complex<double> reference_fold = fold(finer_reference);
+    // A microvolt per volt peak leaves margin over reference-grid error while testing 120 dB of rejection
+    constexpr double MAX_FOLD_V = 1e-6;
+    CHECK(std::abs(reference_fold) < MAX_FOLD_V);
+    CHECK(std::abs(reference_fold - fold(reference)) < MAX_FOLD_V);
+
+    const Core::WavExportOptions options = FixedScaleAntiAliasOptions(RATE_44K, Core::WavInterpolation::LINEAR);
+    const auto audio = Core::ResampleTraceToAudio(trace.Times, trace.Values, START_S, END_S, options);
+    const auto wav = Core::ExportTraceToWav(trace.Times, trace.Values, START_S, END_S, options);
+    REQUIRE(audio.has_value());
+    REQUIRE(wav.has_value());
+    REQUIRE(audio->Samples.size() >= INTERIOR_SAMPLES);
+    CHECK(wav->SampleCount == audio->Samples.size());
+    CHECK(wav->RawPreIrPeak == audio->RawPreIrPeak);
+    const std::complex<double> corrected_fold = fold(ToDoubleVector(audio->Samples));
+    CAPTURE(std::abs(reference_fold), std::abs(corrected_fold));
+    CHECK(std::abs(corrected_fold) < MAX_FOLD_V);
+    CHECK(std::abs(corrected_fold - reference_fold) < MAX_FOLD_V);
+}
+
+TEST_CASE("Continuous prefiltering rejects grid images with jittered and uniform knots at both WAV rates",
+          "[wav_antialias]") {
+    constexpr double START_S = 0.01;
+    constexpr double END_S = 0.03;
+    // The spline alone gives about -104 dB at a 15.6 kHz offset below the 352.8 kHz grid rate
+    constexpr double MAX_FOLD_V = 2e-5;
+    for (const int rate_hz : {RATE_44K, RATE_48K}) {
+        const auto count = static_cast<std::size_t>(std::lround((END_S - START_S) * rate_hz));
+        const double grid_hz = static_cast<double>(rate_hz) * Core::ANTI_ALIAS_OVERSAMPLE_FACTOR;
+        for (const double high_hz : {grid_hz / 2 - 100.0,
+                                     grid_hz - 15'600.0,
+                                     grid_hz - 2'800.0,
+                                     grid_hz - 100.0,
+                                     grid_hz + 100.0,
+                                     grid_hz + 2'800.0,
+                                     grid_hz + 15'600.0,
+                                     590'000.0,
+                                     600'000.0}) {
+            const double fold_hz = std::abs(std::remainder(high_hz, static_cast<double>(rate_hz)));
+            for (const bool is_jittered : {false, true}) {
+                const Trace trace = MakeAnalyticTrace(0.04, 0.20e-6, is_jittered, high_hz, 1.0);
+                for (const auto interpolation : {Core::WavInterpolation::LINEAR, Core::WavInterpolation::CUBIC}) {
+                    const Core::WavExportOptions options = FixedScaleAntiAliasOptions(rate_hz, interpolation);
+                    const auto audio = Core::ResampleTraceToAudio(trace.Times, trace.Values, START_S, END_S, options);
+                    CAPTURE(rate_hz, high_hz, fold_hz, is_jittered, interpolation);
+                    REQUIRE(audio.has_value());
+                    REQUIRE(audio->Samples.size() >= count);
+                    const double fold_v =
+                        MeasureToneAmplitude(ToDoubleVector(audio->Samples), 0, count, rate_hz, fold_hz);
+                    CHECK(fold_v < MAX_FOLD_V);
+                }
+            }
+        }
+    }
+}
+
+TEST_CASE("An audible alias already present in undersampled solver knots passes through the audio filter",
+          "[wav_antialias]") {
+    constexpr double SOURCE_RATE_HZ = 348'000.0;
+    constexpr double TRUE_TONE_HZ = 350'000.0;
+    constexpr double SOLVER_ALIAS_HZ = TRUE_TONE_HZ - SOURCE_RATE_HZ;
+    constexpr double FROM_S = 0.01;
+    constexpr double TO_S = 0.03;
+    constexpr std::size_t COUNT = 882;
+
+    const Trace trace = MakeAnalyticTrace(0.04, 1.0 / SOURCE_RATE_HZ, false, TRUE_TONE_HZ, 1.0);
+    const Core::WavExportOptions options = FixedScaleAntiAliasOptions(RATE_44K, Core::WavInterpolation::LINEAR);
+    const auto audio = Core::ResampleTraceToAudio(trace.Times, trace.Values, FROM_S, TO_S, options);
+    REQUIRE(audio.has_value());
+    CHECK(MeasureToneAmplitude(ToDoubleVector(audio->Samples), 0, COUNT, RATE_44K, SOLVER_ALIAS_HZ) > 0.99);
+}
+
+TEST_CASE("Short selections crossing a chunk seam use the same filter context as a full render", "[wav_antialias]") {
+    constexpr std::size_t SEAM = Core::ANTI_ALIAS_CHUNK_OUTPUT_SAMPLES;
+    constexpr std::size_t START_INDEX = SEAM - 4;
+    constexpr std::size_t END_INDEX = SEAM + 4;
+    constexpr double CLIP_END_S = 0.105;
+    constexpr double TRACE_END_S = 0.110;
+    constexpr double ORIGIN_S = 100'000.0;
+    Trace trace = MakeAnalyticTrace(TRACE_END_S, 0.5e-6, true, 7'000.0, 0.5, 381'200.0, 0.5);
+    for (double &time : trace.Times) {
+        time += ORIGIN_S;
+    }
+    for (const auto interpolation : {Core::WavInterpolation::LINEAR, Core::WavInterpolation::CUBIC}) {
+        const Core::WavExportOptions options = FixedScaleAntiAliasOptions(RATE_48K, interpolation);
+        const auto full =
+            Core::ResampleTraceToAudio(trace.Times, trace.Values, ORIGIN_S, ORIGIN_S + CLIP_END_S, options);
+        const auto short_clip = Core::ResampleTraceToAudio(trace.Times,
+                                                           trace.Values,
+                                                           ORIGIN_S + static_cast<double>(START_INDEX) / RATE_48K,
+                                                           ORIGIN_S + static_cast<double>(END_INDEX) / RATE_48K,
+                                                           options);
+        REQUIRE(full.has_value());
+        REQUIRE(short_clip.has_value());
+        // The absolute selection boundary can round by half an ulp at this origin
+        CHECK(short_clip->Samples.size() >= END_INDEX - START_INDEX);
+        REQUIRE(full->Samples.size() >= START_INDEX + short_clip->Samples.size());
+        for (std::size_t index = 0; index < short_clip->Samples.size(); ++index) {
+            CHECK(short_clip->Samples[index] == Approx(full->Samples[START_INDEX + index]).margin(3e-7));
+        }
     }
 }
 

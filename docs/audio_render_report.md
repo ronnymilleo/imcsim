@@ -46,9 +46,9 @@ When comparing two audio exports (for example, **fixed full-scale** vs **peak-no
 The `export_settings.anti_alias_filter` boolean records whether the opt-in decimation filter was enabled during resampling:
 
 - **`false` (default):** Legacy direct uniform resampling, kept bit-for-bit identical to prior exports.
-- **`true`:** Oversamples `8x` in bounded chunks (`4096` output samples per chunk, constant `260 KiB` scratch memory including filter taps), applies a symmetric 257-tap 4-term Blackman-Harris windowed-sinc low-pass FIR (`fc = 0.374 * fs_out`, `~16.5 kHz` at `44.1 kHz` and `~18.0 kHz` at `48 kHz`), and decimates with zero group-delay shift.
+- **`true`:** Prefilters the selected linear or cubic interpolant before sampling it on an 8x grid. The cubic B-spline prefilter has a sinc^4 amplitude response with zeros at each nonzero multiple of the grid rate. A symmetric Blackman-Harris FIR with passband compensation then limits the audio bandwidth (cutoff at 0.374 times the output rate) and decimates without shifting the output timestamps. The filter uses about 260 KiB of scratch space in chunks of up to 4096 output samples.
 
-Measured on a converged `1.25 us` antiparallel `1N4148` clipper (`3.5 kHz`, `2.5 V` peak, `44.1 kHz` output) with the bundled CC0 4x12 British cabinet IR, enabling `anti_alias_filter` suppresses `H11` (`5.6 kHz` fold) from `-41.0 dBc` to `-171.5 dBc` and `H13` (`1.4 kHz` fold) from `-43.4 dBc` to `-178.5 dBc` (and rejects a jittered `7 kHz + 35 kHz` probe's `9.1 kHz` fold to `-139.6 dBc` with `< 0.02 dB` passband error). In a Debug build at `44.1 kHz`, filtering takes `~51 ms` for a `1 s` clip and `~257 ms` for a `5 s` clip with constant `260 KiB` scratch memory.
+The option uses the same resampling path as **Listen**. It suppresses folds introduced by audio conversion. Any audible components already present in the transient knots because of solver undersampling will still pass through the filter.
 
 ## What Cannot Be Inferred from a WAV File Alone
 

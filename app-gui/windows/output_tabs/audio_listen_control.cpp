@@ -179,7 +179,7 @@ bool AudioListenControl::IsPlaying() const {
 }
 
 /**
- * @brief   Reports whether the opt-in 8x oversampled FIR anti-alias filter is enabled for audition playback.
+ * @brief   Reports whether the opt-in anti-alias filter is enabled for audition playback.
  * @return  True when anti-alias filtering is enabled.
  */
 bool AudioListenControl::IsAntiAliasFilterEnabled() const {
@@ -300,8 +300,7 @@ void AudioListenControl::DrawStatusText() const {
 
 bool AudioListenControl::DrawAntiAliasCheckbox() {
     const bool changed = ImGui::Checkbox("Anti-alias##audio_anti_alias", &m_AntiAliasFilter);
-    ImGui::SetItemTooltip("Oversample 8x and apply a 257-tap Blackman-Harris FIR low-pass filter before decimating "
-                          "to suppress folded high-frequency harmonics");
+    ImGui::SetItemTooltip("Filter high-frequency content before resampling the trace for playback");
     return changed;
 }
 

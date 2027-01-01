@@ -201,8 +201,7 @@ void WavExportControl::DrawAudioOptions(const CabinetIrState &cabinet_ir) {
     changed |= DrawOptionCombo("Interpolation", m_Options.Interpolation, INTERPOLATIONS, GetInterpolationLabel);
     changed |= ImGui::Checkbox("Remove DC offset", &m_Options.RemoveDcOffset);
     changed |= ImGui::Checkbox("Anti-alias filter (8x)", &m_Options.AntiAliasFilter);
-    ImGui::SetItemTooltip("Oversample 8x and apply a 257-tap Blackman-Harris FIR low-pass filter before decimating "
-                          "to suppress folded high-frequency harmonics");
+    ImGui::SetItemTooltip("Filter high-frequency content before resampling the trace for the WAV file");
 
     const bool has_ir = cabinet_ir.HasIr();
     bool apply_ir = has_ir && m_ApplyIr;
