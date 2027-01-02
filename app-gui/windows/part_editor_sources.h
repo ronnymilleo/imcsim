@@ -43,7 +43,7 @@ struct SourceFields {
     std::string PWLText; ///< The "time value" points of a PWL source being typed, as long as the user wants them.
     ValueField WavPeak;  ///< Full-scale amplitude used for WAV imports and built-in PWL presets.
     double WavPeakValue = 1.0;
-    Core::WavReconstruction WavReconstructionMode = Core::WavReconstruction::LINEAR;
+    Core::WavReconstruction PendingWavReconstruction = Core::WavReconstruction::LINEAR;
     FileDialog PWLImportDialog;
     ImportKind PendingImportKind = ImportKind::CSV;
     std::optional<std::size_t> PendingImportSelection;

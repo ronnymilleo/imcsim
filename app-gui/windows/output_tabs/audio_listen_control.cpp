@@ -141,7 +141,9 @@ void AudioListenControl::Draw(const Core::Transient &transient,
     ImGui::SameLine();
     DrawStatusText();
 
-    const bool anti_alias_changed = DrawAntiAliasCheckbox();
+    DrawAntiAliasCheckbox(schematic);
+    const bool is_output_anti_aliased = schematic.GetSimulationSettings().AudioQuality.IsOutputAntiAliased;
+    const bool anti_alias_changed = is_output_anti_aliased != m_IsPlayingAntiAliased;
     ImGui::SameLine();
     const bool ir_changed = DrawIrControls(schematic);
 
@@ -150,14 +152,26 @@ void AudioListenControl::Draw(const Core::Transient &transient,
             Stop();
         } else if (!is_disabled) {
             const PlotSpan span = ResolveWavSpan(transient, measured_span, m_IsWholeRun);
-            StartTrace(transient, traces[m_SelectedTrace], span, transient_version, transient_data_version, playback);
+            StartTrace(transient,
+                       traces[m_SelectedTrace],
+                       is_output_anti_aliased,
+                       span,
+                       transient_version,
+                       transient_data_version,
+                       playback);
         }
         return;
     }
 
     if (m_Player.IsPlaying() && (trace_changed || span_changed || anti_alias_changed || ir_changed) && !is_disabled) {
         const PlotSpan span = ResolveWavSpan(transient, measured_span, m_IsWholeRun);
-        StartTrace(transient, traces[m_SelectedTrace], span, transient_version, transient_data_version, playback);
+        StartTrace(transient,
+                   traces[m_SelectedTrace],
+                   is_output_anti_aliased,
+                   span,
+                   transient_version,
+                   transient_data_version,
+                   playback);
     }
 }
 
@@ -176,14 +190,6 @@ void AudioListenControl::Stop() {
  */
 bool AudioListenControl::IsPlaying() const {
     return m_Player.IsPlaying();
-}
-
-/**
- * @brief   Reports whether the opt-in anti-alias filter is enabled for audition playback.
- * @return  True when anti-alias filtering is enabled.
- */
-bool AudioListenControl::IsAntiAliasFilterEnabled() const {
-    return m_AntiAliasFilter;
 }
 
 /**
@@ -298,10 +304,15 @@ void AudioListenControl::DrawStatusText() const {
     }
 }
 
-bool AudioListenControl::DrawAntiAliasCheckbox() {
-    const bool changed = ImGui::Checkbox("Anti-alias##audio_anti_alias", &m_AntiAliasFilter);
-    ImGui::SetItemTooltip("Filter high-frequency content before resampling the trace for playback");
-    return changed;
+void AudioListenControl::DrawAntiAliasCheckbox(Schematic &schematic) {
+    bool is_enabled = schematic.GetSimulationSettings().AudioQuality.IsOutputAntiAliased;
+    if (ImGui::Checkbox("Anti-alias##audio_anti_alias", &is_enabled)) {
+        SimulationSettings settings = schematic.GetSimulationSettings();
+        settings.AudioQuality.IsOutputAntiAliased = is_enabled;
+        schematic.SetSimulationSettings(settings);
+    }
+    ImGui::SetItemTooltip("Filter before resampling the trace for playback at 44.1 kHz. "
+                          "This is also the starting setting for WAV export.");
 }
 
 bool AudioListenControl::DrawIrControls(const Schematic &schematic) {
@@ -371,19 +382,12 @@ bool AudioListenControl::DrawIrControls(const Schematic &schematic) {
 
 void AudioListenControl::StartTrace(const Core::Transient &transient,
                                     const WavTraceRef &trace,
+                                    const bool is_output_anti_aliased,
                                     const PlotSpan span,
                                     const std::size_t transient_version,
                                     const std::size_t transient_data_version,
                                     TransientPlayback &playback) {
-    const Core::WavExportOptions options{
-        .SampleRateHz = AUDIO_SAMPLE_RATE_HZ,
-        .BitDepth = Core::WavBitDepth::FLOAT_32,
-        .Interpolation = Core::WavInterpolation::LINEAR,
-        .RemoveDcOffset = true,
-        .AntiAliasFilter = m_AntiAliasFilter,
-        .ScalingMode = Core::WavScalingMode::PEAK_NORMALIZE,
-        .TargetHeadroomDb = AUDIO_TARGET_HEADROOM_DB,
-    };
+    const Core::WavExportOptions options = BuildListenOptions(is_output_anti_aliased);
     auto buffer = Core::ResampleTraceToAudio(transient.Times,
                                              *trace.Values,
                                              span.From,
@@ -406,10 +410,28 @@ void AudioListenControl::StartTrace(const Core::Transient &transient,
     }
 
     m_Error.clear();
+    m_IsPlayingAntiAliased = options.AntiAliasFilter;
     m_PlayingTransientVersion = transient_version;
     m_PlayingDataVersion = transient_data_version;
     playback.Playing = false;
     playback.Time = span.From;
+}
+
+/**
+ * @brief   Builds the actual resampling options for transient audition.
+ * @param[in] is_output_anti_aliased  Whether to filter before resampling.
+ * @return  Listen options, with peak normalization and a 44.1 kHz output rate.
+ */
+Core::WavExportOptions BuildListenOptions(const bool is_output_anti_aliased) {
+    return {
+        .SampleRateHz = AUDIO_SAMPLE_RATE_HZ,
+        .BitDepth = Core::WavBitDepth::FLOAT_32,
+        .Interpolation = Core::WavInterpolation::LINEAR,
+        .RemoveDcOffset = true,
+        .AntiAliasFilter = is_output_anti_aliased,
+        .ScalingMode = Core::WavScalingMode::PEAK_NORMALIZE,
+        .TargetHeadroomDb = AUDIO_TARGET_HEADROOM_DB,
+    };
 }
 
 /**

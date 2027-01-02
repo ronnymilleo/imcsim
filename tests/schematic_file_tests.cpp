@@ -26,6 +26,8 @@
 #include "circuit/components/voltage_source.h"
 #include "schematic/element_factory.h"
 #include "schematic/schematic_file.h"
+
+#include "schematic/audio_quality_presets.h"
 #include "schematic_loading.h"
 #include "test_printers.h"
 #include <catch2/catch_test_macros.hpp>
@@ -1754,4 +1756,42 @@ TEST_CASE("Invalid fidelity values in a file skip the element with a warning", "
     CHECK(loaded.Elements[0]->GetComponent().GetName() == "D3");
     CHECK(loaded.Elements[0]->GetComponent().GetFidelity() == Core::ComponentFidelity::REAL);
     CHECK(loaded.Warnings.size() == 2);
+}
+
+TEST_CASE("Changing the audio quality preset preserves all embedded high-rate PWL samples", "[schematic_file][audio]") {
+    const std::vector<Core::PWLPoint> points = {{0.0, 0.0}, {1.0 / 192'000.0, 0.125}, {2.0 / 192'000.0, -0.375}};
+    auto element = GUI::CreateElement(Core::ComponentType::VOLTAGE_SOURCE, {0, 0}, GUI::Rotation::R0);
+    auto &source = static_cast<Core::Source &>(element->GetComponent());
+    source.SetName("Vin1");
+    source.SetSourceType(Core::Source::SourceType::PWL);
+    source.SetPWL({.Points = points});
+    std::vector<std::unique_ptr<GUI::UIElement>> elements;
+    elements.push_back(std::move(element));
+
+    GUI::SimulationSettings settings;
+    settings.Transient = {.StopTime = 0.25, .TimeStep = 3e-6, .Seed = 27};
+    const GUI::LoadedSchematic legacy = LoadOrFail(GUI::SaveSchematic(elements, {}, settings, {}));
+    CHECK(legacy.Warnings.empty());
+    CHECK(legacy.Settings == settings);
+    CHECK(GUI::FindAudioQualityPreset(legacy.Settings) == nullptr);
+
+    for (const GUI::AudioQualityPreset &preset : GUI::GetAudioQualityPresets()) {
+        GUI::ApplyAudioQualityPreset(settings, preset);
+        CHECK(settings.Transient.StopTime == 0.25);
+        CHECK(settings.Transient.Seed == 27);
+        CHECK(settings.Solver == legacy.Settings.Solver);
+        CHECK(settings.ACSweep == legacy.Settings.ACSweep);
+        const GUI::LoadedSchematic loaded = LoadOrFail(GUI::SaveSchematic(elements, {}, settings, {}));
+        CHECK(loaded.Warnings.empty());
+        REQUIRE(loaded.Elements.size() == 1);
+        const auto &reopened = static_cast<const Core::Source &>(loaded.Elements.front()->GetComponent());
+        const std::vector<Core::PWLPoint> &reopened_points = reopened.GetPWL().Points;
+        REQUIRE(reopened_points.size() == points.size());
+        for (std::size_t index = 0; index < points.size(); ++index) {
+            CHECK(reopened_points[index].Time == points[index].Time);
+            CHECK(reopened_points[index].Value == points[index].Value);
+        }
+        CHECK(loaded.Settings == settings);
+        CHECK(GUI::FindAudioQualityPreset(loaded.Settings) == &preset);
+    }
 }

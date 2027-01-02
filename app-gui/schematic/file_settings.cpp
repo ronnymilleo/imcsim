@@ -250,6 +250,12 @@ nlohmann::json WriteTransientSettings(const SimulationSettings &settings) {
     WriteParameters(TRANSIENT_KEYS, settings.Transient, object);
     object["live_seconds"] = settings.LiveSeconds;
     object["seed"] = settings.Transient.Seed;
+    if (settings.AudioQuality.IsInputBandLimited) {
+        object["audio_input_band_limited"] = true;
+    }
+    if (settings.AudioQuality.IsOutputAntiAliased) {
+        object["audio_output_anti_aliased"] = true;
+    }
     return object;
 }
 
@@ -279,7 +285,14 @@ std::expected<void, std::string> ReadTransientSettings(const nlohmann::json &obj
     if (*has_seed) {
         settings.Transient.Seed = static_cast<unsigned int>(seed);
     }
-    return {};
+    return FirstError({ReadOptionalBool(object,
+                                        "audio_input_band_limited",
+                                        settings.AudioQuality.IsInputBandLimited,
+                                        "have an audio input flag that is not true or false"),
+                       ReadOptionalBool(object,
+                                        "audio_output_anti_aliased",
+                                        settings.AudioQuality.IsOutputAntiAliased,
+                                        "have an audio output flag that is not true or false")});
 }
 
 // AC sweep

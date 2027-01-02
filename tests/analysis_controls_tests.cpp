@@ -11,6 +11,7 @@
 #include "circuit/components/resistor.h"
 #include "circuit/components/source.h"
 #include "circuit/components/subcircuit_pin.h"
+#include "schematic/audio_quality_presets.h"
 #include "schematic/examples.h"
 #include "schematic/live_input.h"
 #include "schematic/schematic.h"
@@ -1319,4 +1320,27 @@ TEST_CASE("AnalysisControls exposes and clamps the live speed multiplier across 
     controls.DiscardLive();
     REQUIRE(UpdateUntil(controls, [&] { return !controls.GetRunningAnalysis(); }));
     CHECK(controls.GetSpeedMultiplier() == 5.0);
+}
+
+TEST_CASE("Transient runs store the applied audio preset step and a later manual override",
+          "[analysis_controls][audio]") {
+    GUI::Schematic schematic;
+    GUI::ResultStore results;
+    schematic.SetListener(&results);
+    OpenRCFilter(schematic);
+    GUI::AnalysisControls controls(schematic, results);
+
+    GUI::SimulationSettings settings = schematic.GetSimulationSettings();
+    settings.Selected = GUI::Analysis::TRANSIENT;
+    settings.Transient.StopTime = 1e-3;
+    GUI::ApplyAudioQualityPreset(settings, GUI::GetAudioQualityPresets().front());
+    for (const double step : {settings.Transient.TimeStep, 3e-6}) {
+        settings.Transient.TimeStep = step;
+        schematic.SetSimulationSettings(settings);
+        RunAndWait(controls);
+        REQUIRE(results.GetTransient().has_value());
+        REQUIRE(results.GetTransientSettings().has_value());
+        CHECK(results.GetTransientSettings()->TimeStep == step);
+        CHECK(results.GetTransientSettings()->StopTime == settings.Transient.StopTime);
+    }
 }

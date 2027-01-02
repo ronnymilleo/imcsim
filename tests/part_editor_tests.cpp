@@ -130,15 +130,17 @@ TEST_CASE("The PWL editor defaults to linear WAV reconstruction and keeps existi
     GUI::SourceFields fields;
     GUI::ValueField main_value;
     GUI::LoadSourceFields(fields, source);
-    REQUIRE(fields.WavReconstructionMode == Core::WavReconstruction::LINEAR);
+    REQUIRE_FALSE(schematic.GetSimulationSettings().AudioQuality.IsInputBandLimited);
     const std::string original_points = fields.PWLText;
     RunFrame(gui, [&] { GUI::DrawSource(source, fields, main_value, schematic); });
-    fields.WavReconstructionMode = Core::WavReconstruction::BAND_LIMITED_4X;
+    GUI::SimulationSettings settings = schematic.GetSimulationSettings();
+    settings.AudioQuality.IsInputBandLimited = true;
+    schematic.SetSimulationSettings(settings);
     RunFrame(gui, [&] { GUI::DrawSource(source, fields, main_value, schematic); });
-    CHECK(fields.WavReconstructionMode == Core::WavReconstruction::BAND_LIMITED_4X);
+    CHECK(schematic.GetSimulationSettings().AudioQuality.IsInputBandLimited);
     CHECK(Core::FormatPWLPoints(source.GetPWL().Points) == original_points);
     CHECK_FALSE(source.GetPWL().Provenance.has_value());
-    CHECK_FALSE(schematic.IsModified());
+    CHECK(schematic.IsModified());
 }
 
 TEST_CASE("PartEditor handles custom semiconductor models, library models, subcircuits, ports, and block parameters",

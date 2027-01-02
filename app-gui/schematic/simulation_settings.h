@@ -73,19 +73,6 @@ constexpr double MAX_LIVE_SECONDS = 60.0;
 constexpr double LIVE_RUN_LIMIT_SECONDS = 3600.0;
 
 /**
- * @struct  SimulationSettings
- * @brief   Which analysis Run starts, and how each one runs: transient times, AC range, DC sweep sources and
- *          ranges, the input source and output node of the noise, transfer function and pole-zero analyses, the output
- *          node of the sensitivity analysis and its AC input and range, the logic inputs of the truth table, and how
- *          long a live transient lasts, and the options of the solver.
- * @details The operating point has no settings. A sweep, noise or transfer function source that is empty, or that
- *          left the circuit, is replaced by a default when the analysis runs, so the stored name is never rewritten
- *          behind the user. The noise, transfer function, pole-zero and sensitivity outputs are kept as points of their
- * node, as the voltage probes are, since node numbers change with any edit; one that no longer lies on a node also
- * falls back to a default. The truth table reads the voltages the schematic measures, so it keeps no outputs of its
- * own.
- */
-/**
  * @struct  MonteCarloYield
  * @brief   The specification a Monte Carlo analysis counts its runs against: one measured column within two bounds.
  * @details Column indexes the columns of the Monte Carlo table, which the measured quantities of the analysis define;
@@ -104,9 +91,34 @@ struct MonteCarloYield {
     bool operator==(const MonteCarloYield &) const = default;
 };
 
+/**
+ * @struct  AudioQualitySettings
+ * @brief   Reconstruction for the next WAV import and the shared Listen and WAV export filter default.
+ */
+struct AudioQualitySettings {
+    bool IsInputBandLimited = false;
+    bool IsOutputAntiAliased = false;
+
+    bool operator==(const AudioQualitySettings &) const = default;
+};
+
+/**
+ * @struct  SimulationSettings
+ * @brief   Which analysis Run starts, and how each one runs: transient times, AC range, DC sweep sources and
+ *          ranges, the input source and output node of the noise, transfer function and pole-zero analyses, the output
+ *          node of the sensitivity analysis and its AC input and range, the logic inputs of the truth table, and how
+ *          long a live transient lasts, and the options of the solver.
+ * @details The operating point has no settings. A sweep, noise or transfer function source that is empty, or that
+ *          left the circuit, is replaced by a default when the analysis runs, so the stored name is never rewritten
+ *          behind the user. The noise, transfer function, pole-zero and sensitivity outputs are kept as points of their
+ * node, as the voltage probes are, since node numbers change with any edit; one that no longer lies on a node also
+ * falls back to a default. The truth table reads the voltages the schematic measures, so it keeps no outputs of its
+ * own.
+ */
 struct SimulationSettings {
     Analysis Selected = Analysis::TRANSIENT;
     Core::TransientSettings Transient;
+    AudioQualitySettings AudioQuality;
     /// Wall seconds a live transient takes to cover the stop time, which is the stretch it shows, whatever the circuit.
     double LiveSeconds = DEFAULT_LIVE_SECONDS;
     Core::ACSweepSettings ACSweep;

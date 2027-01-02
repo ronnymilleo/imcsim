@@ -81,12 +81,10 @@ bool DrawOptionCombo(const char *label, T &current, const std::array<T, N> &choi
 /**
  * @brief   Schedules the WAV export modal popup to open on the next DrawPopup() call in the caller's ID stack.
  * @param[in] apply_ir_default    Initial state of the "Apply cabinet IR" checkbox when the modal opens.
- * @param[in] anti_alias_default  Initial state of the "Anti-alias filter (8x)" checkbox when the modal opens.
  */
-void WavExportControl::OpenPopup(const bool apply_ir_default, const bool anti_alias_default) {
+void WavExportControl::OpenPopup(const bool apply_ir_default) {
     m_ShouldOpen = true;
     m_ApplyIr = apply_ir_default;
-    m_Options.AntiAliasFilter = anti_alias_default;
     m_Error.clear();
     m_PreviewKey.reset();
 }
@@ -113,6 +111,7 @@ void WavExportControl::DrawPopup(const Core::Transient &transient,
                                  const CabinetIrState &cabinet_ir,
                                  const WavRenderContext *render_context) {
     if (m_ShouldOpen) {
+        m_Options.AntiAliasFilter = schematic.GetSimulationSettings().AudioQuality.IsOutputAntiAliased;
         ImGui::OpenPopup(WAV_POPUP);
         m_ShouldOpen = false;
     }
@@ -165,6 +164,14 @@ void WavExportControl::DrawPopup(const Core::Transient &transient,
         ImGui::CloseCurrentPopup();
     }
     ImGui::EndPopup();
+}
+
+/**
+ * @brief   Exposes the current WAV options, including any overrides made in the export modal.
+ * @return  The options passed to both the preview and the WAV renderer.
+ */
+const Core::WavExportOptions &WavExportControl::GetOptions() const {
+    return m_Options;
 }
 
 void WavExportControl::DrawTraceAndSpan(const std::span<const WavTraceRef> traces) {

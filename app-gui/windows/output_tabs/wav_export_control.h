@@ -53,7 +53,7 @@ struct WavRenderContext {
  */
 class WavExportControl {
 public:
-    void OpenPopup(bool apply_ir_default = false, bool anti_alias_default = false);
+    void OpenPopup(bool apply_ir_default = false);
     void DrawPopup(const Core::Transient &transient,
                    std::size_t transient_data_version,
                    std::span<const MathTrace> math_traces,
@@ -63,6 +63,7 @@ public:
                    const std::optional<std::filesystem::path> &schematic_path,
                    const CabinetIrState &cabinet_ir,
                    const WavRenderContext *render_context = nullptr);
+    const Core::WavExportOptions &GetOptions() const;
 
 private:
     struct PreviewKey {
