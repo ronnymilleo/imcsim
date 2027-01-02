@@ -99,6 +99,7 @@ struct AudioQualitySettings {
     bool IsInputBandLimited = false;
     bool IsOutputAntiAliased = false;
 
+    /// \return True when the WAV import preference and the output filter default both match.
     bool operator==(const AudioQualitySettings &) const = default;
 };
 
