@@ -2048,7 +2048,20 @@ TEST_CASE("The tube guitar amplifier example biases both stages and amplifies on
     GUI::Schematic schematic;
     OpenExample("tube_guitar_amplifier.imcsim", schematic);
 
-    const Core::OperatingPointRun op = Core::RunOperatingPoint(schematic.GetCircuit());
+    constexpr double LOAD_OHMS = 8.0;
+    constexpr double SETTLED_FROM_SECONDS = 10e-3;
+    const Core::Circuit &circuit = schematic.GetCircuit();
+    const auto output_node = circuit.FindNodeOfNet("OUT");
+    REQUIRE(output_node);
+    const auto load = std::ranges::find_if(circuit.GetEntries(), [](const Core::CircuitEntry &entry) {
+        return entry.Part->GetName() == "R8";
+    });
+    REQUIRE(load != circuit.GetEntries().end());
+    const std::vector<int> load_nodes{*output_node, 0};
+    CHECK(load->Nodes == load_nodes);
+    CHECK(load->Part->GetValue() == LOAD_OHMS);
+
+    const Core::OperatingPointRun op = Core::RunOperatingPoint(circuit);
     REQUIRE(op.Result.has_value());
 
     const auto find_current = [&op](const std::string_view name) {
@@ -2063,10 +2076,12 @@ TEST_CASE("The tube guitar amplifier example biases both stages and amplifies on
     CHECK(vt1_ip < 2.5e-3);
     CHECK(vt2_ip > 20e-3);
     CHECK(vt2_ip < 60e-3);
+    CHECK_THAT(find_current("VT2.G2"), Catch::Matchers::WithinAbs(5.4e-3, 0.6e-3));
+    CHECK_THAT(find_current("R8"), Catch::Matchers::WithinAbs(0.0, 1e-6));
 
-    const Core::TransientRun tran =
-        Core::RunTransient(schematic.GetCircuit(), schematic.GetSimulationSettings().Transient);
+    const Core::TransientRun tran = Core::RunTransient(circuit, schematic.GetSimulationSettings().Transient);
     REQUIRE(tran.Result.has_value());
+    REQUIRE(tran.Result->IsComplete);
 
     const std::size_t in_node = NodeAt(schematic, {5, 13});
     const std::size_t pre_node = NodeAt(schematic, {17, 11});
@@ -2077,8 +2092,19 @@ TEST_CASE("The tube guitar amplifier example biases both stages and amplifies on
     };
     const double in_pp = swing(tran.Result->NodeVoltages[in_node]);
     const double pre_pp = swing(tran.Result->NodeVoltages[pre_node]);
-    const double out_pp = swing(tran.Result->NodeVoltages[out_node]);
+    CHECK(out_node == static_cast<std::size_t>(*output_node));
+    const std::vector<double> &output = tran.Result->NodeVoltages[out_node];
+    REQUIRE_FALSE(output.empty());
+    CHECK_THAT(output.front(), Catch::Matchers::WithinAbs(0.0, 1e-3));
+    const double out_pp = swing(output);
     INFO(std::format("in_pp = {} V, pre_pp = {} V, out_pp = {} V", in_pp, pre_pp, out_pp));
     CHECK(pre_pp > 20.0 * in_pp);
     CHECK(out_pp > 2.0 * in_pp);
+
+    const auto settled =
+        GUI::ComputeTraceStatistics(tran.Result->Times, output, SETTLED_FROM_SECONDS, tran.Result->Times.back());
+    REQUIRE(settled);
+    const double power_watts = settled->RMS * settled->RMS / LOAD_OHMS;
+    // The modeled load line at the shipped drive gives about 5 V RMS, with under one percent step sensitivity
+    CHECK_THAT(power_watts, Catch::Matchers::WithinRel(3.2, 0.08));
 }
