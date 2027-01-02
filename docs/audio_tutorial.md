@@ -56,9 +56,11 @@ To replace the built-in test sine wave with your audio clip:
      starts with a `0.35 V` sine and the tube amp starts with a `0.1 V` sine.
    - **Consumer line level (`-10 dBV`)**: ~`0.45 V` peak.
    - **Professional line level (`+4 dBu`)**: ~`1.74 V` peak.
-4. Choose **WAV reconstruction**. **Linear** uses one point per native WAV frame and is the default. **Band-limited
-   (4x)** uses a windowed-sinc filter and adds three points per interval while keeping the clip duration. It can
-   reduce reconstruction error at high audio frequencies, with larger tables and more work for the solver.
+4. Choose **WAV reconstruction**. **Linear** uses one point per native WAV frame and is the initial default.
+   **Band-limited (4x)** uses a windowed-sinc filter and adds three points per interval while keeping the clip
+   duration. It can reduce reconstruction error at high audio frequencies, with larger tables and more work for
+   the solver. The **Audio quality** preset can set this choice. Use **Linear** with a long or high-rate WAV if the
+   expanded table exceeds the PWL point limit, or trim the clip before import.
 5. Click **Import WAV...** and choose your `.wav` file, or click **Load preset...** and select **`Guitar note (A3,
    3 s)`** or **`Guitar chord (A major)`**.
 
@@ -83,11 +85,25 @@ Click the analysis button in the command bar (before **Live** and **Run**), sele
 
 - **`Stop time`**: Click **Suggest** to match the full span of the imported PWL clip automatically, or enter a
   shorter duration (such as `0.25`–`1` s) while dialing in gain and tone.
-- **`Time step`**: Set a maximum step appropriate for audio waveforms and nonlinear clipping:
-  - **`10u`–`25u` s** works well for most audio circuits. At `44.1 kHz` one sample period is ~`22.7 µs`, so `10u`–`20u`
-    captures diode knees and tube saturation cleanly without missing fast transients.
-  - Use **`50u` s** (the default in the tube amp example) for quick drafts on slower clips, then tighten to `10u`–`20u`
-    for final renders.
+- **`Audio quality`**: Apply a starting point for the maximum solver step, the next WAV import, and the output filter.
+
+  | Preset | Maximum time step | Next WAV import | Listen and WAV export default |
+  | --- | ---: | --- | --- |
+  | Draft | 20 µs | Linear | Anti-alias off |
+  | High Quality | 5 µs | Band-limited (4x) | Anti-alias on |
+  | Reference | 1.25 µs | Band-limited (4x) | Anti-alias on |
+
+  Edit **Time step**, **WAV reconstruction** in the source editor, or **Anti-alias** in the Listen strip to
+  customize these settings. The selector shows **Custom** when the values differ from all three presets. The
+  schematic saves the chosen values, including manual edits. Existing schematics keep their saved step and PWL
+  points. Rerun after a step change to get new simulation points. Reimport the WAV after a reconstruction change
+  if you want new PWL points. You can audition or export the current trace with a different output filter without
+  rerunning.
+
+  The presets are starting points for audio-band gain and distortion. Faster circuit transitions, high-frequency
+  content, and different solver tolerances can require a smaller step. For a BBD with internal VCO clock bleed, use
+  the step in the **Transient** warning to inspect clock feedthrough. A balanced tap mix can cancel the bleed, and
+  a coarse step can still follow audio modulation. Output filtering cannot recover transitions the solver missed.
 - **Engine choice**:
   - Use **Nodalys** for vacuum tube amps, BBD pedals, or whenever you want live knob/switch tweaking during playback.
   - Both **Nodalys** and **ngspice** run the `Guitar distortion pedal` example.
@@ -103,6 +119,38 @@ Press `F5` (or click **Run**) to simulate.
 > with curated labels and hidden internal trimpots (see [Easy Control](guide/editor.md#easy-control)).
 
 ![Easy Control panel in Knobs style on the guitar distortion pedal, with style switcher, Customize, Reset all, Run, and Locate](images/easy_control_knobs.png)
+
+### What the presets measured
+
+These Nodalys checks isolate the solver step using the same 1 kHz sine input and solver tolerances for every run.
+The measurements use linearly interpolated traces on a common 0.25 µs grid, before output filtering. Gain uses the
+fundamental, THD covers harmonics 2 through 15, and RMS error includes all differences on the grid. The compressor
+measurement covers 2–6 ms during its opening envelope. The clocked example uses one BBD tap with 6 mV of feedthrough.
+Times are solver durations from one Debug run. Repeat with `out/debug/bin/imcsim-tests '[audio_presets]'`.
+
+| Fixture | Maximum step | Gain (dB) | THD (%) | RMS error (mV) | Time (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Diode clipper | 20 µs | −6.666 | 23.9813 | 2.727 | 11.5 |
+| Diode clipper | 5 µs | −6.667 | 24.2761 | 0.172 | 36.7 |
+| Diode clipper | 1.25 µs | −6.667 | 24.2960 | 0.0101 | 138 |
+| Diode clipper | 0.3125 µs comparison | −6.667 | 24.2971 | — | 516 |
+| OTA compressor | 20 µs | −6.398 | 0.9792 | 0.113 | 483 |
+| OTA compressor | 5 µs | −6.392 | 0.9939 | 0.0105 | 791 |
+| OTA compressor | 1.25 µs | −6.391 | 0.9949 | 0.00122 | 2,343 |
+| OTA compressor | 0.3125 µs comparison | −6.391 | 0.9950 | — | 8,668 |
+| BBD, 100 kHz clock | 20 µs | −0.553 | 0.0081 | 8.572 | 6.9 |
+| BBD, 100 kHz clock | 5 µs | −0.541 | 0.0082 | 7.402 | 27.0 |
+| BBD, 100 kHz clock | 1.25 µs | −0.540 | 0.0756 | 3.171 | 111 |
+| BBD, 100 kHz clock | 0.125 µs comparison | −0.541 | 0.0082 | — | 1,070 |
+| BBD, 400 kHz clock | 20 µs | −0.544 | 0.0081 | 8.492 | 6.9 |
+| BBD, 400 kHz clock | 5 µs | −0.540 | 0.0082 | 8.491 | 26.9 |
+| BBD, 400 kHz clock | 1.25 µs | −0.538 | 0.0823 | 6.120 | 107 |
+| BBD, 400 kHz clock | 0.125 µs comparison | −0.540 | 0.0082 | — | 1,076 |
+
+High Quality reduced raw waveform error appreciably for both the clipper and compressor. For the clocked case,
+audio-band gain was close at every step, while several millivolts of error remained even at 1.25 µs. Inspecting
+clock bleed needs its own step check. For a fast nonlinear circuit or a different input, compare the trace with a
+shorter step over the segment you intend to export.
 
 ## 4. Audition directly in the app
 
@@ -166,6 +214,7 @@ the **Export WAV audio** modal:
 | **Bit depth** | **`16-bit PCM`** (default) or **`32-bit float`** | Integer PCM for broad compatibility, or float for headroom and DAW post-processing |
 | **Interpolation** | **`Linear`** (default) or **`Cubic`** | Resamples the non-uniform solver timeline; **Cubic** uses monotone PCHIP slopes to avoid overshoot |
 | **Remove DC offset** | Checked by default | Subtracts the resampled mean before convolution and scaling |
+| **Anti-alias filter (8x)** | Initialized from the schematic's **Anti-alias** setting | Filters before decimation to the output sample rate. The export checkbox can override the default for this export |
 | **Apply cabinet IR** | Initialized from the audition strip's **Cab IR** toggle | Convolves the export with the currently loaded IR (disabled when **No IR loaded**) |
 | **Scaling** | **Peak normalize** (default) or **Fixed full scale** | Normalizes the trace peak or divides by a fixed voltage/current reference |
 | **Headroom (dBFS)** | Default **`-1.00`** (`Peak normalize`) | Target peak level in dBFS; must be finite and `<= 0` |

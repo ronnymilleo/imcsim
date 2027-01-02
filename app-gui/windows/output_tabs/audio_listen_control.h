@@ -61,7 +61,6 @@ public:
               TransientPlayback &playback);
     void Stop();
     bool IsPlaying() const;
-    bool IsAntiAliasFilterEnabled() const;
 
     // Cabinet IR
     const CabinetIrState &GetCabinetIr() const;
@@ -74,7 +73,7 @@ private:
     std::string m_IrError;
     std::size_t m_SelectedTrace = 0;
     bool m_IsWholeRun = true;
-    bool m_AntiAliasFilter = false;
+    bool m_IsPlayingAntiAliased = false;
     bool m_Loop = false;
     bool m_IsMuted = false;
     float m_Volume = 0.8f;
@@ -88,10 +87,11 @@ private:
     bool DrawSpanCombo();
     void DrawPlaybackOptions();
     void DrawStatusText() const;
-    bool DrawAntiAliasCheckbox();
+    void DrawAntiAliasCheckbox(Schematic &schematic);
     bool DrawIrControls(const Schematic &schematic);
     void StartTrace(const Core::Transient &transient,
                     const WavTraceRef &trace,
+                    bool is_output_anti_aliased,
                     PlotSpan span,
                     std::size_t transient_version,
                     std::size_t transient_data_version,
@@ -99,6 +99,7 @@ private:
 };
 
 // Pure helpers
+Core::WavExportOptions BuildListenOptions(bool is_output_anti_aliased);
 float ComputeEffectiveAudioGain(float volume, bool is_muted);
 bool ShouldStopAudio(const AudioStopContext &context);
 std::string FormatAudioLevelSummary(double peak_magnitude, std::string_view unit, double headroom_db);

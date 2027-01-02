@@ -88,7 +88,6 @@ public:
     // Audio
     void UpdateAudio();
     void StopAudio();
-    bool IsAntiAliasFilterEnabled() const;
     const CabinetIrState &GetCabinetIr() const;
 
     // Export

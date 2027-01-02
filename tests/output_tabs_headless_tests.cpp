@@ -22,9 +22,11 @@
 #include "plots/ac_complex_view.h"
 #include "plots/plot_exporter.h"
 #include "results/result_store.h"
+#include "schematic/audio_quality_presets.h"
 #include "schematic/element_factory.h"
 #include "schematic/preferences.h"
 #include "schematic/schematic.h"
+#include "schematic/schematic_file.h"
 #include "simulation/simulation_results.h"
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
@@ -435,7 +437,8 @@ TEST_CASE("AudioListenControl and WavExportControl render cabinet IR controls ac
     REQUIRE(audio.GetCabinetIr().HasIr());
     CHECK(audio.GetCabinetIr().IsBuiltIn());
     CHECK_FALSE(audio.GetCabinetIr().IsEnabled());
-    CHECK_FALSE(audio.IsAntiAliasFilterEnabled());
+    CHECK_FALSE(
+        GUI::BuildListenOptions(schematic.GetSimulationSettings().AudioQuality.IsOutputAntiAliased).AntiAliasFilter);
 
     // Default IR bypassed
     RunFrame(gui, [&] { audio.Draw(tone, 1, 1, no_math, span, false, schematic, playback); });
@@ -473,7 +476,7 @@ TEST_CASE("AudioListenControl and WavExportControl render cabinet IR controls ac
         .BackendName = "nodalys",
         .Transient = Core::TransientSettings{.StopTime = tone.Times.back(), .TimeStep = 10e-6, .Seed = 7},
     };
-    wav_export.OpenPopup(audio.GetCabinetIr().IsEnabled(), audio.IsAntiAliasFilterEnabled());
+    wav_export.OpenPopup(audio.GetCabinetIr().IsEnabled());
     RunFrame(gui, [&] {
         wav_export.DrawPopup(tone,
                              1,
@@ -504,4 +507,44 @@ TEST_CASE("AudioListenControl and WavExportControl render cabinet IR controls ac
         wav_export.DrawPopup(tone, 1, no_math, span, schematic, exporter, std::nullopt, audio.GetCabinetIr());
     });
     audio.Stop();
+}
+
+TEST_CASE("Listen and export initialize from reopened transient audio settings", "[output_tabs][audio][headless]") {
+    TestSupport::HeadlessImGui gui;
+    GUI::Schematic schematic;
+    BuildMeasuredDividerSchematic(schematic);
+    const Core::Transient tone = MakeToneTransient(512);
+    const GUI::PlotSpan span{.From = 0.0, .To = tone.Times.back()};
+    const std::vector<GUI::MathTrace> no_math;
+    const GUI::CabinetIrState cabinet_ir;
+    GUI::PlotExporter exporter;
+    GUI::WavExportControl wav_export;
+
+    for (const bool is_custom : {false, true}) {
+        GUI::SimulationSettings settings;
+        GUI::ApplyAudioQualityPreset(settings, GUI::GetAudioQualityPresets().back());
+        if (is_custom) {
+            settings.Transient.TimeStep = 0.5e-6;
+            settings.AudioQuality.IsOutputAntiAliased = false;
+        }
+        const auto loaded = GUI::LoadSchematic(GUI::SaveSchematic({}, {}, settings, {}));
+        REQUIRE(loaded.has_value());
+        REQUIRE(loaded->Warnings.empty());
+        CHECK(loaded->Settings == settings);
+        if (is_custom) {
+            CHECK(GUI::FindAudioQualityPreset(loaded->Settings) == nullptr);
+        } else {
+            REQUIRE(GUI::FindAudioQualityPreset(loaded->Settings) == &GUI::GetAudioQualityPresets().back());
+        }
+
+        schematic.SetSimulationSettings(loaded->Settings);
+        const Core::WavExportOptions listen =
+            GUI::BuildListenOptions(schematic.GetSimulationSettings().AudioQuality.IsOutputAntiAliased);
+        CHECK(listen.SampleRateHz == 44'100);
+        CHECK(listen.AntiAliasFilter == !is_custom);
+        wav_export.OpenPopup();
+        RunFrame(gui,
+                 [&] { wav_export.DrawPopup(tone, 1, no_math, span, schematic, exporter, std::nullopt, cabinet_ir); });
+        CHECK(wav_export.GetOptions().AntiAliasFilter == listen.AntiAliasFilter);
+    }
 }

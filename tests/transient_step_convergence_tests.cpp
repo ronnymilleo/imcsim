@@ -6,6 +6,7 @@
 
 #include "backends/nodalys/nodalys_backend.h"
 #include "circuit/circuit.h"
+#include "circuit/components/bbd.h"
 #include "circuit/components/diode.h"
 #include "circuit/components/ground.h"
 #include "circuit/components/resistor.h"
@@ -13,6 +14,7 @@
 #include "circuit/components/voltage_source.h"
 #include "circuit/solver_options.h"
 #include "dyna_comp_fixture.h"
+#include "schematic/audio_quality_presets.h"
 #include "simulation/wav_export.h"
 #include <algorithm>
 #include <array>
@@ -40,6 +42,16 @@ constexpr int MAX_HARMONIC_ORDER = 15;
 /// Uniform analysis grid step matching the finest transient step (800 samples per 1 kHz period).
 constexpr double COMMON_GRID_STEP_SECONDS = 1.25e-6;
 constexpr double DB_FLOOR = -200.0;
+
+constexpr double CLOCKED_TONE_PEAK_VOLTS = 0.1;
+constexpr double CLOCKED_SUPPLY_VOLTS = 15.0;
+constexpr double CLOCKED_CONTROL_VOLTS = 5.0;
+constexpr double CLOCKED_BLEED_VOLTS = 6e-3;
+constexpr double CLOCKED_START_TIME_SECONDS = 4e-3;
+constexpr double CLOCKED_STOP_TIME_SECONDS = 8e-3;
+constexpr double AUDIO_MEASUREMENT_STEP_SECONDS = 0.25e-6;
+constexpr double FINE_REFERENCE_STEP_SECONDS = 0.3125e-6;
+constexpr double FINE_CLOCK_REFERENCE_STEP_SECONDS = 0.125e-6;
 
 constexpr double CLIPPER_DRIVE_AMPLITUDE_V = 1.5;
 constexpr double CLIPPER_SERIES_OHMS = 1'000.0;
@@ -393,7 +405,8 @@ TransientSample RunClipperPoint(const std::string &label,
     sample.InputVolts = tran.NodeVoltages[1];
     sample.OutputVolts = tran.NodeVoltages[2];
     sample.OutputGrid = output_grid;
-    sample.Harmonics = ComputeHarmonics(input_grid, output_grid, 1.0 / COMMON_GRID_STEP_SECONDS, TONE_FREQUENCY_HZ);
+    sample.Harmonics =
+        ComputeHarmonics(input_grid, output_grid, 1.0 / (common_grid[1] - common_grid[0]), TONE_FREQUENCY_HZ);
     return sample;
 }
 
@@ -447,10 +460,81 @@ TransientSample RunDynaCompPoint(const std::string &label,
     sample.OutputGrid = output_grid;
     sample.EnvGrid = env_grid;
     sample.IabcGrid = iabc_grid;
-    sample.Harmonics = ComputeHarmonics(input_grid, output_grid, 1.0 / COMMON_GRID_STEP_SECONDS, TONE_FREQUENCY_HZ);
+    sample.Harmonics =
+        ComputeHarmonics(input_grid, output_grid, 1.0 / (common_grid[1] - common_grid[0]), TONE_FREQUENCY_HZ);
     sample.EnvStats = MeasureEnvelope(tran.Times, sample.EnvVolts, settled_start_s, stop_time_s);
     sample.IabcStats = MeasureEnvelope(tran.Times, sample.IabcAmps, settled_start_s, stop_time_s);
     return sample;
+}
+
+TransientSample RunClockedPoint(const std::string &label,
+                                const double max_step_s,
+                                const double clock_hz,
+                                const std::span<const double> common_grid) {
+    constexpr int INPUT = 1;
+    constexpr int CONTROL = 2;
+    constexpr int SUPPLY = 3;
+    constexpr int FIRST_TAP = 4;
+    constexpr int SECOND_TAP = 5;
+
+    Core::Bbd bbd;
+    const Core::BbdModel *model = Core::FindBbdModel(Core::ComponentType::BBD, "MN3207");
+    REQUIRE(model != nullptr);
+    Core::BbdParameters parameters = model->Parameters;
+    parameters.StageCount = 256;
+    parameters.ClockMode = Core::BbdClockMode::INTERNAL_VCO;
+    parameters.MinClockHz = clock_hz / 2.0;
+    parameters.MaxClockHz = clock_hz;
+    parameters.ControlMaxVoltage = CLOCKED_CONTROL_VOLTS;
+    parameters.ClockFeedthroughVolts = CLOCKED_BLEED_VOLTS;
+    parameters.NoiseDensityVPerSqrtHz = 0.0;
+    bbd.SetCustomParameters(parameters);
+
+    Core::VoltageSource input;
+    input.SetName("Vin");
+    input.SetSourceType(Core::Source::SourceType::AC);
+    input.SetAC({.Amplitude = CLOCKED_TONE_PEAK_VOLTS,
+                 .Frequency = TONE_FREQUENCY_HZ,
+                 .Offset = parameters.BiasRatio * CLOCKED_SUPPLY_VOLTS});
+    Core::VoltageSource supply;
+    supply.SetName("VDD1");
+    supply.SetValue(CLOCKED_SUPPLY_VOLTS);
+    Core::VoltageSource control;
+    control.SetName("Vctrl");
+    control.SetValue(CLOCKED_CONTROL_VOLTS);
+    Core::Ground ground;
+    Core::Circuit circuit;
+    circuit.Add(ground, {0});
+    circuit.Add(input, {INPUT, 0});
+    circuit.Add(control, {CONTROL, 0});
+    circuit.Add(supply, {SUPPLY, 0});
+    circuit.Add(bbd, {INPUT, CONTROL, SUPPLY, 0, FIRST_TAP, SECOND_TAP});
+    circuit.SetSolverOptions(FIXED_SOLVER_OPTIONS);
+
+    Core::NodalysBackend backend;
+    const Core::TransientSettings settings{.StopTime = CLOCKED_STOP_TIME_SECONDS, .TimeStep = max_step_s, .Seed = 0};
+    const auto start = std::chrono::steady_clock::now();
+    const Core::TransientRun run = backend.RunTransient(circuit, settings, std::nullopt, {}, false);
+    const auto elapsed = std::chrono::steady_clock::now() - start;
+    INFO(label << " at " << max_step_s << " seconds");
+    if (!run.Result.has_value()) {
+        FAIL("Clocked transient failed: " << run.Result.error());
+    }
+    const Core::Transient &transient = *run.Result;
+    const std::vector<double> input_grid =
+        InterpolateLinear(transient.Times, transient.NodeVoltages[INPUT], common_grid);
+    std::vector<double> output_grid =
+        InterpolateLinear(transient.Times, transient.NodeVoltages[FIRST_TAP], common_grid);
+    const HarmonicMetrics harmonics =
+        ComputeHarmonics(input_grid, output_grid, 1.0 / AUDIO_MEASUREMENT_STEP_SECONDS, TONE_FREQUENCY_HZ);
+    return {.Label = label,
+            .MaxStepSeconds = max_step_s,
+            .RuntimeMs = std::chrono::duration<double, std::milli>(elapsed).count(),
+            .WarningCount = transient.Warnings.size(),
+            .MessageCount = run.Messages.size(),
+            .Steps = ComputeStepStats(transient.Times),
+            .OutputGrid = std::move(output_grid),
+            .Harmonics = harmonics};
 }
 
 double MeasureResamplingResidual(const TransientSample &reference,
@@ -514,6 +598,27 @@ void PrintSampleRow(const TransientSample &sample,
                                      : std::string("n/a"));
     }
     std::cout << '\n';
+}
+
+template <typename RunFixture>
+void CheckAudioPresetConvergence(const RunFixture &run_fixture,
+                                 const double fine_step,
+                                 const double reference_rms_limit) {
+    const TransientSample reference = run_fixture("finer comparison", fine_step);
+    REQUIRE(reference.Harmonics.Gain > 0.0);
+    PrintSampleRow(reference, {});
+    for (const GUI::AudioQualityPreset &preset : GUI::GetAudioQualityPresets()) {
+        const TransientSample sample = run_fixture(preset.Label, preset.TimeStep);
+        const ResidualMetrics residual = ComputeResidual(sample.OutputGrid, reference.OutputGrid);
+        PrintSampleRow(sample, residual);
+        CAPTURE(preset.Label);
+        CHECK(std::isfinite(sample.Harmonics.Gain));
+        CHECK(std::isfinite(sample.Harmonics.ThdPercent));
+        CHECK(std::isfinite(residual.Rms));
+        if (&preset == &GUI::GetAudioQualityPresets().back()) {
+            CHECK(residual.Rms < reference_rms_limit);
+        }
+    }
 }
 
 } // namespace
@@ -683,4 +788,48 @@ TEST_CASE("Dyna Comp fixture characterizes full four-step convergence for analyt
     CHECK(solver_2p5_vs_1p25.Rms < 1.0e-3);
     CHECK(std::abs(analytic[2].Harmonics.Gain - ref.Harmonics.Gain) < 1.0e-3);
     CHECK(std::abs(analytic[2].Harmonics.ThdPercent - ref.Harmonics.ThdPercent) < 0.1);
+}
+
+TEST_CASE("Audio preset steps converge against finer clipper and compressor runs", "[audio_presets][transient]") {
+    SECTION("Synthetic antiparallel diode clipper") {
+        const std::vector<double> grid =
+            BuildUniformTimes(CLIPPER_SETTLED_START_S, CLIPPER_STOP_TIME_S, AUDIO_MEASUREMENT_STEP_SECONDS);
+        std::cout << "\n=== Audio preset steps: diode clipper ===\n";
+        CheckAudioPresetConvergence(
+            [&grid](const std::string &label, const double step) {
+                return RunClipperPoint(label, step, std::nullopt, grid);
+            },
+            FINE_REFERENCE_STEP_SECONDS,
+            1e-3);
+    }
+    SECTION("Synthetic OTA compressor") {
+        const std::vector<double> grid =
+            BuildUniformTimes(DYNA_COMP_SMOKE_SETTLED_START_S, DYNA_COMP_SMOKE_STOP_S, AUDIO_MEASUREMENT_STEP_SECONDS);
+        std::cout << "\n=== Audio preset steps: OTA compressor ===\n";
+        CheckAudioPresetConvergence(
+            [&grid](const std::string &label, const double step) {
+                return RunDynaCompPoint(label,
+                                        step,
+                                        DYNA_COMP_SMOKE_STOP_S,
+                                        DYNA_COMP_SMOKE_SETTLED_START_S,
+                                        std::nullopt,
+                                        grid);
+            },
+            FINE_REFERENCE_STEP_SECONDS,
+            1e-3);
+    }
+}
+
+TEST_CASE("Clocked audio fixture compares preset steps with a resolved BBD clock", "[audio_presets][transient][bbd]") {
+    const std::vector<double> grid =
+        BuildUniformTimes(CLOCKED_START_TIME_SECONDS, CLOCKED_STOP_TIME_SECONDS, AUDIO_MEASUREMENT_STEP_SECONDS);
+    for (const double clock_hz : {100e3, 400e3}) {
+        std::cout << std::format("\n=== Audio preset steps: BBD single tap, {:g} kHz ===\n", clock_hz / 1e3);
+        CheckAudioPresetConvergence(
+            [&grid, clock_hz](const std::string &label, const double step) {
+                return RunClockedPoint(label, step, clock_hz, grid);
+            },
+            FINE_CLOCK_REFERENCE_STEP_SECONDS,
+            15e-3);
+    }
 }

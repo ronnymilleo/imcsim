@@ -10,6 +10,7 @@
 #include "analysis/harmonic_balance_samples.h"
 #include "base/theme.h"
 #include "imgui.h"
+#include "schematic/audio_quality_presets.h"
 #include "schematic/probing.h"
 #include "simulation/analysis_sources.h"
 #include "simulation/analysis_suggestions.h"
@@ -18,6 +19,7 @@
 #include "simulation/check_power_sweep.h"
 #include "simulation/check_s_parameters.h"
 #include "simulation/check_solver_options.h"
+#include "simulation/check_transient.h"
 #include "simulation/simulation_backend.h"
 #include "spice/spice_value.h"
 #include <algorithm>
@@ -28,6 +30,28 @@
 namespace GUI {
 
 namespace {
+
+bool DrawAudioQualityPreset(SimulationSettings &settings) {
+    const AudioQualityPreset *matching = FindAudioQualityPreset(settings);
+    DrawFieldLabel("Audio quality");
+    bool changed = false;
+    if (ImGui::BeginCombo("##audio_quality", matching == nullptr ? "Custom" : matching->Label)) {
+        for (const AudioQualityPreset &preset : GetAudioQualityPresets()) {
+            if (ImGui::Selectable(preset.Label, matching == &preset)) {
+                ApplyAudioQualityPreset(settings, preset);
+                changed = true;
+            }
+            ImGui::SetItemTooltip("Maximum step: %ss\nWAV import: %s\nOutput anti-alias: %s",
+                                  Core::FormatValue(preset.TimeStep).c_str(),
+                                  preset.Quality.IsInputBandLimited ? "Band-limited (4x)" : "Linear",
+                                  preset.Quality.IsOutputAntiAliased ? "On" : "Off");
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::SetItemTooltip("Edit the time step, WAV reconstruction or Listen filter for custom settings. "
+                          "Reimport WAV audio to change stored PWL points. Rerun for a changed time step.");
+    return changed;
+}
 
 /// What the input picker of an analysis driven through an AC source says when the circuit has none.
 constexpr const char *AC_INPUT_HINT = "Set a voltage or current source to AC";
@@ -364,6 +388,9 @@ void AnalysisSettingsPanel::DrawOperatingPointSettings() {
  * @brief   Settings change as soon as a field is valid; ngspice checks how they relate only when the analysis runs.
  */
 void AnalysisSettingsPanel::DrawTransientSettings(SimulationSettings &settings) {
+    if (DrawAudioQualityPreset(settings)) {
+        m_TimeStep.Load(settings.Transient.TimeStep);
+    }
     if (const std::optional<double> stop_time = m_StopTime.Draw("Stop time", "s", IsPositive)) {
         settings.Transient.StopTime = *stop_time;
     }
@@ -380,6 +407,9 @@ void AnalysisSettingsPanel::DrawTransientSettings(SimulationSettings &settings) 
         settings.Transient.TimeStep = suggested->TimeStep;
         m_StopTime.Load(suggested->StopTime);
         m_TimeStep.Load(suggested->TimeStep);
+    }
+    if (const auto warning = Core::FindBbdClockResolutionWarning(m_Schematic.GetCircuit(), settings.Transient)) {
+        ImGui::TextWrapped("%s", warning->c_str());
     }
     if (const std::optional<double> live_seconds = m_LiveSeconds.Draw("Live run", "s", IsValidLiveSeconds)) {
         settings.LiveSeconds = *live_seconds;

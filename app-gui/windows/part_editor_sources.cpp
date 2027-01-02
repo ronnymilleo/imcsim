@@ -221,7 +221,7 @@ void ApplyImportedPWL(Core::Source &source,
                       Schematic &schematic,
                       const std::filesystem::path &path) {
     if (fields.PendingImportKind == SourceFields::ImportKind::WAV) {
-        auto loaded = Core::LoadPWLWAVFileWithMetadata(path, fields.WavPeakValue, fields.WavReconstructionMode);
+        auto loaded = Core::LoadPWLWAVFileWithMetadata(path, fields.WavPeakValue, fields.PendingWavReconstruction);
         if (!loaded) {
             fields.PWLImportError = loaded.error();
             return;
@@ -304,7 +304,7 @@ void DrawPWLPointsEditor(Core::Source &source, SourceFields &fields, Schematic &
     }
 }
 
-void DrawWavReconstruction(Core::WavReconstruction &mode) {
+Core::WavReconstruction DrawWavReconstruction(Core::WavReconstruction mode) {
     using Core::WavReconstruction;
     constexpr auto MODES = std::to_array<std::pair<WavReconstruction, const char *>>({
         {WavReconstruction::LINEAR, "Linear"},
@@ -321,14 +321,33 @@ void DrawWavReconstruction(Core::WavReconstruction &mode) {
         }
         ImGui::EndCombo();
     }
-    ImGui::SetItemTooltip("Band-limited mode reconstructs four PWL intervals per original sample interval");
+    ImGui::SetItemTooltip("This setting applies on WAV import. Band-limited mode uses four PWL intervals per sample "
+                          "interval. Choose Linear if a long or high-rate clip exceeds the PWL point limit.");
+    return mode;
+}
+
+Core::WavReconstruction DrawWavImportSettings(const Core::Source &source, Schematic &schematic) {
+    using Core::WavReconstruction;
+    const bool is_band_limited = schematic.GetSimulationSettings().AudioQuality.IsInputBandLimited;
+    const WavReconstruction mode =
+        DrawWavReconstruction(is_band_limited ? WavReconstruction::BAND_LIMITED_4X : WavReconstruction::LINEAR);
+    if (is_band_limited != (mode == WavReconstruction::BAND_LIMITED_4X)) {
+        SimulationSettings settings = schematic.GetSimulationSettings();
+        settings.AudioQuality.IsInputBandLimited = mode == WavReconstruction::BAND_LIMITED_4X;
+        schematic.SetSimulationSettings(settings);
+    }
+    const Core::PWLParameters &pwl = source.GetPWL();
+    if (pwl.Provenance && pwl.Provenance->WavReconstructionMode != mode) {
+        ImGui::TextWrapped("Reimport the WAV to apply this reconstruction to the stored points.");
+    }
+    return mode;
 }
 
 void DrawPWLImportControls(Core::Source &source, SourceFields &fields, Schematic &schematic) {
     const auto &file_path = schematic.GetFilePath();
     const std::string start_location = file_path ? file_path->parent_path().string() : "";
     ImGui::BeginDisabled(fields.PWLImportDialog.IsPending());
-    DrawWavReconstruction(fields.WavReconstructionMode);
+    const Core::WavReconstruction mode = DrawWavImportSettings(source, schematic);
     if (ImGui::Button("Import CSV...")) {
         fields.PendingImportKind = SourceFields::ImportKind::CSV;
         fields.PendingImportSelection = schematic.GetSelectionVersion();
@@ -338,6 +357,7 @@ void DrawPWLImportControls(Core::Source &source, SourceFields &fields, Schematic
     ImGui::SameLine();
     if (ImGui::Button("Import WAV...")) {
         fields.PendingImportKind = SourceFields::ImportKind::WAV;
+        fields.PendingWavReconstruction = mode;
         fields.PendingImportSelection = schematic.GetSelectionVersion();
         fields.PWLImportError.clear();
         fields.PWLImportDialog.ShowOpen(WAV_FILTERS, start_location);
