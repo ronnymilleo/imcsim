@@ -40,6 +40,7 @@ constexpr std::string_view FLANGER_FILE = "guitar_flanger_pedal.imcsim";
 constexpr double EXPECTED_VREF_VOLTS = 4.5;
 constexpr double VREF_TOLERANCE_VOLTS = 0.2;
 constexpr double MIN_COMB_NOTCH_DB = 10.0;
+constexpr double PWL_PEAK_VOLTS = 0.15;
 
 void OpenExampleOrFail(const std::string_view file_name, GUI::Schematic &schematic) {
     const auto found = std::ranges::find(GUI::GetExamples(), file_name, &GUI::Example::FileName);
@@ -262,7 +263,10 @@ int CountDirectionReversals(const std::vector<double> &times,
     return reversals;
 }
 
-void SetSilentStartPwl(GUI::Schematic &schematic, const std::string_view name, const double stop_time) {
+void SetSilentStartPwl(GUI::Schematic &schematic,
+                       const std::string_view name,
+                       const double stop_time,
+                       const double peak_volts = PWL_PEAK_VOLTS) {
     for (const auto &element : schematic.GetElements()) {
         Core::Component &component = element->GetComponent();
         if (component.GetName() != name) {
@@ -272,12 +276,11 @@ void SetSilentStartPwl(GUI::Schematic &schematic, const std::string_view name, c
         constexpr double SAMPLE_STEP = 1e-3;
         constexpr double SILENCE_END = 0.05;
         constexpr double FREQ_HZ = 220.0;
-        constexpr double AMP_VOLTS = 0.15;
         const std::size_t count = static_cast<std::size_t>(std::floor(stop_time / SAMPLE_STEP)) + 1;
         points.reserve(count);
         for (std::size_t i = 0; i < count; ++i) {
             const double t = static_cast<double>(i) * SAMPLE_STEP;
-            const double v = (t < SILENCE_END) ? 0.0 : (AMP_VOLTS * std::sin(2.0 * std::numbers::pi * FREQ_HZ * t));
+            const double v = (t < SILENCE_END) ? 0.0 : (peak_volts * std::sin(2.0 * std::numbers::pi * FREQ_HZ * t));
             points.push_back({.Time = t, .Value = v});
         }
         auto &source = static_cast<Core::VoltageSource &>(component);
@@ -289,6 +292,51 @@ void SetSilentStartPwl(GUI::Schematic &schematic, const std::string_view name, c
 }
 
 } // namespace
+
+TEST_CASE("Packaged BBD pedals preserve their probes and controls when saved and reopened", "[bbd_examples]") {
+    for (const std::string_view file_name : {CHORUS_FILE, DELAY_FILE, FLANGER_FILE}) {
+        CAPTURE(file_name);
+        const auto &examples = GUI::GetExamples();
+        const auto example = std::ranges::find(examples, file_name, &GUI::Example::FileName);
+        REQUIRE(example != examples.end());
+        const auto loaded = GUI::LoadExample(*example);
+        REQUIRE(loaded.has_value());
+
+        const auto saved = GUI::SaveSchematic(loaded->Elements,
+                                              loaded->Wires,
+                                              loaded->Settings,
+                                              loaded->Measurements,
+                                              loaded->Subcircuits,
+                                              loaded->Models,
+                                              loaded->Annotations,
+                                              loaded->EasyControl);
+        auto reopened = GUI::LoadSchematic(saved);
+        REQUIRE(reopened.has_value());
+        CHECK(reopened->Warnings.empty());
+        CHECK(reopened->Measurements == loaded->Measurements);
+        CHECK(reopened->EasyControl == loaded->EasyControl);
+        CHECK(reopened->Wires == loaded->Wires);
+        REQUIRE(reopened->Elements.size() == loaded->Elements.size());
+        for (std::size_t index = 0; index < loaded->Elements.size(); ++index) {
+            CHECK(reopened->Elements[index]->GetPosition() == loaded->Elements[index]->GetPosition());
+            CHECK(reopened->Elements[index]->GetRotation() == loaded->Elements[index]->GetRotation());
+        }
+
+        GUI::Schematic schematic;
+        schematic.Replace(std::move(reopened->Elements),
+                          std::move(reopened->Wires),
+                          std::move(reopened->Settings),
+                          std::move(reopened->Subcircuits),
+                          std::move(reopened->Models));
+        const GUI::Connectivity &connectivity = schematic.GetConnectivity();
+        const std::vector<GUI::GridPoint> &probes = reopened->Measurements.Voltages;
+        const std::vector<std::string_view> expected_nets = {"IN", "VREF", "CV", "OUT"};
+        REQUIRE(probes.size() == expected_nets.size());
+        for (std::size_t index = 0; index < expected_nets.size(); ++index) {
+            CHECK(connectivity.GetNode(probes[index]) == FindNetNode(schematic, expected_nets[index]));
+        }
+    }
+}
 
 TEST_CASE("Guitar BBD chorus pedal loads, biases near 4.5 V, shows comb-filter notches, and exports WAV audio",
           "[bbd_examples]") {
@@ -357,6 +405,33 @@ TEST_CASE("Chorus Rate potentiometer meaningfully changes the LFO modulation spe
     const double slow_variation = measure_cv_variation(0.8);
     INFO("CV variation: fast=" << fast_variation << " V, slow=" << slow_variation << " V");
     CHECK(fast_variation > 2.0 * slow_variation);
+}
+
+TEST_CASE("Guitar BBD delay Repeats keeps the input summer at its midrail bias", "[bbd_examples]") {
+    const TestSupport::NodalysInUse guard;
+    GUI::Schematic schematic;
+    OpenExampleOrFail(DELAY_FILE, schematic);
+    const std::size_t vref_node = FindNetNode(schematic, "VREF");
+    const std::size_t feedback_node = FindNetNode(schematic, "FDBK");
+    const Core::Circuit &circuit = schematic.GetCircuit();
+    const auto &entries = circuit.GetEntries();
+    const auto input_summer =
+        std::ranges::find_if(entries, [](const Core::CircuitEntry &entry) { return entry.Part->GetName() == "U1"; });
+    REQUIRE(input_summer != entries.end());
+    REQUIRE_FALSE(input_summer->Nodes.empty());
+    const auto summer_output = static_cast<std::size_t>(input_summer->Nodes.front());
+
+    for (const double repeats : {0.0, 0.72, 1.0}) {
+        CAPTURE(repeats);
+        SetPotWiper(schematic, "RV2", repeats);
+        const Core::OperatingPointRun run = Core::RunOperatingPoint(schematic.GetCircuit());
+        REQUIRE(run.Result.has_value());
+        const std::vector<double> &voltages = run.Result->NodeVoltages;
+        // C7 blocks the wet DC, so both the feedback wiper and the summer should sit at VREF
+        constexpr double BIAS_TOLERANCE_VOLTS = 0.01;
+        CHECK_THAT(voltages[feedback_node], WithinAbs(voltages[vref_node], BIAS_TOLERANCE_VOLTS));
+        CHECK_THAT(voltages[summer_output], WithinAbs(voltages[vref_node], BIAS_TOLERANCE_VOLTS));
+    }
 }
 
 TEST_CASE("Guitar BBD analog delay pedal produces delayed echo repeats and exports WAV audio", "[bbd_examples]") {
@@ -471,6 +546,27 @@ TEST_CASE("Guitar BBD flanger pedal loads, shows positive and negative comb notc
     const auto [frz_cv_min, frz_cv_max] = std::ranges::minmax(tran_frozen.Result->NodeVoltages[cv_node]);
     INFO("Flanger Throw B (Filter Matrix) CV swing: " << frz_cv_min << " V to " << frz_cv_max << " V");
     CHECK(frz_cv_max - frz_cv_min < 0.05);
+}
+
+TEST_CASE("Flanger resonance does not feed the LFO into the audio output", "[bbd_examples]") {
+    const TestSupport::NodalysInUse guard;
+    GUI::Schematic schematic;
+    OpenExampleOrFail(FLANGER_FILE, schematic);
+    constexpr double STOP_TIME = 0.30;
+    constexpr double MAX_STEP = 100e-6;
+    constexpr double QUIET_LIMIT_VOLTS = 0.005;
+    SetSilentStartPwl(schematic, "Vin1", STOP_TIME, 0.0);
+    SetPotWiper(schematic, "RV1", 0.0);
+    const std::size_t out_node = FindNetNode(schematic, "OUT");
+    const std::size_t cv_node = FindNetNode(schematic, "CV");
+
+    const Core::TransientRun run =
+        Core::RunTransient(schematic.GetCircuit(), {.StopTime = STOP_TIME, .TimeStep = MAX_STEP});
+    REQUIRE(run.Result.has_value());
+    REQUIRE_FALSE(run.Result->NodeVoltages.at(cv_node).empty());
+    const auto [min_cv, max_cv] = std::ranges::minmax(run.Result->NodeVoltages[cv_node]);
+    CHECK(max_cv - min_cv > 0.5);
+    CHECK(ComputePeak(run.Result->NodeVoltages[out_node], 0.02, run.Result->Times) < QUIET_LIMIT_VOLTS);
 }
 
 TEST_CASE("Flanger Manual and Resonance potentiometers shift notch frequency and comb depth", "[bbd_examples]") {
