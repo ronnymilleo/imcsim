@@ -141,4 +141,45 @@ Classic analog delay pedals (such as the Boss DM-2 and Memory Man) wrap the BBD 
 
 - **Guitar BBD chorus pedal** (`guitar_chorus_pedal.imcsim`): Boss CE-2-inspired 9 V `MN3207` chorus with `2N5088` buffer, `JRC4558` pre/reconstruction filters, `LM358` triangle LFO, Rate (`RV1`), Depth (`RV2`), and clock-cancel trimpot (`RV3`).
 - **Guitar BBD analog delay pedal** (`guitar_analog_delay_pedal.imcsim`): Boss DM-2-inspired 9 V `MN3205` delay with Time (`RV1`), Repeats (`RV2`), Mix (`RV3`), and clock-cancel trimpot (`RV4`).
+- **Guitar companded BBD analog delay pedal (MN3005 + SA571)** (`guitar_mn3005_compander_delay_pedal.imcsim`): 9 V `SA571` 2:1 compressor (`U1`), `JRC4558` anti-aliasing filter and AC-coupled feedback summer (`U2`), `MN3005` 4096-stage BBD (`U3`) biased at `4.05 V` with clock-cancel trimpot (`RV4`), `JRC4558` reconstruction filter (`U4`), `SA571` 1:2 expander (`U5`), dry path, and Time (`RV1`), Repeats (`RV2`), and Mix (`RV3`) Easy Controls.
 - **Guitar BBD flanger pedal** (`guitar_flanger_pedal.imcsim`): Boss BF-2-inspired 9 V `MN3007` flanger with `2SC1815` NPN emitter-follower buffer, `JRC4558` anti-aliasing/resonance summer and reconstruction/phase-inverter stages, `SPDT` Positive/Negative flanging selector (`SW2`), `SPDT` Filter Matrix freeze switch (`SW1`), `LM358` triangle LFO, Rate (`RV1`), Depth (`RV2`), Manual (`RV3`), Resonance (`RV4`), and clock-cancel trimpot (`RV5`).
+
+### Companded MN3005 Delay Example (`guitar_mn3005_compander_delay_pedal.imcsim`)
+
+This public example wraps a 4096-stage `MN3005` BBD between an `SA571` 2:1 compressor (`U1`) and an `SA571` 1:2 expander (`U5`) on a single `9 V` rail (`VREF = 4.50 V`), while keeping the bare `MN3205` delay (`guitar_analog_delay_pedal.imcsim`) unchanged for comparison. Feedback (`Repeats`, `RV2`) taps the AC-coupled reconstruction filter output (`BBD_FILT`) before the expander and returns to the anti-aliasing summer (`U2`) after the compressor, keeping loop gain strictly below unity (`< 0.81`) even at `RV2 = 100%`.
+
+#### Default Probes & Simulation Settings
+
+| Probe | Net | Role |
+| :--- | :--- | :--- |
+| **Dry** | `V(DRY)` | Input `440 Hz` tone burst (`0.35 V` peak, `9` cycles from `10.0` to `30.5 ms`) before compression |
+| **BBD input** | `V(BBD_IN)` | Compressed, anti-aliasing filtered (`3.39 kHz`), AC-coupled, and `4.05 V`-biased signal entering `U3` (`0.45 * VDD`) |
+| **Wet** | `V(WET)` | Reconstruction-filtered (`3.22 kHz`) and `SA571` 1:2-expanded delayed echoes, AC-coupled around `0 V` |
+| **Output** | `V(OUT)` | Dry/wet blend from `RV3` (`50%` default) into the `100 kOhm` load, ready for **Listen** or **Save WAV...** |
+
+- **Step and duration.** The default 280 ms run uses a 50 µs step and fits in the 10,000-point plot window. With the clock trim centered, reducing the step from 50 to 6.25 µs changed the first two wet echo levels by less than 0.3 mV RMS (57–73 and 102–118 ms). Use 2.5 µs or less to inspect unbalanced clock feedthrough at 100 kHz, then check convergence at a smaller step.
+- **Burst timing.** Keep the 10 ms silent pre-roll when measuring the built-in burst. With **Time** at maximum, the first wet echo starts about 215 ms into the run (10 ms plus 204.8 ms of delay). The default run then shows only one echo.
+- **Continuous tones.** For a steady-state measurement, start with the selected delay plus three to five 10 ms rectifier time constants after the tone starts. That gives about 75–95 ms at the default **Time** setting or 235–255 ms at maximum. Feedback can prolong settling. Compare RMS levels over successive whole-cycle windows and extend the run until they stabilize.
+
+#### Reproducible Measurements (Nodalys)
+
+Verified by `imcsim-tests "[bbd_examples][compander]"` on `guitar_mn3005_compander_delay_pedal.imcsim`:
+
+- **DC bias & delay timing:** `VDD = 9.00 V`, `VREF = 4.50 V`, `BBD_IN = 4.05 V` (target `0.45 * VDD = 4.05 V`). At default `Time` (`RV1 = 60%`, `CV = 1.964 V`, $`f_{\text{clk}} = 45.35\text{ kHz}`$), first-echo cross-correlation measures `45.26 ms` vs `45.16 ms` from $`N / (2 f_{\text{clk}})`$ (`+0.10 ms` filter group delay). At `RV1 = 20%` (`CV = 3.927 V`, $`f_{\text{clk}} = 80.69\text{ kHz}`$), it measures `25.48 ms` vs `25.38 ms` theoretical.
+- **Repeat decay & stability:** At default controls (`RV1 = 60%`, `RV2 = 80%`, `RV3 = 50%`), `WET` echoes decay cleanly from `E1 = 204.1 mV rms` to `E2 = 69.8 mV rms` and `E3 = 23.8 mV rms` (`E2/E1 = 0.342`, `-9.3 dB` per repeat) over a `0.19 mV rms` inter-echo gap. At `RV2 = 0%`, `E2` drops to `0.46 mV rms` (`-53 dB`); at `RV2 = 100%` over `0.50 s`, repeats stay bounded and strictly decaying (`E1 = 204.1` → `E2 = 133.7` → `E3 = 88.1` → `E4 = 55.5` → `2.79 mV rms` tail). With **Time** and **Repeats** both at maximum, run for 1.1 s. Measure AC RMS on `WET` in 16 ms windows starting at 216.8 ms and spaced 204.8 ms apart. The first five echoes measured 201.9, 121.4, 75.3, 47.5 and 30.1 mV RMS.
+- **Matched-output weak vs strong bursts (`RV2 = 0%`, `RV3 = 100%`, 26-cycle `440 Hz` burst vs uncompanded `MN3005` path):**
+
+| Burst Level | Path | `OUT` (mV rms) | `BBD_IN` Level | Output THD (%) | Effect at Matched Output |
+| :--- | :--- | ---: | ---: | ---: | :--- |
+| Weak (`50 mV` pk) | Companded (`SA571` + `MN3005`) | `31.52` | `162.2 mV rms` | — | `+13.98 dB` higher signal entering the BBD |
+| Weak (`50 mV` pk) | Direct `MN3005` (no compander) | `31.53` | `32.5 mV rms` | — | Baseline uncompanded BBD drive |
+| Strong (`2.00 V` pk) | Companded (`SA571` + `MN3005`) | `1069.2` | `1.47 V pk` | `2.66` | `-17.4%` lower BBD peak swing, lower THD |
+| Strong (`2.00 V` pk) | Direct `MN3005` (no compander) | `1074.0` | `1.77 V pk` | `3.83` | Deeper `MN3005` soft clipping |
+
+- **2 kHz interference benchmark & limits:** The hidden study `imcsim-tests "[.study]"` (`tests/mn3005_compander_delay_study_tests.cpp`, kept outside default CI) injects a deterministic `20 mV` peak (`14.14 mV rms`) `2 kHz` sinusoidal interference between the `MN3005` output and the `SA571` expander, measuring `32.25 dB` suppression during quiet gaps (`14.27` → `0.35 mV rms`). Treat this strictly as a controlled single-tone between-notes attenuation check, **not** as broadband hardware SNR: real pedal SNR also includes broadband thermal noise, residual clock bleed, charge-transfer aliasing, op-amp/rail noise, and compander noise modulation ("breathing") while loud notes hold the expander open. Deterministic `.tran` runs carry no thermal noise unless explicit noise sources are added, and `.noise` linearizes at the silent DC operating point rather than tracking an audio envelope.
+
+#### How to Hear the Compander Effect
+
+1. Open **Guitar companded BBD analog delay pedal (MN3005 + SA571)**, select **Nodalys**, and run the default transient (`50 us`, `280 ms`). Compare `V(DRY)` with `V(BBD_IN)` (boosted and level-compressed) and `V(WET)` (restored first echo followed by steeper companded repeat decay).
+2. Open **Easy Control** (`RV1` Time, `RV2` Repeats, `RV3` Mix). Turn **Mix** to `100%` (`RV3 = 1.0`) and rerun the transient. Click **Listen** (or **Export > Save WAV...**) on `V(OUT)` to hear the pure wet repeats, then compare against the uncompanded **Guitar BBD analog delay pedal** (`guitar_analog_delay_pedal.imcsim`).
+3. Load a short guitar or synth WAV with quiet and loud notes into `Vin1`. Keep the attack. Set `StopTime` to the end of the phrase plus one delay interval for each repeat you want to hear. For example, allow about 1.03 s beyond the phrase for five repeats at maximum **Time**. Rerun and export `V(BBD_IN)` and `V(OUT)` using **Remove DC offset** and the same **Fixed full scale** voltage for both. Check that neither file clips. **Listen** normalizes each trace separately. The compressor raises quiet notes relative to loud ones at the BBD input. Listen for the expander reducing the echo tails between notes.

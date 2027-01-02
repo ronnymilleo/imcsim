@@ -842,6 +842,18 @@ constexpr auto EXAMPLES = std::to_array<Example>({
         .FileName = "guitar_analog_delay_pedal.imcsim",
     },
     {
+        .Title = "Guitar companded BBD analog delay pedal (MN3005 + SA571)",
+        .Group = "Audio",
+        .Description =
+            "A 9 V compander-equipped analog bucket-brigade delay pedal using an SA571 2:1 compressor (U1), a "
+            "JRC4558 anti-aliasing low-pass filter and AC-coupled feedback summer (U2), a 4096-stage MN3005 BBD (U3) "
+            "biased near 4.05 V in internal VCO mode with a clock-cancel trimpot (RV4), a JRC4558 reconstruction "
+            "low-pass filter (U4), an SA571 1:2 expander (U5), and Time (RV1, ~21-205 ms), Repeats (RV2) and Mix "
+            "(RV3) Easy Controls. Runs natively on Nodalys: run the transient (50 us step, 280 ms) to compare DRY, "
+            "compressed BBD_IN, expanded WET, and mixed OUT after the 440 Hz tone burst, or export WAV / Listen.",
+        .FileName = "guitar_mn3005_compander_delay_pedal.imcsim",
+    },
+    {
         .Title = "Guitar BBD flanger pedal",
         .Group = "Audio",
         .Description =
