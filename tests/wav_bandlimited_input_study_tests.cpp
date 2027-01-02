@@ -11,10 +11,10 @@
 #include "circuit/components/ground.h"
 #include "circuit/components/resistor.h"
 #include "circuit/components/voltage_source.h"
+#include "circuit/wav_pwl.h"
 #include "dyna_comp_fixture.h"
 #include "nodalys_in_use.h"
 #include "simulation/simulator.h"
-#include "simulation/wav_antialias.h"
 #include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>
@@ -57,8 +57,10 @@ struct RunMetrics {
     double RmsErrMv = 0.0;
     double GainErrDb = 0.0;
     std::size_t PwlPoints = 0;
+    std::size_t Breakpoints = 0;
+    std::size_t TransientPoints = 0;
     double PwlMemoryKb = 0.0;
-    double CpuMs = 0.0;
+    double WallMs = 0.0;
 };
 
 /**
@@ -116,51 +118,11 @@ std::vector<double> SampleAnalytic(const std::function<double(double)> &fn, cons
     return samples;
 }
 
-Core::PWLParameters SamplesToPwl(const std::span<const double> samples, const int rate_hz) {
-    const double dt = 1.0 / static_cast<double>(rate_hz);
-    std::vector<Core::PWLPoint> points;
-    points.reserve(samples.size());
-    for (std::size_t i = 0; i < samples.size(); ++i) {
-        points.push_back({.Time = static_cast<double>(i) * dt, .Value = samples[i]});
-    }
-    return {.Points = std::move(points)};
-}
-
-std::vector<double> UpsampleSinc(const std::span<const double> samples, const int factor) {
-    // Keep constant 16-sample input support across upsampling factors so 8x is not starved of window length.
-    const std::size_t tap_count = static_cast<std::size_t>(16 * factor + 1);
-    // Reuse imcsim's 4-term Blackman-Harris windowed-sinc kernel and normalize each polyphase branch to unity DC.
-    const std::vector<double> taps = Core::BuildAntiAliasFilterTaps(tap_count, 0.43, factor);
-    const std::ptrdiff_t half = static_cast<std::ptrdiff_t>(taps.size() / 2);
-    const auto n_in = static_cast<std::ptrdiff_t>(samples.size());
-
-    std::vector<double> phase_gain(static_cast<std::size_t>(factor), 0.0);
-    for (int p = 0; p < factor; ++p) {
-        double sum = 0.0;
-        for (std::size_t k = static_cast<std::size_t>(p); k < taps.size(); k += static_cast<std::size_t>(factor)) {
-            sum += taps[k];
-        }
-        phase_gain[static_cast<std::size_t>(p)] = (sum > 0.0) ? (1.0 / sum) : static_cast<double>(factor);
-    }
-
-    const std::size_t out_count = (samples.size() - 1) * static_cast<std::size_t>(factor) + 1;
-    std::vector<double> out;
-    out.reserve(out_count);
-    for (std::size_t out_idx = 0; out_idx < out_count; ++out_idx) {
-        const std::ptrdiff_t center_up = static_cast<std::ptrdiff_t>(out_idx);
-        const std::size_t phase = out_idx % static_cast<std::size_t>(factor);
-        double acc = 0.0;
-        for (std::size_t k = 0; k < taps.size(); ++k) {
-            const std::ptrdiff_t src_up = center_up + half - static_cast<std::ptrdiff_t>(k);
-            if (src_up % factor != 0) {
-                continue;
-            }
-            const std::ptrdiff_t src_idx = std::clamp<std::ptrdiff_t>(src_up / factor, 0, n_in - 1);
-            acc += samples[static_cast<std::size_t>(src_idx)] * taps[k];
-        }
-        out.push_back(acc * phase_gain[phase]);
-    }
-    return out;
+Core::PWLParameters SamplesToPwl(const std::vector<double> &samples, const int rate_hz, const int factor = 1) {
+    const Core::DecodedWav decoded{.SampleRateHz = rate_hz, .Samples = samples};
+    auto points = Core::BuildWavPWLPoints(decoded, 1.0, factor);
+    REQUIRE(points.has_value());
+    return {.Points = std::move(*points)};
 }
 
 std::vector<double> BuildUniformGrid(const double start_s, const double stop_s, const double step_s) {
@@ -215,15 +177,25 @@ double ComputePwlMemoryKb(const std::optional<Core::PWLParameters> &pwl) {
     return static_cast<double>(pwl->Points.size() * sizeof(Core::PWLPoint)) / 1024.0;
 }
 
+std::size_t CountBreakpoints(const std::optional<Core::PWLParameters> &pwl, const double stop_s) {
+    if (!pwl) {
+        return 0;
+    }
+    const auto last = std::ranges::upper_bound(pwl->Points, stop_s, {}, &Core::PWLPoint::Time);
+    return static_cast<std::size_t>(last - pwl->Points.begin()) - 1;
+}
+
 void PrintTable(const char *title, const std::vector<RunMetrics> &rows) {
     std::cout << "\n=== " << title << " ===\n"
               << std::left << std::setw(18) << "Method" << std::right << std::setw(12) << "Err_mVrms" << std::setw(11)
-              << "GainErr_dB" << std::setw(10) << "PWL_Pts" << std::setw(10) << "Mem_KB" << std::setw(10) << "CPU_ms"
+              << "GainErr_dB" << std::setw(10) << "PWL_Pts" << std::setw(10) << "Corners" << std::setw(11) << "Tran_Pts"
+              << std::setw(10) << "Mem_KiB" << std::setw(10) << "Wall_ms"
               << "\n";
     for (const RunMetrics &r : rows) {
         std::cout << std::left << std::setw(18) << r.Method << std::right << std::fixed << std::setprecision(3)
                   << std::setw(12) << r.RmsErrMv << std::setw(11) << r.GainErrDb << std::setw(10) << r.PwlPoints
-                  << std::setprecision(2) << std::setw(10) << r.PwlMemoryKb << std::setw(10) << r.CpuMs << "\n";
+                  << std::setw(10) << r.Breakpoints << std::setw(11) << r.TransientPoints << std::setprecision(2)
+                  << std::setw(10) << r.PwlMemoryKb << std::setw(10) << r.WallMs << "\n";
     }
 }
 
@@ -236,7 +208,7 @@ RunMetrics RunClipperCase(const std::string_view method,
     const auto t0 = std::chrono::steady_clock::now();
     const Core::TransientRun tran =
         Core::RunTransient(fixture.Circuit, {.StopTime = CLIPPER_STOP_S, .TimeStep = CLIPPER_STEP_S});
-    const double cpu_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    const double wall_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     REQUIRE(tran.Result.has_value());
     const std::vector<double> sampled = ResampleLinear(tran.Result->Times, tran.Result->NodeVoltages[2], grid);
     const double ref_rms = ComputeRms(ref_grid);
@@ -246,8 +218,10 @@ RunMetrics RunClipperCase(const std::string_view method,
         .RmsErrMv = ComputeRmsError(sampled, ref_grid) * 1.0e3,
         .GainErrDb = (ref_rms > 0.0 && got_rms > 0.0) ? 20.0 * std::log10(got_rms / ref_rms) : 0.0,
         .PwlPoints = pwl.has_value() ? pwl->Points.size() : 0,
+        .Breakpoints = CountBreakpoints(pwl, CLIPPER_STOP_S),
+        .TransientPoints = tran.Result->Times.size(),
         .PwlMemoryKb = ComputePwlMemoryKb(pwl),
-        .CpuMs = cpu_ms,
+        .WallMs = wall_ms,
     };
 }
 
@@ -262,8 +236,8 @@ TEST_CASE("Diode clipper compares linear 44.1 kHz PWL against 4x/8x sinc and nat
         const std::vector<double> s_44k = SampleAnalytic(fn, CLIPPER_STOP_S, BASE_RATE_HZ);
         const std::vector<double> s_192k = SampleAnalytic(fn, CLIPPER_STOP_S, NATIVE_HIGH_RATE_HZ);
         const Core::PWLParameters pwl_lin = SamplesToPwl(s_44k, BASE_RATE_HZ);
-        const Core::PWLParameters pwl_4x = SamplesToPwl(UpsampleSinc(s_44k, 4), BASE_RATE_HZ * 4);
-        const Core::PWLParameters pwl_8x = SamplesToPwl(UpsampleSinc(s_44k, 8), BASE_RATE_HZ * 8);
+        const Core::PWLParameters pwl_4x = SamplesToPwl(s_44k, BASE_RATE_HZ, Core::WAV_BAND_LIMITED_FACTOR);
+        const Core::PWLParameters pwl_8x = SamplesToPwl(s_44k, BASE_RATE_HZ, 8);
         const Core::PWLParameters pwl_192k = SamplesToPwl(s_192k, NATIVE_HIGH_RATE_HZ);
 
         const ClipperCircuit ref_fixture(std::nullopt, freq_hz, CLIPPER_DRIVE_V);
@@ -325,15 +299,11 @@ TEST_CASE("Diode clipper compares multitone and Hann burst reconstruction accura
         const std::vector<RunMetrics> rows = {
             RunClipperCase("Linear_44.1k", SamplesToPwl(s_44k, BASE_RATE_HZ), 1000.0, grid, ref_grid),
             RunClipperCase("Sinc_4x_176.4k",
-                           SamplesToPwl(UpsampleSinc(s_44k, 4), BASE_RATE_HZ * 4),
+                           SamplesToPwl(s_44k, BASE_RATE_HZ, Core::WAV_BAND_LIMITED_FACTOR),
                            1000.0,
                            grid,
                            ref_grid),
-            RunClipperCase("Sinc_8x_352.8k",
-                           SamplesToPwl(UpsampleSinc(s_44k, 8), BASE_RATE_HZ * 8),
-                           1000.0,
-                           grid,
-                           ref_grid),
+            RunClipperCase("Sinc_8x_352.8k", SamplesToPwl(s_44k, BASE_RATE_HZ, 8), 1000.0, grid, ref_grid),
             RunClipperCase("Native_192k", SamplesToPwl(s_192k, NATIVE_HIGH_RATE_HZ), 1000.0, grid, ref_grid),
         };
         PrintTable(label, rows);
@@ -363,7 +333,7 @@ TEST_CASE("Dyna Comp fixture quantifies 44.1 kHz linear PWL vs sinc upsampling a
         const auto t0 = std::chrono::steady_clock::now();
         const Core::TransientRun tran =
             Core::RunTransient(fixture.Circuit, {.StopTime = DYNA_STOP_S, .TimeStep = DYNA_STEP_S});
-        const double cpu_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        const double wall_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
         REQUIRE(tran.Result.has_value());
         const std::vector<double> sampled =
             ResampleLinear(tran.Result->Times, tran.Result->NodeVoltages[TestSupport::DynaCompNodes::FX_OUT], grid);
@@ -374,8 +344,10 @@ TEST_CASE("Dyna Comp fixture quantifies 44.1 kHz linear PWL vs sinc upsampling a
             .RmsErrMv = ComputeRmsError(sampled, ref_grid) * 1.0e3,
             .GainErrDb = (ref_rms > 0.0 && got_rms > 0.0) ? 20.0 * std::log10(got_rms / ref_rms) : 0.0,
             .PwlPoints = pwl.has_value() ? pwl->Points.size() : 0,
+            .Breakpoints = CountBreakpoints(pwl, DYNA_STOP_S),
+            .TransientPoints = tran.Result->Times.size(),
             .PwlMemoryKb = ComputePwlMemoryKb(pwl),
-            .CpuMs = cpu_ms,
+            .WallMs = wall_ms,
         };
     };
 
@@ -394,8 +366,8 @@ TEST_CASE("Dyna Comp fixture quantifies 44.1 kHz linear PWL vs sinc upsampling a
 
     const std::vector<RunMetrics> rows = {
         run_dyna("Linear_44.1k", SamplesToPwl(s_44k, BASE_RATE_HZ), ref_grid),
-        run_dyna("Sinc_4x_176.4k", SamplesToPwl(UpsampleSinc(s_44k, 4), BASE_RATE_HZ * 4), ref_grid),
-        run_dyna("Sinc_8x_352.8k", SamplesToPwl(UpsampleSinc(s_44k, 8), BASE_RATE_HZ * 8), ref_grid),
+        run_dyna("Sinc_4x_176.4k", SamplesToPwl(s_44k, BASE_RATE_HZ, Core::WAV_BAND_LIMITED_FACTOR), ref_grid),
+        run_dyna("Sinc_8x_352.8k", SamplesToPwl(s_44k, BASE_RATE_HZ, 8), ref_grid),
         run_dyna("Native_192k", SamplesToPwl(s_192k, NATIVE_HIGH_RATE_HZ), ref_grid),
     };
     PrintTable("Dyna Comp 9 V Reconstruction (5 kHz)", rows);

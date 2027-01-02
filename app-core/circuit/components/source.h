@@ -101,6 +101,15 @@ struct PWLPoint {
 };
 
 /**
+ * @enum    WavReconstruction
+ * @brief   Rule used to construct the PWL points from the native WAV frames.
+ */
+enum class WavReconstruction {
+    LINEAR,
+    BAND_LIMITED_4X
+};
+
+/**
  * @struct  PwlProvenance
  * @brief   In-memory provenance recorded when PWL points are imported from a WAV file.
  * @details Never serialized into `.imcsim` schematic files; cleared on CSV import, preset generation, or manual edits.
@@ -108,6 +117,7 @@ struct PWLPoint {
 struct PwlProvenance {
     std::optional<double> WavPeakScale;
     std::optional<int> WavSampleRateHz;
+    WavReconstruction WavReconstructionMode = WavReconstruction::LINEAR;
 };
 
 /**
@@ -232,7 +242,7 @@ public:
 
     // Piecewise linear parameters, used when the source is a PWL
     const PWLParameters &GetPWL() const;
-    void SetPWL(const PWLParameters &pwl);
+    void SetPWL(PWLParameters pwl);
     bool IsValidPWL(const PWLParameters &pwl) const;
 
     // Noise parameters, used when the source is a noise

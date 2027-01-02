@@ -21,6 +21,7 @@
 #include "schematic/preferences.h"
 #include "schematic/schematic.h"
 #include "schematic/schematic_file.h"
+#include "windows/part_editor_sources.h"
 #include <catch2/catch_test_macros.hpp>
 #include <memory>
 #include <string>
@@ -115,6 +116,29 @@ TEST_CASE("PartEditor renders properties for every component type and source wav
             RunFrame(gui, [&] { editor.Draw(); });
         }
     }
+}
+
+TEST_CASE("The PWL editor defaults to linear WAV reconstruction and keeps existing points when the mode changes",
+          "[part_editor][pwl_import]") {
+    TestSupport::HeadlessImGui gui;
+    GUI::Schematic schematic;
+    schematic.AddElement(GUI::CreateElement(Core::ComponentType::VOLTAGE_SOURCE, {0, 0}, GUI::Rotation::R0));
+    auto &source = static_cast<Core::Source &>(schematic.GetElement(0).GetComponent());
+    source.SetSourceType(Core::Source::SourceType::PWL);
+    schematic.MarkSaved({});
+
+    GUI::SourceFields fields;
+    GUI::ValueField main_value;
+    GUI::LoadSourceFields(fields, source);
+    REQUIRE(fields.WavReconstructionMode == Core::WavReconstruction::LINEAR);
+    const std::string original_points = fields.PWLText;
+    RunFrame(gui, [&] { GUI::DrawSource(source, fields, main_value, schematic); });
+    fields.WavReconstructionMode = Core::WavReconstruction::BAND_LIMITED_4X;
+    RunFrame(gui, [&] { GUI::DrawSource(source, fields, main_value, schematic); });
+    CHECK(fields.WavReconstructionMode == Core::WavReconstruction::BAND_LIMITED_4X);
+    CHECK(Core::FormatPWLPoints(source.GetPWL().Points) == original_points);
+    CHECK_FALSE(source.GetPWL().Provenance.has_value());
+    CHECK_FALSE(schematic.IsModified());
 }
 
 TEST_CASE("PartEditor handles custom semiconductor models, library models, subcircuits, ports, and block parameters",

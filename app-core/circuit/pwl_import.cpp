@@ -5,14 +5,18 @@
 
 #include "circuit/pwl_import.h"
 
+#include "circuit/wav_pwl.h"
 #include "spice/spice_text.h"
 #include "spice/spice_value.h"
 #include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <format>
+#include <new>
 #include <optional>
+#include <stdexcept>
 #include <string>
+#include <utility>
 
 namespace Core {
 
@@ -121,15 +125,15 @@ std::string LowerExtension(const std::filesystem::path &path) {
     return ext;
 }
 
-std::vector<PWLPoint> BuildPwlFromDecodedWav(const DecodedWav &decoded, const double peak_amplitude) {
-    std::vector<PWLPoint> points;
-    points.reserve(decoded.Samples.size());
-    const double sample_period = 1.0 / static_cast<double>(decoded.SampleRateHz);
-    for (std::size_t frame = 0; frame < decoded.Samples.size(); ++frame) {
-        points.push_back(
-            {.Time = static_cast<double>(frame) * sample_period, .Value = decoded.Samples[frame] * peak_amplitude});
+int GetReconstructionFactor(const WavReconstruction reconstruction) {
+    switch (reconstruction) {
+    case WavReconstruction::LINEAR:
+        return 1;
+    case WavReconstruction::BAND_LIMITED_4X:
+        return WAV_BAND_LIMITED_FACTOR;
+    default:
+        return 0;
     }
-    return points;
 }
 
 } // namespace
@@ -182,18 +186,26 @@ std::expected<std::vector<PWLPoint>, std::string> ParsePWLCSV(std::string_view t
  * @details Multi-channel audio is averaged to mono, normalized to `[-1, 1]`, and scaled by `peak_amplitude`.
  * @param[in] bytes           Raw bytes of the RIFF/WAVE file.
  * @param[in] peak_amplitude  Full-scale amplitude multiplying the normalized samples.
+ * @param[in] reconstruction  Rule for converting decoded frames to PWL points.
  * @return  The decoded PWL points starting at `t = 0`, or an error if the WAV is malformed or unsupported.
  */
 std::expected<std::vector<PWLPoint>, std::string> ParsePWLWAV(const std::span<const std::byte> bytes,
-                                                              const double peak_amplitude) {
+                                                              const double peak_amplitude,
+                                                              const WavReconstruction reconstruction) try {
+    const int factor = GetReconstructionFactor(reconstruction);
+    if (factor == 0) {
+        return std::unexpected("Unsupported WAV reconstruction mode");
+    }
     if (!std::isfinite(peak_amplitude) || peak_amplitude <= 0.0) {
         return std::unexpected("The WAV peak amplitude must be positive");
     }
-    const auto decoded = DecodeWavBytes(bytes, MAX_WAV_SAMPLES, 2);
+    const auto decoded = DecodeWavBytes(bytes, GetWavPWLFrameLimit(factor));
     if (!decoded) {
         return std::unexpected(decoded.error());
     }
-    return BuildPwlFromDecodedWav(*decoded, peak_amplitude);
+    return BuildWavPWLPoints(*decoded, peak_amplitude, factor);
+} catch (const std::bad_alloc &) {
+    return std::unexpected("Not enough memory for WAV import");
 }
 
 /**
@@ -214,11 +226,12 @@ std::expected<std::vector<PWLPoint>, std::string> LoadPWLCSVFile(const std::file
  * @brief   Reads an uncompressed WAV audio file from disk into PWL points.
  * @param[in] path            Path to the WAV file.
  * @param[in] peak_amplitude  Full-scale amplitude multiplying the normalized samples.
+ * @param[in] reconstruction  Rule for converting decoded frames to PWL points.
  * @return  The decoded PWL points, or an error message.
  */
-std::expected<std::vector<PWLPoint>, std::string> LoadPWLWAVFile(const std::filesystem::path &path,
-                                                                 const double peak_amplitude) {
-    auto imported = LoadPWLWAVFileWithMetadata(path, peak_amplitude);
+std::expected<std::vector<PWLPoint>, std::string>
+LoadPWLWAVFile(const std::filesystem::path &path, const double peak_amplitude, const WavReconstruction reconstruction) {
+    auto imported = LoadPWLWAVFileWithMetadata(path, peak_amplitude, reconstruction);
     if (!imported) {
         return std::unexpected(imported.error());
     }
@@ -229,22 +242,37 @@ std::expected<std::vector<PWLPoint>, std::string> LoadPWLWAVFile(const std::file
  * @brief   Reads an uncompressed WAV audio file from disk into PWL points along with its import metadata.
  * @param[in] path            Path to the WAV file.
  * @param[in] peak_amplitude  Full-scale amplitude multiplying the normalized samples.
+ * @param[in] reconstruction  Rule for converting decoded frames to PWL points.
  * @return  Decoded PWL points, native sample rate, and applied peak scale, or an error message.
  */
 std::expected<PwlWavImport, std::string> LoadPWLWAVFileWithMetadata(const std::filesystem::path &path,
-                                                                    const double peak_amplitude) {
+                                                                    const double peak_amplitude,
+                                                                    const WavReconstruction reconstruction) try {
+    const int factor = GetReconstructionFactor(reconstruction);
+    if (factor == 0) {
+        return std::unexpected("Unsupported WAV reconstruction mode");
+    }
     if (!std::isfinite(peak_amplitude) || peak_amplitude <= 0.0) {
         return std::unexpected("The WAV peak amplitude must be positive");
     }
-    const auto decoded = DecodeWavFile(path, MAX_WAV_SAMPLES, 2);
+    const auto decoded = DecodeWavFile(path, GetWavPWLFrameLimit(factor));
     if (!decoded) {
         return std::unexpected(decoded.error());
     }
+    auto points = BuildWavPWLPoints(*decoded, peak_amplitude, factor);
+    if (!points) {
+        return std::unexpected(points.error());
+    }
     return PwlWavImport{
-        .Points = BuildPwlFromDecodedWav(*decoded, peak_amplitude),
+        .Points = std::move(*points),
         .SampleRateHz = decoded->SampleRateHz,
         .PeakAmplitude = peak_amplitude,
+        .Reconstruction = reconstruction,
     };
+} catch (const std::bad_alloc &) {
+    return std::unexpected("Not enough memory for WAV import");
+} catch (const std::length_error &) {
+    return std::unexpected("The WAV file is too large to read");
 }
 
 /**

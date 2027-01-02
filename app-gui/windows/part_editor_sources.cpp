@@ -199,19 +199,19 @@ bool IsPositiveAmplitude(const double value) {
 void ApplyPWLPoints(Core::Source &source,
                     SourceFields &fields,
                     Schematic &schematic,
-                    const std::expected<std::vector<Core::PWLPoint>, std::string> &points,
+                    std::expected<std::vector<Core::PWLPoint>, std::string> points,
                     const char *invalid_message,
                     const std::optional<Core::PwlProvenance> &provenance = std::nullopt) {
     if (!points) {
         fields.PWLImportError = points.error();
         return;
     }
-    const Core::PWLParameters candidate{.Points = *points, .Provenance = provenance};
+    Core::PWLParameters candidate{.Points = std::move(*points), .Provenance = provenance};
     if (!source.IsValidPWL(candidate)) {
         fields.PWLImportError = invalid_message;
         return;
     }
-    source.SetPWL(candidate);
+    source.SetPWL(std::move(candidate));
     schematic.MarkModified();
     LoadSourceFields(fields, source);
 }
@@ -221,7 +221,7 @@ void ApplyImportedPWL(Core::Source &source,
                       Schematic &schematic,
                       const std::filesystem::path &path) {
     if (fields.PendingImportKind == SourceFields::ImportKind::WAV) {
-        const auto loaded = Core::LoadPWLWAVFileWithMetadata(path, fields.WavPeakValue);
+        auto loaded = Core::LoadPWLWAVFileWithMetadata(path, fields.WavPeakValue, fields.WavReconstructionMode);
         if (!loaded) {
             fields.PWLImportError = loaded.error();
             return;
@@ -229,11 +229,12 @@ void ApplyImportedPWL(Core::Source &source,
         const Core::PwlProvenance provenance{
             .WavPeakScale = loaded->PeakAmplitude,
             .WavSampleRateHz = loaded->SampleRateHz,
+            .WavReconstructionMode = loaded->Reconstruction,
         };
         ApplyPWLPoints(source,
                        fields,
                        schematic,
-                       loaded->Points,
+                       std::move(loaded->Points),
                        "Imported points are not a valid increasing PWL table",
                        provenance);
         return;
@@ -303,10 +304,31 @@ void DrawPWLPointsEditor(Core::Source &source, SourceFields &fields, Schematic &
     }
 }
 
+void DrawWavReconstruction(Core::WavReconstruction &mode) {
+    using Core::WavReconstruction;
+    constexpr auto MODES = std::to_array<std::pair<WavReconstruction, const char *>>({
+        {WavReconstruction::LINEAR, "Linear"},
+        {WavReconstruction::BAND_LIMITED_4X, "Band-limited (4x)"},
+    });
+    ImGui::TextUnformatted("WAV reconstruction");
+    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+    const char *preview = mode == WavReconstruction::BAND_LIMITED_4X ? MODES[1].second : MODES[0].second;
+    if (ImGui::BeginCombo("##wav_reconstruction", preview)) {
+        for (const auto &[candidate, label] : MODES) {
+            if (ImGui::Selectable(label, candidate == mode)) {
+                mode = candidate;
+            }
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::SetItemTooltip("Band-limited mode reconstructs four PWL intervals per original sample interval");
+}
+
 void DrawPWLImportControls(Core::Source &source, SourceFields &fields, Schematic &schematic) {
     const auto &file_path = schematic.GetFilePath();
     const std::string start_location = file_path ? file_path->parent_path().string() : "";
     ImGui::BeginDisabled(fields.PWLImportDialog.IsPending());
+    DrawWavReconstruction(fields.WavReconstructionMode);
     if (ImGui::Button("Import CSV...")) {
         fields.PendingImportKind = SourceFields::ImportKind::CSV;
         fields.PendingImportSelection = schematic.GetSelectionVersion();
