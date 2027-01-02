@@ -25,11 +25,9 @@ constexpr int MAX_LINEAR_S_POINTS = 100'000;
 
 std::optional<std::string> CheckSParameterRange(const SParameterSettings &settings, const SParameterLimits &limits) {
     if (!settings.IsLogarithmic) {
-        if (settings.StartFrequency <= 0.0) {
-            return "The start frequency must be positive";
-        }
-        if (settings.StopFrequency <= settings.StartFrequency) {
-            return "The stop frequency must be higher than the start frequency";
+        if (std::optional<std::string> error =
+                CheckFrequencyEndpoints(settings.StartFrequency, settings.StopFrequency)) {
+            return error;
         }
         if (settings.LinearPoints < limits.MinLinearPoints || settings.LinearPoints > MAX_LINEAR_S_POINTS) {
             const std::string reason = limits.MinLinearPointsReason.empty() ? "" : "; " + limits.MinLinearPointsReason;

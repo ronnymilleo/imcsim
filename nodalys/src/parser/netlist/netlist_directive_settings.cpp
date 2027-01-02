@@ -6,6 +6,7 @@
 
 #include "parser/netlist/netlist_directive_settings.h"
 
+#include "analyses/common/frequency_sweep.h"
 #include "parser/syntax/spice_text.h"
 #include "text/spice_number.h"
 #include "text/text_case.h"
@@ -222,9 +223,11 @@ std::expected<FrequencySweepWords, std::string> ReadFrequencySweep(const std::ve
     sweep.Points = *points;
     const std::optional<double> start = ParseSpiceNumber(tokens[number_token + 1]);
     const std::optional<double> stop = ParseSpiceNumber(tokens[number_token + 2]);
-    if (!start || !stop || *start <= 0.0 || *stop < *start) {
+    if (!start || !stop || !IsValidSweepRange(*start, *stop, *points)) {
         return std::unexpected(
-            std::format("Invalid frequency range in {}, it needs 0 < fstart <= fstop: '{}'", directive, line));
+            std::format("Invalid frequency range in {}, it needs finite frequencies with 0 < fstart <= fstop: '{}'",
+                        directive,
+                        line));
     }
     sweep.StartFrequency = *start;
     sweep.StopFrequency = *stop;

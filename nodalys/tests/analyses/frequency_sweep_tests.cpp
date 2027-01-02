@@ -12,8 +12,12 @@
 
 #include <nodalys/nodalys.h>
 
+#include <array>
+#include <cmath>
 #include <format>
+#include <limits>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -21,6 +25,42 @@
 namespace {
 
 using Catch::Matchers::WithinRel;
+using Nodalys::FrequencySweepType;
+
+constexpr double START_HZ = 100.0;
+constexpr double STOP_HZ = 1000.0;
+constexpr int POINTS = 2;
+constexpr double INFINITY_HZ = std::numeric_limits<double>::infinity();
+constexpr double NAN_HZ = std::numeric_limits<double>::quiet_NaN();
+
+/**
+ * @struct  SweepRange
+ * @brief   Frequency bounds and point count supplied to a sweep under test.
+ */
+struct SweepRange {
+    double StartHz;
+    double StopHz;
+    int Points;
+};
+
+constexpr auto INVALID_RANGES = std::to_array<SweepRange>({
+    {NAN_HZ, STOP_HZ, POINTS},
+    {INFINITY_HZ, STOP_HZ, POINTS},
+    {-INFINITY_HZ, STOP_HZ, POINTS},
+    {0.0, STOP_HZ, POINTS},
+    {-1.0, STOP_HZ, POINTS},
+    {START_HZ, NAN_HZ, POINTS},
+    {START_HZ, INFINITY_HZ, POINTS},
+    {START_HZ, -INFINITY_HZ, POINTS},
+    {START_HZ, 0.0, POINTS},
+    {START_HZ, -1.0, POINTS},
+    {STOP_HZ, START_HZ, POINTS},
+    {START_HZ, STOP_HZ, 0},
+    {START_HZ, STOP_HZ, -1},
+});
+
+constexpr auto SWEEP_TYPES =
+    std::to_array({FrequencySweepType::LINEAR, FrequencySweepType::DECADE, FrequencySweepType::OCTAVE});
 
 /// A low-pass whose only source drives the AC, noise and AC sensitivity analyses.
 const std::string RC_PARTS = "V1 in 0 DC 0 AC 1\n"
@@ -82,6 +122,26 @@ std::string FindRefusal(const std::string &directive) {
     const auto parsed = Nodalys::ParseNetlist("sweep\n" + RC_PARTS + directive + "\n.end\n");
     REQUIRE_FALSE(parsed.has_value());
     return parsed.error();
+}
+
+template <typename Config, typename Run>
+void CheckAnalysisRefusals(const Nodalys::ParsedNetlist &parsed, const Run &run, int Config::*const point_count) {
+    Config config = std::get<Config>(parsed.Analyses.front().Config);
+    for (const FrequencySweepType type : SWEEP_TYPES) {
+        for (const SweepRange &range : INVALID_RANGES) {
+            CAPTURE(type, range.StartHz, range.StopHz, range.Points);
+            config.SweepType = type;
+            config.StartFrequency = range.StartHz;
+            config.StopFrequency = range.StopHz;
+            config.*point_count = range.Points;
+            std::vector<Nodalys::NewtonIteration> trace;
+            const auto result =
+                run(parsed.CircuitInstance, config, Nodalys::ConvergenceOptions{.Trace = &trace}, nullptr);
+            REQUIRE_FALSE(result.has_value());
+            CHECK((result.error().contains("frequency") || result.error().contains("points")));
+            CHECK(trace.empty());
+        }
+    }
 }
 
 /// Four points per decade from 100 Hz to 5 kHz, which stops short of 5 kHz: the last point is not above the stop.
@@ -164,14 +224,68 @@ TEST_CASE("The .ac and .noise directives refuse a bad sweep and quote the line",
     }
 }
 
-TEST_CASE("A sweep range needs a start above zero, a stop not below it and at least one point",
+TEST_CASE("A sweep refuses invalid endpoints and nonpositive point counts before building a grid",
           "[nodalys][frequency_sweep]") {
-    CHECK(Nodalys::IsValidSweepRange(100.0, 10e3, 5));
-    // A sweep of one frequency has its start equal to its stop
-    CHECK(Nodalys::IsValidSweepRange(1e3, 1e3, 1));
-    CHECK_FALSE(Nodalys::IsValidSweepRange(0.0, 10e3, 5));
-    CHECK_FALSE(Nodalys::IsValidSweepRange(-1.0, 10e3, 5));
-    CHECK_FALSE(Nodalys::IsValidSweepRange(10e3, 100.0, 5));
-    CHECK_FALSE(Nodalys::IsValidSweepRange(100.0, 10e3, 0));
-    CHECK_FALSE(Nodalys::IsValidSweepRange(100.0, 10e3, -3));
+    CHECK(Nodalys::IsValidSweepRange(START_HZ, STOP_HZ, POINTS));
+    CHECK(Nodalys::IsValidSweepRange(START_HZ, START_HZ, 1));
+    for (const SweepRange &range : INVALID_RANGES) {
+        CAPTURE(range.StartHz, range.StopHz, range.Points);
+        REQUIRE_FALSE(Nodalys::IsValidSweepRange(range.StartHz, range.StopHz, range.Points));
+        for (const FrequencySweepType type : SWEEP_TYPES) {
+            CHECK(Nodalys::MakeFrequencySweep(type, range.StartHz, range.StopHz, range.Points).empty());
+        }
+    }
+}
+
+TEST_CASE("Frequency analyses refuse invalid ranges before solving or publishing points",
+          "[nodalys][frequency_sweep]") {
+    const auto ac = [](const Nodalys::Circuit &circuit,
+                       const Nodalys::AcSweepConfig &config,
+                       const Nodalys::ConvergenceOptions &options,
+                       std::vector<Nodalys::DiagnosticMessage> *messages) {
+        Nodalys::RunMonitor monitor;
+        monitor.PostAcChunk = [](const Nodalys::AcSweepResult &) {
+            FAIL("An invalid sweep published partial results");
+        };
+        return Nodalys::ComputeACSweep(circuit, config, options, messages, monitor);
+    };
+    CheckAnalysisRefusals(Parse(RC_PARTS, ".ac dec 2 100 1k"), ac, &Nodalys::AcSweepConfig::PointsPerDecade);
+    CheckAnalysisRefusals(Parse(RC_PARTS, ".noise v(out) V1 dec 2 100 1k"),
+                          Nodalys::ComputeNoise,
+                          &Nodalys::NoiseConfig::PointsPerDecade);
+    CheckAnalysisRefusals(Parse(RC_PARTS, ".sens v(out) ac dec 2 100 1k"),
+                          Nodalys::ComputeAcSensitivity,
+                          &Nodalys::AcSensitivityConfig::PointsPerDecade);
+    CheckAnalysisRefusals(Parse("Vprobe 1 2 0\nR1 1 0 1k\nR2 2 0 1k\n", ".stb Vprobe dec 2 100 1k"),
+                          Nodalys::ComputeLoopStability,
+                          &Nodalys::LoopStabilityConfig::PointsPerDecade);
+    CheckAnalysisRefusals(Parse(PORT_PARTS, ".sp dec 2 100 1k"),
+                          Nodalys::ComputeSParameters,
+                          &Nodalys::SParameterConfig::Points);
+}
+
+TEST_CASE("SPICE frequency sweep directives refuse non-finite endpoints", "[nodalys][frequency_sweep]") {
+    for (const std::string_view prefix : {".ac", ".noise v(out) V1", ".sens v(out) ac", ".stb V1", ".sp"}) {
+        for (const std::string_view invalid : {"nan", "inf", "-inf", "1e308k"}) {
+            CAPTURE(prefix, invalid);
+            CHECK(FindRefusal(std::format("{} dec 2 {} 1k", prefix, invalid)).contains("finite frequencies"));
+            CHECK(FindRefusal(std::format("{} dec 2 100 {}", prefix, invalid)).contains("finite frequencies"));
+        }
+    }
+}
+
+TEST_CASE("Sweep grids preserve single frequencies and round logarithmic stop points", "[nodalys][frequency_sweep]") {
+    for (const FrequencySweepType type : SWEEP_TYPES) {
+        CHECK(Nodalys::MakeFrequencySweep(type, START_HZ, START_HZ, POINTS) == std::vector<double>{START_HZ});
+    }
+    CHECK(Nodalys::MakeFrequencySweep(FrequencySweepType::LINEAR, START_HZ, STOP_HZ, 1)
+          == std::vector<double>{START_HZ});
+
+    const double decade_stop = std::nextafter(STOP_HZ, START_HZ);
+    CHECK(Nodalys::MakeFrequencySweep(FrequencySweepType::DECADE, START_HZ, decade_stop, 1)
+          == std::vector<double>{START_HZ, decade_stop});
+    constexpr double OCTAVE_HZ = 200.0;
+    const double octave_stop = std::nextafter(OCTAVE_HZ, START_HZ);
+    CHECK(Nodalys::MakeFrequencySweep(FrequencySweepType::OCTAVE, START_HZ, octave_stop, 1)
+          == std::vector<double>{START_HZ, octave_stop});
 }

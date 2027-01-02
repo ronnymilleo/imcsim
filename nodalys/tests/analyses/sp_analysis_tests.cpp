@@ -14,6 +14,7 @@
 #include <format>
 #include <numbers>
 #include <string>
+#include <utility>
 #include <vector>
 
 using Catch::Matchers::WithinAbs;
@@ -215,7 +216,13 @@ TEST_CASE("The engine says in words what is wrong with the ports and the sweep",
     CHECK(error_of("R1 1 0 50\n", sweep) == "The circuit has no S-parameter port");
 
     const std::string one_port = "Vsport1 1 0 dc 0 portnum 1 z0 50\nR1 1 0 50\n";
-    CHECK(error_of(one_port, ".sp lin 3 3Meg 1Meg") == "The stop frequency must be higher than the start frequency");
+    const auto parsed = Nodalys::ParseNetlist("S-parameter range test\n" + one_port + sweep + "\n.end\n");
+    REQUIRE(parsed.has_value());
+    Nodalys::SParameterConfig config = std::get<Nodalys::SParameterConfig>(parsed->Analyses.front().Config);
+    std::swap(config.StartFrequency, config.StopFrequency);
+    const auto result = Nodalys::ComputeSParameters(parsed->CircuitInstance, config);
+    REQUIRE_FALSE(result.has_value());
+    CHECK(result.error() == "The stop frequency must be higher than the start frequency");
 }
 
 TEST_CASE("The matrices reach the CSV and the JSON, with an empty cell and a null where one is absent",

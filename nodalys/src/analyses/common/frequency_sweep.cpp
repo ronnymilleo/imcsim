@@ -52,15 +52,37 @@ std::vector<double> MakeLogarithmicSweep(const double base,
 } // namespace
 
 /**
+ * @brief   Checks whether the endpoints can define a frequency sweep.
+ * @param[in] start_frequency  First frequency in hertz.
+ * @param[in] stop_frequency   Last frequency in hertz.
+ * @return  The reason the endpoints are invalid, or no value when both are valid.
+ */
+std::optional<std::string_view> CheckSweepEndpoints(const double start_frequency, const double stop_frequency) {
+    if (!std::isfinite(start_frequency)) {
+        return "The start frequency must be finite";
+    }
+    if (!std::isfinite(stop_frequency)) {
+        return "The stop frequency must be finite";
+    }
+    if (start_frequency <= 0.0) {
+        return "The start frequency must be positive";
+    }
+    if (stop_frequency < start_frequency) {
+        return "The stop frequency must be higher than the start frequency";
+    }
+    return std::nullopt;
+}
+
+/**
  * @brief   Tells whether a frequency range and its point count can make a sweep.
  * @param[in] start_frequency  First frequency in hertz.
  * @param[in] stop_frequency   Last frequency in hertz.
  * @param[in] points           Points per decade or octave, or in all of a linear sweep.
- * @return  False when the start is not above 0, the stop is below the start or there is no point; a value that is
- *          not a number passes, as the comparisons that refuse a range say nothing about it.
+ * @return  True when both endpoints are finite, the start is positive, the stop is at least the start and
+ *          the point count is positive.
  */
 bool IsValidSweepRange(const double start_frequency, const double stop_frequency, const int points) {
-    return !(start_frequency <= 0.0 || stop_frequency < start_frequency || points <= 0);
+    return points > 0 && !CheckSweepEndpoints(start_frequency, stop_frequency);
 }
 
 /**
@@ -73,13 +95,16 @@ bool IsValidSweepRange(const double start_frequency, const double stop_frequency
  * @param[in] stop_frequency   Last frequency in hertz, not below the start.
  * @param[in] points           Points per decade or per octave of a logarithmic sweep, or the points in all of a
  *                             linear one; at least 1.
- * @return  The frequencies in ascending order.
+ * @return  The frequencies in ascending order, or an empty grid for invalid settings.
  * @note    The caller checks the range and the point count, each analysis in its own words.
  */
 std::vector<double> MakeFrequencySweep(const FrequencySweepType sweep_type,
                                        const double start_frequency,
                                        const double stop_frequency,
                                        const int points) {
+    if (!IsValidSweepRange(start_frequency, stop_frequency, points)) {
+        return {};
+    }
     switch (sweep_type) {
     case FrequencySweepType::LINEAR:
         return MakeLinearSweep(start_frequency, stop_frequency, points);

@@ -11,6 +11,7 @@
 
 namespace Core {
 
+[[nodiscard]] std::optional<std::string> CheckFrequencyEndpoints(double start_frequency, double stop_frequency);
 std::optional<std::string> CheckFrequencyRange(double start_frequency, double stop_frequency, int points_per_decade);
 
 } // namespace Core
