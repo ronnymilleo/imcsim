@@ -8,6 +8,7 @@
 #include "backends/nodalys/nodalys_results.h"
 #include "circuit/solver_options.h"
 #include <nodalys/circuit.h>
+#include <nodalys/circuit_builder.h>
 
 namespace Core {
 
@@ -15,6 +16,14 @@ namespace {
 
 /// The temperature a run simulates at when none is given, the SPICE default.
 constexpr double SIMULATION_TEMPERATURE_CELSIUS = 27.0;
+
+template <typename Model>
+void SetRunTemperature(Model &model, const Circuit &circuit, const std::optional<double> &temperature_celsius) {
+    const double nominal_celsius = circuit.GetSolverOptions().NominalTemperatureCelsius;
+    if (temperature_celsius || nominal_celsius != DEFAULT_NOMINAL_TEMPERATURE_CELSIUS) {
+        model.SetTemperature(temperature_celsius.value_or(SIMULATION_TEMPERATURE_CELSIUS), nominal_celsius);
+    }
+}
 
 Nodalys::MixingTruncation ToNodalysTruncation(const MixingTruncation truncation) {
     switch (truncation) {
@@ -50,10 +59,19 @@ std::vector<Nodalys::CircuitPort> ToNodalysPorts(const Circuit &circuit) {
 void ApplyRunTemperature(Nodalys::Circuit &compiled,
                          const Circuit &circuit,
                          const std::optional<double> &temperature_celsius) {
-    const double nominal_celsius = circuit.GetSolverOptions().NominalTemperatureCelsius;
-    if (temperature_celsius || nominal_celsius != DEFAULT_NOMINAL_TEMPERATURE_CELSIUS) {
-        compiled.SetTemperature(temperature_celsius.value_or(SIMULATION_TEMPERATURE_CELSIUS), nominal_celsius);
-    }
+    SetRunTemperature(compiled, circuit, temperature_celsius);
+}
+
+/**
+ * @brief   Sets temperatures in the inputs before the live session compiles or compares them.
+ * @param[in,out] inputs               Builder receiving the temperatures.
+ * @param[in]     circuit              Circuit whose solver options carry the nominal temperature.
+ * @param[in]     temperature_celsius  Simulation temperature in degrees Celsius, or none for the default.
+ */
+void ApplyRunTemperature(Nodalys::CircuitBuilder &inputs,
+                         const Circuit &circuit,
+                         const std::optional<double> &temperature_celsius) {
+    SetRunTemperature(inputs, circuit, temperature_celsius);
 }
 
 /**

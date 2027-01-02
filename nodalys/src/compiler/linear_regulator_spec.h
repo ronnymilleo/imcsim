@@ -18,6 +18,9 @@ struct LinearRegulatorSpec {
     NodeId Ref = 0;
     NodeId Out = 0;
     LinearRegulatorParameters Params;
+
+    /** @return True when both specifications have the same compiler inputs. */
+    bool operator==(const LinearRegulatorSpec &) const = default;
 };
 
 } // namespace Nodalys

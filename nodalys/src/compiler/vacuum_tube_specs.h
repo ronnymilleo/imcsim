@@ -19,6 +19,9 @@ struct PentodeSpec {
     NodeId ScreenGrid = 0;
     NodeId Cathode = 0;
     PentodeParameters Params;
+
+    /** @return True when both specifications have the same compiler inputs. */
+    bool operator==(const PentodeSpec &) const = default;
 };
 
 /// Specification for a three-terminal Norman Koren vacuum tube triode.
@@ -28,6 +31,9 @@ struct TriodeSpec {
     NodeId Grid = 0;
     NodeId Cathode = 0;
     TriodeParameters Params;
+
+    /** @return True when both specifications have the same compiler inputs. */
+    bool operator==(const TriodeSpec &) const = default;
 };
 
 } // namespace Nodalys

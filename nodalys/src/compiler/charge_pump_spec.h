@@ -20,6 +20,9 @@ struct ChargePumpSpec {
     NodeId CapN = 0;
     NodeId Vout = 0;
     ChargePumpParameters Params;
+
+    /** @return True when both specifications have the same compiler inputs. */
+    bool operator==(const ChargePumpSpec &) const = default;
 };
 
 /// Specification for a six-terminal single-converter dual-rail DC-DC charge pump device.
@@ -32,6 +35,9 @@ struct DualRailChargePumpSpec {
     NodeId VoutNeg = 0;
     NodeId VoutPos = 0;
     DualRailChargePumpParameters Params;
+
+    /** @return True when both specifications have the same compiler inputs. */
+    bool operator==(const DualRailChargePumpSpec &) const = default;
 };
 
 } // namespace Nodalys

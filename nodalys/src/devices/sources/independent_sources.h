@@ -33,6 +33,9 @@ struct SourcePeriodicity {
     double Frequency = 0.0;
     double MinEdgeTime = 0.0;
     bool IsSupportedInHb = true;
+
+    /** @return True when both waveforms have the same periodicity. */
+    bool operator==(const SourcePeriodicity &) const = default;
 };
 
 /**

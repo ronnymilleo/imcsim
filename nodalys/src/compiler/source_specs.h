@@ -9,6 +9,7 @@
 #include "devices/sources/independent_sources.h"
 #include "devices/sources/waveforms.h"
 #include "nodalys/types.h"
+#include <variant>
 
 namespace Nodalys {
 
@@ -17,6 +18,19 @@ namespace Nodalys {
  * @brief   What an independent source is made of, whether it is a voltage source or a current source.
  */
 struct SourceSpec {
+    /// Parameters used to generate waveform callbacks, with the empty alternative for DC.
+    using WaveformParameters = std::variant<std::monostate,
+                                            AmParameters,
+                                            ClockParameters,
+                                            ExpParameters,
+                                            NoiseParameters,
+                                            PulseParameters,
+                                            PwlParameters,
+                                            RandomParameters,
+                                            SffmParameters,
+                                            SineParameters>;
+
+    WaveformParameters Parameters;
     double Dc = 0.0;
     WaveformCallback Waveform;
     double AcMagnitude = 0.0;
@@ -24,6 +38,8 @@ struct SourceSpec {
     BreakpointCallback Breakpoints;
     SeedCallback SetSeed;
     SourceCallbackFactory CallbackFactory;
+
+    bool operator==(const SourceSpec &other) const;
 };
 
 // Independent source specification factories

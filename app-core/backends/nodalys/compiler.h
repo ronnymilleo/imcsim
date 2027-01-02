@@ -18,6 +18,8 @@ namespace Core {
 class SubcircuitInstance;
 
 // Compiling
+[[nodiscard]] std::expected<Nodalys::CircuitBuilder, std::string>
+CollectCircuitInputs(const Circuit &circuit, std::vector<std::string> *warnings = nullptr);
 [[nodiscard]] std::expected<Nodalys::Circuit, std::string> CompileCircuit(const Circuit &circuit,
                                                                           std::vector<std::string> *warnings = nullptr);
 [[nodiscard]] std::optional<std::string> FindSpiceBlockProblem(const Circuit &circuit,

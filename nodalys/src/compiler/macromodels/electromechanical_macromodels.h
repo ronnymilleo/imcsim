@@ -7,6 +7,7 @@
 #define NODALYS_COMPILER_ELECTROMECHANICAL_MACROMODELS_H
 
 #include "compiler/circuit_description.h"
+#include <array>
 
 namespace Nodalys {
 
@@ -16,6 +17,7 @@ class CircuitCompiler;
 void CompilePotentiometer(CircuitCompiler &compiler, const PotentiometerSpec &spec);
 void CompileRelay(CircuitCompiler &compiler, const RelaySpec &spec);
 void CompileTransformer(CircuitCompiler &compiler, const TransformerSpec &spec);
+std::array<ResistorSpec, 2> GetPotentiometerResistors(const PotentiometerSpec &spec);
 
 } // namespace Nodalys
 

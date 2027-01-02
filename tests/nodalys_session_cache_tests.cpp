@@ -7,6 +7,7 @@
 #include "backends/ngspice/ngspice_backend.h"
 #include "backends/nodalys/nodalys_backend.h"
 #include "backends/nodalys/session_cache.h"
+#include "circuit/components/behavioral_source.h"
 #include "circuit/components/capacitor.h"
 #include "circuit/components/diode.h"
 #include "circuit/components/ground.h"
@@ -17,14 +18,19 @@
 #include "circuit/components/mosfet.h"
 #include "circuit/components/potentiometer.h"
 #include "circuit/components/resistor.h"
+#include "circuit/components/subcircuit.h"
 #include "circuit/components/switch.h"
 #include "circuit/components/voltage_source.h"
+#include "circuit/subcircuit.h"
 #include "simulation/live_change.h"
 #include "simulation/simulation_backend.h"
 #include "test_printers.h"
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <cstddef>
+#include <memory>
+#include <nodalys/circuit_builder.h>
+#include <nodalys/live_session.h>
 #include <optional>
 #include <string>
 #include <thread>
@@ -192,7 +198,6 @@ TEST_CASE("The session cache rebuilds when a reusable part is rewired", "[sessio
     Core::NodalysSessionCache cache;
     REQUIRE(cache.Acquire(divider.Circuit, std::nullopt).has_value());
 
-    // R2 keeps its name, value and line position but moves to another node: only a non-value token differs
     Core::Circuit rewired;
     rewired.Add(divider.Supply, {1, 0});
     rewired.Add(divider.Top, {1, 2});
@@ -220,11 +225,11 @@ TEST_CASE("A warm operating point re-run through the backend reports the warm st
     REQUIRE(first.Result.has_value());
     CHECK_FALSE(HasMessage(first.Messages, "nodalys: live session warm-started from the previous solution"));
 
-    divider.Top.SetValue(2e3);
+    divider.Top.SetValue(1000.4);
     const Core::OperatingPointRun second = backend.RunOperatingPoint(divider.Circuit, std::nullopt, true);
     REQUIRE(second.Result.has_value());
     CHECK(HasMessage(second.Messages, "nodalys: live session warm-started from the previous solution"));
-    CHECK_THAT(second.Result->NodeVoltages[2], Catch::Matchers::WithinAbs(10.0 * 3e3 / (2e3 + 3e3), 1e-6));
+    CHECK_THAT(second.Result->NodeVoltages[2], Catch::Matchers::WithinAbs(30000.0 / 4000.4, 1e-8));
 }
 
 TEST_CASE("The backend's DC and AC re-runs seed from the kept solution", "[session_cache]") {
@@ -285,7 +290,7 @@ TEST_CASE("A cold re-run on the kept model is bitwise the one a fresh compile fi
     Divider divider;
     Core::NodalysBackend backend;
     REQUIRE(backend.RunOperatingPoint(divider.Circuit, std::nullopt, false).Result.has_value());
-    divider.Top.SetValue(2.2e3);
+    divider.Top.SetValue(1000.4);
     const Core::OperatingPointRun reused = backend.RunOperatingPoint(divider.Circuit, std::nullopt, false);
     REQUIRE(reused.Result.has_value());
     CHECK_FALSE(HasMessage(reused.Messages, "nodalys: live session warm-started from the previous solution"));
@@ -295,6 +300,7 @@ TEST_CASE("A cold re-run on the kept model is bitwise the one a fresh compile fi
     std::thread worker([&] { fresh = backend.RunOperatingPoint(divider.Circuit, std::nullopt, false); });
     worker.join();
     REQUIRE(fresh.Result.has_value());
+    CHECK_THAT(reused.Result->NodeVoltages[2], Catch::Matchers::WithinAbs(30000.0 / 4000.4, 1e-8));
     CHECK(reused.Result->NodeVoltages == fresh.Result->NodeVoltages);
     REQUIRE(reused.Result->Currents.size() == fresh.Result->Currents.size());
     for (std::size_t index = 0; index < reused.Result->Currents.size(); ++index) {
@@ -337,7 +343,6 @@ TEST_CASE("A cache reuses a circuit with a diode when only a value changes, and 
     circuit.Add(shunt, {2, 0});
     circuit.Add(reference, {0});
 
-    // The netlist carries the whole diode model, so a value-only change reuses even with a model part present
     Core::NodalysSessionCache cache;
     REQUIRE(cache.Acquire(circuit, std::nullopt).has_value());
     series.SetValue(2e3);
@@ -345,9 +350,8 @@ TEST_CASE("A cache reuses a circuit with a diode when only a value changes, and 
     CHECK(cache.GetReuseCount() == 1);
     CHECK(cache.GetRebuildCount() == 1);
 
-    // A figure of the diode model is compile-relevant, so editing it rebuilds instead of serving a stale model
     Core::DiodeParameters figures = shunt.GetParameters();
-    figures.SaturationCurrent *= 10.0;
+    figures.SaturationCurrent *= 1.0004;
     shunt.SetCustomParameters(figures);
     REQUIRE(cache.Acquire(circuit, std::nullopt).has_value());
     CHECK(cache.GetRebuildCount() == 2);
@@ -409,7 +413,6 @@ TEST_CASE("An IGBT co-packaged diode forward-voltage edit rebuilds the session i
     REQUIRE(cache.Acquire(circuit, std::nullopt).has_value());
     CHECK(cache.GetRebuildCount() == 1);
 
-    // The forward voltage of the co-packaged diode is a figure the netlist now carries, so an edit rebuilds
     Core::IGBTParameters figures = part.GetParameters();
     figures.DiodeForwardVoltage = 2.5;
     part.SetCustomParameters(figures);
@@ -444,7 +447,6 @@ TEST_CASE("A MOSFET body-diode edit rebuilds the session instead of serving a st
     REQUIRE(cache.Acquire(circuit, std::nullopt).has_value());
     CHECK(cache.GetRebuildCount() == 1);
 
-    // The emission coefficient of the body diode has no level 1 parameter, but the netlist now carries it
     Core::MOSFETParameters figures = part.GetParameters();
     figures.BodyEmissionCoefficient = 1.3;
     part.SetCustomParameters(figures);
@@ -483,7 +485,6 @@ TEST_CASE("A potentiometer wiper edit near the track end reuses the session and 
     REQUIRE(first.has_value());
     CHECK(cache.GetRebuildCount() == 1);
 
-    // Both track resistances clamp to 1 mOhm in the SPICE netlist, so only the metadata comment changes
     pot.SetWiper(5e-6);
     const auto second = cache.Acquire(circuit, std::nullopt);
     REQUIRE(second.has_value());
@@ -570,7 +571,6 @@ TEST_CASE("A logic gate output-stage edit rebuilds the session", "[session_cache
     REQUIRE(cache.Acquire(circuit, std::nullopt).has_value());
     CHECK(cache.GetRebuildCount() == 1);
 
-    // The output stage is a figure the netlist now carries, so switching to open-drain rebuilds
     Core::LogicParameters parameters = gate.GetParameters();
     parameters.OutputMode = Core::LogicOutputMode::OPEN_DRAIN;
     gate.SetParameters(parameters);
@@ -697,4 +697,135 @@ TEST_CASE("Switching a diode between Real and Ideal rebuilds the session cache",
     REQUIRE(cache.Acquire(circuit, std::nullopt).has_value());
     CHECK(cache.GetRebuildCount() == 3);
     CHECK(cache.GetReuseCount() == 0);
+}
+
+TEST_CASE("A sub-precision PWL edit rebuilds the session and matches a fresh solve", "[session_cache]") {
+    Divider divider;
+    divider.Supply.SetSourceType(Core::Source::SourceType::PWL);
+    Core::PWLParameters waveform{.Points = {{0.0, 10.0}, {1e-3, 10.0}}};
+    divider.Supply.SetPWL(waveform);
+    Core::NodalysSessionCache cache;
+    const auto initial = cache.Acquire(divider.Circuit, std::nullopt);
+    REQUIRE(initial.has_value());
+
+    const Nodalys::TransientConfig config{.StopTime = 1e-3, .TimeStep = 50e-6};
+    const auto before = (*initial)->ComputeTransient(config);
+    REQUIRE(before.has_value());
+
+    waveform.Points.back().Value = 10.0004;
+    divider.Supply.SetPWL(waveform);
+    const auto updated = cache.Acquire(divider.Circuit, std::nullopt);
+    REQUIRE(updated.has_value());
+    const auto after = (*updated)->ComputeTransient(config);
+    REQUIRE(after.has_value());
+    CHECK(cache.GetRebuildCount() == 2);
+    CHECK(cache.GetReuseCount() == 0);
+    CHECK_THAT(after->NodeVoltages[2].back(), Catch::Matchers::WithinAbs(7.5003, 1e-8));
+    CHECK(after->NodeVoltages[2].back() != before->NodeVoltages[2].back());
+
+    Core::NodalysSessionCache fresh_cache;
+    const auto fresh = fresh_cache.Acquire(divider.Circuit, std::nullopt);
+    REQUIRE(fresh.has_value());
+    const auto fresh_result = (*fresh)->ComputeTransient(config);
+    REQUIRE(fresh_result.has_value());
+    CHECK(after->NodeVoltages == fresh_result->NodeVoltages);
+
+    REQUIRE(cache.Acquire(divider.Circuit, std::nullopt).has_value());
+    CHECK(cache.GetReuseCount() == 1);
+}
+
+TEST_CASE("The nominal model temperature is a compile input even with an explicit run temperature", "[session_cache]") {
+    Divider divider;
+    Core::NodalysSessionCache cache;
+    REQUIRE(cache.Acquire(divider.Circuit, 40.0).has_value());
+    Core::SolverOptions options = divider.Circuit.GetSolverOptions();
+    options.NominalTemperatureCelsius += 0.0004;
+    divider.Circuit.SetSolverOptions(options);
+    REQUIRE(cache.Acquire(divider.Circuit, 40.0).has_value());
+    REQUIRE(cache.Acquire(divider.Circuit, 40.0).has_value());
+    CHECK(cache.GetRebuildCount() == 2);
+    CHECK(cache.GetReuseCount() == 1);
+}
+
+TEST_CASE("A drawn block parameter updates the lowered resistor value", "[session_cache]") {
+    Divider divider;
+    Core::SubcircuitInstance block("Top", {"IN", "OUT"});
+    block.SetName("X1");
+    divider.Top.SetValueExpression("{R}");
+    auto definition = std::make_shared<Core::SubcircuitDefinition>();
+    definition->Name = "Top";
+    definition->Pins = {{.Name = "IN", .Node = 1}, {.Name = "OUT", .Node = 2}};
+    definition->Parameters = {{.Name = "R", .DefaultValue = 1000.0}};
+    definition->Body.Add(divider.Top, {1, 2});
+    Core::Circuit circuit;
+    circuit.AddSubcircuit(definition);
+    circuit.Add(divider.Supply, {1, 0});
+    circuit.Add(block, {1, 2});
+    circuit.Add(divider.Bottom, {2, 0});
+    circuit.Add(divider.Reference, {0});
+
+    Core::NodalysSessionCache cache;
+    REQUIRE(cache.Acquire(circuit, std::nullopt).has_value());
+    block.SetParameter("R", 1000.4);
+    const auto updated = cache.Acquire(circuit, std::nullopt);
+    REQUIRE(updated.has_value());
+    const auto point = (*updated)->ComputeOperatingPoint();
+    REQUIRE(point.has_value());
+    CHECK_THAT(point->NodeVoltages[2], Catch::Matchers::WithinAbs(30000.0 / 4000.4, 1e-8));
+    CHECK(cache.GetRebuildCount() == 1);
+    CHECK(cache.GetReuseCount() == 1);
+
+    divider.Top.SetValueExpression("{missing}");
+    CHECK_FALSE(cache.Acquire(circuit, std::nullopt).has_value());
+    divider.Top.SetValueExpression("{R}");
+    REQUIRE(cache.Acquire(circuit, std::nullopt).has_value());
+    CHECK(cache.GetRebuildCount() == 1);
+    CHECK(cache.GetReuseCount() == 2);
+}
+
+TEST_CASE("An edited behavioral expression rebuilds and reads the new expression", "[session_cache]") {
+    Divider divider;
+    Core::BehavioralSource behavior(Core::ComponentType::BEHAVIORAL_VOLTAGE);
+    behavior.SetName("B1");
+    behavior.SetExpression("1.0000 * v(out)");
+    divider.Circuit.Add(behavior, {3, 0});
+    divider.Circuit.NameNet("out", 2);
+    Core::NodalysSessionCache cache;
+    REQUIRE(cache.Acquire(divider.Circuit, std::nullopt).has_value());
+
+    behavior.SetExpression("1.0004 * v(out)");
+    const auto updated = cache.Acquire(divider.Circuit, std::nullopt);
+    REQUIRE(updated.has_value());
+    const auto point = (*updated)->ComputeOperatingPoint();
+    REQUIRE(point.has_value());
+    CHECK_THAT(point->NodeVoltages[3], Catch::Matchers::WithinAbs(7.503, 1e-8));
+    CHECK(cache.GetRebuildCount() == 2);
+    CHECK(cache.GetReuseCount() == 0);
+}
+
+TEST_CASE("A failed update cannot reuse a partly modified compiled session", "[session_cache]") {
+    const auto build = [](const double volts, const double inductance) {
+        Nodalys::CircuitBuilder builder(4);
+        builder.AddVdc("V1", 1, 0, volts);
+        builder.AddInductor("L1", 1, 2, inductance);
+        builder.AddInductor("L2", 3, 0, 0.1);
+        builder.AddMutualInductance("K1", "L1", "L2", 0.5);
+        builder.AddResistor("R1", 2, 0, 100.0);
+        builder.AddResistor("R2", 3, 0, 100.0);
+        return builder;
+    };
+    auto session = Nodalys::LiveSession::Create(build(10.0, 0.1));
+    REQUIRE(session.has_value());
+
+    // The voltage update takes before the coupled inductor rejects its live change
+    auto invalid = build(12.0, -0.1);
+    CHECK_FALSE(session->TryUpdate(std::move(invalid)));
+    CHECK_FALSE(Nodalys::LiveSession::Create(std::move(invalid)).has_value());
+    CHECK_FALSE(session->TryUpdate(build(10.0, 0.1)));
+
+    session = Nodalys::LiveSession::Create(build(10.0, 0.1));
+    REQUIRE(session.has_value());
+    const auto point = session->ComputeOperatingPoint();
+    REQUIRE(point.has_value());
+    CHECK_THAT(point->NodeVoltages[2], Catch::Matchers::WithinAbs(10.0, 1e-8));
 }

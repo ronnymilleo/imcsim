@@ -7,6 +7,7 @@
 #define IMCSIM_NODALYS_SESSION_CACHE_H
 
 #include "backends/nodalys/nodalys_diagnostics.h"
+#include "circuit/solver_options.h"
 #include "simulation/simulation_results.h"
 #include <cstddef>
 #include <expected>
@@ -20,17 +21,14 @@
 namespace Core {
 
 class Circuit;
+enum class ComponentFidelity;
 
 /**
  * @class   NodalysSessionCache
  * @brief   The kept Nodalys model of the last run, reused when the next circuit differs only in values the model can
  *          take without recompiling.
- * @details The netlist of the last run is the key: it carries the topology, the values, the models, the subcircuits
- *          and the solver options, and every compile-relevant figure of every part, so a line-by-line diff tells
- *          reuse from rebuild. Only the value token of a resistor, capacitor, inductor, DC voltage source or
- *          live-changeable part (switch, push button, logic input, potentiometer) may differ; any other changed line
- *          rebuilds the session, which is always correct, only slower. The temperature of the run is part of the key
- *          too.
+ * @details Reuse compares translated circuit inputs before MNA compilation. A change that the kept
+ *          model cannot apply requires a new session.
  * @note    Not thread-safe: one cache belongs to one thread. The backend keeps one for warm interactive runs on the
  *          simulation worker, and one per thread for cold runs, so concurrent batch draws share no model.
  */
@@ -49,7 +47,8 @@ public:
 
 private:
     struct Entry {
-        std::string Netlist;
+        SolverOptions Options;
+        std::vector<ComponentFidelity> Fidelities;
         std::optional<double> Temperature;
         Nodalys::LiveSession Session;
     };
