@@ -59,7 +59,7 @@ Nodalys::Circuit BuildNoiseBench(const Nodalys::OtaParameters &params,
                                  const double c_load = 0.0,
                                  const double supply_volts = SUPPLY_VOLTS,
                                  const double v_in = 0.0) {
-    Nodalys::CircuitBuilder builder(6);
+    Nodalys::CircuitBuilder builder(8);
     builder.AddVdc("Vdd", 4, 0, supply_volts * 0.5);
     builder.AddVdc("Vee", 5, 0, -supply_volts * 0.5);
     builder.AddIdc("Iabc", 4, 3, i_abc);
@@ -70,6 +70,8 @@ Nodalys::Circuit BuildNoiseBench(const Nodalys::OtaParameters &params,
         builder.AddCapacitor("Cload", 6, 0, c_load);
     }
     builder.AddOta("U1", 1, 2, 3, 4, 5, 6, params);
+    builder.AddVcvs("Ehalf", 7, 0, 6, 0, 0.5);
+    builder.AddVcvs("Ecopy", 8, 0, 6, 0, 1.0);
     auto circuit = builder.Build();
     REQUIRE(circuit.has_value());
     return std::move(*circuit);
@@ -130,6 +132,47 @@ TEST_CASE("OTA intrinsic noise matches reference spot density, integrated band, 
     CHECK_THAT(noise->InputDensities.front(), WithinRel(expected_total_spot / (gm * R_LOAD), 0.01));
     CHECK_THAT(ota_c->OutputTotal, WithinRel(expected_ota_spot * std::sqrt(bw_hz), 0.01));
     CHECK_THAT(noise->OutputTotal, WithinRel(expected_total_spot * std::sqrt(bw_hz), 0.01));
+}
+
+TEST_CASE("Differential observation scales or cancels the calibrated OTA noise", "[nodalys][ota][noise]") {
+    constexpr double R_LOAD = 10.0e3;
+    constexpr double START_FREQUENCY = 20.0;
+    constexpr double STOP_FREQUENCY = 20.0e3;
+    constexpr double DIFFERENTIAL_SCALE = 0.5;
+    const auto circuit = BuildNoiseBench(MakeCa3080(NOISE_REF_DENSITY), NOISE_REF_BIAS_AMPS, R_LOAD);
+    Nodalys::NoiseConfig config{
+        .OutputPositiveNode = 6,
+        .OutputNegativeNode = 7,
+        .InputSource = "Vinp",
+        .StartFrequency = START_FREQUENCY,
+        .StopFrequency = STOP_FREQUENCY,
+        .PointsPerDecade = 10,
+    };
+    const double gm = GM_PER_AMP * NOISE_REF_BIAS_AMPS;
+    const double expected_gain = DIFFERENTIAL_SCALE * gm * R_LOAD;
+    const double ota_density = NOISE_REF_DENSITY * expected_gain;
+    const double resistor_density = DIFFERENTIAL_SCALE * std::sqrt(4.0 * BOLTZMANN_J_PER_K * NOMINAL_TEMP_K * R_LOAD);
+    const double expected_density = std::hypot(ota_density, resistor_density);
+    const double root_bandwidth = std::sqrt(STOP_FREQUENCY - START_FREQUENCY);
+
+    const auto noise = Nodalys::ComputeNoise(circuit, config);
+    REQUIRE(noise.has_value());
+    const auto *ota = FindContribution(*noise, "U1");
+    REQUIRE(ota != nullptr);
+    CHECK_THAT(ota->OutputDensities.front(), WithinRel(ota_density, 0.01));
+    CHECK_THAT(ota->OutputTotal, WithinRel(ota_density * root_bandwidth, 0.01));
+    const auto *resistor = FindContribution(*noise, "Rload");
+    REQUIRE(resistor != nullptr);
+    CHECK_THAT(resistor->OutputDensities.front(), WithinRel(resistor_density, 0.01));
+    CHECK_THAT(noise->OutputTotal, WithinRel(expected_density * root_bandwidth, 0.01));
+    CHECK_THAT(noise->InputDensities.front(), WithinRel(expected_density / expected_gain, 0.01));
+    CHECK_THAT(noise->InputTotal, WithinRel(expected_density * root_bandwidth / expected_gain, 0.01));
+
+    config.OutputNegativeNode = 8;
+    const auto cancelled = Nodalys::ComputeNoise(circuit, config);
+    REQUIRE(cancelled.has_value());
+    CHECK_THAT(cancelled->OutputTotal, WithinAbs(0.0, 1e-19));
+    CHECK(FindContribution(*cancelled, "U1") == nullptr);
 }
 
 TEST_CASE("OTA intrinsic noise scales with bias current, load resistance, and RC bandwidth", "[ota][noise]") {

@@ -90,31 +90,8 @@ bool MnaSystem::SolveAcMultiple(const MnaSystem &reactive,
 }
 
 /**
- * @brief   Solves the transposed (adjoint) small-signal AC system \f$(A_{\text{DC}} + j \omega C_{\text{AC}})^T \cdot
- *          \lambda = e_{\text{out}}\f$ for a unit excitation at `output_unknown`, used by small-signal noise analysis
- *          (`.noise`).
- * @param[in]  reactive        Reactive system holding \f$C_{\text{AC}}\f$.
- * @param[in]  omega           Angular frequency \f$\omega = 2\pi f\f$ in rad/s.
- * @param[in]  output_unknown  Zero-based unknown index receiving unit excitation.
- * @param[out] adjoint         Complex adjoint solution vector.
- * @return  False if the matrix is singular, sizes differ, or `output_unknown` is out of range.
- */
-bool MnaSystem::SolveAcTranspose(const MnaSystem &reactive,
-                                 const double omega,
-                                 const int output_unknown,
-                                 std::vector<std::complex<double>> &adjoint) const {
-    const int size = GetSize();
-    if (reactive.GetSize() != size || output_unknown < 0 || output_unknown >= size) {
-        return false;
-    }
-    std::vector<std::complex<double>> b_orig(static_cast<std::size_t>(size), std::complex<double>(0.0, 0.0));
-    b_orig[static_cast<std::size_t>(output_unknown)] = std::complex<double>(1.0, 0.0);
-    return SolveAcTransposeFor(reactive, omega, b_orig, adjoint);
-}
-
-/**
  * @brief   Solves the transposed small-signal system \f$Y(j\omega)^T \cdot \lambda = \text{rhs}\f$ for any complex
- *          right-hand side, which AC sensitivity uses for a differential output.
+ *          right-hand side, such as the voltage selector used by noise and AC sensitivity.
  * @param[in]  reactive  Reactive system holding \f$C_{\text{AC}}\f$.
  * @param[in]  omega     Angular frequency \f$\omega = 2\pi f\f$ in rad/s.
  * @param[in]  rhs       Complex right-hand side vector.

@@ -190,10 +190,6 @@ public:
                          double omega,
                          const std::vector<std::vector<std::complex<double>>> &rhs_list,
                          std::vector<std::vector<std::complex<double>>> &solutions) const;
-    bool SolveAcTranspose(const MnaSystem &reactive,
-                          double omega,
-                          int output_unknown,
-                          std::vector<std::complex<double>> &adjoint) const;
     bool SolveAcTransposeFor(const MnaSystem &reactive,
                              double omega,
                              const std::vector<std::complex<double>> &rhs,

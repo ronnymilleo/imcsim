@@ -251,6 +251,8 @@ std::string ExportJson(const TransferFunctionResult &result) {
 std::string ExportJson(const NoiseResult &result) {
     std::ostringstream ss;
     BeginJsonDocument(ss, "noise");
+    ss << "  \"output_positive_node\": " << result.OutputNode << ",\n";
+    ss << "  \"output_negative_node\": " << result.OutputNegativeNode << ",\n";
     ss << "  \"input_source\": \"" << result.InputSource << "\",\n";
     ss << "  \"output_total\": " << std::format("{:.8g}", result.OutputTotal) << ",\n";
     ss << "  \"input_total\": " << std::format("{:.8g}", result.InputTotal) << ",\n";

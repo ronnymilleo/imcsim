@@ -236,7 +236,7 @@ struct LoopStabilityResult {
  * @brief   Small-Signal AC Noise (.noise) analysis output and input-referred results.
  */
 struct NoiseResult {
-    int OutputNode = 0;
+    int OutputNode = 0; ///< Positive terminal of the output voltage.
     std::string InputSource;
     std::string InputUnit;
     std::vector<double> Frequencies;
@@ -245,6 +245,7 @@ struct NoiseResult {
     double OutputTotal = 0.0;
     double InputTotal = 0.0;
     std::vector<NoiseContribution> Contributions;
+    int OutputNegativeNode = 0; ///< Negative terminal of the output voltage (0 for ground).
 };
 
 /**

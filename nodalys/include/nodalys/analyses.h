@@ -208,8 +208,8 @@ struct LoopStabilityConfig {
  * @brief   Configuration for small-signal AC noise analysis (.noise).
  */
 struct NoiseConfig {
-    int OutputPositiveNode = 0;
-    int OutputNegativeNode = 0;
+    int OutputPositiveNode = 0; ///< Positive terminal of the output voltage (0 for ground).
+    int OutputNegativeNode = 0; ///< Negative terminal of the output voltage (0 for ground).
     std::string InputSource;
     double StartFrequency = 1.0;
     double StopFrequency = 1e6;

@@ -12,6 +12,7 @@
 #include "mna/mna_system.h"
 #include "newton/newton.h"
 #include "nodalys/types.h"
+#include <complex>
 #include <expected>
 #include <optional>
 #include <string>
@@ -37,6 +38,8 @@ struct InputSource {
 // Checks
 [[nodiscard]] std::optional<std::string> CheckOutputNode(const CompiledCircuit &compiled, int node);
 [[nodiscard]] std::optional<std::string> CheckOutputNodes(const CompiledCircuit &compiled, int positive, int negative);
+
+std::vector<std::complex<double>> MakeVoltageSelector(const MnaSystem &system, int positive, int negative);
 
 // Input source
 [[nodiscard]] std::expected<Device *, std::string> FindSourceByName(const CompiledCircuit &compiled,

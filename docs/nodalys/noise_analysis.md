@@ -2,7 +2,7 @@
 
 **Implementation files:**
 - [`nodalys/src/analyses/noise/noise_analysis.cpp`](../../nodalys/src/analyses/noise/noise_analysis.cpp) (`ComputeNoise`)
-- [`nodalys/src/mna/mna_system.cpp`](../../nodalys/src/mna/mna_system.cpp) (`MnaSystem::SolveAcTranspose`)
+- [`nodalys/src/mna/mna_ac_solve.cpp`](../../nodalys/src/mna/mna_ac_solve.cpp) (`MnaSystem::SolveAcTransposeFor`)
 - [`nodalys/src/devices/passive/passive_devices.cpp`](../../nodalys/src/devices/passive/passive_devices.cpp), [`nodalys/src/devices/semiconductors/diode_device.cpp`](../../nodalys/src/devices/semiconductors/diode_device.cpp), [`nodalys/src/devices/semiconductors/bjt_device.cpp`](../../nodalys/src/devices/semiconductors/bjt_device.cpp) and [`nodalys/src/devices/semiconductors/mosfet_device.cpp`](../../nodalys/src/devices/semiconductors/mosfet_device.cpp) (`Device::OutputNoiseVariance`)
 - [`nodalys/src/compiler/circuit_compiler.cpp`](../../nodalys/src/compiler/circuit_compiler.cpp) & [`nodalys/src/compiler/circuit_lowering.cpp`](../../nodalys/src/compiler/circuit_lowering.cpp) (`CompiledCircuit::NoiseGroups`)
 - [`tests/backend_comparison_tests.cpp`](../../tests/backend_comparison_tests.cpp) (`Both backends agree on the small-signal noise spectral densities, totals and device contributions`)
@@ -11,37 +11,61 @@
 
 ## 1. Algorithms and Mathematical Formulation
 
-Small-signal noise analysis (`.noise V(out) Vin dec|oct|lin N fstart fstop`) computes:
-1. **Output Noise Spectral Density** $`e_{n,\text{out}}(f) = \sqrt{S_{v,\text{out}}(f)}`$ in $\text{V}/\sqrt{\text{Hz}}$ at output node $n_{\text{out}}$.
+Small-signal noise analysis (`.noise V(out,ref) Vin dec|oct|lin N fstart fstop`) observes
+`V(out) - V(ref)`. For `V(out)`, the reference defaults to ground. Either terminal can be ground,
+and the terminal nodes must be distinct. The results include the following quantities.
+
+1. **Output Noise Spectral Density** $`e_{n,\text{out}}(f) = \sqrt{S_{v,\text{out}}(f)}`$ in $\text{V}/\sqrt{\text{Hz}}$ across the output terminals.
 2. **Input-Referred Noise Spectral Density** $`e_{n,\text{in}}(f) = \sqrt{S_{\text{in}}(f)}`$ in $\text{V}/\sqrt{\text{Hz}}$ (voltage input source) or $\text{A}/\sqrt{\text{Hz}}$ (current input source).
 3. **Total Integrated RMS Noise** ($`V_{\text{out,rms}}`$ and $`V_{\text{in,rms}}`$ or $`I_{\text{in,rms}}`$) integrated across $`[f_{\text{start}}, f_{\text{stop}}]`$.
 4. **Per-Component Noise Breakdown** (`NoiseContribution`), grouping internal macromodel/subcircuit primitives under each top-level schematic part and sorting descending by total output RMS noise.
 
+The netlist parser registers names appearing only in directives as circuit nodes, including floating
+nodes that no element touches. The API rejects node IDs outside the circuit's range.
+
 The sweep type is read into `NoiseConfig::SweepType` (the decade by default, also when the word is left out), with the same grid, point count and range rules as the AC sweep ([`ac_analysis.md`](./ac_analysis.md), section 1.2b); the integration below follows whatever grid the sweep gives.
 
-### 1.1 Transposed Complex Adjoint Method (`SolveAcTranspose`)
+### 1.1 Transposed Complex Adjoint Method (`SolveAcTransposeFor`)
 A circuit may contain hundreds of noisy resistors, diodes, and transistors. Solving a forward AC system $`\mathbf{Y}(j\omega)\mathbf{x} = \mathbf{b}_m`$ for each individual noise source $m$ would require $`O(N_{\text{sources}})`$ matrix solves per frequency.
 
 Instead, by **Tellegen's theorem** (adjoint network sensitivity), `Nodalys` solves a **single** transposed complex linear system per frequency $\omega_k = 2\pi f_k$:
 
 ```math
-\left(A_{\text{DC}}(\mathbf{x}_{\text{dc}}) + j\omega_k C_{\text{AC}}(\mathbf{x}_{\text{dc}})\right)^T \lambda(\omega_k) = \mathbf{e}_{n_{\text{out}}}
+\left(A_{\text{DC}}(\mathbf{x}_{\text{dc}}) + j\omega_k C_{\text{AC}}(\mathbf{x}_{\text{dc}})\right)^T \lambda(\omega_k) = \mathbf{d},
+\qquad \mathbf{d} = \mathbf{e}_{n_+} - \mathbf{e}_{n_-}
 ```
 
-where $`\mathbf{e}_{n_{\text{out}}}`$ is the unit basis vector at output unknown $n_{\text{out}}$. Because $`\lambda(\omega_k)^T = \mathbf{e}_{n_{\text{out}}}^T \mathbf{Y}(j\omega_k)^{-1}`$, the complex transfer impedance from **any** internal current source between nodes $a$ and $b$ to the output node $n_{\text{out}}$ is simply:
+The selector $`\mathbf{d}`$ places $+1$ at the positive output node and $-1$ at the negative output node,
+omitting the ground terminal. Because $`\lambda(\omega_k)^T = \mathbf{d}^T \mathbf{Y}(j\omega_k)^{-1}`$, the
+complex transfer impedance from any internal current source between nodes $a$ and $b$ is:
 
 ```math
 Z_{\text{tf}}(a, b; \omega_k) = \lambda_a(\omega_k) - \lambda_b(\omega_k)
 ```
 
-Simultaneously, the small-signal transfer gain $`G_{\text{in}}(j\omega_k) = \tilde{V}_{n_{\text{out}}} / \tilde{S}_{\text{in}}`$ from the independent input source $S_{\text{in}}$ to $n_{\text{out}}$ is extracted **directly from the same adjoint vector** $`\lambda(\omega_k)`$ without a second matrix solve:
+Each physical source contributes its power spectral density times $`|Z_{\text{tf}}|^2`$. A source that moves
+both output terminals by the same complex voltage cancels before the magnitude is squared. Reversing the
+output terminals reverses all transfers and leaves their power spectral densities and RMS noise identical.
+
+Simultaneously, the small-signal transfer gain $`G_{\text{in}}(j\omega_k) = (\tilde{V}_{n_+} - \tilde{V}_{n_-}) / \tilde{S}_{\text{in}}`$ from the independent input source $S_{\text{in}}$ to the output is extracted **directly from the same adjoint vector** $`\lambda(\omega_k)`$ without a second matrix solve:
 
 ```math
 G_{\text{in}}(j\omega_k) = \begin{cases} \lambda_{b_{\text{in}}}(\omega_k) & \text{if } S_{\text{in}} \text{ is a voltage source on MNA branch } b_{\text{in}} \\ \lambda_{n_-}(\omega_k) - \lambda_{n_+}(\omega_k) & \text{if } S_{\text{in}} \text{ is a current source from } n_+ \text{ to } n_- \end{cases}
 ```
 
+Input referral uses a floor of `1e-38` on squared gain to keep the existing finite result at zero gain.
+
+`NoiseResult::OutputNode` stores the positive terminal and `OutputNegativeNode` stores the negative
+terminal. JSON exports both circuit node IDs as `output_positive_node` and `output_negative_node`.
+CSV (also used as the RAW fallback) exports frequency, output density, input-referred density and
+one density column per contributing group.
+
 ### 1.2 Physical Device Noise Sources (`OutputNoiseVariance`)
-All uncorrelated physical current noise sources are evaluated at the nominal SPICE temperature $T_{\text{nom}} = 300.15\text{ K}$ ($`27\,^\circ\text{C}`$) using CODATA/ngspice constants ($k_B = 1.380649 \times 10^{-23}\text{ J/K}$, $q = 1.602176634 \times 10^{-19}\text{ C}$):
+The thermal noise terms use the simulation temperature $T$, which defaults to $300.15\text{ K}$
+($`27\,^\circ\text{C}`$) and can be set with `.temp` or `CircuitBuilder::SetTemperature`.
+Shot noise uses the operating-point currents at that temperature. Each independent source contributes
+power using the CODATA/ngspice constants $k_B = 1.380649 \times 10^{-23}\text{ J/K}$ and
+$q = 1.602176634 \times 10^{-19}\text{ C}$.
 
 | Device | Noise Mechanism | Mean-Square Current Spectral Density $`S_{i_n}(f)`$ ($\text{A}^2/\text{Hz}$) | Output Voltage Variance Contribution ($\text{V}^2/\text{Hz}$) |
 | :--- | :--- | :---: | :---: |
@@ -49,6 +73,9 @@ All uncorrelated physical current noise sources are evaluated at the nominal SPI
 | **Diode** (`DiodeDevice`) | Parasitic series resistance $R_S$ thermal + PN junction shot noise | $`\frac{4 k_B T}{R_S} + 2 q \left\lvert I_D\right\rvert`$ | $`\frac{4 k_B T}{R_S}\left\lvert\lambda_k - \lambda_{k'}\right\rvert^2 + 2 q \left\lvert I_D\right\rvert \left\lvert\lambda_a - \lambda_{k'}\right\rvert^2`$ |
 | **BJT** (`BjtDevice`) | Terminal resistances ($`R_C, R_B, R_E`$) thermal + collector & base shot noise | $`\frac{4 k_B T}{R_{C,B,E}}, \quad 2 q \left\lvert I_C\right\rvert, \quad 2 q \left\lvert I_B\right\rvert`$ | $`\sum_{t \in \{C,B,E\}} \frac{4 k_B T}{R_t}\left\lvert\Delta\lambda_t\right\rvert^2 + 2 q \left\lvert I_C\right\rvert \left\lvert\lambda_{c'} - \lambda_{e'}\right\rvert^2 + 2 q \left\lvert I_B\right\rvert \left\lvert\lambda_{b'} - \lambda_{e'}\right\rvert^2`$ |
 | **MOSFET** (`MosfetDevice`) | Drain/source resistances ($`R_D, R_S`$) thermal + channel thermal noise | $`\frac{4 k_B T}{R_{D,S}}, \quad \frac{8}{3} k_B T \left\lvert g_m\right\rvert`$ | $`\sum_{t \in \{D,S\}} \frac{4 k_B T}{R_t}\left\lvert\Delta\lambda_t\right\rvert^2 + \frac{8}{3} k_B T \left\lvert g_m\right\rvert \left\lvert\lambda_{d'} - \lambda_{s'}\right\rvert^2`$ |
+
+For the calibrated OTA contribution and its bias dependence, see the
+[OTA model reference](../models/ota.md).
 
 *(Note: The internal $`100\text{ M}\Omega`$ gain resistor `R-U1` of the ideal op-amp macromodel is marked `noisy = false` (`noisy=0` in SPICE) so ideal op-amps do not inject artificial resistor noise).*
 
