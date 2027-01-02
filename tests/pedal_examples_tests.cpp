@@ -42,7 +42,11 @@ constexpr double EXPECTED_PHASER_VZENER_VOLTS = 5.0;
 constexpr double BIAS_TOLERANCE_VOLTS = 0.25;
 constexpr double MIN_NOTCH_PROMINENCE_DB = 8.0;
 constexpr double FLAT_TOLERANCE_DB = 1.5;
-constexpr double MIN_BAND_RANGE_DB = 18.0;
+constexpr std::array EQ_BANDS_HZ{100.0, 200.0, 400.0, 800.0, 1600.0, 3200.0, 6400.0};
+// Preferred component values put the gyrator peaks up to 7.4% away from the nominal centers
+constexpr double BAND_CENTER_TOLERANCE = 0.10;
+constexpr double MIN_PEAK_CHANGE_DB = 12.0;
+constexpr double MIN_SHELF_CHANGE_DB = 7.0;
 constexpr double COMPRESSOR_WEAK_AMP_VOLTS = 0.05;
 constexpr double COMPRESSOR_STRONG_AMP_VOLTS = 0.40;
 constexpr double MIN_COMPRESSION_RATIO = 2.0;
@@ -262,6 +266,30 @@ double MagnitudeAtFrequency(const Core::ACSweep &sweep, const std::size_t node, 
     return sweep.NodeMagnitudesDecibels[node][best_index];
 }
 
+void CheckBandResponse(const Core::ACSweep &sweep,
+                       const Core::ACSweep &flat,
+                       const std::size_t out_node,
+                       const std::size_t band,
+                       const double position) {
+    const double center_hz = EQ_BANDS_HZ[band];
+    const double direction = position == 1.0 ? 1.0 : -1.0;
+    const auto change_db = [&](const double hz) {
+        return direction * (MagnitudeAtFrequency(sweep, out_node, hz) - MagnitudeAtFrequency(flat, out_node, hz));
+    };
+    if (band + 1 == EQ_BANDS_HZ.size()) {
+        // The passive RC shelf keeps rising above its label, unlike the six gyrators
+        CHECK(change_db(center_hz) > MIN_SHELF_CHANGE_DB);
+        CHECK(change_db(2.0 * center_hz) > change_db(center_hz));
+        return;
+    }
+    CHECK(change_db(center_hz) > MIN_PEAK_CHANGE_DB);
+    const auto &response = sweep.NodeMagnitudesDecibels.at(out_node);
+    const auto [low, high] = std::ranges::minmax_element(response);
+    const auto extreme = position == 1.0 ? high : low;
+    const auto bin = static_cast<std::size_t>(extreme - response.begin());
+    CHECK_THAT(sweep.Frequencies.at(bin), Catch::Matchers::WithinRel(center_hz, BAND_CENTER_TOLERANCE));
+}
+
 std::vector<Notch> FindNotches(const Core::ACSweep &sweep,
                                const std::size_t node,
                                const double min_hz,
@@ -403,6 +431,13 @@ TEST_CASE("MXR Phase 90 switches between two notches and one notch, responds to 
                                 << " dB");
     }
     REQUIRE(script_notches.size() == 2);
+    // Four matched all-pass stages cancel the dry signal at phase shifts of pi and 3 pi
+    constexpr double NOTCH_RATIO_TOLERANCE = 0.05;
+    const double expected_ratio = std::tan(3.0 * std::numbers::pi / 8.0) / std::tan(std::numbers::pi / 8.0);
+    CHECK_THAT(script_notches.back().FrequencyHz / script_notches.front().FrequencyHz,
+               Catch::Matchers::WithinRel(expected_ratio, NOTCH_RATIO_TOLERANCE));
+    CHECK(block_notches.front().FrequencyHz < p45_notches.front().FrequencyHz);
+    CHECK(p45_notches.front().FrequencyHz < block_notches.back().FrequencyHz);
     CHECK(script_notches.front().DepthDb > block_notches.front().DepthDb + 10.0);
 
     // Shift RV2 bias trimpot toward GND (higher wiper on R90-oriented RV2 lowers LFO_GATE and notch frequencies)
@@ -471,7 +506,7 @@ TEST_CASE("Boss GE-7 is flat at center, shapes a V curve, and achieves wide boos
     OpenExampleOrFail(EQ_FILE, schematic);
     const std::size_t out_node = FindNetNode(schematic, "OUT");
     const Core::ACSweepSettings &ac_settings = schematic.GetSimulationSettings().ACSweep;
-    const std::array<std::string_view, 7> faders = {"RV1", "RV2", "RV3", "RV4", "RV5", "RV6", "RV7"};
+    const std::array<std::string_view, EQ_BANDS_HZ.size()> faders = {"RV1", "RV2", "RV3", "RV4", "RV5", "RV6", "RV7"};
 
     // Default V curve boosts lows/highs above 800 Hz cut
     const Core::ACSweepRun v_run = Core::RunACSweep(schematic.GetCircuit(), ac_settings);
@@ -502,28 +537,19 @@ TEST_CASE("Boss GE-7 is flat at center, shapes a V curve, and achieves wide boos
     INFO("GE-7 flat mid=" << flat_mid << " dB, max deviation (50 Hz - 16 kHz)=" << max_deviation << " dB");
     CHECK(max_deviation < FLAT_TOLERANCE_DB);
 
-    // Representative bands sweep >18 dB boost-to-cut range
-    const std::array<std::pair<std::string_view, double>, 3> probes = {{
-        {"RV1", 100.0},
-        {"RV4", 800.0},
-        {"RV6", 3200.0},
-    }};
-    for (const auto &[fader, center_hz] : probes) {
-        SetPotWiper(schematic, fader, 1.0);
-        const Core::ACSweepRun boost_run = Core::RunACSweep(schematic.GetCircuit(), ac_settings);
-        REQUIRE(boost_run.Result.has_value());
-        const double boost_db = MagnitudeAtFrequency(*boost_run.Result, out_node, center_hz);
-
-        SetPotWiper(schematic, fader, 0.0);
-        const Core::ACSweepRun cut_run = Core::RunACSweep(schematic.GetCircuit(), ac_settings);
-        REQUIRE(cut_run.Result.has_value());
-        const double cut_db = MagnitudeAtFrequency(*cut_run.Result, out_node, center_hz);
-
+    for (std::size_t index = 0; index < faders.size(); ++index) {
+        const auto fader = faders[index];
+        const double center_hz = EQ_BANDS_HZ[index];
+        CAPTURE(fader, center_hz);
+        for (const double position : {0.0, 1.0}) {
+            CAPTURE(position);
+            SetPotWiper(schematic, fader, position);
+            const Core::ACSweepRun run = Core::RunACSweep(schematic.GetCircuit(), ac_settings);
+            REQUIRE(run.Result.has_value());
+            const auto &sweep = *run.Result;
+            CheckBandResponse(sweep, *flat_run.Result, out_node, index, position);
+        }
         SetPotWiper(schematic, fader, 0.5);
-        const double range_db = boost_db - cut_db;
-        INFO("Band " << fader << " @ " << center_hz << " Hz: boost=" << boost_db << " dB, cut=" << cut_db
-                     << " dB, range=" << range_db << " dB");
-        CHECK(range_db > MIN_BAND_RANGE_DB);
     }
 }
 
