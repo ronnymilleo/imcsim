@@ -61,6 +61,114 @@ Discrete N-channel (`NJF`) and P-channel (`PJF`) junction FETs use the SPICE Shi
 - **Sign Convention & Saturation:** For `NJF`, $`v_{gs,\text{eff}} = V_{GS}`$ and $`v_{ds,\text{eff}} = V_{DS}`$; for `PJF`, $`v_{gs,\text{eff}} = V_{SG}`$ and $`v_{ds,\text{eff}} = V_{SD}`$. Saturation current is $`I_D = \beta (v_{gs,\text{eff}} - V_{TO})^2 (1 + \lambda v_{ds,\text{eff}})`$. Both engines probe `J1.D`, `J1.G`, and `J1.S`.
 - **Omitted:** Gate-junction forward/reverse breakdown, subthreshold leakage, temperature coefficients (`BETATCE`, `VTOTC`), flicker noise coefficients (`KF`, `AF`), and self-heating. Compatible with OP, DC, AC, Transient, Noise, and Nodalys Harmonic Balance.
 
+### Phase 90 JFET Matching and Bias Calibration
+
+Open **File > Examples > Audio > Guitar phaser pedal (MXR Phase 90)** (`guitar_phaser_pedal.imcsim`) on Nodalys.
+Start with the four stock `2N5952` JFETs. The goal is to keep two distinct notches moving through the useful
+frequency range. A single very deep notch at one setting tells you little about the rest of the sweep.
+
+#### Calibrate the shipped example
+
+1. Set `SW1` to **Throw A** (Phase 90, four stages), close `SW2` (Block) and center `RV1` (Speed) and
+   `RV2` (Bias Trim). To reveal the hidden trim, open [Easy Control](../guide/editor.md#easy-control),
+   choose **Customize** and enable **Show hidden**. Throw B selects Phase 45, which has only one notch.
+2. Run the saved **AC sweep** from 20 Hz to 20 kHz at 200 points per decade. The input AC magnitude is 1 V.
+   On the Bode magnitude plot for `V(OUT)`, use [Pin ref](../guide/rf_and_plots.md#probing--measurements)
+   to retain the matched response. Open `SW2` for Script mode to disable feedback.
+   Rerun the sweep to see the deeper notches. Compare curves with the same switch settings.
+3. To try a mismatched quad, select `J1` through `J4` in turn. Keep **Fidelity** at **Real**, choose
+   **Model > Custom** and enter one row from the table below in stage order. Use volts for `VTO` and
+   A/V² for `BETA` (enter `0.992m` for 0.992 mA/V²). Keep the other catalog parameters unchanged.
+   Restore the `2N5952` preset on each part to return to the baseline.
+4. [Step the wiper](../guide/analyses.md#stepping-parameters--ac-heat-map) of `RV2` in **AC sweep**.
+   Try `0.40, 0.45, 0.48, 0.50, 0.52, 0.55, 0.65`. Inspect each **Shown step** or use the gain heat map.
+   For manual adjustment, hold **Shift** while dragging the trim and rerun the sweep. Increasing the wiper
+   lowers `LFO_GATE` and generally lowers both notch frequencies.
+5. Place cursors A and B at the two minima. Record each frequency and magnitude in dB over the full sweep.
+   To reproduce the example tests, evaluate prominence in the 50 Hz–15 kHz window. Find the highest level on
+   each side of a minimum, take the lower of those two peaks and subtract the minimum, all in dB.
+   Record a missing or out-of-window notch separately. Keep the frequency grid fixed for comparisons
+   because a narrow minimum can fall between samples.
+6. Return to a single run with the chosen trim. AC analysis freezes the bias at the operating point.
+   To check movement, run a 1.6 s transient and inspect the saved `V(LFO_GATE)` and `V(OUT)` traces.
+   At centered controls the gate bus spans about 2.08–2.74 V at 3.96 Hz. The default 0.2 s shows less
+   than one cycle. Probe the gate and source of each JFET to check its actual gate-to-source excursion.
+
+#### Check the two notches
+
+These readings use the shipped circuit. Each cell gives frequency in Hz and prominence in dB.
+
+| Quad | Mode | RV2 | Lower notch | Upper notch |
+| :--- | :--- | ---: | ---: | ---: |
+| Stock | Block | 0.50 | 360 / 11.43 | 2218 / 11.70 |
+| Stock | Script | 0.50 | 386 / 44.00 | 2244 / 52.72 |
+| Moderate_150mV | Block | 0.50 | 168 / 10.44 | 2000 / 11.77 |
+| Moderate_150mV | Block | 0.48 | 433 / 11.50 | 3098 / 10.93 |
+| Moderate_150mV | Script | 0.50 | 205 / 48.83 | 2023 / 54.83 |
+| Moderate_150mV | Script | 0.48 | 458 / 44.55 | 3134 / 62.03 |
+
+In Block mode the stock quad clears the example test's 8 dB threshold at 0.45, 0.48, 0.50 and 0.52.
+At 0.40 the upper notch reaches only 5.94 dB prominence. At 0.55 only one minimum remains in the test window.
+For the moderate quad, moving the trim from 0.50 to 0.48 sends the upper notch past 3 kHz while the lower
+one moves past 400 Hz. The common gate control cannot adjust the two frequencies independently.
+
+#### Why matching matters
+
+At DC measure $`V_{GS}=V_G-V_S`$ on each device. The TL072 offsets place the sources around 4.506–4.523 V
+even though `VREF` is 4.500 V. With the trim centered, `LFO_GATE` is about 2.338 V and `J1` has
+$`V_{GS}=-2.168\text{ V}`$. Near zero drain-to-source voltage, the model's conducting channel has resistance
+
+```math
+r_{ds} \approx \frac{1}{2\beta (V_{GS}-V_{TO})}, \qquad V_{GS}>V_{TO}.
+```
+
+A device with a less negative threshold reaches cutoff earlier as the gate falls. Its 24 kΩ shunt and
+47 nF capacitor then set a corner near 141 Hz. Raising the gate moves all four stages, including those still
+conducting. Differences in `BETA` change the slope of conductance versus bias. `RD` and `RS` add series
+resistance, while `LAMBDA` has little effect near zero drain-to-source voltage. The gate capacitances are
+small compared with 47 nF. Check for forward gate conduction if the signal drives the gate above the source.
+
+#### Reproduce the synthetic study
+
+Run `out/debug/bin/imcsim-tests "[jfet][phase90][.study]"` from the repository root in a Debug build.
+The fixture uses ideal op-amps, 47 nF stages, equal dry and wet mixing, direct gate bias, no feedback
+and no 24 kΩ shunts. The following arrays are ordered from `J1` to `J4`.
+
+| Quad | `VTO` per stage (V) | `BETA` per stage (mA/V²) |
+| :--- | :--- | :--- |
+| `Matched_nom` | `-2.30, -2.30, -2.30, -2.30` | `0.945, 0.945, 0.945, 0.945` |
+| `Tight_25mV` | `-2.275, -2.290, -2.310, -2.325` | `0.992, 0.964, 0.926, 0.898` |
+| `Moderate_150mV` | `-2.15, -2.25, -2.35, -2.45` | `1.087, 0.992, 0.898, 0.803` |
+| `Unmatched_ds` | `-1.80, -2.10, -2.50, -2.90` | `1.543, 1.134, 0.800, 0.595` |
+
+The study sweeps 20 Hz–20 kHz at 25 points per decade. Here depth is the attenuation below 0 dB
+at a sampled minimum. The best bias maximizes the shallower of the two depths. For the trim scan from
+−2.20 to −1.40 V, the study counts settings where both depths reach 15 dB and reports the count minus
+one times the 0.05 V increment. This statistic does not establish a continuous usable interval.
+
+| Quad | Best $`V_{GS}`$ (V) | $`f_1`$ (Hz) | Depth 1 (dB) | $`f_2`$ (Hz) | Depth 2 (dB) | Usable Span (V) |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `Matched_nom` | `-2.05` | `662.3` | `50.61` | `3810.9` | `51.61` | `0.80` |
+| `Tight_25mV` | `-1.90` | `1049.6` | `45.31` | `6039.9` | `48.24` | `0.80` |
+| `Moderate_150mV` | `-1.65` | `1663.5` | `42.85` | `9572.6` | `54.24` | `0.70` |
+| `Unmatched_ds` | `-2.00` | `26.4` | `57.99` | `3810.9` | `39.90` | `0.65` |
+
+Nine static bias points model an LFO excursion of −1.90 ± 0.15 V. The ratio compares the highest
+and lowest sampled frequencies of the first notch.
+
+| Quad | $`f_{1,\min}`$ (Hz) | $`f_{1,\max}`$ (Hz) | $`f_1`$ Ratio | $`f_{2,\min}`$ (Hz) | $`f_{2,\max}`$ (Hz) | Min Depth (dB) |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `Matched_nom` | `662.3` | `1383.7` | `2.09` | `3810.9` | `7962.1` | `23.84` |
+| `Tight_25mV` | `662.3` | `1383.7` | `2.09` | `3810.9` | `7962.1` | `23.59` |
+| `Moderate_150mV` | `550.8` | `1383.7` | `2.51` | `3475.6` | `7962.1` | `23.99` |
+| `Unmatched_ds` | `26.4` | `726.2` | `27.54` | `3169.8` | `6622.6` | `25.48` |
+
+The tight quad tracks the matched lower notch over this grid. The wider sets change its sweep ratio.
+In `Tight_25mV`, each threshold lies within **±25 mV** of −2.30 V, a **50 mV** difference between extremes.
+That tolerance and the **−1.90 V** center describe this fixture only. For physical parts, compare measured
+`VGS(off)`, `IDSS` and channel resistance near the intended bias. Verify the sweep in the actual circuit
+because JFET characteristics, capacitor tolerances, temperature and amplifier offsets vary.
+
 ## IGBTs
 
 **Nodalys-only** datasheet macromodel (`ngspice` refuses the part; netlist exports an `imcsim_igbt` subcircuit for inspection) ([`igbt_device.md`](../nodalys/igbt_device.md)):
