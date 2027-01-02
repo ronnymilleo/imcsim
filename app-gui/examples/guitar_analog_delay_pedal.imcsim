@@ -383,10 +383,11 @@
       "rotation": 270
     },
     {
-      "type": "Ground",
+      "type": "NetLabel",
+      "net": "VREF",
       "x": 56,
       "y": 32,
-      "rotation": 0
+      "rotation": 180
     },
     {
       "type": "NetLabel",
